@@ -78,6 +78,7 @@ where
         .collect()
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn measure_text_prefix_width(
     text: &str,
     char_count: usize,
@@ -89,6 +90,7 @@ pub(crate) fn measure_text_prefix_width(
     })
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn text_char_width(ch: char, pixel_size: f32) -> f32 {
     #[cfg(feature = "gpu")]
     if let Some(width) = super::gpu::measured_char_width(ch, pixel_size) {
@@ -101,6 +103,7 @@ pub(crate) fn text_char_width(ch: char, pixel_size: f32) -> f32 {
     }
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn text_char_advance(ch: char, pixel_size: f32, letter_spacing: f32) -> f32 {
     if ch == ' ' {
         text_space_advance(pixel_size)
@@ -110,10 +113,12 @@ pub(crate) fn text_char_advance(ch: char, pixel_size: f32, letter_spacing: f32) 
     }
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn text_glyph_advance(pixel_size: f32, letter_spacing: f32) -> f32 {
     (pixel_size * 4.65 + letter_spacing).max(pixel_size * 4.05)
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn text_space_advance(pixel_size: f32) -> f32 {
     pixel_size * 2.8
 }

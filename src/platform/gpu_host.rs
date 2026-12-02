@@ -1,4 +1,4 @@
-use crate::ime::gpu::FontFaceChoice;
+use crate::ime::presentation::FontFaceChoice;
 #[cfg(target_os = "linux")]
 use crate::platform::linux;
 #[cfg(target_os = "windows")]
@@ -303,7 +303,7 @@ mod tests {
         decorate_main_window_attributes, decorate_settings_window_attributes, is_quit_shortcut,
         preferred_font_paths, settings_window_position, uses_super_for_quit,
     };
-    use crate::ime::gpu::FontFaceChoice;
+    use crate::ime::presentation::FontFaceChoice;
     use winit::dpi::{PhysicalPosition, PhysicalSize};
     use winit::event_loop::EventLoop;
     use winit::keyboard::ModifiersState;

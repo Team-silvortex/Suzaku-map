@@ -1,7 +1,7 @@
 use std::ffi::CString;
 use std::fs;
 
-use crate::ime::gpu::ThemePreset;
+use crate::ime::presentation::ThemePreset;
 use crate::platform::settings_host::display_settings_path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,7 +273,7 @@ mod tests {
         suzaku_host_companion_title_text_rgba8, suzaku_host_companion_vertical_padding,
         suzaku_host_companion_window_title_utf8,
     };
-    use crate::ime::gpu::ThemePreset;
+    use crate::ime::presentation::ThemePreset;
     use crate::platform::test_env;
     #[cfg(target_os = "linux")]
     use crate::platform::test_env::ScopedEnv;

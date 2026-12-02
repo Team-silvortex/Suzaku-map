@@ -14,6 +14,8 @@
 - [架构与职责](development/architecture.md)：引擎、平台适配器、模型、数据和面板的边界。
 - [构建与测试](development/testing.md)：常规检查、私有输入会话和打包验收。
 - [词库维护](development/lexicons.md)：格式、顺序、预算和新增数据的回归要求。
+- [Silvortex 共享服务接入](development/silvortex-service-integration.md)：首阶段需求、应用侧接口与待定登记项。
+- [LeseLang 离线接入](development/leselang-integration.md)：受控脚本、独立草稿与真实 evaluator 验证。
 - [功能网络](functional-network.md)：当前功能、实现切片和成熟度证据。
 - [文档维护](development/documentation.md)：内容归属、归档和链接检查。
 

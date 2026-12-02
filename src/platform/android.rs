@@ -1,4 +1,4 @@
-use crate::ime::gpu::FontFaceChoice;
+use crate::ime::presentation::FontFaceChoice;
 
 use super::{PlatformCapabilities, PlatformSupport, SupportTier, TargetPlatform};
 
@@ -43,7 +43,7 @@ pub fn settings_directory_name() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{preferred_font_paths, settings_directory_name, support_profile};
-    use crate::ime::gpu::FontFaceChoice;
+    use crate::ime::presentation::FontFaceChoice;
     use crate::platform::TargetPlatform;
 
     #[test]

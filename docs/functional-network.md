@@ -4,7 +4,7 @@
 [functional-tensor.json](functional-tensor.json) 为准。模块依赖详见
 [架构手册](development/architecture.md)，运行验证见[测试手册](development/testing.md)。
 
-最新代表版本的交付记录见 [0.10.2 发布说明](releases/0.10.2.md)。
+最新代表版本的交付记录见 [0.10.6 发布说明](releases/0.10.6.md)。
 逐批词库扩充、旧测试结果和早期网络快照已归入
 [重整前完整记录](history/2026-10/pre-reorganization/functional-network.md)，不作为当前状态说明。
 文档整理前的快照及全部原始证据保存在[历史张量](history/2026-10/pre-reorganization/functional-tensor.json)。
@@ -16,8 +16,8 @@
 
 ## 当前能力索引
 
-当前数据包含 **10 个架构域、69 个功能、49 个实现切片、79 条有效关联**，
-每条关联有四个评分槽位，展开为 **316 条 COO 记录**，不是 316 个独立功能。
+当前数据包含 **10 个架构域、70 个功能、50 个实现切片、80 条有效关联**，
+每条关联有四个评分槽位，展开为 **320 条 COO 记录**，不是 320 个独立功能。
 功能 F 编号保持稳定；同一功能可以由多个架构和实现共同承担。
 
 ### 四个轴如何读
@@ -46,7 +46,7 @@ JSON 按 `(a,f,i)` 分组，`m=[I,T,V,O]`；实现记录平台范围、源码和
 | A03 语言与离线词库 | EN/ZH/JA、有界长稿、词库与扩展包 | F15–F19、F57–F59、F64、F67 |
 | A04 模型与异步任务 | 配置/授权、发现、取消、校验与回退 | F22–F28、F34 |
 | A05 IPC 与伴随一致性 | 快照、动作、ACK、目标版本与显示租约 | F14、F29–F30、F65 |
-| A06 面板交互与工具 | 独立编辑、手写、语音与回填 | F31–F35 |
+| A06 面板交互与工具 | 独立编辑、手写、语音与回填、LeseLang 离线脚本 | F31–F35、F70 |
 | A07 呈现、窗口与本地化 | 窗口、外观、分页、定位与底部模式 | F05、F13、F36–F41、F60–F62 |
 | A08 配置、数据与持久化 | 异步保存、路径、备份、恢复和锁 | F42–F49 |
 | A09 生命周期、运维与交付 | 单实例、激活/释放、退出、诊断与分发 | F01–F04、F06–F07、F50–F53 |
@@ -54,7 +54,7 @@ JSON 按 `(a,f,i)` 分组，`m=[I,T,V,O]`；实现记录平台范围、源码和
 
 ## 当前 Rust 模块与职责
 
-当前是单个 Rust crate，不是独立插件进程或多库架构。入口是
+主程序是单个 Rust crate，不是多库架构；显式 LeseLang 入口可启动独立 evaluator 进程。入口是
 [lib.rs](../src/lib.rs)；早期[概念地图](../src/00-Map.md)不与当前目录逐项对应。
 
 | 模块 | 拥有的责任 | 主要边界 |
@@ -69,6 +69,8 @@ JSON 按 `(a,f,i)` 分组，`m=[I,T,V,O]`；实现记录平台范围、源码和
 | [platform](../src/platform/mod.rs) / [IBus 桥](../src/linux/ibus_engine_bridge.c) | 系统事件、隐私、IPC、输出及平台适配 | 平台实现不是完全可互换的纯接口 |
 | [panel](../src/bin/panel.rs) / [GPU](../src/ime/gpu/mod.rs) | 原生镜像、独立编辑、工具和呈现 | 面板与宿主分别持有引擎状态 |
 | [preferences](../src/preferences.rs) / [data](../src/data.rs) | 频率、文件 worker、配置备份和安全文件操作 | 偏好、个人词包和配置备份是不同数据集合 |
+| [shared_services](../src/shared_services.rs) | 共享云会话的独立内存门禁和既有任务包装 | [接入准备](development/silvortex-service-interface.md)，未接生产登录或模型调用路径 |
+| [leselang](../src/leselang.rs) | 官方 worker v4 的离线标量宿主与独立草稿 | [显式 CLI 接入](development/leselang-integration.md)，不等于真实桌面控制或云模型能力 |
 
 模型规范入口为 `suzaku_map::model`；旧 `languages::model` 仅公开转导出，
 私有 [model/legacy.rs](../src/model/legacy.rs) 承担旧联想接口与英文工厂兼容。
@@ -97,8 +99,10 @@ Enter 优先尊重明确选中项，未选择仍用主候选；外部发送失�
 包契约与制包步骤见[离线包说明](../data/offline-packs/README.md)和 [SDK](../sdk/offline-packs/README.md)。
 
 [Cargo features](../Cargo.toml) 目前是 `default = []`、`linux-ibus → gpu`，
-[build.rs](../build.rs) 还编译平台桥。空默认 feature 不表示可独立 headless 构建；
-开发验收继续使用 `--all-features`，独立 crate 和进一步 feature 拆分不属于现有能力。
+[build.rs](../build.rs) 还编译平台桥。共享库与离线工具可用 `--no-default-features` 构建，
+字体、主题及语音状态不依赖渲染器，GPU 原类型路径保留兼容重导出。
+CI 保留 `--all-features` 门禁，并额外检查无 GPU 组合；它不替代原生平台运行验收，
+也不表示已经拆成独立 crate。
 
 ## 运行时路由
 

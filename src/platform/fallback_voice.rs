@@ -1,4 +1,4 @@
-use crate::ime::gpu::VoicePermissionState;
+use crate::ime::presentation::VoicePermissionState;
 
 #[derive(Debug, Default)]
 pub struct FallbackSpeechBridge;

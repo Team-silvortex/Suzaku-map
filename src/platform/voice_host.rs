@@ -1,4 +1,4 @@
-use crate::ime::gpu::{VoiceCaptureState, VoicePermissionState};
+use crate::ime::presentation::{VoiceCaptureState, VoicePermissionState};
 
 use crate::platform::fallback_voice::FallbackSpeechBridge;
 #[cfg(target_os = "linux")]
@@ -274,7 +274,7 @@ mod tests {
         HostSpeechRecognizer, VoiceBackend, open_voice_permission_settings, voice_status_text,
         voice_transcript_placeholder,
     };
-    use crate::ime::gpu::{VoiceCaptureState, VoicePermissionState};
+    use crate::ime::presentation::{VoiceCaptureState, VoicePermissionState};
 
     #[test]
     fn fallback_backend_reports_no_live_capture() {

@@ -38,7 +38,7 @@ ACCEPTED = "suzaku-linux-${{ runner.arch }}-${{ github.sha }}"
 NEEDS = ["linux", "linux-apps", "linux-package", "secrets", "format", "desktop-check"]
 LEGACY_CACHE_PREFIX = "${{ runner.os }}-${{ runner.arch }}-linux-ci-v1-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-"
 PRODUCERS = {
-    "linux": ("core", "Linux lint, tests and native input", 28),
+    "linux": ("core", "Linux lint, tests and native input", 29),
     "linux-apps": ("apps", "Linux application workflows and recovery", 19),
     "linux-package": ("package", "Linux release packages and clean installation", 9),
 }
@@ -63,6 +63,12 @@ DOCUMENTATION_STEP = {
     "run": "python3 -B scripts/check-documentation.py\n"
            "python3 -B scripts/test-documentation.py\n"
            "python3 -B scripts/test-package-docs.py\n",
+}
+HEADLESS_STEP = {
+    "name": "Verify headless library and tools without GPU dependencies",
+    "run": "cargo clippy --locked --no-default-features --all-targets -- -D warnings\n"
+           "cargo test --locked --no-default-features --lib --bin suzaku_tool --bin macos_ime_host --test leselang_worker -- --test-threads=1\n"
+           "cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host\n",
 }
 
 
@@ -156,7 +162,8 @@ def validate(workflow):
     require(core[5] == {"name": "Test parallel release graph and unchanged regression gates",
                         "run": "/usr/bin/python3 -B scripts/test-ci-release-graph.py"},
             "The graph guard must actually run before legacy gates")
-    require(digest(core[6:]) == CORE_HASH, "All 22 original core gates must remain exact and ordered")
+    require(core[-1] == HEADLESS_STEP, "Exact, unconditional headless feature checks must finish the core job")
+    require(digest(core[6:-1]) == CORE_HASH, "All 22 original core gates must remain exact and ordered")
     require(digest(jobs["linux-apps"]["steps"][4:]) == APPS_HASH,
             "All 15 original application gates must remain exact and ordered")
     package = jobs["linux-package"]["steps"]
@@ -199,6 +206,13 @@ class ReleaseGraphTests(unittest.TestCase):
 
     def test_actual_source_preserves_all_old_gates_and_all_success_join(self):
         validate(WORKFLOW)
+
+    def test_headless_gate_cannot_be_removed_skipped_or_weakened(self):
+        self.reject(lambda w: w["jobs"]["linux"]["steps"].pop())
+        for field, value in [("run", "true"), ("if", "false"), ("continue-on-error", "true"),
+                             ("env", {"CARGO_FEATURE_GPU": "1"})]:
+            with self.subTest(field=field):
+                self.reject(lambda w: w["jobs"]["linux"]["steps"][-1].__setitem__(field, value))
 
     def test_frozen_gate_commands_environment_and_order_cannot_weaken(self):
         for name, index in [("linux", 6), ("linux-apps", 4), ("linux-package", 4)]:

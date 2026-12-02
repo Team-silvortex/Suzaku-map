@@ -1,5 +1,5 @@
 use super::{PlatformCapabilities, PlatformSupport, SupportTier, TargetPlatform};
-use crate::ime::gpu::FontFaceChoice;
+use crate::ime::presentation::FontFaceChoice;
 use std::env;
 use std::path::Path;
 
@@ -186,7 +186,7 @@ mod tests {
         linux_voice_sample_env_keys, ubuntu_preferred_font_paths, ubuntu_settings_directory_name,
         ubuntu_support_profile,
     };
-    use crate::ime::gpu::FontFaceChoice;
+    use crate::ime::presentation::FontFaceChoice;
     use crate::platform::test_env;
     use crate::platform::test_env::ScopedEnv;
 

@@ -66,6 +66,7 @@ pub mod android_ime;
 pub mod android_jni_bridge;
 pub mod companion_style;
 pub mod fallback_voice;
+#[cfg(feature = "gpu")]
 pub mod gpu_host;
 pub mod ime_host_adapter;
 pub mod ime_host_dispatch;

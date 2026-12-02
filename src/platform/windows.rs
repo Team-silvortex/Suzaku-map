@@ -1,4 +1,4 @@
-use crate::ime::gpu::{FontFaceChoice, VoicePermissionState};
+use crate::ime::presentation::{FontFaceChoice, VoicePermissionState};
 
 use super::{PlatformCapabilities, PlatformSupport, SupportTier, TargetPlatform};
 
@@ -55,7 +55,7 @@ mod tests {
         preferred_font_paths, settings_directory_name, voice_bridge_label,
         voice_permission_stub_state,
     };
-    use crate::ime::gpu::{FontFaceChoice, VoicePermissionState};
+    use crate::ime::presentation::{FontFaceChoice, VoicePermissionState};
 
     #[test]
     fn windows_auto_fonts_prioritize_consolas_then_segoe() {

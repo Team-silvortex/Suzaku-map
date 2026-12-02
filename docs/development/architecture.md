@@ -26,10 +26,13 @@ Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再�
 | 数据契约 | [lexicon.rs](../../src/lexicon.rs)、[packs](../../src/lexicon/packs.rs) | 有序词句、格式校验、可选包与启动快照 |
 | 预测契约 | [prediction](../../src/prediction/mod.rs) | 版本、请求编号、任务输入输出、预算、取消和类型化错误 |
 | 模型适配 | [model.rs](../../src/model.rs)、[model/](../../src/model/) | 部署配置、发现、HTTP 协议和响应解析 |
+| 共享云接入准备 | [shared_services.rs](../../src/shared_services.rs) | 独立会话门禁、候选/翻译授权与迟到结果隔离；[未接生产路径的应用侧接口](silvortex-service-interface.md)，不是已实现登录 |
+| LeseLang 离线宿主 | [leselang.rs](../../src/leselang.rs) | [官方标量协议 consumer](leselang-integration.md)，独立内存草稿、显式权限和 revision；不接个人 IBus、模型或系统提交 |
 | 模型本地传输 | [local_http.rs](../../src/model/local_http.rs) | loopback URL 校验、单次 socket 请求及有界 HTTP 解码；不依赖模型名称、部署配置或云凭据 |
 | 宿主会话 | [ime_host.rs](../../src/ime_host.rs) | 共享引擎与平台事件的桥接、会话状态和 FFI 接口 |
 | Linux 原生宿主 | [linux_ibus_host.rs](../../src/platform/linux_ibus_host.rs)、[IBus C 桥](../../src/linux/ibus_engine_bridge.c) | IBus 生命周期、按键与应用上下文、原生提交 |
 | 面板 | [panel.rs](../../src/bin/panel.rs)、[panel/](../../src/bin/panel/) | GPU 绘制、窗口、设置、候选手势、屏幕键盘和工具交互 |
+| 共享呈现状态 | [presentation.rs](../../src/ime/presentation.rs) | 不依赖 GPU 的主题、字体与语音状态值；GPU 公开路径保留重导出，原生宿主和离线工具不需渲染依赖 |
 | 面板设置同步 | [settings_sync.rs](../../src/bin/panel/settings_sync.rs)、[app_state.rs](../../src/bin/panel/app_state.rs) | 比较显示设置差异、应用和保存；不拥有宿主设置 ACK、输入会话或 GPU 呈现 |
 | 平台能力 | [platform](../../src/platform/mod.rs) | 适配器契约、运行时能力、窗口与输出桥 |
 | 偏好与持久化 | [preferences.rs](../../src/preferences.rs)、[worker](../../src/preferences/worker.rs) | 候选偏好、衰减、有界后台存储与清除 |

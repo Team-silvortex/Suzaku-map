@@ -12,6 +12,8 @@
 | 扩充内置词句、维护旧排序 | [词库维护](lexicons.md) |
 | 制作可选主题包 | [离线包 SDK](../../sdk/offline-packs/README.md)、[推荐目录](../../data/offline-packs/README.md) |
 | 适配模型服务或预测后端 | [模型服务与预测协议](../model-providers.md) |
+| 接入 Silvortex 共享云服务 | [十项接入需求](silvortex-service-integration.md)、[应用侧接口](silvortex-service-interface.md) |
+| 接入 LeseLang 应用操作 | [离线脚本与独立草稿](leselang-integration.md) |
 | 检查功能路由和已有证据 | [功能链条与成熟度](../functional-network.md) |
 | 准备 Linux 分发包或发布 | [打包与数据管理](../linux-packaging-data.md) |
 

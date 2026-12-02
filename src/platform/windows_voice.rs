@@ -1,4 +1,4 @@
-use crate::ime::gpu::VoicePermissionState;
+use crate::ime::presentation::VoicePermissionState;
 
 #[cfg(target_os = "windows")]
 #[derive(Debug)]
@@ -186,7 +186,7 @@ impl WindowsSpeechBridge {
 #[cfg(test)]
 mod tests {
     use super::WindowsSpeechBridge;
-    use crate::ime::gpu::VoicePermissionState;
+    use crate::ime::presentation::VoicePermissionState;
     use crate::platform::test_env;
     use crate::platform::test_env::ScopedEnv;
 

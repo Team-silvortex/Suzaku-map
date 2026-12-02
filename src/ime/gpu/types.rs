@@ -1,4 +1,7 @@
 use super::{intersect_rect, layout_text_block, point_in_rect};
+pub use crate::ime::presentation::{
+    FontFaceChoice, ThemePreset, VoiceCaptureState, VoicePermissionState,
+};
 
 pub const PANEL_SCALE_STEP: f32 = 0.1;
 pub const PANEL_SCALE_MIN: f32 = 0.65;
@@ -169,17 +172,6 @@ impl PanelLayoutMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FontFaceChoice {
-    Auto,
-    Monaco,
-    Menlo,
-    Geneva,
-    Helvetica,
-    PingFang,
-    ArialUnicode,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextSpacing {
     Tight,
     Normal,
@@ -190,68 +182,6 @@ pub enum TextSpacing {
 pub enum TextSmoothing {
     Sharp,
     Smooth,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThemePreset {
-    Suzaku,
-    Baihu,
-    Qinglong,
-    Xuanwu,
-    Daylight,
-    DeviceDark,
-    HighContrast,
-    Solarized,
-}
-
-impl ThemePreset {
-    pub const ALL: [Self; 8] = [
-        Self::Suzaku,
-        Self::Baihu,
-        Self::Qinglong,
-        Self::Xuanwu,
-        Self::Daylight,
-        Self::DeviceDark,
-        Self::Solarized,
-        Self::HighContrast,
-    ];
-
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Suzaku => "suzaku",
-            Self::Baihu => "baihu",
-            Self::Qinglong => "qinglong",
-            Self::Xuanwu => "xuanwu",
-            Self::Daylight => "daylight",
-            Self::DeviceDark => "device_dark",
-            Self::HighContrast => "high_contrast",
-            Self::Solarized => "solarized",
-        }
-    }
-
-    pub fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|preset| preset.id() == id)
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Suzaku => "Suzaku",
-            Self::Baihu => "白虎 · 米白",
-            Self::Qinglong => "青龙 · 青紫",
-            Self::Xuanwu => "玄武 · 靛蓝",
-            Self::Daylight => "Daylight",
-            Self::DeviceDark => "Device Dark",
-            Self::HighContrast => "High Contrast",
-            Self::Solarized => "Solarized",
-        }
-    }
-
-    pub const fn is_guardian(self) -> bool {
-        matches!(
-            self,
-            Self::Suzaku | Self::Baihu | Self::Qinglong | Self::Xuanwu
-        )
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -291,22 +221,6 @@ impl LlmTemperaturePreset {
             Self::Custom(value) => value,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VoiceCaptureState {
-    Idle,
-    Listening,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VoicePermissionState {
-    Unknown,
-    Ready,
-    Pending,
-    Denied,
-    Error,
-    Unavailable,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

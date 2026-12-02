@@ -1,4 +1,4 @@
-use crate::ime::gpu::VoicePermissionState;
+use crate::ime::presentation::VoicePermissionState;
 use crate::platform::linux;
 
 #[cfg(target_os = "linux")]
@@ -227,7 +227,7 @@ fn computed_linux_permission_state() -> VoicePermissionState {
 #[cfg(test)]
 mod tests {
     use super::LinuxSpeechBridge;
-    use crate::ime::gpu::VoicePermissionState;
+    use crate::ime::presentation::VoicePermissionState;
     use crate::platform::test_env;
     use crate::platform::test_env::ScopedEnv;
 

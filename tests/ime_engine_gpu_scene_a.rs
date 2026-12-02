@@ -1,3 +1,4 @@
+#[cfg(feature = "gpu")]
 use suzaku_map::ime::{EngineConfig, XRTabletImeEngine};
 
 #[cfg(feature = "gpu")]

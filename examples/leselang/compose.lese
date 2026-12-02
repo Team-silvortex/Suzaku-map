@@ -1,0 +1,5 @@
+fn main() = bind(before: suzaku.revision(), body:
+    bind(lang: suzaku.language.set(language: "zh-Hans", revision: before), body:
+        bind(edited: suzaku.draft.replace(text: "nihao", revision: lang), body:
+            bind(chosen: suzaku.candidates.select(index: 0, revision: edited), body:
+                suzaku.draft.read()))))

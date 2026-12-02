@@ -166,6 +166,11 @@ jobs:
         run: bash scripts/test-linux-ci.sh ibus
       - name: Test isolated windows, keyboard input and multilingual GPU rendering
         run: bash scripts/test-linux-ci.sh ui
+      - name: Verify headless library and tools without GPU dependencies
+        run: |
+          cargo clippy --locked --no-default-features --all-targets -- -D warnings
+          cargo test --locked --no-default-features --lib --bin suzaku_tool --bin macos_ime_host --test leselang_worker -- --test-threads=1
+          cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host
 
   linux-apps:
     name: Linux application workflows and recovery

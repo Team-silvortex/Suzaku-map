@@ -18,6 +18,9 @@ mod pack;
 #[path = "suzaku_tool/preferences.rs"]
 mod preferences;
 
+#[path = "suzaku_tool/leselang.rs"]
+mod leselang;
+
 const CONNECTION_NAME: &str = "dev.suzaku.linux.ime";
 const IBUS_COMPONENT_NAME: &str = "org.freedesktop.IBus.Suzaku";
 const IBUS_USER_SERVICE_NAME: &str = "suzaku-ibus.service";
@@ -51,6 +54,7 @@ fn run() -> i32 {
         "data" => data::run(&args[2..]),
         "pack" => pack::run(&args[2..]),
         "preferences" => preferences::run(&args[2..]),
+        "leselang" => leselang::run(&args[2..]),
         "model" | "llama" => model::run(&args[2..]),
         "linux-register" => linux_register(&args[2..]),
         "linux-register-ime" => linux_register(&args[2..]),
@@ -79,6 +83,9 @@ fn run() -> i32 {
 
 fn print_help() {
     println!("Usage:");
+    println!(
+        "  suzaku_tool leselang [describe|run FILE --worker ABSOLUTE_PATH ...] (isolated offline draft; see leselang --help)"
+    );
     println!("  suzaku_tool preferences [status|clear] (running Linux host only)");
     println!(
         "  suzaku_tool pack [list|catalog [--details]|inspect FILE|export ID FILE|validate FILE|install FILE [--replace]|enable ID|disable ID|remove ID|preview LANGUAGE TEXT]"

@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "snapshot": {
-    "date": "2026-11-20",
-    "head": "3dc9dac752ddd3952b09d37c0c63a2e2ce703559",
+    "date": "2026-12-02",
+    "head": "5b5d292d73b614f99b453863d8ec7fa55b51bfe8",
     "dirty": true,
-    "source_sha256": "296188b79f3aecf0dec14b2bbe3d1ab4d54289c9cdbe80dab355b0751bf7e96c",
-    "note": "2026-11-20追加0.10.6/build56正式交付证据：准确源码3dc9dac的CI八门、accepted artifact只读包验收、注释tag与四上传资产实际回读均通过，已发布LinuxAlpha prerelease非latest。仅文档跟进，215旧证据与79格评分/限制逐字保留；目录578来源摘要不变，不重跑或重建已丢失的旧本地日志，不扩称个人安装、硬件或实模验收，不恢复自动化。旧snapshot note仅作2026-11-13历史原文：0.10.6/build56版本准备，基线b8f273574fdcf625fe03727109e623e7071b69a2。汇总设置持键交接/关闭IME权限/被动预览滚动、GPU有界初始化诊断、模型空choice/有用性过滤顺序与text-kind同源修正。独立限资源任务完整332组3193过/0失败/39旧ignore/零筛除、UI24和设置4实际全过，727来源前后不变；首轮143中断部分结果不拼接，发送方仍未知。214旧证据与79评分限制保持；准确新提交远端CI与accepted包仍待验收。用户选择全部验收后发布LinuxAlpha/prerelease非latest，当前尚未发布且下载仍0.10.2，不恢复定时任务。词库/25包/SDK/依赖/协议v1/模型预算不变，NVIDIA设备丢失未修复，软件结果不代替硬件/实模/个人IBus/实际WM/跨平台运行；不修改个人安装服务配置。详情见docs/history/2026-11/release-0.10.6.md。"
+    "source_sha256": "0cecd1eb2546683602742d427807499f2ae3dc4cf30dfd4c954e6dfc5ee56ab9",
+    "note": "2026-12-02在5b5d292基线准备0.10.7/build57源码提交推送，用户明确不发布包/标签/Release、不恢复自动化。保留Silvortex共享服务准备，并新增LeseLang官方worker v4离线CLI consumer；共享云未接真实登录/HTTP，Lese不是模型API。F70仅独立内存草稿七个标量操作、显式三权限和revision；保留各项目Serde约束与锁文件，不下载运行时、不开放系统提交/按键/网络。修复无GPU编译边界、保留旧GPU类型路径并增加独立门禁；原217证据与79旧格评分限制不变，新增关联仍I2/T2/Vnull/O1。升版前完整3263/0/39旧ignore与升版后定向检查分别记于docs/history/2026-12/release-0.10.7.md，不拼为新完整或真实桌面/云验收。不读凭据、不更改个人安装/输入法/配置，下载仍0.10.6、回滚0.10.2；旧NVIDIA/143限制保持。"
   },
   "architectures": [
     {
@@ -889,7 +889,7 @@
       "id": "model",
       "a": "A04",
       "title": "协议/授权/结果校验",
-      "scope": "本地Ollama + 显式授权compatible HTTPS",
+      "scope": "本地Ollama + 显式授权compatible HTTPS；另含无生产接线的共享云会话准备",
       "paths": [
         "Cargo.toml",
         "Cargo.lock",
@@ -897,6 +897,7 @@
         "src/languages/model.rs",
         "src/languages/llama.rs",
         "src/model.rs",
+        "src/shared_services.rs",
         "src/model/configuration.rs",
         "src/model/local_http.rs",
         "src/model/legacy.rs",
@@ -909,6 +910,7 @@
       ],
       "tests": [
         "tests/model_module_compat.rs",
+        "tests/shared_cloud_access.rs",
         "src/model/chat_choice_tests.rs",
         "src/model/chat_choice_policy_tests.rs",
         "src/model/candidate_origin_tests.rs",
@@ -1114,6 +1116,7 @@
       "title": "主题与精细图标",
       "scope": "桌面GPU面板/托盘",
       "paths": [
+        "src/ime/presentation.rs",
         "src/ime/gpu/brand.rs",
         "src/ime/gpu/theme_metrics.rs",
         "src/bin/panel/tray.rs"
@@ -1457,6 +1460,31 @@
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt"
+      ]
+    },
+    {
+      "id": "leselang",
+      "a": "A06",
+      "title": "LeseLang离线标量宿主",
+      "scope": "Linux显式worker v4、独立内存草稿；非真实桌面/模型/云账号控制",
+      "paths": [
+        "src/ime.rs",
+        "src/platform/mod.rs",
+        "src/leselang.rs",
+        "src/leselang/strict_json.rs",
+        "src/leselang/transport.rs",
+        "src/bin/suzaku_tool/leselang.rs",
+        "src/bin/suzaku_tool.rs",
+        "src/lib.rs",
+        "examples/leselang/preview.lese",
+        "examples/leselang/compose.lese"
+      ],
+      "tests": [
+        "src/leselang/tests.rs",
+        "src/leselang/transport.rs",
+        "src/bin/suzaku_tool/leselang.rs",
+        "tests/leselang_worker.rs",
+        "scripts/test-leselang-integration.py"
       ]
     }
   ],
@@ -1842,6 +1870,11 @@
       "parents": [
         "F66"
       ]
+    },
+    {
+      "id": "F70",
+      "title": "LeseLang受控离线草稿工作流",
+      "parents": []
     }
   ],
   "evidence": [
@@ -4846,6 +4879,35 @@
       ],
       "scope": "2026-11-20准确源码的远端八门CI、accepted安装包只读验收及四资产发布回读；非重新执行本地全套、个人安装、物理输入、真实模型、硬件或跨平台运行验收。",
       "note": "0.10.6/build56，source3dc9dac752ddd3952b09d37c0c63a2e2ce703559、epoch1794577195；CI43435662135八必需job全部success。仅accepted artifact14044898209，实际ZIP SHA256bb49256d6c357621544009ff638cb5e5cf05eb4c68c69a193c55324c8032ca3d与API一致；四文件、安全成员/完整校验和、相同tar-deb manifest、四程序和共享资源、准确Git blobs的151文档/25包/SDK均通过，不执行包内程序，远端干净容器安装升级卸载另过。v0.10.6注释对象5ec3439227add0047531f5e73e76411734b694a8剥离为准确source。Release452577142于2026-11-20T11:01:57Z发布，draft=false/prerelease=true，明确make_latest=false且发布前后latest stable接口404；四上传资产按锁定ID重下载，独立流式SHA/size及逐块字节全等，正式metadata/URL/digest再验实际exit0。准确资产ID/长度/摘要集中于docs/releases/0.10.6.md发布回执，原始新证据/tmp/suzaku-publish-0.10.6.KrHwmm/。保留首轮draft URL工具exit2：旧工具错误要求草稿资产用正式tag地址，仅修draft与已严格核验页面同slug，published仍固定tag；旧27断言不变，加4合成先红后完整31过，同metadata完整重验并重读draft/published全过，无重传/覆盖资产，不改产品或CI门禁。旧/tmp/suzaku-release-0.10.6.3goQzh已不存在，不重建旧日志；原3193/332及UI24/设置4仅历史准备记录，143发送者仍未知，NVIDIA故障未修复。旧215evidence及79评分限制、578源码摘要、词库/25包/SDK/预算保持；文档跟进不是新包来源，不移动tag、不替换个人安装或服务配置、不恢复自动化；0.10.2回滚入口保留。"
+    },
+    {
+      "id": "E-silvortex-service-preparation",
+      "kind": "source",
+      "paths": [
+        "docs/development/silvortex-service-integration.md",
+        "docs/development/silvortex-service-interface.md",
+        "src/shared_services.rs",
+        "tests/shared_cloud_access.rs",
+        "src/lib.rs"
+      ],
+      "scope": "2026-12-02共享服务十项接入需求与进程内门禁准备；不是已实现的登录、平台API、跨进程凭据分发或真实云端验收。",
+      "note": "用户确认统一登录→明确开启云候选/翻译→模型网关→失败本地，词包分发P1，偏好/个人词库不同步；负责人为Team Silvortex/chiharu-kiryu。地址/回调/客户端登记和平台schema待定，不猜路径。独立shared_services复用PredictionProvider v1和TranslationProvider，不更改默认provider构造或HTTP。opaque非序列化handle隔离实例/重登录，期限和分能力consent租约发前/返回复核，旧UI不能给新会话授权或登出；过期可清理、poison failclosed，不跨后端持锁。新增同步合成测试入口覆盖撤权/重授权/换绑定后的迟到成功及错误、独立权限/不变授权、原预算/取消/输出校验，无网络、身份资料或真实令牌。replace_verified_session需未来身份adapter先验证；门禁不认证、刷新、自动中止I/O、撤回或保证停止计费，呈现前仍需worker revision。旧216证据与79格评分限制不变，不扩称真实平台、UI/IBus、性能或安装验收。"
+    },
+    {
+      "id": "E-leselang-offline",
+      "kind": "delivery_contract",
+      "paths": [
+        "docs/development/leselang-integration.md",
+        "src/leselang.rs",
+        "src/leselang/strict_json.rs",
+        "src/leselang/transport.rs",
+        "src/leselang/tests.rs",
+        "src/bin/suzaku_tool/leselang.rs",
+        "tests/leselang_worker.rs",
+        "scripts/test-leselang-integration.py"
+      ],
+      "scope": "官方LeseLang标量协议consumer的构建/使用/测试入口；不是已交付安装包或真实面板/IBus/模型验收。",
+      "note": "固定上游1122a926b1aa80973dc526dc17180d39ff1fa577；官方worker v4/lese.operations/transport1，显式绝对worker和env_clear，不复制运行时或改变Serde/锁文件。七操作仅revision、读/替换草稿、读/选候选、读/切语言；read/edit/language三能力默认全关。每次随机scope与独立引擎、版本/序号/challenge/重复字段/标量及预算校验，成功需精确报告、两管线EOF和实际exit0；期限/错误终止专属进程组并reap，已reap不再signal。worker是可信本机代码而非OS沙箱，不授权外部提交/按键/文件/网络。源码测试与显式真实evaluator脚本分别维护，不把fake-worker覆盖冒充编译器/真实输入验收；不声明性能提升、个人安装或跨平台运行。"
     }
   ],
   "cells": [
@@ -5561,6 +5623,7 @@
         2
       ],
       "evidence": [
+        "E-silvortex-service-preparation",
         "E-source-0.10.6",
         "E-candidate-kind-origin",
         "E-http-candidate-policy-before-selection",
@@ -6683,6 +6746,21 @@
         "E-linux-delivery"
       ],
       "limit": "镜像和提交使用同一真实列表；JSON转义总帧预算与单项UTF8预算不同。"
+    },
+    {
+      "a": "A06",
+      "f": "F70",
+      "i": "leselang",
+      "m": [
+        2,
+        2,
+        null,
+        1
+      ],
+      "evidence": [
+        "E-leselang-offline"
+      ],
+      "limit": "仅显式可信Linux evaluator与独立草稿，依赖外部固定版本worker；不接真实面板/IBus/账号/模型，不开放系统提交，Fuel不抢占原生回调。"
     }
   ]
 }

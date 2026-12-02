@@ -14,6 +14,14 @@ Linux 全功能构建需要 C 编译器、`pkg-config`、IBus/GLib、X11、xkbco
 cargo build --locked --all-features --bin panel --bin linux_ime_host --bin linux_ime_probe --bin suzaku_tool
 ```
 
+只使用离线 CLI 或共享库时，不需要渲染依赖：
+
+```sh
+cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host
+```
+
+这里的 `macos_ime_host` 在 Linux 上只构建平台骨架，不等于 macOS 原生链接或输入验收。
+
 项目把开发与测试 profile 的调试信息设为 0，并关闭增量缓存，以控制磁盘占用。
 资源有限时给 Cargo 增加 `-j 2`，不要同时运行多个完整构建。
 已缓存全部依赖时可以额外使用 `--offline`；联网取依赖和运行模型是两回事。
@@ -24,6 +32,13 @@ cargo build --locked --all-features --bin panel --bin linux_ime_host --bin linux
 cargo fmt --all --check
 cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo test --locked --all-features -- --test-threads=1
+```
+
+独立无 GPU 门禁保留完整特性检查，并额外执行：
+
+```sh
+cargo clippy --locked --no-default-features --all-targets -- -D warnings
+cargo test --locked --no-default-features --lib --bin suzaku_tool --bin macos_ime_host --test leselang_worker -- --test-threads=1
 ```
 
 完整测试保持单线程，因为部分 FFI 测试共享进程状态。
