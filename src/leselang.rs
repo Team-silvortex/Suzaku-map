@@ -4,11 +4,16 @@
 //! installs a model, persists preferences, or grants system/commit operations.
 //! The explicitly selected evaluator is trusted executable code, not a sandbox.
 
+pub mod native;
+#[cfg(target_os = "linux")]
+pub mod native_session;
+pub mod registry;
 mod strict_json;
 mod transport;
 
 use crate::ime::{EngineConfig, XRTabletImeEngine};
 use crate::languages::BuiltinLanguage;
+use registry::{OperationId, OperationSpec, Target};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -42,15 +47,28 @@ impl Default for RunOptions {
 
 /// Discoverable scalar declarations. Discovery does not grant execution rights.
 pub fn catalog() -> Value {
-    json!({"schema_version":1,"profile":PROFILE,"operations":[
-        {"name":"suzaku.revision","parameters":{},"result":"integer","capability":"suzaku.read"},
-        {"name":"suzaku.draft.read","parameters":{},"result":"string","capability":"suzaku.read"},
-        {"name":"suzaku.draft.replace","parameters":{"text":"string","revision":"integer"},"result":"integer","capability":"suzaku.edit"},
-        {"name":"suzaku.candidates.list","parameters":{},"result":"string_list","capability":"suzaku.read"},
-        {"name":"suzaku.candidates.select","parameters":{"index":"integer","revision":"integer"},"result":"integer","capability":"suzaku.edit"},
-        {"name":"suzaku.language.read","parameters":{},"result":"string","capability":"suzaku.read"},
-        {"name":"suzaku.language.set","parameters":{"language":"string","revision":"integer"},"result":"integer","capability":"suzaku.language"}
-    ]})
+    registry::catalog_for(Target::Local)
+}
+
+/// Coverage is separate from the evaluator's strict scalar declarations.
+/// Native support never means that CLI automatically attaches to IBus.
+/// Assistant flags describe compiled capabilities, not an attached target or grant.
+pub fn coverage() -> Value {
+    let mut coverage = registry::coverage();
+    coverage["local_execution"] = json!("isolated_local");
+    coverage["native_execution"] = json!(if cfg!(target_os = "linux") {
+        "explicit_owner_queue; no CLI attachment"
+    } else {
+        "owner_bridge_only; no native transport"
+    });
+    coverage["native_queue"] = json!(cfg!(target_os = "linux"));
+    coverage["native_default_attachment"] = json!(false);
+    coverage["assistant_ui"] = json!(cfg!(feature = "gpu"));
+    coverage["native_assistant_attachment"] =
+        json!(cfg!(all(target_os = "linux", feature = "gpu")));
+    coverage["assistant_model"] = json!(false);
+    coverage["native_cli_scripts"] = json!(false);
+    coverage
 }
 
 /// Run once against an explicitly chosen local worker, without a shell or retry.
@@ -237,6 +255,34 @@ fn integer(value: &Value) -> Result<u64, &'static str> {
     Ok(number)
 }
 
+fn checked_operation_arguments(
+    spec: &OperationSpec,
+    arguments: &Value,
+) -> Result<(), &'static str> {
+    let keys: Vec<_> = spec.parameters.iter().map(|(name, _)| *name).collect();
+    exact(arguments, &keys)?;
+    for (name, kind) in spec.parameters {
+        match *kind {
+            "integer" => {
+                integer(&arguments[*name])?;
+            }
+            "string"
+                if arguments[*name]
+                    .as_str()
+                    .is_some_and(|value| value.len() <= 4096) => {}
+            "string" => {
+                return Err(match *name {
+                    "text" => "invalid_draft",
+                    "language" => "unsupported_language",
+                    _ => "invalid_argument_type",
+                });
+            }
+            _ => return Err("invalid_argument_type"),
+        }
+    }
+    Ok(())
+}
+
 fn scalar(value: &Value) -> Result<(), &'static str> {
     exact(value, &["type", "value"])?;
     let value_type = value["type"].as_str().ok_or("invalid_scalar")?;
@@ -349,32 +395,16 @@ impl LocalHost {
 
     fn dispatch(&mut self, request: &Value) -> Result<Value, &'static str> {
         let operation = request["operation"].as_str().ok_or("unknown_operation")?;
-        let declaration = catalog()["operations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|item| item["name"] == operation)
-            .cloned()
-            .ok_or("unknown_operation")?;
-        let capability = declaration["capability"]
-            .as_str()
-            .ok_or("invalid_catalog")?;
-        if !self.grants.contains(capability) {
+        let declaration = registry::find(operation).ok_or("unknown_operation")?;
+        if !declaration.available_for(Target::Local) {
+            return Err("operation_unavailable");
+        }
+        if !self.grants.contains(declaration.capability.as_str()) {
             return Err("capability_denied");
         }
         let arguments = &request["arguments"];
-        let keys: Vec<_> = declaration["parameters"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        exact(arguments, &keys)?;
-        let write = matches!(
-            operation,
-            "suzaku.draft.replace" | "suzaku.candidates.select" | "suzaku.language.set"
-        );
-        let next_revision = if write {
+        checked_operation_arguments(declaration, arguments)?;
+        let next_revision = if declaration.mutates {
             if integer(&arguments["revision"])? != self.revision {
                 return Err("stale_revision");
             }
@@ -382,18 +412,58 @@ impl LocalHost {
         } else {
             self.revision
         };
-        let result = match operation {
-            "suzaku.revision" => json!(self.revision.to_string()),
-            "suzaku.draft.read" => json!(self.engine.snapshot().draft_text),
-            "suzaku.language.read" => json!(self.engine.snapshot().active_language),
-            "suzaku.candidates.list" => self.candidates()?,
-            "suzaku.draft.replace" => {
+        let result = match declaration.id {
+            OperationId::Revision => json!(self.revision.to_string()),
+            OperationId::DraftRead => json!(self.engine.snapshot().draft_text),
+            OperationId::SeedRead => json!(self.engine.snapshot().seed_text),
+            OperationId::LanguageRead => json!(self.engine.snapshot().active_language),
+            OperationId::LanguagesList => json!(self.engine.available_languages()),
+            OperationId::CompositionMode => json!(if self.engine.snapshot().seed_text.is_empty() {
+                "idle"
+            } else {
+                "composing"
+            }),
+            OperationId::PredictionStatus => json!(match self.engine.prediction_status() {
+                crate::ime::PredictionStatus::Disabled => "disabled",
+                crate::ime::PredictionStatus::Idle => "idle",
+                crate::ime::PredictionStatus::Pending => "pending",
+                crate::ime::PredictionStatus::Ready => "ready",
+                crate::ime::PredictionStatus::Unavailable => "unavailable",
+            }),
+            OperationId::CandidatesList => self.candidates()?,
+            OperationId::CandidatesCount => json!(self.engine.candidates().len().to_string()),
+            OperationId::CandidatesSelected => {
+                if self.engine.candidates().is_empty() {
+                    return Err("no_candidates");
+                }
+                json!(self.engine.snapshot().selected_index.to_string())
+            }
+            OperationId::DraftReplace => {
                 let text = arguments["text"].as_str().ok_or("invalid_draft")?;
                 valid_draft(text)?;
                 self.engine.seed(text);
                 json!(next_revision.to_string())
             }
-            "suzaku.language.set" => {
+            OperationId::DraftAppend => {
+                let fragment = arguments["text"].as_str().ok_or("invalid_draft")?;
+                valid_draft(fragment)?;
+                let mut text = self.engine.snapshot().seed_text;
+                text.push_str(fragment);
+                valid_draft(&text)?;
+                self.engine.seed(&text);
+                json!(next_revision.to_string())
+            }
+            OperationId::DraftClear => {
+                self.engine.seed("");
+                json!(next_revision.to_string())
+            }
+            OperationId::DraftDeleteLast => {
+                let mut text = self.engine.snapshot().seed_text;
+                text.pop().ok_or("empty_draft")?;
+                self.engine.seed(&text);
+                json!(next_revision.to_string())
+            }
+            OperationId::LanguageSet => {
                 let language = arguments["language"]
                     .as_str()
                     .and_then(BuiltinLanguage::resolve)
@@ -401,7 +471,7 @@ impl LocalHost {
                 self.engine.set_language(language.id());
                 json!(next_revision.to_string())
             }
-            "suzaku.candidates.select" => {
+            OperationId::CandidatesSelect => {
                 let index = usize::try_from(integer(&arguments["index"])?)
                     .map_err(|_| "invalid_candidate_index")?;
                 if index >= self.engine.candidates().len() {
@@ -410,7 +480,27 @@ impl LocalHost {
                 self.engine.select_candidate(index);
                 json!(next_revision.to_string())
             }
-            _ => return Err("unknown_operation"),
+            OperationId::CandidatesNext | OperationId::CandidatesPrevious => {
+                if self.engine.candidates().is_empty() {
+                    return Err("no_candidates");
+                }
+                let current = self.engine.snapshot().selected_index;
+                let next = if declaration.id == OperationId::CandidatesNext {
+                    current
+                        .checked_add(1)
+                        .filter(|index| *index < self.engine.candidates().len())
+                } else {
+                    current.checked_sub(1)
+                }
+                .ok_or("selection_boundary")?;
+                self.engine.select_candidate(next);
+                json!(next_revision.to_string())
+            }
+            OperationId::CandidatesAdopt
+            | OperationId::DraftBackspace
+            | OperationId::CompositionContinue => {
+                return Err("operation_unavailable");
+            }
         };
         self.revision = next_revision;
         self.effects += 1;

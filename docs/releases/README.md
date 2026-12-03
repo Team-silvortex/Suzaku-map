@@ -1,28 +1,33 @@
-# 版本说明
+# Releases
 
-## 当前下载
+English source · [简体中文参考](../zh-CN/releases/README.md)
 
-[0.10.6 Linux Alpha 安装包](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)
-包含 `.deb`、二进制 `.tar.gz` 及两份 SHA-256 文件。
-支持基线为 Ubuntu 24.04 amd64 / glibc 2.39 / IBus / X11 或 GNOME/XWayland。
-本版是 prerelease，非 latest stable。
+## Downloads
 
-- [0.10.6 变化与发布回执](0.10.6.md)
-- [0.10.2 Linux Alpha 回滚下载](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2) · [回执](0.10.2.md)
-- [完整 GitHub Release 下载目录](https://github.com/Team-silvortex/Suzaku-map/releases)
-- [安装、升级和数据管理](../linux-packaging-data.md)
+[0.10.6 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)
+contains a Debian package, binary tar archive and two SHA-256 files.
+Its package baseline is Ubuntu 24.04 amd64, glibc 2.39, IBus, and X11 or GNOME/XWayland.
+It is a prerelease, not latest stable.
 
-## 其他源码版本
+- [0.10.6 changes and publication receipt](0.10.6.md)
+- [0.10.2 rollback download](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2) · [receipt](0.10.2.md)
+- [GitHub releases](https://github.com/Team-silvortex/Suzaku-map/releases)
+- [Installation, upgrades and data](../linux-packaging-data.md)
 
-下面是版本记录，不是每个版本都有、或仍保留可下载的安装包。
-发行频率、完整四资产验收和历史保留规则见 [发布政策](../linux-packaging-data.md#从-080-开始的发布要求)。
+## Source versions
 
-- 0.10：[0.10.7（仅源码）](0.10.7.md) · [0.10.5（仅源码）](0.10.5.md) · [0.10.4（仅源码）](0.10.4.md) · [0.10.3（仅源码）](0.10.3.md) · [0.10.1](0.10.1.md) · [0.10.0](0.10.0.md)
-- 0.9：[0.9.9](0.9.9.md) · [0.9.8](0.9.8.md) · [0.9.7](0.9.7.md) · [0.9.6](0.9.6.md) · [0.9.5](0.9.5.md) · [0.9.4](0.9.4.md) · [0.9.3](0.9.3.md) · [0.9.2](0.9.2.md) · [0.9.1](0.9.1.md) · [0.9.0](0.9.0.md)
-- 0.8：[0.8.9](0.8.9.md) · [0.8.8](0.8.8.md) · [0.8.7](0.8.7.md) · [0.8.6](0.8.6.md) · [0.8.5](0.8.5.md) · [0.8.4](0.8.4.md) · [0.8.3](0.8.3.md) · [0.8.2](0.8.2.md) · [0.8.1](0.8.1.md) · [0.8.0](0.8.0.md)
-- 0.7：[0.7.5](0.7.5.md) · [0.7.4](0.7.4.md) · [0.7.3](0.7.3.md) · [0.7.2](0.7.2.md) · [0.7.1](0.7.1.md) · [0.7.0](0.7.0.md)
-- 0.6：[0.6.9](0.6.9.md) · [0.6.8](0.6.8.md) · [0.6.7](0.6.7.md) · [0.6.6](0.6.6.md) · [0.6.5](0.6.5.md) · [0.6.4](0.6.4.md) · [0.6.3](0.6.3.md) · [0.6.2](0.6.2.md) · [0.6.1](0.6.1.md) · [0.6.0](0.6.0.md)
-- 0.5：[0.5.9](0.5.9.md) · [0.5.8](0.5.8.md) · [0.5.7](0.5.7.md) · [0.5.6](0.5.6.md) · [0.5.5](0.5.5.md)
+A version record does not guarantee a published or retained binary download.
+See the [release policy](../linux-packaging-data.md#release-policy) for cadence,
+complete asset acceptance and representative-history retention.
 
-新版本说明只写变化、迁移事项和该版本的验证范围；完整命令输出和逐轮失败记录放入
-[历史目录](../history/README.md)。发布回执集中在对应版本，不复制到其他指南。
+- 0.10: [0.10.8 (source only)](0.10.8.md) · [0.10.7 (source only)](0.10.7.md) · [0.10.5 (source only)](0.10.5.md) · [0.10.4 (source only)](0.10.4.md) · [0.10.3 (source only)](0.10.3.md) · [0.10.1](0.10.1.md) · [0.10.0](0.10.0.md)
+- 0.9: [0.9.9](0.9.9.md) · [0.9.8](0.9.8.md) · [0.9.7](0.9.7.md) · [0.9.6](0.9.6.md) · [0.9.5](0.9.5.md) · [0.9.4](0.9.4.md) · [0.9.3](0.9.3.md) · [0.9.2](0.9.2.md) · [0.9.1](0.9.1.md) · [0.9.0](0.9.0.md)
+- 0.8: [0.8.9](0.8.9.md) · [0.8.8](0.8.8.md) · [0.8.7](0.8.7.md) · [0.8.6](0.8.6.md) · [0.8.5](0.8.5.md) · [0.8.4](0.8.4.md) · [0.8.3](0.8.3.md) · [0.8.2](0.8.2.md) · [0.8.1](0.8.1.md) · [0.8.0](0.8.0.md)
+- 0.7: [0.7.5](0.7.5.md) · [0.7.4](0.7.4.md) · [0.7.3](0.7.3.md) · [0.7.2](0.7.2.md) · [0.7.1](0.7.1.md) · [0.7.0](0.7.0.md)
+- 0.6: [0.6.9](0.6.9.md) · [0.6.8](0.6.8.md) · [0.6.7](0.6.7.md) · [0.6.6](0.6.6.md) · [0.6.5](0.6.5.md) · [0.6.4](0.6.4.md) · [0.6.3](0.6.3.md) · [0.6.2](0.6.2.md) · [0.6.1](0.6.1.md) · [0.6.0](0.6.0.md)
+- 0.5: [0.5.9](0.5.9.md) · [0.5.8](0.5.8.md) · [0.5.7](0.5.7.md) · [0.5.6](0.5.6.md) · [0.5.5](0.5.5.md)
+
+New release notes are authored in English and separate changes, migration,
+source preparation and exact publication receipts. Existing notes retain their
+original language and claims. Full logs and failures belong in [history](../history/README.md);
+each publication receipt lives with its version, not duplicated in user guides.

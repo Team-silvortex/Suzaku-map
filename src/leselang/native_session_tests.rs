@@ -1,0 +1,471 @@
+use super::*;
+use crate::ime::companion::NativeCandidate;
+use serde_json::json;
+use std::{
+    io::{Read, Write},
+    os::unix::net::UnixListener,
+    sync::atomic::AtomicU64,
+};
+
+fn frame() -> NativeComposition {
+    NativeComposition {
+        host: "b59c20b6-82a7-44a7-87c9-7254f9cfc5de".into(),
+        context: 12,
+        revision: 41,
+        focused: true,
+        private: false,
+        cursor: None,
+        language: "en".into(),
+        seed: "hel".into(),
+        selected: 0,
+        candidates: ["hello", "help"]
+            .map(|text| NativeCandidate {
+                text: text.into(),
+                label: text.into(),
+                ..Default::default()
+            })
+            .into(),
+    }
+}
+
+fn grants() -> Vec<String> {
+    vec!["suzaku.read".into(), "suzaku.edit".into()]
+}
+
+fn error<T>(result: Result<T, &'static str>) -> &'static str {
+    match result {
+        Ok(_) => panic!("expected rejection"),
+        Err(code) => code,
+    }
+}
+
+fn finish(session: &mut NativeSession) -> Result<NativeEditReceipt, &'static str> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match session.poll() {
+            Ok(Some(receipt)) => return Ok(receipt),
+            Err(code) if !session.is_pending() => return Err(code),
+            _ => {}
+        }
+        assert!(Instant::now() < deadline, "owned worker must finish");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+struct Endpoint {
+    directory: PathBuf,
+    path: PathBuf,
+    listener: UnixListener,
+}
+
+impl Endpoint {
+    fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let directory = std::env::temp_dir().join(format!(
+            "suzaku-lese-session-{}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("host.sock");
+        let listener = match UnixListener::bind(&path) {
+            Ok(listener) => listener,
+            Err(error) => {
+                // A restricted environment may deny bind. Do not leave the
+                // newly created empty fixture directory behind on that path.
+                std::fs::remove_dir(&directory).unwrap();
+                panic!("fixture bind failed: {error}");
+            }
+        };
+        listener.set_nonblocking(true).unwrap();
+        Self {
+            directory,
+            path,
+            listener,
+        }
+    }
+
+    fn accept(&self) -> std::os::unix::net::UnixStream {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            match self.listener.accept() {
+                Ok((stream, _)) => {
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    return stream;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "owned endpoint must receive");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => panic!("fixture accept failed: {error}"),
+            }
+        }
+    }
+
+    fn assert_no_connection(&self) {
+        assert_eq!(
+            self.listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+}
+
+impl Drop for Endpoint {
+    fn drop(&mut self) {
+        std::fs::remove_file(&self.path).unwrap();
+        std::fs::remove_dir(&self.directory).unwrap();
+    }
+}
+
+#[test]
+fn reads_and_rejections_never_connect_or_infer_grants() {
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    let mut denied = NativeSession::new_at(&endpoint.path, &initial, &[]).unwrap();
+    assert_eq!(
+        error(denied.dispatch("suzaku.seed.read", &json!({}), &initial)),
+        "capability_denied"
+    );
+    assert!(!denied.is_pending());
+    let mut session = NativeSession::new_at(&endpoint.path, &initial, &grants()).unwrap();
+    match session
+        .dispatch("suzaku.seed.read", &json!({}), &initial)
+        .unwrap()
+    {
+        NativeDispatch::Read(value) => assert_eq!(value, "hel"),
+        NativeDispatch::Queued => panic!("reads do not queue"),
+    }
+    assert_eq!(
+        error(session.dispatch("suzaku.commit", &json!({}), &initial)),
+        "unknown_operation"
+    );
+    assert_eq!(
+        error(NativeSession::new_at(
+            Path::new("host.sock"),
+            &initial,
+            &grants()
+        )),
+        "native_socket_path_not_absolute"
+    );
+    assert!(session.poll().unwrap().is_none());
+    drop(session);
+    drop(denied);
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn native_lese_edit_runs_once_in_background_and_accepts_the_same_connection_receipt() {
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    let mut updated = initial.clone();
+    updated.revision += 1;
+    updated.seed = "hel界😀 ".into();
+    updated.candidates.clear();
+    let mut session = NativeSession::new_at(&endpoint.path, &initial, &grants()).unwrap();
+    let (seen, requests) = mpsc::sync_channel(1);
+    let (release, wait) = mpsc::sync_channel(1);
+    std::thread::scope(|scope| {
+        let server_endpoint = &endpoint;
+        let server_result = &updated;
+        let server = scope.spawn(move || {
+            let mut peer = server_endpoint.accept();
+            let mut command = String::new();
+            peer.read_to_string(&mut command).unwrap();
+            seen.send(command).unwrap();
+            wait.recv_timeout(Duration::from_secs(2)).unwrap();
+            for chunk in format!("1{}\n", server_result.to_json())
+                .as_bytes()
+                .chunks(7)
+            {
+                peer.write_all(chunk).unwrap();
+            }
+        });
+        assert!(matches!(
+            session
+                .dispatch(
+                    "suzaku.draft.append",
+                    &json!({"text":"界😀 ", "revision":"41"}),
+                    &initial
+                )
+                .unwrap(),
+            NativeDispatch::Queued
+        ));
+        assert_eq!(
+            requests.recv_timeout(Duration::from_secs(2)).unwrap(),
+            format!("J{} 12 41 Thel界😀 ", initial.host)
+        );
+        assert!(
+            session.poll().unwrap().is_none(),
+            "dispatch never waits for ACK"
+        );
+        assert_eq!(
+            error(session.dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)),
+            "native_operation_pending"
+        );
+        release.send(()).unwrap();
+        let receipt = finish(&mut session).unwrap();
+        assert_eq!(receipt.result, "42");
+        assert_eq!(receipt.frame, updated);
+        assert!(!session.is_uncertain());
+        server.join().unwrap();
+    });
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn revoke_before_transport_prevents_a_connection_and_regrant_cannot_revive_the_job() {
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    let (entered, started) = mpsc::sync_channel(1);
+    let (release, wait) = mpsc::sync_channel(1);
+    let mut session = NativeSession::with_executor(
+        &endpoint.path,
+        &initial,
+        &grants(),
+        move |path, origin, operation, cancel, until| {
+            entered.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(2)).unwrap();
+            crate::platform::linux_ime_sync::send_native_edit_before(
+                path, origin, operation, cancel, until,
+            )
+        },
+    )
+    .unwrap();
+    session
+        .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)
+        .unwrap();
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    session.set_grants(&[]).unwrap();
+    session.set_grants(&grants()).unwrap();
+    assert!(session.is_uncertain());
+    assert_eq!(error(session.rebind(&initial)), "native_operation_pending");
+    release.send(()).unwrap();
+    assert_eq!(error(finish(&mut session)), "native_edit_unconfirmed");
+    session.rebind(&initial).unwrap();
+    assert!(!session.is_uncertain());
+    drop(session);
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn revocation_or_owner_boundary_after_send_discards_even_a_valid_late_receipt() {
+    for boundary in ["revoke", "focus", "private", "context", "disconnect"] {
+        let endpoint = Endpoint::new();
+        let initial = frame();
+        let (sent, observed) = mpsc::sync_channel(1);
+        let (release, wait) = mpsc::sync_channel(1);
+        let mut session = NativeSession::with_executor(
+            &endpoint.path,
+            &initial,
+            &grants(),
+            move |_, origin, _, _, _| {
+                sent.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(2)).unwrap();
+                let mut receipt = origin.clone();
+                receipt.seed.clear();
+                receipt.candidates.clear();
+                receipt.revision += 1;
+                Ok(receipt)
+            },
+        )
+        .unwrap();
+        session
+            .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)
+            .unwrap();
+        observed.recv_timeout(Duration::from_secs(2)).unwrap();
+        match boundary {
+            "revoke" => session.set_grants(&[]).unwrap(),
+            "disconnect" => session.cancel(),
+            _ => {
+                let mut changed = initial.clone();
+                match boundary {
+                    "focus" => changed.focused = false,
+                    "private" => changed.private = true,
+                    _ => changed.context += 1,
+                }
+                assert!(session.observe_frame(&changed).is_err());
+            }
+        }
+        release.send(()).unwrap();
+        assert_eq!(error(finish(&mut session)), "native_edit_unconfirmed");
+        assert!(session.is_uncertain());
+        assert_eq!(
+            error(session.dispatch("suzaku.seed.read", &json!({}), &initial)),
+            "native_execution_uncertain"
+        );
+        endpoint.assert_no_connection();
+    }
+}
+
+#[test]
+fn queue_deadline_is_original_and_expired_edits_never_execute() {
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    let executed = Arc::new(AtomicBool::new(false));
+    let executed_copy = Arc::clone(&executed);
+    let mut session =
+        NativeSession::with_executor(&endpoint.path, &initial, &grants(), move |_, _, _, _, _| {
+            executed_copy.store(true, Ordering::Release);
+            Err("must not execute expired job".into())
+        })
+        .unwrap();
+    assert_eq!(
+        error(session.dispatch_before(
+            "suzaku.draft.clear",
+            &json!({"revision":"41"}),
+            &initial,
+            Instant::now()
+        )),
+        "native_edit_unconfirmed"
+    );
+    assert!(!session.is_pending());
+    assert!(session.is_uncertain());
+    assert!(!executed.load(Ordering::Acquire));
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn owner_acceptance_after_the_absolute_deadline_is_not_success_or_no_execution() {
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    let (entered, started) = mpsc::sync_channel(1);
+    let (release, wait) = mpsc::sync_channel(1);
+    let mut session = NativeSession::with_executor(
+        &endpoint.path,
+        &initial,
+        &grants(),
+        move |_, origin, _, _, _| {
+            entered.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(2)).unwrap();
+            let mut receipt = origin.clone();
+            receipt.seed.clear();
+            receipt.candidates.clear();
+            receipt.revision += 1;
+            Ok(receipt)
+        },
+    )
+    .unwrap();
+    session
+        .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)
+        .unwrap();
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    // Deterministically expire the owner barrier, without a timing-sensitive
+    // sleep or increasing the real deadline to accommodate a slow fixture.
+    session.pending.as_mut().unwrap().until = Instant::now();
+    assert_eq!(error(session.poll()), "native_edit_unconfirmed");
+    assert!(
+        session.is_pending(),
+        "still drain the worker before recovery"
+    );
+    release.send(()).unwrap();
+    assert_eq!(error(finish(&mut session)), "native_edit_unconfirmed");
+    assert!(session.is_uncertain());
+}
+
+#[test]
+fn legacy_boolean_ack_and_disconnected_hosts_fail_closed_without_fallback_or_retry() {
+    for response in [b"1".as_slice(), b"0".as_slice(), b"".as_slice()] {
+        let endpoint = Endpoint::new();
+        let initial = frame();
+        let mut session = NativeSession::new_at(&endpoint.path, &initial, &grants()).unwrap();
+        std::thread::scope(|scope| {
+            let server = scope.spawn(|| {
+                let mut peer = endpoint.accept();
+                let mut request = String::new();
+                peer.read_to_string(&mut request).unwrap();
+                assert_eq!(request, format!("J{} 12 41 X", initial.host));
+                peer.write_all(response).unwrap();
+            });
+            session
+                .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)
+                .unwrap();
+            assert_eq!(error(finish(&mut session)), "native_edit_unconfirmed");
+            server.join().unwrap();
+        });
+        assert!(session.is_uncertain());
+        endpoint.assert_no_connection();
+    }
+}
+
+#[test]
+fn drop_cancels_an_active_lease_and_joins_its_only_worker() {
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    let (entered, started) = mpsc::sync_channel(1);
+    let finished = Arc::new(AtomicBool::new(false));
+    let finished_copy = Arc::clone(&finished);
+    let mut session = NativeSession::with_executor(
+        &endpoint.path,
+        &initial,
+        &grants(),
+        move |_, _, _, cancel, _| {
+            entered.send(()).unwrap();
+            let bound = Instant::now() + Duration::from_secs(2);
+            while !cancel.load(Ordering::Acquire) {
+                assert!(
+                    Instant::now() < bound,
+                    "Drop must cancel the execution lease"
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            finished_copy.store(true, Ordering::Release);
+            Err("synthetic cancelled transport".into())
+        },
+    )
+    .unwrap();
+    session
+        .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)
+        .unwrap();
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    drop(session);
+    assert!(finished.load(Ordering::Acquire));
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn completion_tickets_cannot_clear_another_pending_edit() {
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    let (entered, started) = mpsc::sync_channel(1);
+    let (release, wait) = mpsc::sync_channel(1);
+    let mut session = NativeSession::with_executor(
+        &endpoint.path,
+        &initial,
+        &grants(),
+        move |_, origin, _, _, _| {
+            entered.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(2)).unwrap();
+            let mut receipt = origin.clone();
+            receipt.seed.clear();
+            receipt.candidates.clear();
+            receipt.revision += 1;
+            Ok(receipt)
+        },
+    )
+    .unwrap();
+    session
+        .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)
+        .unwrap();
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    session.pending.as_mut().unwrap().ticket += 1;
+    release.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match session.poll() {
+            Err("native_completion_mismatch") => break,
+            Ok(None) => {}
+            _ => panic!("mismatched ticket cannot publish success"),
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(session.is_pending());
+    assert!(session.is_uncertain());
+    assert_eq!(error(session.rebind(&initial)), "native_operation_pending");
+}

@@ -972,6 +972,23 @@ static void suzaku_ibus_ipc_dispatch(SuzakuIpcClient *client) {
     gboolean delivered = FALSE;
     if (bytes_read > 0 && request[0] == 'V') {
         delivered = suzaku_presentation_request(request, bytes_read);
+    } else if (bytes_read > 1 && bytes_read <= SUZAKU_COMPANION_OWNED_MAX_REQUEST &&
+        request[0] == 'J' && client->context == suzaku_companion_context &&
+        g_utf8_validate(request, (gssize)bytes_read, NULL)) {
+        delivered = suzaku_companion_owned_action(request + 1);
+        /* Freeze the resulting frame synchronously on the owning IBus thread.
+         * Its bounded output is written asynchronously by the existing IPC
+         * writer, never assembled from a later subscription notification. */
+        char *frame = delivered ? suzaku_companion_snapshot() : NULL;
+        if (frame != NULL) {
+            gchar *response = g_strconcat("1", frame, NULL);
+            suzaku_ipc_reply(client, response);
+            g_free(response);
+            suzaku_host_ime_free_utf8(frame);
+        } else {
+            suzaku_ipc_reply(client, "0");
+        }
+        return;
     } else if (bytes_read > 1 && bytes_read < 128 && request[0] == 'E' &&
         client->context == suzaku_companion_context &&
         g_utf8_validate(request, (gssize)bytes_read, NULL)) {

@@ -1,323 +1,287 @@
-# Suzaku 功能网络与成熟度索引
+# Functional network and maturity index
 
-这里用于定位功能的状态拥有者、实现路径和验证入口；完整评分与证据以
-[functional-tensor.json](functional-tensor.json) 为准。模块依赖详见
-[架构手册](development/architecture.md)，运行验证见[测试手册](development/testing.md)。
+English source · [简体中文参考](zh-CN/functional-network.md)
 
-最新代表版本的交付记录见 [0.10.6 发布说明](releases/0.10.6.md)。
-逐批词库扩充、旧测试结果和早期网络快照已归入
-[重整前完整记录](history/2026-10/pre-reorganization/functional-network.md)，不作为当前状态说明。
-文档整理前的快照及全部原始证据保存在[历史张量](history/2026-10/pre-reorganization/functional-tensor.json)。
-八语界面行为见[界面语言](interface-languages.md)，对应回归范围见
-[界面完善记录](history/2026-10/interface-localization.md)与
-[输入法错误提示记录](history/2026-10/interface-diagnostics.md)，以及
-[提示可用性记录](history/2026-10/feedback-usability.md)与
-[报告详情记录](history/2026-10/report-details.md)。扩充译文和自动化覆盖不自动提高成熟度评分。
+Use this index to find the owner, implementation, and verification entry point for a capability. [functional-tensor.json](functional-tensor.json) holds the complete maturity coordinates and recorded evidence. The [architecture guide](development/architecture.md) explains module boundaries, and the [testing guide](development/testing.md) explains runtime checks.
 
-## 当前能力索引
+This English guide provides the canonical interpretation of the network. The tensor retains legacy-language labels and evidence strings for traceability; stable A, F, and implementation IDs connect it to the English descriptions here. Translation does not change scores or historical evidence.
 
-当前数据包含 **10 个架构域、70 个功能、50 个实现切片、80 条有效关联**，
-每条关联有四个评分槽位，展开为 **320 条 COO 记录**，不是 320 个独立功能。
-功能 F 编号保持稳定；同一功能可以由多个架构和实现共同承担。
+The latest representative published delivery is [0.10.6](releases/0.10.6.md). Current source is [0.10.8, build 58](releases/0.10.8.md), including LeseLang, local assistant and platform preparation plus English-default documentation. Batch lexicon changes, older test results, and early network snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
 
-### 四个轴如何读
+See [interface languages](interface-languages.md) for eight-language UI behavior. Historical coverage is recorded in [localization](history/2026-10/interface-localization.md), [input diagnostics](history/2026-10/interface-diagnostics.md), [feedback usability](history/2026-10/feedback-usability.md), and [report details](history/2026-10/report-details.md). More translations or automation do not automatically raise maturity scores.
 
-`T[a, f, i, m] = 0..4 | null`：架构、功能、实现、成熟度维度。
-JSON 按 `(a,f,i)` 分组，`m=[I,T,V,O]`；实现记录平台范围、源码和测试，关联记录限制与证据。
+## Current capability index
 
-| 维度 | 评估对象 | 读取边界 |
+The tensor contains 10 architecture domains, 70 features, 50 implementation slices, and 80 populated associations. Each association has four maturity slots, producing 320 COO records, not 320 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature.
+
+### Reading the four axes
+
+`T[a, f, i, m] = 0..4 | null` indexes architecture, feature, implementation, and maturity dimension. JSON groups records by `(a,f,i)` with `m=[I,T,V,O]`. Implementations identify platform scope, source, and tests; associations carry limitations and evidence.
+
+| Dimension | Assessment | Interpretation |
 | --- | --- | --- |
-| I 实现闭环 | 接口、真实路径和失败处理是否接通 | 源码闭环不等于完整产品验收 |
-| T 自动化回归 | 从静态/单元入口到专项执行记录 | 历史运行只覆盖其时间、代码与测试范围 |
-| V 真实环境验收 | 平台、应用、设备及长期使用 | 当前各格为 `null`，不能从隔离测试推断真人验收 |
-| O 交付准备度 | 构建、维护、产物及升级回退 | 精确版本回执另列，不自动覆盖所有实现切片 |
+| I Implementation | Connected interfaces, real paths, and failure handling | A source-level path is not complete product acceptance |
+| T Automated regression | Static/unit entry points through recorded focused runs | A past run covers its date, code, and test scope only |
+| V Real environment acceptance | Platforms, applications, devices, and sustained use | All current cells are `null`; isolated tests do not establish user acceptance |
+| O Delivery readiness | Build, maintenance, artifacts, upgrade, and rollback | Exact-version receipts do not automatically cover every implementation slice |
 
-评分是人工序数评估，不是概率或完成百分比；不取平均，也不用 I/T 抵消 V/O 缺口。
-缺失坐标表示未枚举或不适用，不能补 0；已有坐标的 `null` 表示未知，不是失败。
-`parents` 表示功能拆分，不是调用次序。schema v1 尚不能验证精确快照验收，
-因此禁止 I4、T4、V>0、O≥3；发布完成也不会自动提高评分。
+Scores are human ordinal assessments, not probabilities or completion percentages. Do not average them or use I/T to offset V/O gaps. Missing coordinates mean unlisted or inapplicable, not zero. `null` at an existing coordinate means unknown, not failure. `parents` describes feature decomposition, not execution order. Schema v1 cannot validate exact-snapshot acceptance and therefore forbids I4, T4, V>0, and O≥3. Publishing a release does not raise scores automatically.
 
-### 架构切片
+### Architecture slices
 
-| 架构 | 责任 | 典型功能 |
+| Architecture | Responsibility | Typical features |
 | --- | --- | --- |
-| A01 Linux 原生输入与宿主 | 事件、用途分流、草稿、提交与宿主确认 | F08–F15、F42、F69 |
-| A02 引擎、状态与候选策略 | 组合、混排、预算、偏好、快捷键 | F20–F21、F65–F66、F68–F69 |
-| A03 语言与离线词库 | EN/ZH/JA、有界长稿、词库与扩展包 | F15–F19、F57–F59、F64、F67 |
-| A04 模型与异步任务 | 配置/授权、发现、取消、校验与回退 | F22–F28、F34 |
-| A05 IPC 与伴随一致性 | 快照、动作、ACK、目标版本与显示租约 | F14、F29–F30、F65 |
-| A06 面板交互与工具 | 独立编辑、手写、语音与回填、LeseLang 离线脚本 | F31–F35、F70 |
-| A07 呈现、窗口与本地化 | 窗口、外观、分页、定位与底部模式 | F05、F13、F36–F41、F60–F62 |
-| A08 配置、数据与持久化 | 异步保存、路径、备份、恢复和锁 | F42–F49 |
-| A09 生命周期、运维与交付 | 单实例、激活/释放、退出、诊断与分发 | F01–F04、F06–F07、F50–F53 |
-| A10 跨平台适配 | IMK、TSF、Android 和自动布局策略 | F54–F56、F63 |
+| A01 Linux native input and host | Events, input-purpose routing, drafts, commits, host confirmation | F08–F15, F42, F69 |
+| A02 Engine, state, and candidate policy | Composition, mixing, budgets, preferences, shortcuts | F20–F21, F65–F66, F68–F69 |
+| A03 Languages and offline lexicons | EN/ZH/JA, bounded long drafts, lexicons, packs | F15–F19, F57–F59, F64, F67 |
+| A04 Models and asynchronous tasks | Configuration/consent, discovery, cancellation, validation, fallback | F22–F28, F34 |
+| A05 IPC and companion consistency | Snapshots, actions, ACKs, target revisions, display leases | F14, F29–F30, F65 |
+| A06 Panel interactions and tools | Standalone editing, handwriting, speech, result adoption, LeseLang workflows | F31–F35, F70 |
+| A07 Presentation, windows, and localization | Windows, appearance, pagination, placement, bottom layout | F05, F13, F36–F41, F60–F62 |
+| A08 Configuration, data, and persistence | Asynchronous saves, paths, backup, restore, locks | F42–F49 |
+| A09 Lifecycle, operations, and delivery | Single instance, activation/release, exit, diagnostics, distribution | F01–F04, F06–F07, F50–F53 |
+| A10 Platform adapters | IMK, TSF, Android, automatic layout policy | F54–F56, F63 |
 
-## 当前 Rust 模块与职责
+<a id="当前-rust-模块与职责"></a>
 
-主程序是单个 Rust crate，不是多库架构；显式 LeseLang 入口可启动独立 evaluator 进程。入口是
-[lib.rs](../src/lib.rs)；早期[概念地图](../src/00-Map.md)不与当前目录逐项对应。
+## Rust modules and ownership
 
-| 模块 | 拥有的责任 | 主要边界 |
+The application is one Rust crate, with an explicit LeseLang entry point that can launch a separate evaluator process. [lib.rs](../src/lib.rs) is the library entry. The early [concept map](../src/00-Map.md) does not map one-to-one onto the current tree.
+
+| Module | Ownership | Boundary |
 | --- | --- | --- |
-| [ime](../src/ime.rs) | 组合状态、候选、采用/提交、预测 worker 与偏好接线 | 不以候选生成代替系统提交 |
-| [languages](../src/languages/mod.rs) | 三语解码、词句补全与局部长稿 | 使用冻结词库，不拥有 HTTP 模型实现 |
-| [lexicon](../src/lexicon.rs) / [packs](../src/lexicon/packs.rs) | 有序数据契约、包管理与启动快照 | 不执行包代码，不在按键路径读包文件 |
-| [prediction](../src/prediction/mod.rs) | 版本化输入预测、取消与预算协议 | 返回完整草稿替换，不是提交命令 |
-| [model](../src/model.rs) | 本地/云部署、发现、HTTP 提供器 | 直接使用预测协议，prompt/policy 仍含语言策略 |
-| [languages/translation](../src/languages/translation.rs) | 显式翻译协议、worker 与结果校验 | 与输入预测协议分开 |
-| [ime_host](../src/ime_host.rs) | 宿主会话、FFI、装配和 Linux 偏好生命周期 | 其他宿主不自动继承 Linux 验收 |
-| [platform](../src/platform/mod.rs) / [IBus 桥](../src/linux/ibus_engine_bridge.c) | 系统事件、隐私、IPC、输出及平台适配 | 平台实现不是完全可互换的纯接口 |
-| [panel](../src/bin/panel.rs) / [GPU](../src/ime/gpu/mod.rs) | 原生镜像、独立编辑、工具和呈现 | 面板与宿主分别持有引擎状态 |
-| [preferences](../src/preferences.rs) / [data](../src/data.rs) | 频率、文件 worker、配置备份和安全文件操作 | 偏好、个人词包和配置备份是不同数据集合 |
-| [shared_services](../src/shared_services.rs) | 共享云会话的独立内存门禁和既有任务包装 | [接入准备](development/silvortex-service-interface.md)，未接生产登录或模型调用路径 |
-| [leselang](../src/leselang.rs) | 官方 worker v4 的离线标量宿主与独立草稿 | [显式 CLI 接入](development/leselang-integration.md)，不等于真实桌面控制或云模型能力 |
+| [ime](../src/ime.rs) | Composition, candidates, adoption/commit, prediction worker, preference wiring | Generating a candidate does not commit to the system |
+| [languages](../src/languages/mod.rs) | Three-language decoding, word/phrase completion, local long drafts | Uses frozen lexicons; does not own HTTP model implementation |
+| [lexicon](../src/lexicon.rs) / [packs](../src/lexicon/packs.rs) | Ordered data, pack management, startup snapshots | No executable packs or pack I/O on the key path |
+| [prediction](../src/prediction/mod.rs) | Versioned predictions, cancellation, budgets | Returns complete draft replacements, not commit commands |
+| [model](../src/model.rs) | Local/cloud deployment, discovery, HTTP providers | Uses the prediction protocol; prompts/policies retain language rules |
+| [translation](../src/languages/translation.rs) | Explicit translation protocol, worker, output validation | Separate from input prediction |
+| [ime_host](../src/ime_host.rs) | Host sessions, FFI, assembly, Linux preference lifecycle | Other hosts do not inherit Linux acceptance |
+| [platform](../src/platform/mod.rs) / [IBus bridge](../src/linux/ibus_engine_bridge.c) | System events, privacy, IPC, output, adapters | Platform implementations are not fully interchangeable |
+| [panel](../src/bin/panel.rs) / [GPU](../src/ime/gpu/mod.rs) | Native mirror, standalone editing, tools, presentation | Panel and host have separate engine instances |
+| [preferences](../src/preferences.rs) / [data](../src/data.rs) | Frequency, file worker, configuration backup, safe file operations | Preferences, personal packs, and backups are distinct data sets |
+| [shared_services](../src/shared_services.rs) | In-memory cloud session gate and task wrappers | [Preparation](development/silvortex-service-interface.md), with no production login or task-provider wiring |
+| [leselang](../src/leselang.rs) | Official worker v4 scalar host, isolated drafts, typed native bridge | [Explicit integration](development/leselang-integration.md); CLI scripts stay isolated, and panel commands require a one-time native grant |
 
-模型规范入口为 `suzaku_map::model`；旧 `languages::model` 仅公开转导出，
-私有 [model/legacy.rs](../src/model/legacy.rs) 承担旧联想接口与英文工厂兼容。
-`model/translation.rs` 是 `TranslationProvider` 的 HTTP 实现；
-共享部署不表示预测和翻译共用一种任务协议。
-云端配置的离线预检、临时单次测试与显式协议配置档见[模型服务](model-providers.md)；
-一次官方英文请求的范围与延迟记录见[接口验证](history/2026-11/model-api-configuration.md)，
-不代表默认实时输入预算或日常宿主已验收。
-设置中的“配置路径与指南”与 `model guide` 共用八语只读指引；`model paths` 不读文件，
-只有显式 `model check --credentials` 检查当前进程的凭据格式，不检查宿主或自动读取钥匙串。
-`model setup` 提供离线终端逐项配置，预览后明确保存并拒绝覆盖并发修改；不自动授予云端授权、
-读取密钥或测试服务。它不替代宿主凭据注入和托盘重载，也不是图形字段编辑器。
-显式低推理档与 Sol/Astra 三语候选链实测见同一接口验证记录。后续窄修覆盖无类型日语名词
-扩展分类及在途云请求取消；不把 5000 ms 预算内的单样例通过当作默认实时体验或通用质量验收。
-独立面板标题反馈读取自身预测状态，失败而候选未变也重绘；IBus 托盘仅展示按需读取的宿主快照，
-不把本地同文加权称为新 AI 候选，也不把私密上下文的 Disabled 说成等待输入。
-独立面板的模型候选刷新会作废旧画面；数字采用和 Enter 发送须等待有效呈现，不排队重放。
-Enter 优先尊重明确选中项，未选择仍用主候选；外部发送失败保稿，不回退改发首项。
-独立面板的 D/R 信号调试同步候选与呈现，不重播草稿或取消翻译；重复已校准信号保持状态，
-原生输入上下文不发替换命令。首次校准与活动插件变更仍须刷新，不按快照相等猜测无操作。
+`suzaku_map::model` is the canonical model API. `languages::model` is a compatibility re-export; private [model/legacy.rs](../src/model/legacy.rs) supports the old association interface and English factory. `model/translation.rs` implements HTTP translation. Shared deployment does not merge the prediction and translation task contracts.
 
-离线包入口仍为 `lexicon::packs`：私有 `format` 校验数据，`catalog` 合并目录，
-`store` 管注册表事务，`runtime` 冻结进程快照。
-当前可选目录为 **25 包（EN 8 / ZH 8 / JA 9）**；最多安装 **16 包**，禁用仍占名额。
-浏览不等于安装；宿主和面板分别正常重启后读取变更，不支持热加载。
-包契约与制包步骤见[离线包说明](../data/offline-packs/README.md)和 [SDK](../sdk/offline-packs/README.md)。
+[Model services](model-providers.md) covers offline cloud preflight, explicit one-shot requests, and protocol profiles. The [API configuration record](history/2026-11/model-api-configuration.md) records an official English request, its scope and latency, explicit low-reasoning profiles, and Sol/Astra three-language checks. A sample within a 5000 ms budget does not establish default interactive latency, general quality, or everyday host acceptance. Later narrow fixes cover untyped Japanese noun extensions and in-flight cloud cancellation.
 
-[Cargo features](../Cargo.toml) 目前是 `default = []`、`linux-ibus → gpu`，
-[build.rs](../build.rs) 还编译平台桥。共享库与离线工具可用 `--no-default-features` 构建，
-字体、主题及语音状态不依赖渲染器，GPU 原类型路径保留兼容重导出。
-CI 保留 `--all-features` 门禁，并额外检查无 GPU 组合；它不替代原生平台运行验收，
-也不表示已经拆成独立 crate。
+Settings guidance and `model guide` share eight-language read-only instructions. `model paths` reads no files. Only explicit `model check --credentials` checks current-process credential format; it does not inspect host credentials or keyrings. `model setup` provides offline terminal configuration, previews before explicit save, and rejects concurrent changes. It grants no consent, reads no secret values, and calls no service. Host credential injection and tray reload remain separate; this is not a graphical field editor.
 
-## 运行时路由
+Standalone-panel model status comes from its own prediction state and redraws after failures even if candidates stay the same. The IBus tray shows host snapshots on demand. Local reweighting of the same text is not a new AI result, and private-context Disabled is not Waiting for input. Model refresh invalidates old panel presentation; numeric adoption and Enter wait for valid rendering and do not queue replay. Enter uses an explicit selection when present, otherwise the primary candidate. Failed sends preserve the draft rather than sending a different candidate.
 
-核心闭环是输入事件 → 连续草稿 → 本地候选 → 可选模型补充 → 采用后继续写或明确提交。
-本地候选同步生成，不等网络失败才加载；模型结果须通过请求关联、取消、保护文本和预算检查。
-原生草稿归宿主，独立草稿归面板；显示租约只协调候选呈现，不转移草稿所有权。
+Standalone-panel D/R debug signals synchronize candidates and presentation without replaying drafts or cancelling translation. Repeated calibrated signals preserve state; native contexts receive no replacement. Initial calibration and active-plugin changes still require refresh rather than inferring no change from equal snapshots.
 
-实线表示实现中的逻辑路径，虚线表示可选模型请求，不是完整调用图。
-[独立图源](functional-network.mmd)与下图保持一致。
+Offline packs remain under `lexicon::packs`: `format` validates, `catalog` merges, `store` manages registry transactions, and `runtime` freezes process snapshots. The optional catalog has 25 packs: EN 8, ZH 8, JA 9. At most 16 may be installed, including disabled packs. Browsing is not installation. Host and panel each require a normal restart to load changes. See [offline packs](../data/offline-packs/README.md) and the [SDK](../sdk/offline-packs/README.md).
+
+[Cargo features](../Cargo.toml) use `default = []` and `linux-ibus → gpu`; [build.rs](../build.rs) compiles platform bridges. The library and offline tools support `--no-default-features`. Shared font, theme, and speech state do not depend on rendering, with compatible GPU re-exports. CI retains `--all-features` gates and additionally checks GPU-free builds. This does not establish native runtime acceptance or a split into independent crates.
+
+## Runtime routes
+
+The main cycle is input events → continuous draft → local candidates → optional model additions → adopt and continue, or explicitly commit. Local candidates are synchronous, not loaded only after network failure. Model results must pass request correlation, cancellation, protected-text, and budget checks. The host owns native drafts; the panel owns standalone drafts. Display leases coordinate presentation without transferring draft ownership.
+
+Solid edges show implemented logical routes; dashed edges show optional model requests. This is not a complete call graph. The [standalone graph](functional-network.mmd) is identical to the embedded graph. LeseLang and platform-preview boundaries are described separately above and in their guides.
 
 ```mermaid
 flowchart TB
-    APP["目标应用 / 实体键盘"]
-    INPUT["IBus 宿主：事件、隐私门控、连续草稿"]
-    CORE["宿主引擎：中英日插件、词句候选、排序"]
-    PREF["F66 内存偏好：有界指纹频率与衰减"]
-    PREFIO["F69 Linux 宿主：后台偏好存储与清除确认"]
-    PREFFILE["本机偏好文件：指纹、计数与 key；仍属敏感数据"]
-    CAND["IBus 候选区草稿与候选条"]
-    IPC["本用户 Unix 通道：快照、动作、确认"]
-    PANEL["浮动面板 / 屏幕键盘 / 悬浮球"]
-    LOCAL["面板独立编辑：另一引擎实例与候选"]
-    TOOLS["翻译 / 有限手写 / 模拟语音"]
-    MODEL["可选 HTTP 模型适配：本地或已授权云端"]
-    TRAY["托盘 / 生命周期控制器"]
-    SERVICE["已注册的用户服务"]
-    IMESET["输入语言与模型设置"]
-    UISET["外观、交互与界面语言设置"]
-    DATA["配置备份 / 预览恢复"]
-    PACKAGE["Linux 分发包：只提供程序文件"]
-    PACKSDK["25 个可选语言/主题包 + 纯数据制包 SDK"]
-    PACKSTORE["离线包 CLI：校验、启停、原子注册表"]
-    PACKSNAP["启动冻结词表：内置 + 有界扩展；坏包隔离"]
-    LONG["F64 中英局部长稿：精确保留字面前缀"]
-    BUDGET["F65 候选真实列表：单项 / 整帧字节预算"]
-    LEASE["F29 已绘制版本租约；失效恢复系统候选"]
-    PAGING["F60 自绘六槽分页与完整候选操作"]
-    PLACE["F61 光标定位 / F62 底部覆盖布局"]
-    AUTO["F63 启动平台探测；显式选择优先"]
+    APP["Target application / physical keyboard"]
+    INPUT["IBus host: events, privacy gate, continuous draft"]
+    CORE["Host engine: EN/ZH/JA plugins, word and phrase candidates, ranking"]
+    PREF["F66 Memory preferences: bounded fingerprint frequency and decay"]
+    PREFIO["F69 Linux host: background preference storage and clear confirmation"]
+    PREFFILE["Local preference file: fingerprints, counts, key; sensitive data"]
+    CAND["IBus preedit and candidate bar"]
+    IPC["Per-user Unix channel: snapshots, actions, acknowledgments"]
+    PANEL["Floating panel / on-screen keyboard / floating ball"]
+    LOCAL["Standalone panel editing: separate engine and candidates"]
+    TOOLS["Translation / limited handwriting / simulated speech"]
+    MODEL["Optional HTTP provider: local or explicitly authorized cloud"]
+    TRAY["Tray / lifecycle controller"]
+    SERVICE["Registered user service"]
+    IMESET["Input language and model settings"]
+    UISET["Appearance, interaction, and interface language settings"]
+    DATA["Configuration backup / restore preview"]
+    PACKAGE["Linux package: program files only"]
+    PACKSDK["25 optional language/topic packs and data-only SDK"]
+    PACKSTORE["Pack CLI: validation, enable/disable, atomic registry"]
+    PACKSNAP["Frozen startup lexicon: built-ins and bounded extensions; bad packs isolated"]
+    LONG["F64 Local EN/ZH long-draft completion: exact literal prefix"]
+    BUDGET["F65 Actual candidate list: per-item and whole-frame byte budgets"]
+    LEASE["F29 Rendered revision lease; expiry restores system candidates"]
+    PAGING["F60 Custom six-slot paging and full candidate actions"]
+    PLACE["F61 Caret placement / F62 bottom overlay layout"]
+    AUTO["F63 Startup platform detection; explicit choice takes priority"]
 
-    APP -->|输入事件| INPUT
-    INPUT -->|当前草稿| CORE
-    CORE -->|已确认且保留的选择| PREF
-    PREF -->|只给现有候选加权；隐私字段禁用| CORE
-    PREF -->|有界快照；后台保存| PREFIO
-    PREFIO -->|启动恢复 / 内存清除| PREF
-    PREFIO -->|异步原子保存 / 文件清除| PREFFILE
-    PREFFILE -->|有界读取；错误回退内存| PREFIO
-    INPUT -->|启动、退出与状态确认| PREFIO
-    TRAY -->|请求清除；完成 ACK 后确认| PREFIO
-    CORE -->|候选与选中状态| CAND
-    CORE -->|超过短稿窗口| LONG
-    LONG -->|安全尾部生成后拼回前缀| CORE
-    CORE -->|本地与模型偏好排序后| BUDGET
-    BUDGET -->|真实列表与完整载荷一致| IPC
-    CAND -->|采用后继续写| INPUT
-    CAND -->|回车或主按钮点击请求提交| INPUT
-    INPUT -->|明确提交完整载荷| APP
-    INPUT -->|当前公开快照| IPC
-    IPC -->|镜像| PANEL
-    PANEL -->|实际绘制的版本| LEASE
-    LEASE -->|仅展示互斥，不改草稿| CAND
-    PANEL -->|当前页与忙态| PAGING
-    PAGING -->|页内映射到带版本的真实索引| IPC
-    IPC -->|公开光标矩形，不读周边文本| PLACE
-    AUTO -->|跟随或底部的默认建议| PLACE
-    UISET -->|手动布局覆盖| PLACE
-    PLACE -->|窗口几何，不是输入状态| PANEL
-    PANEL -->|带版本的动作或独立文本发送| IPC
-    IPC -->|校验后执行并确认| INPUT
-    PANEL -->|进入独立编辑| LOCAL
-    LOCAL -->|确认目标后发送候选| IPC
-    PANEL -->|显式使用工具| TOOLS
-    TOOLS -->|回填草稿而非自动提交| PANEL
-    CORE -.->|PredictionProvider：启用预测| MODEL
-    LOCAL -.->|PredictionProvider：启用预测| MODEL
-    TOOLS -.->|TranslationProvider：显式翻译| MODEL
-    PANEL -->|启动与退出事件| TRAY
-    TRAY -->|启动就绪 / 安全停止| SERVICE
-    SERVICE -->|运行宿主| INPUT
-    TRAY -->|同总线宿主替换后仅修复空输入源| INPUT
-    TRAY -->|语言或联想设置| IMESET
-    INPUT -->|Ctrl+Shift+Space 中英切换| IMESET
-    IMESET -->|加载 / 异步保存后应用| CORE
-    IMESET -->|模型配置| MODEL
-    IMESET -->|独立编辑配置| LOCAL
-    UISET -->|布局、主题、字体、本地化| PANEL
-    DATA -->|备份 / 显式恢复| IMESET
-    DATA -->|备份 / 显式恢复| UISET
-    PACKAGE -->|提供宿主文件，不自动注册或启动| INPUT
-    PACKAGE -->|提供启动器| PANEL
-    PACKAGE -->|附带 SDK 和示例，不自动安装个人包| PACKSDK
-    PACKSDK -->|用户显式安装| PACKSTORE
-    PACKSTORE -->|下一次启动读取；不是热更新| PACKSNAP
-    PACKSNAP -->|宿主进程快照| CORE
-    PACKSNAP -->|面板进程独立快照| LOCAL
+    APP -->|Input events| INPUT
+    INPUT -->|Current draft| CORE
+    CORE -->|Confirmed retained choices| PREF
+    PREF -->|Reweight existing candidates; disabled in private fields| CORE
+    PREF -->|Bounded snapshot; background save| PREFIO
+    PREFIO -->|Startup restore / memory clear| PREF
+    PREFIO -->|Asynchronous atomic save / file clear| PREFFILE
+    PREFFILE -->|Bounded read; memory fallback on error| PREFIO
+    INPUT -->|Startup, exit, and status confirmation| PREFIO
+    TRAY -->|Request clear; confirm after completion ACK| PREFIO
+    CORE -->|Candidates and selection| CAND
+    CORE -->|Beyond the short-draft window| LONG
+    LONG -->|Generate safe tail and restore prefix| CORE
+    CORE -->|After local/model preference ranking| BUDGET
+    BUDGET -->|Actual list matches full payloads| IPC
+    CAND -->|Adopt and continue writing| INPUT
+    CAND -->|Enter or primary-button commit request| INPUT
+    INPUT -->|Explicit full-payload commit| APP
+    INPUT -->|Current public snapshot| IPC
+    IPC -->|Mirror| PANEL
+    PANEL -->|Actually rendered revision| LEASE
+    LEASE -->|Coordinate display only; no draft change| CAND
+    PANEL -->|Current page and busy state| PAGING
+    PAGING -->|Page slot to revision-bound actual index| IPC
+    IPC -->|Public caret rectangle; no surrounding text| PLACE
+    AUTO -->|Default follow-caret or bottom suggestion| PLACE
+    UISET -->|Manual layout override| PLACE
+    PLACE -->|Window geometry, not input state| PANEL
+    PANEL -->|Revision-bound action or standalone text send| IPC
+    IPC -->|Validate, execute, acknowledge| INPUT
+    PANEL -->|Enter standalone editing| LOCAL
+    LOCAL -->|Send candidate after target confirmation| IPC
+    PANEL -->|Explicit tool use| TOOLS
+    TOOLS -->|Return to draft without automatic commit| PANEL
+    CORE -.->|PredictionProvider: enabled prediction| MODEL
+    LOCAL -.->|PredictionProvider: enabled prediction| MODEL
+    TOOLS -.->|TranslationProvider: explicit translation| MODEL
+    PANEL -->|Startup and exit events| TRAY
+    TRAY -->|Ready startup / safe stop| SERVICE
+    SERVICE -->|Run host| INPUT
+    TRAY -->|Repair only empty input source after same-bus host replacement| INPUT
+    TRAY -->|Language or prediction settings| IMESET
+    INPUT -->|Ctrl+Shift+Space EN/ZH switch| IMESET
+    IMESET -->|Load / apply after asynchronous save| CORE
+    IMESET -->|Model configuration| MODEL
+    IMESET -->|Standalone editing configuration| LOCAL
+    UISET -->|Layout, theme, font, localization| PANEL
+    DATA -->|Backup / explicit restore| IMESET
+    DATA -->|Backup / explicit restore| UISET
+    PACKAGE -->|Supply host files without registration or startup| INPUT
+    PACKAGE -->|Supply launcher| PANEL
+    PACKAGE -->|Include SDK/examples; no personal pack installation| PACKSDK
+    PACKSDK -->|Explicit user installation| PACKSTORE
+    PACKSTORE -->|Read at next startup; no hot reload| PACKSNAP
+    PACKSNAP -->|Host process snapshot| CORE
+    PACKSNAP -->|Separate panel process snapshot| LOCAL
 ```
 
-数字选词和 Space 用于采用/继续编辑，Enter 或候选主按钮请求提交；完整文本由宿主发送，
-不能从截断标签重建。动作入队、ACK 或模型返回均不等于目标应用已经保存正文。
-Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感，清除须等完成确认。
+Numeric selection and Space adopt or continue editing. Enter or the primary candidate button requests a commit. The host sends full text, never reconstructed truncated labels. Enqueueing, ACKs, and model results do not establish that the target application saved the text. Linux preference I/O belongs to the host and background worker; fingerprint files containing a key remain sensitive, and clearing requires completion confirmation.
 
-## 功能分组与实现入口
+## Feature groups and implementation entry points
 
-下表完整覆盖 F01–F69。分组用于导航，不是架构轴的一对一划分；
-具体实现范围、各格评分和证据用 `--slice F编号` 查询。
+The table covers F01–F70. Groups are navigation aids, not a one-to-one mapping to the architecture axis. Query `--slice F<number>` for exact implementation scope, scores, and evidence. F70 retains its original isolated-workflow assessment; later native-queue and assistant checks do not automatically expand that recorded score or evidence scope.
 
-| 分组 | 功能 | 实现入口与边界 |
+| Group | Feature | Entry and boundary |
 | --- | --- | --- |
-| 启动与生命周期 | F01 单实例启动 | [instance](../src/bin/panel/instance.rs)；重复启动唤出现有实例 |
-| | F02 宿主服务联动 | [service](../src/bin/panel/input_method_service.rs)；仅管理已注册服务 |
-| | F03 激活并记录原输入法 | [input_method](../src/bin/panel/input_method.rs)；就绪后切换并确认 |
-| | F04 释放并恢复原输入法 | 同上；尊重用户已手动切走的输入法 |
-| | F05 显隐、收球与关闭到托盘 | [windowing](../src/bin/panel/windowing.rs)；隐藏不自动提交 |
-| | F06 安全退出与停止宿主 | [service](../src/bin/panel/input_method_service.rs)；恢复/停止失败须报告 |
-| | F07 分层状态诊断 | [suzaku_tool](../src/bin/suzaku_tool.rs)；注册文件不等于运行就绪 |
-| 原生输入与草稿 | F08 输入事件和用途分流 | [IBus 桥](../src/linux/ibus_engine_bridge.c)；密码等用途绕过组合 |
-| | F09 Compose与死键 | [Compose](../src/linux/ibus_compose.inc.c)；未完成序列不进模型 |
-| | F10 连续原文草稿 | [宿主](../src/ime_host.rs)；空格/标点不隐式提交 |
-| | F11 导航、选择与采用 | [引擎](../src/ime/core_engine.rs)；页内数字选择，字面数字另有入口 |
-| | F12 单步补全撤回与清稿 | [IBus 桥](../src/linux/ibus_engine_bridge.c)；不撤销应用已接收正文 |
-| | F13 完整候选精确提交 | [宿主](../src/ime_host.rs)；装饰与省略标签不进入正文 |
-| | F14 目标、焦点与隐私隔离 | [原生同步](../src/bin/panel/native_sync.rs)；旧动作不跨目标 |
-| 语言与候选 | F15 输入语言注册与切换 | [语言注册](../src/languages/mod.rs)；输入/UI/翻译语言独立 |
-| | F16 英文词前缀补全 | [english](../src/languages/english.rs)；有限词库，保护原文 |
-| | F17 英文下一词与句子续写 | 同上；固定语境不是通用语法分析 |
-| | F18 中文拼音与已转换前缀续写 | [chinese](../src/languages/chinese.rs)；有限拼音词表与续写 |
-| | F19 日文罗马音与假名转换 | [japanese](../src/languages/japanese.rs)；无完整形态分析器 |
-| | F20 词句混排、权重与来源 | [candidate_mix](../src/ime/candidate_mix.rs)；IBus 最多 12 项，每页 6 项 |
-| | F21 信号降级与确认门控 | [core_engine](../src/ime/core_engine.rs)；不表示已接入 XR 设备 |
-| 模型与异步任务 | F22 模型配置和显式云授权 | [model](../src/model.rs)；不暗中切到云端 |
-| | F23 本机模型自动发现 | [runtime](../src/model/runtime.rs)；发现不等于可按期生成 |
-| | F24 模型状态与显式探针 | [模型 CLI](../src/bin/suzaku_tool/model.rs)；区分状态和实际请求 |
-| | F25 显式本地模型预热 | 同上；用户显式触发 |
-| | F26 异步防抖与过期任务取消 | [prediction](../src/ime/prediction.rs)；过期结果不覆盖新稿 |
-| | F27 模型结果验证与候选合并 | [协议](../src/prediction/mod.rs)；结构通过不是语义质量保证 |
-| | F28 模型失败、关闭与隐私回退 | [transport](../src/model/transport.rs)；本地输入继续 |
-| 面板与工具 | F29 原生镜像与系统候选回退 | [显示租约](../src/bin/panel/native_presentation.rs)；失效恢复系统显示 |
-| | F30 屏幕键盘续写与ACK屏障 | [native_typing](../src/bin/panel/native_typing.rs)；等完整宿主结果再续写 |
-| | F31 独立编辑与确认发送 | [controller](../src/bin/panel/controller.rs)；失败保留草稿 |
-| | F32 有限手写与结果回填 | [handwriting](../src/bin/panel/handwriting.rs)；非通用 OCR |
-| | F33 语音工具与转写回填 | [Linux 桥](../src/linux/speech_bridge.c)；Linux 仍为模拟链路 |
-| | F34 八语模型翻译 | [翻译](../src/languages/translation.rs)；需模型，无离线词库翻译 |
-| | F35 工具采用、取消与失效 | [工具控制](../src/bin/panel/translation.rs)；回填不是提交 |
-| 呈现与设置 | F36 内容缩放与窗口适配 | [windowing](../src/bin/panel/windowing.rs)；尺寸与命中同步 |
-| | F37 非功能区拖动与吸边 | [controller](../src/bin/panel/controller.rs)；功能区不做拖拽背景 |
-| | F38 朱雀与其他主题 | [brand](../src/ime/gpu/brand.rs)；不改变输入语言 |
-| | F39 清晰文本与字体回退 | [font_raster](../src/bin/panel/font_raster.rs)；依赖系统字体 |
-| | F40 设置布局与窗口装饰 | [settings_scene](../src/ime/gpu/settings_scene.rs)；保留应用关闭入口 |
-| | F41 八语界面本地化 | [ui](../src/ui.rs)；静态资源，不翻译用户草稿 |
-| | F42 多入口设置同步与确认 | [prediction_settings](../src/bin/panel/prediction_settings.rs)；刷新不是保存 ACK |
-| 数据与恢复 | F43 XDG路径与数据状态 | [paths](../src/data/paths.rs)；不扫描输入数据或模型目录 |
-| | F44 设置保存和模型重载 | [control](../src/ime_host/control.rs)；异步 I/O 后再校验应用 |
-| | F45 白名单配置备份 | [backup](../src/data/backup.rs)；不含正文、权重或密钥值 |
-| | F46 备份验证与恢复预览 | 同上；裸 restore 只预览 |
-| | F47 配置恢复与失败回退 | 同上；双文件不是断电原子事务 |
-| | F48 打开数据目录 | [data](../src/data.rs)；失败返回路径，不重启文件管理器 |
-| | F49 运行锁与维护锁 | [files](../src/data/files.rs)；不夺锁或杀个人进程 |
-| 交付与其他平台 | F50 Linux分发包构建 | [package-linux](../scripts/package-linux.sh)；不带模型或个人数据 |
-| | F51 包内容与文档链接验收 | [包检查](../scripts/test-linux-package.sh)；SHA256 不是来源签名 |
-| | F52 安装、注册、升级与移除 | [注册命令](../src/platform/linux_ime_command.rs)；安装不自动激活 |
-| | F53 分层CI与发行门禁 | [CI](../.github/workflows/ci.yml)；精确提交、分层验收 |
-| | F54 macOS原生IMK实验 | [macOS](../src/platform/macos_ime.rs)；原生运行须单独验收 |
-| | F55 Windows TSF预留 | [Windows](../src/platform/windows_ime.rs)；尚无原生提交闭环 |
-| | F56 Android原生IME实验 | [Android](../android/README.md)；独立策略，不继承 Linux 验收 |
-| 离线包 | F57 离线包契约与小型SDK | [SDK](../sdk/offline-packs/suzaku_pack.py)；仅纯数据 |
-| | F58 离线包安装和注册表事务 | [pack CLI](../src/bin/suzaku_tool/pack.rs)；显式启停与原子持久化 |
-| | F59 启动冻结扩展词库 | [packs/runtime](../src/lexicon/packs/runtime.rs)；需各进程重启 |
-| 交叉能力 | F60 原生候选分页与六槽操作 | [候选场景](../src/ime/gpu/panel_scene_native_candidates_block.rs)；页内真实索引 |
-| | F61 光标跟随与屏幕避让 | [native_position](../src/bin/panel/native_position.rs)；按 monitor 非工作区 |
-| | F62 底部屏幕布局 | [bottom_layout](../src/bin/panel/bottom_layout.rs)；覆盖窗口，不保留系统区域 |
-| | F63 平台探测与自动布局 | [panel_layout](../src/platform/panel_layout.rs)；手动覆盖优先 |
-| | F64 中英长草稿局部续写 | [draft](../src/languages/draft.rs)；保留完整前缀，不含日文长稿 |
-| | F65 候选字节预算与索引一致 | [companion](../src/ime/companion.rs)；裁真实列表，不只裁标签 |
-| | F66 偏好频率学习、衰减与清除 | [preferences](../src/preferences.rs)；只给已有候选加权 |
-| | F67 词库数据与算法解耦 | [lexicon](../src/lexicon.rs)；有限 fallback，不是模型质量证明 |
-| | F68 人机工程学快捷键方案与组合配置 | [shortcuts](shortcuts.md)；聚焦上下文，不是全局监听 |
-| | F69 输入偏好文件存储与恢复 | [persistence](../src/ime_host/persistence.rs)；Linux 默认持久化，其他宿主仍内存 |
+| Startup and lifecycle | F01 Single-instance startup | [instance](../src/bin/panel/instance.rs); repeated launch raises the existing instance |
+| | F02 Host service coordination | [service](../src/bin/panel/input_method_service.rs); manages registered services only |
+| | F03 Activate and remember prior IME | [input_method](../src/bin/panel/input_method.rs); switch and confirm after readiness |
+| | F04 Release and restore prior IME | Same module; respect manual user switches |
+| | F05 Hide, collapse, close to tray | [windowing](../src/bin/panel/windowing.rs); hiding does not commit |
+| | F06 Safe exit and host stop | [service](../src/bin/panel/input_method_service.rs); report restore/stop failures |
+| | F07 Layered diagnostics | [suzaku_tool](../src/bin/suzaku_tool.rs); registration files do not prove readiness |
+| Native input and drafts | F08 Events and input-purpose routing | [IBus bridge](../src/linux/ibus_engine_bridge.c); passwords and similar purposes bypass composition |
+| | F09 Compose and dead keys | [Compose](../src/linux/ibus_compose.inc.c); unfinished sequences do not enter models |
+| | F10 Continuous raw draft | [host](../src/ime_host.rs); spaces/punctuation do not implicitly commit |
+| | F11 Navigation, selection, adoption | [engine](../src/ime/core_engine.rs); page-relative numbers, separate literal-number path |
+| | F12 One-step adoption undo and clear | [IBus bridge](../src/linux/ibus_engine_bridge.c); no undo of application-received text |
+| | F13 Exact full-candidate commit | [host](../src/ime_host.rs); decorations and shortened labels stay out of text |
+| | F14 Target, focus, privacy isolation | [native_sync](../src/bin/panel/native_sync.rs); old actions cannot cross targets |
+| Languages and candidates | F15 Input language registration/switch | [languages](../src/languages/mod.rs); input, UI, and translation languages are independent |
+| | F16 English prefix completion | [english](../src/languages/english.rs); finite lexicon and protected input |
+| | F17 English next word and phrase | Same module; fixed contexts, not general grammar analysis |
+| | F18 Chinese pinyin and converted-prefix continuation | [chinese](../src/languages/chinese.rs); finite pinyin data and continuation |
+| | F19 Japanese romaji/kana conversion | [japanese](../src/languages/japanese.rs); no complete morphological analyzer |
+| | F20 Word/phrase mixing, weights, sources | [candidate_mix](../src/ime/candidate_mix.rs); IBus maximum 12, six per page |
+| | F21 Signal degradation and confirmation | [core_engine](../src/ime/core_engine.rs); no established XR hardware integration |
+| Models and tasks | F22 Model settings and cloud consent | [model](../src/model.rs); no silent switch to cloud |
+| | F23 Local model discovery | [runtime](../src/model/runtime.rs); discovery does not prove timely generation |
+| | F24 Model status and explicit probes | [model CLI](../src/bin/suzaku_tool/model.rs); status differs from a real request |
+| | F25 Explicit local warmup | Same module; user-triggered |
+| | F26 Debounce and stale-task cancellation | [prediction](../src/ime/prediction.rs); old results cannot replace new drafts |
+| | F27 Output validation and merge | [protocol](../src/prediction/mod.rs); structure does not prove semantic quality |
+| | F28 Failure, disablement, privacy fallback | [transport](../src/model/transport.rs); local input continues |
+| Panel and tools | F29 Native mirror and system fallback | [display lease](../src/bin/panel/native_presentation.rs); invalid leases restore system display |
+| | F30 On-screen typing and ACK barrier | [native_typing](../src/bin/panel/native_typing.rs); await the complete host result |
+| | F31 Standalone editing and confirmed send | [controller](../src/bin/panel/controller.rs); preserve draft on failure |
+| | F32 Limited handwriting and adoption | [handwriting](../src/bin/panel/handwriting.rs); not general OCR |
+| | F33 Speech and transcription adoption | [Linux bridge](../src/linux/speech_bridge.c); Linux remains simulated |
+| | F34 Eight-language model translation | [translation](../src/languages/translation.rs); requires a model, no offline lexicon translation |
+| | F35 Tool adoption, cancellation, invalidation | [tool control](../src/bin/panel/translation.rs); adoption is not commit |
+| Presentation and settings | F36 Scaling and window adaptation | [windowing](../src/bin/panel/windowing.rs); geometry and hit testing stay synchronized |
+| | F37 Background drag and edge snapping | [controller](../src/bin/panel/controller.rs); controls are not drag backgrounds |
+| | F38 Suzaku and other themes | [brand](../src/ime/gpu/brand.rs); independent of input language |
+| | F39 Text clarity and font fallback | [font_raster](../src/bin/panel/font_raster.rs); depends on system fonts |
+| | F40 Settings layout and decorations | [settings_scene](../src/ime/gpu/settings_scene.rs); retain an app close control |
+| | F41 Eight-language UI | [ui](../src/ui.rs); static resources, not draft translation |
+| | F42 Multi-entry settings synchronization | [prediction_settings](../src/bin/panel/prediction_settings.rs); refresh is not a save ACK |
+| Data and recovery | F43 XDG paths and data status | [paths](../src/data/paths.rs); no input-data/model-directory scan |
+| | F44 Settings save and model reload | [control](../src/ime_host/control.rs); revalidate after asynchronous I/O |
+| | F45 Allowlisted configuration backup | [backup](../src/data/backup.rs); no text, weights, or secret values |
+| | F46 Backup validation and restore preview | Same module; bare restore only previews |
+| | F47 Restore and failure recovery | Same module; two files are not a power-loss-atomic transaction |
+| | F48 Open data directory | [data](../src/data.rs); return path on failure without restarting the file manager |
+| | F49 Runtime and maintenance locks | [files](../src/data/files.rs); no lock stealing or killing personal processes |
+| Delivery and other platforms | F50 Linux package build | [package-linux](../scripts/package-linux.sh); no models or personal data |
+| | F51 Package content and links | [package checks](../scripts/test-linux-package.sh); SHA256 is not an origin signature |
+| | F52 Install, register, upgrade, remove | [registration](../src/platform/linux_ime_command.rs); installation does not activate |
+| | F53 Layered CI and release gates | [CI](../.github/workflows/ci.yml); exact commits and scoped acceptance |
+| | F54 Experimental macOS IMK | [macOS](../src/platform/macos_ime.rs); separate native acceptance required |
+| | F55 Windows TSF placeholder | [Windows](../src/platform/windows_ime.rs); no complete native commit path |
+| | F56 Experimental Android IME | [Android](../android/README.md); separate policy and acceptance |
+| Offline packs | F57 Pack contract and small SDK | [SDK](../sdk/offline-packs/suzaku_pack.py); data only |
+| | F58 Pack installation and registry transactions | [pack CLI](../src/bin/suzaku_tool/pack.rs); explicit enablement and atomic persistence |
+| | F59 Frozen startup extensions | [packs/runtime](../src/lexicon/packs/runtime.rs); restart each process |
+| Cross-cutting capabilities | F60 Native paging and six-slot actions | [candidate scene](../src/ime/gpu/panel_scene_native_candidates_block.rs); actual page-relative indices |
+| | F61 Caret following and screen avoidance | [native_position](../src/bin/panel/native_position.rs); monitor bounds, not work area |
+| | F62 Bottom screen layout | [bottom_layout](../src/bin/panel/bottom_layout.rs); overlay without system-reserved space |
+| | F63 Platform detection and automatic layout | [panel_layout](../src/platform/panel_layout.rs); manual override wins |
+| | F64 Local EN/ZH long-draft continuation | [draft](../src/languages/draft.rs); preserve full prefix; excludes Japanese long drafts |
+| | F65 Candidate bytes and index consistency | [companion](../src/ime/companion.rs); trim actual lists, not labels alone |
+| | F66 Preference frequency, decay, clearing | [preferences](../src/preferences.rs); reweight existing candidates only |
+| | F67 Lexicon and algorithm separation | [lexicon](../src/lexicon.rs); finite fallback, not model-quality evidence |
+| | F68 Ergonomic shortcuts and chords | [shortcuts](shortcuts.md); focused context, not global monitoring |
+| | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
+| LeseLang | F70 Controlled isolated-draft workflow | [integration](development/leselang-integration.md); CLI worker scripts are isolated; the separate local panel assistant prepares one operation for an explicit native grant, without model planning or commits |
 
-## 交汇风险与验证边界
+## Shared risks and verification boundaries
 
-| 交汇点 | 必须同时检查 |
+| Intersection | Check together |
 | --- | --- |
-| 焦点、隐私与异步任务 | 旧模型结果、工具手势和排队按键不能流入新字段；PRIVATE 不公开镜像/预测 |
-| 草稿、候选与正文 | 采用、提交、ACK 和目标应用保存是不同阶段；字面前缀与完整载荷保持一致 |
-| 镜像、分页与显示租约 | 页内索引对应当前版本；未绘制或失效租约不能压掉系统候选 |
-| 设置、托盘与恢复 | 持久化确认后应用；旧状态不能覆盖新选择；失败保留可恢复状态 |
-| 窗口与输入命中 | 缩放、DPI、收球、拖动及候选变化后，几何与点击区一起更新 |
-| 偏好与文件锁 | 指纹仍敏感；进程所有权、fork、清除和关闭路径单独验证 |
-| 安装与运行状态 | 包文件、用户注册、自启偏好及运行锁分开检查；不把安装视作激活 |
+| Focus, privacy, asynchronous work | Old results, gestures, and queued keys cannot enter a new field; PRIVATE exposes no mirror/prediction |
+| Drafts, candidates, final text | Adoption, commit, ACK, and application save are separate; preserve literal prefixes and full payloads |
+| Mirror, pagination, display lease | Page indices match the current revision; unrendered/invalid leases cannot suppress system candidates |
+| Settings, tray, restore | Apply after persistence confirmation; stale state cannot overwrite new choices; failures retain recoverable state |
+| Window and hit testing | Update geometry and click regions together after scale, DPI, collapse, drag, and candidate changes |
+| Preferences and locks | Fingerprints remain sensitive; verify ownership, fork, clearing, and shutdown separately |
+| Installation and runtime | Check package files, registration, startup preference, and runtime locks separately |
 
-支持范围和未完成能力见[已知限制](known-limitations.md)。
-Linux/IBus 的 X11、GNOME/XWayland 路径不等于原生 Wayland、Fcitx 或任意桌面兼容。
-八语 UI/翻译不代表八套输入法；有限词库、手写和模拟语音也不代表通用语言或识别能力。
-Android 另有显式剪贴板抽屉，不能把桌面“不读取选区/剪贴板”的边界推广到整个仓库。
+See [known limitations](known-limitations.md). Linux X11 and GNOME/XWayland coverage does not establish native Wayland, Fcitx, or arbitrary desktop compatibility. Eight-language UI/translation does not provide eight input methods. Finite lexicons, handwriting, and simulated speech do not establish general language or recognition capability. Android has an explicit clipboard drawer; desktop selected-text/clipboard boundaries do not describe the whole repository.
 
-## 验证入口索引
+## Verification entry points
 
-详细命令、依赖和隔离范围见[测试手册](development/testing.md)。
-功能索引只提供入口，实际通过结果应读取对应版本或审计记录，不从测试文件存在推断成功。
+The [testing guide](development/testing.md) specifies commands, dependencies, and isolation. A test file's existence does not prove a pass; consult the corresponding version or audit record.
 
-| 层次 | 入口 | 检查什么 |
+| Layer | Entry | Coverage |
 | --- | --- | --- |
-| 引擎、语言与协议 | [tests](../tests)、模块单测 | 候选、前缀、采用/撤回、预算与取消 |
-| 原生 IBus 与面板 | [test-linux-ci.sh](../scripts/test-linux-ci.sh) | 私有 D-Bus/Xvfb 的事件、镜像、租约和 UI |
-| 实际应用与恢复 | [test-linux-apps.sh](../scripts/test-linux-apps.sh) | GTK、浏览器、Qt、编辑器、焦点和重启 |
-| 用户服务 | [test-linux-service.sh](../scripts/test-linux-service.sh) | 容器内真实用户管理器、重试与停止 |
-| 离线包与 SDK | [offline_packs](../tests/offline_packs.rs)、[发包清单](../scripts/test-offline-pack-shipping.py) | 数据契约、注册表、冻结快照与装包内容 |
-| 配置与偏好 | [data CLI](../tests/data_management_cli.rs)、[fork 锁回归](../tests/preference_lock_fork.rs) | 隔离文件、恢复、锁及错误回退 |
-| Linux 分发 | [包检查](../scripts/test-linux-package.sh)、[安装检查](../scripts/test-linux-install.sh) | 归档、manifest、干净容器安装/升级/移除 |
-| 模型质量 | [显式实模测试](../scripts/test-linux-model-live.py) | 真实请求与采用；合成服务和离线兜底不替代质量验收 |
+| Engine, languages, protocols | [tests](../tests), module tests | Candidates, prefixes, adoption/undo, budgets, cancellation |
+| Native IBus and panel | [test-linux-ci.sh](../scripts/test-linux-ci.sh) | Private D-Bus/Xvfb events, mirrors, leases, UI |
+| Applications and recovery | [test-linux-apps.sh](../scripts/test-linux-apps.sh) | GTK, browsers, Qt, editors, focus, restart |
+| User services | [test-linux-service.sh](../scripts/test-linux-service.sh) | Real user manager in containers, retry, stop |
+| Packs and SDK | [offline_packs](../tests/offline_packs.rs), [shipping checks](../scripts/test-offline-pack-shipping.py) | Data, registry, frozen snapshots, package contents |
+| Configuration and preferences | [data CLI](../tests/data_management_cli.rs), [fork-lock regression](../tests/preference_lock_fork.rs) | Isolated files, restore, locks, fallback |
+| Linux distribution | [package checks](../scripts/test-linux-package.sh), [install checks](../scripts/test-linux-install.sh) | Archives, manifests, clean install/upgrade/removal |
+| Model quality | [explicit live-model tests](../scripts/test-linux-model-live.py) | Real requests and adoption; synthetic servers/offline fallback do not replace quality acceptance |
 
-## 查询与维护
+## Querying and maintenance
 
-在仓库根目录运行：
+Run from the repository root:
 
 ```bash
 python3 scripts/functional-tensor.py --check
@@ -328,10 +292,6 @@ python3 scripts/functional-tensor.py --coo
 python3 scripts/test-functional-tensor.py
 ```
 
-`--check` 校验引用、坐标、分数、路径和源码摘要，不运行产品测试，也不判断人工评分是否合理。
-修改源码后先复核受影响的实现、限制和证据，再用 `--digest` 更新 `snapshot.source_sha256`，
-不要盲刷摘要。摘要仅覆盖已登记实现/测试路径，不是整个仓库或 Git 干净状态的证明。
+`--check` validates references, coordinates, scores, paths, and the source digest. It runs no product tests and does not judge human assessments. After source changes, review affected implementations, limitations, and evidence before using `--digest` to update `snapshot.source_sha256`. The digest covers registered source/test paths only, not the entire repository or a clean Git state.
 
-维护时保留已有 F 编号与历史失败记录；新能力优先复用现有编号，必要时在尾部追加。
-图只记录逻辑路由，运行历史进入[历史归档](history/2026-10/pre-reorganization/functional-network.md)，
-版本交付进入[发布说明](releases/0.10.2.md)，不再把逐批日志追加到本页。
+Retain stable feature IDs and historical failures. Reuse an existing ID when appropriate, or append a new one when necessary. The graph records logical routes; execution history belongs in the [archive](history/2026-10/pre-reorganization/functional-network.md), and deliveries in [release records](releases/README.md), rather than appending batch logs here.

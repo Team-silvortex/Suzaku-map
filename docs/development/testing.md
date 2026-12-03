@@ -1,32 +1,36 @@
-# 构建与测试
+# Build and test Suzaku
 
-在仓库根目录运行以下命令。Linux 是当前原生输入与安装包验收的重点；
-默认开发检查不注册个人输入法、不切换桌面引擎，也不要求运行模型。
+English source · [简体中文参考](../zh-CN/development/testing.md)
 
-## 环境与构建
+Run these commands from the repository root. Linux is the runtime acceptance platform
+for native input and distribution packages. The standard development checks use private
+sessions; they do not register a personal input method, switch desktop engines or require a model.
 
-[CI 工作流](../../.github/workflows/ci.yml)使用 Rust 1.95.0、Ubuntu 24.04 和已提交的 `Cargo.lock`。
-Linux 全功能构建需要 C 编译器、`pkg-config`、IBus/GLib、X11、xkbcommon、Wayland/EGL/Vulkan 开发依赖。
-图形和应用回归还需要 D-Bus、Xvfb、CJK 字体、Python GI、GTK、Qt 及工作流列出的测试程序。
-以该工作流的依赖清单为准，不用缺失依赖时的跳过结果冒充通过。
+## Prepare the build environment
+
+The [CI workflow](../../.github/workflows/ci.yml) pins Rust 1.95.0, Ubuntu 24.04 and the
+committed `Cargo.lock`. A full Linux build needs a C compiler, `pkg-config`, IBus/GLib,
+X11, xkbcommon and Wayland/EGL/Vulkan development libraries. Graphics and application
+tests also need D-Bus, Xvfb, CJK fonts, Python GI, GTK, Qt and the workflow's test tools.
+Use that dependency list as the authority; a dependency-related skip is not a pass.
 
 ```sh
 cargo build --locked --all-features --bin panel --bin linux_ime_host --bin linux_ime_probe --bin suzaku_tool
 ```
 
-只使用离线 CLI 或共享库时，不需要渲染依赖：
+For the offline CLI or shared library, rendering dependencies are optional:
 
 ```sh
 cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host
 ```
 
-这里的 `macos_ime_host` 在 Linux 上只构建平台骨架，不等于 macOS 原生链接或输入验收。
+On Linux, this `macos_ime_host` build checks the platform skeleton, not macOS native
+linking or input. Development and test profiles disable debug information and incremental
+caching to limit disk use. Add `-j 2` on constrained machines and avoid concurrent full
+builds. `--offline` is suitable when all dependencies are cached; dependency downloads
+and model execution are separate activities.
 
-项目把开发与测试 profile 的调试信息设为 0，并关闭增量缓存，以控制磁盘占用。
-资源有限时给 Cargo 增加 `-j 2`，不要同时运行多个完整构建。
-已缓存全部依赖时可以额外使用 `--offline`；联网取依赖和运行模型是两回事。
-
-## Rust 必须项
+## Run the Rust gates
 
 ```sh
 cargo fmt --all --check
@@ -34,23 +38,24 @@ cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo test --locked --all-features -- --test-threads=1
 ```
 
-独立无 GPU 门禁保留完整特性检查，并额外执行：
+The headless gate adds these checks without replacing the full-feature checks:
 
 ```sh
 cargo clippy --locked --no-default-features --all-targets -- -D warnings
 cargo test --locked --no-default-features --lib --bin suzaku_tool --bin macos_ime_host --test leselang_worker -- --test-threads=1
+cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host
 ```
 
-完整测试保持单线程，因为部分 FFI 测试共享进程状态。
-记录原进程退出码、失败项和明确忽略项；不要拼接多个局部重试当成一次完整通过。
-默认忽略的 native/UI 项必须通过下列隔离入口另验，不能直接对全部测试加 `--ignored`。
-本项目桌面验证使用全功能构建，不把精简 feature 组合的编译结果当作原生验收。
+Keep the suite single-threaded because some FFI tests share process-wide state. Record
+the original exit status, failures and explicit ignores. Partial retries do not constitute
+one complete successful run. Run ignored native/UI tests through their isolated entry
+points below; do not apply `--ignored` to the whole suite. Desktop acceptance uses the
+full feature set. Smaller vocabulary checks are listed in [lexicon maintenance](lexicons.md).
 
-词库相关的较小回归集见 [词库维护](lexicons.md)。改动跨多个模块或准备版本时仍运行完整套件。
+## Check documentation and static guards
 
-## 静态守卫与文档
-
-这些入口检查 CI 图、功能证据、发包目录和测试脚本的结构，不启动个人输入法：
+These checks validate CI structure, feature evidence, package contents and test fixtures
+without starting a personal input method:
 
 ```sh
 python3 -B scripts/check-documentation.py
@@ -66,14 +71,16 @@ python3 -B scripts/test-ast-guard.py
 python3 -B scripts/run-ast-guard.py test-native-model-fixture.py
 ```
 
-CI 还分别执行语言、数字键、快捷键、编辑器观察、IBus 借用生命周期等守卫，完整列表随工作流维护。
-`run-ast-guard.py` 必须用于工作流指定的 AST 测试，不用导入测试模块代替正式入口。
-Shell 检查包括 `shellcheck`；`bash -n` 只能检查语法，不能替代 ShellCheck。
+CI also runs language, keypad, shortcut, editor-observation and IBus payload-lifetime
+guards. Follow the workflow for the full list and invoke AST tests through
+`run-ast-guard.py` where specified; importing the module is not the test entry point.
+Run ShellCheck for changed shell scripts; `bash -n` only checks syntax.
 
-修改功能实现或其测试后，按 [功能网络](../functional-network.md)的规则更新来源摘要和证据。
-文档移动还要检查相对链接及安装包静态文档清单。
+After implementation or test changes, update source digests and evidence as required by
+the [functional network](../functional-network.md). After moving documentation, check
+relative links and the package's static documentation inventory.
 
-## 私有 IBus 和图形回归
+## Run private IBus and graphics tests
 
 ```sh
 bash scripts/test-linux-ci.sh ibus
@@ -81,38 +88,46 @@ bash scripts/test-linux-ci.sh ibus-custom-shortcuts
 LIBGL_ALWAYS_SOFTWARE=1 bash scripts/test-linux-ci.sh ui
 ```
 
-脚本创建独立 D-Bus、IBus 地址、XDG 目录及必要的虚拟显示，并设置临时配置与 socket。
-它们使用本地合成服务测试模型失败、迟到结果及温度等行为，不下载或启动真实模型。
-`ibus` 的完整入口依次运行各私有分区；专用 `ONLY` 环境变量只代表对应专项通过。
-`ui` 逐个精确检查 opt-in 测试，并验证实际程序的单实例启动门禁，缺测试不会变成零项成功。
+The runners create private D-Bus and IBus addresses, XDG directories, configuration,
+sockets and virtual displays where needed. Local synthetic providers test failures, late
+responses and model controls without downloading or starting a real model.
 
-不要移除脚本的私有会话封装、超时、必需项清单或失败传播。
-不要把桌面的 `DISPLAY`、`IBUS_ADDRESS`、个人配置或现用 host 目录传进这些测试。
-权限不足时保留诊断并解决测试环境，不改用个人会话绕过隔离。
+The complete `ibus` entry runs four fresh private sessions: core lifecycle, core
+composition, recovery and HTTP fallback. Each session retains its 120-second limit.
+Mutually exclusive `SUZAKU_NATIVE_*_ONLY` selections run focused checks, not the complete
+gate. `SUZAKU_NATIVE_CORE_PART` requires `SUZAKU_NATIVE_CORE_ONLY=1` and selects
+`lifecycle` or `composition`. CI additionally runs offline-pack, inline-preedit and
+control-I/O scopes. The UI runner requires each named opt-in test and checks actual
+single-instance startup; a missing test cannot become a successful zero-test run.
 
-### 图形初始化失败的诊断
+Keep private-session wrappers, deadlines, required-test lists and failure propagation.
+Do not pass personal `DISPLAY`, `IBUS_ADDRESS`, configuration or active host directories
+into these tests. Resolve environment permission failures within the isolated setup.
 
-沿用私有测试入口，单次启用详细图形日志：
+### Diagnose graphics initialization
+
+Enable detailed logging for one private test run:
 
 ```sh
 SUZAKU_PANEL_SURFACE_DIAGNOSTICS=1 bash scripts/test-settings-chain-audit.sh
 ```
 
-`Suzaku GPU init:` 后是单行 JSON，使用进程、初始化编号、步骤和设备尝试编号关联
-`start` 与 `success` / `failure`。表面创建、适配器选择和设备请求分别记录；设备请求
-开始前已包含适配器及后端。`alpha-preference` 是可选透明候选，失败仍按既有规则
-尝试 `selected-adapter`，不是新增的软件回退。默认仅输出失败摘要，详细名称与驱动信息
-需要上述开关；字段和错误来源链有界，不记录输入文本或模型配置。
+Each `Suzaku GPU init:` line contains bounded JSON. Correlate process, initialization,
+stage and device-attempt IDs across `start` and `success`/`failure`. Surface creation,
+adapter selection and device requests have separate stages; the adapter/backend appears
+before the request. `alpha-preference` is an optional transparency attempt; failure still
+uses the existing `selected-adapter` path. The flag adds diagnostics, not a software fallback.
+Default output contains failure summaries; detailed names and drivers require the flag.
+Logs exclude input text and model configuration.
 
-`Parent device is lost` 是图形库合并后的错误，不能单凭文案判断整卡失效。
-保留原进程退出码、完整日志和对应时间的内核记录；设备丢失后不要反复压力重跑。
-`LIBGL_ALWAYS_SOFTWARE=1` 不保证 Vulkan 使用软件驱动。需要软件对照时，先核实本机
-已安装的 Mesa Vulkan ICD / EGL vendor 文件，再只对该次命令指定它们，并用日志核对
-实际适配器。软件对照不替代硬件验收，也不应修改系统驱动选择或掩盖原硬件失败。
+`Parent device is lost` alone does not identify a whole-GPU failure. Preserve the original
+exit status, complete log and contemporaneous kernel records; avoid repeated stress runs
+after device loss. `LIBGL_ALWAYS_SOFTWARE=1` does not guarantee software Vulkan. For a
+software comparison, verify installed Mesa Vulkan ICD/EGL vendor files, select them only
+for that command and confirm the actual adapter in the log. Keep hardware failures in
+the record; software results do not establish hardware acceptance.
 
-## 真实应用工作流
-
-以下脚本同样在独立显示与会话里创建自己的应用窗口：
+## Run application workflows
 
 ```sh
 bash scripts/test-linux-apps.sh gtk3
@@ -126,17 +141,21 @@ bash scripts/test-linux-apps.sh qt5
 bash scripts/test-linux-apps.sh qt6
 ```
 
-另有编辑器、浏览器、恢复、设置和数据等专项；准确组合见工作流的 `linux-apps` job。
-GTK3、候选定位和布局还分别验证默认及同步 IBus 传输，不用其中一种替代另一种。
-默认 `vocabulary` 完整入口运行全部内置词库分区；`packs` 专项目前是历史 14 包子集，
-不能据此宣称推荐目录 25 包全都经过原生应用验收。
+These scripts own their application windows and private displays/sessions. The
+workflow's `linux-apps` job also specifies editor, browser, recovery, settings and data
+checks. GTK3, candidate positioning and layout run with both default and synchronous
+IBus transport. One mode does not replace the other.
 
-脚本只向任务拥有的测试窗口注入输入。个人桌面的真实键盘、焦点切换和日常安装试用另行安排，
-不能因为用户切回聊天，就把测试窗口失焦解释成输入法故障。
+The full `vocabulary` entry runs all six mixed-language parts with separate private
+sessions and unchanged 240-second session limits. Its `packs` scope runs two parts
+covering the historical 14-pack subset, not all 25 catalog packs. Focused scopes do not
+establish a complete-gate pass. Inject input only into owned test windows. Personal
+desktop, physical-keyboard and daily-installation trials require separate acceptance;
+a user returning to chat does not by itself establish an input-method fault.
 
-## 打包与干净安装
+## Build and validate distribution packages
 
-从本次源码构建到一个新的、任务拥有的输出目录：
+Use a fresh output directory for packages built from this source:
 
 ```sh
 suzaku_package_output=$(mktemp -d /tmp/suzaku-package-check.XXXXXX)
@@ -145,14 +164,18 @@ bash scripts/test-linux-package.sh "$suzaku_package_output"
 bash scripts/test-linux-install.sh "$suzaku_package_output"
 ```
 
-打包不安装或启动用户服务。内容测试会运行本次构建的包内诊断程序；最后一步需要 Docker，
-在受控 Ubuntu 容器中测试安装、升级和卸载，可能联网取得容器依赖，不挂载个人目录或桌面 socket。
-第三方下载包应先只读验证，不能把以上执行型测试当作无风险的归档查看器。
-正式发布仍需准确提交的远端 CI、accepted artifact 和独立资产验证，见 [发布要求](../linux-packaging-data.md)。
+Packaging does not install or start user services. Content checks execute diagnostics
+from the newly built package. Installation checks require Docker and test installation,
+upgrade and removal in a controlled Ubuntu container; container dependencies may require
+network access. Personal directories and desktop sockets are not mounted. Inspect
+third-party downloads read-only first; executable package tests are not archive viewers.
+Publication also requires the exact commit's remote CI, accepted artifact and independent
+asset verification described in [Linux packaging and data management](../linux-packaging-data.md).
 
-## 验证范围
+## Interpret acceptance results
 
-合成 HTTP fixtures 能证明传输和交互契约，不能证明真实模型的语言质量或端到端延迟。
-真实模型专项需要显式选择已安装模型与服务，并与默认回归结果分开记录。
-Windows/macOS CI 的 desktop check 只证明对应目标的编译，不证明原生输入、窗口或安装链已运行。
-历史成绩留在 [版本记录](../releases/)与[归档](../history/README.md)，不抄成新提交的通过结果。
+Synthetic HTTP fixtures establish transport and interaction contracts, not real-model
+language quality or end-to-end latency. Real-model checks explicitly select an installed
+model and service and have separate results. Windows/macOS desktop CI checks compilation,
+not native input, windows or installation. Historical results stay in [release records](../releases/)
+and the [history index](../history/README.md); they are not results for a new commit.

@@ -15,12 +15,27 @@ fn request(operation: &str, arguments: Value) -> Value {
 }
 
 #[test]
-fn discovery_has_only_seven_declared_scalar_operations_and_no_authority() {
+fn discovery_preserves_the_original_seven_and_adds_only_local_scalar_operations() {
     let description = catalog();
     assert_eq!(description["schema_version"], 1);
     assert_eq!(description["profile"], PROFILE);
     let operations = description["operations"].as_array().unwrap();
-    assert_eq!(operations.len(), 7);
+    assert_eq!(operations.len(), 18);
+    assert_eq!(
+        operations[..7]
+            .iter()
+            .map(|operation| operation["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "suzaku.revision",
+            "suzaku.draft.read",
+            "suzaku.draft.replace",
+            "suzaku.candidates.list",
+            "suzaku.candidates.select",
+            "suzaku.language.read",
+            "suzaku.language.set",
+        ]
+    );
     for operation in operations {
         exact(operation, &["name", "parameters", "result", "capability"]).unwrap();
         assert!(GRANTS.contains(&operation["capability"].as_str().unwrap()));
@@ -376,5 +391,174 @@ fn invalid_public_options_fail_before_even_looking_up_a_worker() {
             }
         ),
         Err("invalid_grant".into())
+    );
+}
+
+#[test]
+fn seed_read_and_raw_append_do_not_use_the_selected_preview_as_input() {
+    let mut state = host(&GRANTS, "en", "hel");
+    let index = state
+        .engine
+        .candidates()
+        .iter()
+        .position(|candidate| candidate.text == "hello")
+        .unwrap();
+    state
+        .dispatch(&request(
+            "suzaku.candidates.select",
+            json!({"index":index.to_string(),"revision":"0"}),
+        ))
+        .unwrap();
+    assert_eq!(
+        state.dispatch(&request("suzaku.draft.read", json!({}))),
+        Ok(json!("hello"))
+    );
+    assert_eq!(
+        state.dispatch(&request("suzaku.seed.read", json!({}))),
+        Ok(json!("hel"))
+    );
+    assert_eq!(
+        state.dispatch(&request(
+            "suzaku.draft.append",
+            json!({"text":"lo  ","revision":"1"})
+        )),
+        Ok(json!("2"))
+    );
+    assert_eq!(state.engine.snapshot().seed_text, "hello  ");
+    assert!(state.engine.snapshot().committed_text.is_empty());
+}
+
+#[test]
+fn new_read_only_operations_share_the_registry_without_changing_revision() {
+    let mut state = host(&["suzaku.read"], "en", "hel");
+    assert_eq!(
+        state.dispatch(&request("suzaku.candidates.count", json!({}))),
+        Ok(json!(state.engine.candidates().len().to_string()))
+    );
+    assert_eq!(
+        state.dispatch(&request("suzaku.candidates.selected", json!({}))),
+        Ok(json!("0"))
+    );
+    assert_eq!(
+        state.dispatch(&request("suzaku.composition.mode", json!({}))),
+        Ok(json!("composing"))
+    );
+    assert_eq!(
+        state.dispatch(&request("suzaku.prediction.status", json!({}))),
+        Ok(json!("disabled"))
+    );
+    let languages = state
+        .dispatch(&request("suzaku.languages.list", json!({})))
+        .unwrap();
+    for language in ["en", "zh-Hans", "ja"] {
+        assert!(languages.as_array().unwrap().contains(&json!(language)));
+    }
+    assert_eq!(state.revision, 0);
+}
+
+#[test]
+fn delete_last_is_a_unicode_scalar_edit_and_clear_only_clears_this_draft() {
+    for language in ["en", "zh-Hans", "ja"] {
+        let mut state = host(&GRANTS, language, "A界😀e\u{301}");
+        assert_eq!(
+            state.dispatch(&request(
+                "suzaku.draft.delete_last",
+                json!({"revision":"0"})
+            )),
+            Ok(json!("1"))
+        );
+        assert_eq!(state.engine.snapshot().seed_text, "A界😀e");
+        assert_eq!(
+            state.dispatch(&request("suzaku.draft.clear", json!({"revision":"1"}))),
+            Ok(json!("2"))
+        );
+        assert!(state.engine.snapshot().seed_text.is_empty());
+        assert_eq!(
+            state.dispatch(&request("suzaku.composition.mode", json!({}))),
+            Ok(json!("idle"))
+        );
+        let before = state.engine.snapshot();
+        assert_eq!(
+            state.dispatch(&request(
+                "suzaku.draft.delete_last",
+                json!({"revision":"2"})
+            )),
+            Err("empty_draft")
+        );
+        assert_eq!(state.engine.snapshot(), before);
+        assert_eq!(state.revision, 2);
+    }
+    // A plain clear must not be silently upgraded to clearing session context.
+    let mut state = host(&GRANTS, "en", "hello");
+    state
+        .engine
+        .commit(crate::ime::CommitOptions { force: true });
+    let context = state.engine.snapshot().committed_text;
+    assert!(!context.is_empty());
+    state.engine.seed("wo");
+    state
+        .dispatch(&request("suzaku.draft.clear", json!({"revision":"0"})))
+        .unwrap();
+    assert_eq!(state.engine.snapshot().committed_text, context);
+}
+
+#[test]
+fn appended_combined_budget_stale_revision_and_native_only_actions_fail_before_edit() {
+    let mut state = host(&GRANTS, "en", &"😀".repeat(256));
+    let before = state.engine.snapshot();
+    for call in [
+        request("suzaku.draft.append", json!({"text":"x","revision":"0"})),
+        request("suzaku.draft.append", json!({"text":"\n","revision":"0"})),
+        request("suzaku.draft.clear", json!({"revision":"1"})),
+        request("suzaku.draft.delete_last", json!({"revision":"00"})),
+        request("suzaku.draft.clear", json!({"revision":"0","force":true})),
+        request("suzaku.draft.backspace", json!({"revision":"0"})),
+        request("suzaku.composition.continue", json!({"revision":"0"})),
+        request(
+            "suzaku.candidates.adopt",
+            json!({"index":"0","revision":"0"}),
+        ),
+    ] {
+        assert!(state.dispatch(&call).is_err());
+        assert_eq!(state.engine.snapshot(), before);
+        assert_eq!((state.effects, state.revision), (0, 0));
+    }
+}
+
+#[test]
+fn candidate_navigation_has_explicit_boundaries_without_hidden_commits() {
+    let mut state = host(&GRANTS, "en", "hel");
+    assert!(state.engine.candidates().len() > 1);
+    assert_eq!(
+        state.dispatch(&request(
+            "suzaku.candidates.previous",
+            json!({"revision":"0"})
+        )),
+        Err("selection_boundary")
+    );
+    assert_eq!(
+        state.dispatch(&request("suzaku.candidates.next", json!({"revision":"0"}))),
+        Ok(json!("1"))
+    );
+    assert_eq!(state.engine.snapshot().selected_index, 1);
+    assert_eq!(
+        state.dispatch(&request(
+            "suzaku.candidates.previous",
+            json!({"revision":"1"})
+        )),
+        Ok(json!("2"))
+    );
+    assert_eq!(state.engine.snapshot().selected_index, 0);
+    assert!(state.engine.snapshot().committed_text.is_empty());
+    let mut empty = host(&GRANTS, "en", "");
+    for name in ["suzaku.candidates.next", "suzaku.candidates.previous"] {
+        assert_eq!(
+            empty.dispatch(&request(name, json!({"revision":"0"}))),
+            Err("no_candidates")
+        );
+    }
+    assert_eq!(
+        empty.dispatch(&request("suzaku.candidates.selected", json!({}))),
+        Err("no_candidates")
     );
 }

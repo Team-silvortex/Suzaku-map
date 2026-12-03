@@ -8,7 +8,7 @@ use crate::render::build_frame_vertices;
 use std::time::{Duration, Instant};
 use suzaku_map::ime::gpu::{
     InputMode, InteractionKind, RenderScene, SettingsScrollMetadata, VirtualKeyboardKey,
-    VoiceCaptureState, VoicePermissionState,
+    VoiceCaptureState, VoicePermissionState, WgpuCandidateRenderer,
 };
 use suzaku_map::ime::{CommitOptions, Snapshot};
 use suzaku_map::platform::gpu_host::is_quit_shortcut;
@@ -121,6 +121,9 @@ impl PanelState {
     }
 
     pub(super) fn needs_periodic_frame(&self) -> bool {
+        if self.assistant_view.is_some() {
+            return false;
+        }
         if let Some(report) = self.report_view.as_ref() {
             return report.has_input_method_error();
         }
@@ -132,6 +135,9 @@ impl PanelState {
     }
 
     pub(super) fn advance_periodic_frame(&mut self) {
+        if self.assistant_view.is_some() {
+            return;
+        }
         if let Some(report) = self.report_view.as_mut() {
             report.advance_input_method_error();
             return;
@@ -589,7 +595,7 @@ impl PanelState {
         snapshot: &Snapshot,
         include_overlays: bool,
     ) -> (RenderScene, Vec<crate::render::PanelOverlay>) {
-        if self.report_view.is_none() {
+        if self.report_view.is_none() && self.assistant_view.is_none() {
             self.poll_translation();
         }
         use suzaku_map::ime::gpu::with_font_metrics;
@@ -600,7 +606,7 @@ impl PanelState {
             let (scene, overlays): (_, Vec<crate::render::PanelOverlay>) =
                 with_font_metrics(self.font_atlas.layout_metrics.clone(), || {
                     let scene = self.build_scene_with_snapshot(snapshot);
-                    let overlays = if !include_overlays {
+                    let overlays = if !include_overlays || self.assistant_view.is_some() {
                         Vec::new()
                     } else if self.report_view.is_some() {
                         self.build_report_input_method_error().into_iter().collect()
@@ -629,6 +635,9 @@ impl PanelState {
     }
 
     fn build_scene_with_snapshot(&mut self, snapshot: &Snapshot) -> RenderScene {
+        if let Some(view) = self.assistant_view.as_mut() {
+            return view.scene([self.size.width, self.size.height], &self.chrome);
+        }
         if let Some(view) = self.report_view.as_mut() {
             return view.scene(
                 &self.chrome,
@@ -636,8 +645,23 @@ impl PanelState {
                 self.size.height as f32,
             );
         }
-        let scene = match self.kind {
+        let mut scene = match self.kind {
             PanelWindowKind::Main => {
+                // Candidate layout must end above the independently authorized
+                // assistant strip. Reusing the full-height renderer and then
+                // painting over it would leave candidate hit targets beneath
+                // the strip. A tiny/clamped viewport hides the strip entirely,
+                // matching assistant_strip_scene's visibility boundary.
+                let strip_height = self.assistant_strip_height();
+                let reduced_renderer = (strip_height > 0.0
+                    && self.size.height as f32 > strip_height + 40.0)
+                    .then(|| {
+                        WgpuCandidateRenderer::new(
+                            self.size.width as f32,
+                            (self.size.height as f32 - strip_height).max(1.0),
+                        )
+                    });
+                let renderer = reduced_renderer.as_ref().unwrap_or(&self.renderer);
                 let mut chrome = self.chrome.clone();
                 // Local render-only state: never mirror it into Settings or
                 // mistake the independent engine for the focused IBus host.
@@ -698,14 +722,14 @@ impl PanelState {
                             .map(|started_at| (kind, *started_at))
                     });
                 if chrome.compact_mode {
-                    self.renderer.build_compact_scene(
+                    renderer.build_compact_scene(
                         snapshot,
                         &chrome,
                         self.interaction.compact_hovered,
                         self.interaction.panel_dragging,
                     )
                 } else {
-                    self.renderer.build_panel_scene(
+                    renderer.build_panel_scene(
                         snapshot,
                         &chrome,
                         sentence_candidate_scroll,
@@ -733,6 +757,9 @@ impl PanelState {
                 )
             }
         };
+        if self.kind == PanelWindowKind::Main {
+            self.assistant_strip_scene(&mut scene);
+        }
         self.sync_settings_scroll_interaction_metadata(&scene.settings_scroll_metadata);
         scene
     }
@@ -807,7 +834,10 @@ impl PanelState {
         self.surface.configure(&self.device, &self.config);
         self.last_scene = None;
         self.constrain_expanded_window_position();
-        if self.kind == PanelWindowKind::Settings && self.report_view.is_none() {
+        if self.kind == PanelWindowKind::Settings
+            && self.report_view.is_none()
+            && self.assistant_view.is_none()
+        {
             self.reveal_settings_focus();
         }
     }
@@ -827,6 +857,10 @@ impl PanelState {
         if let Some(view) = self.report_view.as_mut() {
             view.unpresent();
         }
+        if let Some(view) = self.assistant_view.as_mut() {
+            view.unpresent();
+        }
+        self.assistant_strip_unpresent();
         if self.defer_bottom_render() {
             // An empty keyboard can gain a full candidate page in one event.
             // Do not present zero-height choices in the old viewport while
@@ -836,7 +870,12 @@ impl PanelState {
         }
         let snapshot = self.view_snapshot();
         let (scene, overlays) = self.current_frame_with_snapshot(&snapshot);
-        let next_window_title = if let Some(report) = self.report_view.as_ref() {
+        let next_window_title = if self.assistant_view.is_some() {
+            format!(
+                "Suzaku · {}",
+                self.chrome.ui_language.tr("Local operation assistant")
+            )
+        } else if let Some(report) = self.report_view.as_ref() {
             format!(
                 "Suzaku · {}",
                 self.chrome.ui_language.tr(report.title_key())
@@ -879,7 +918,16 @@ impl PanelState {
             bytemuck::cast_slice(&vertices.text),
         );
 
-        let output = self.surface.get_current_texture()?;
+        let output = match self.surface.get_current_texture() {
+            Ok(output) => output,
+            Err(error) => {
+                if let Some(view) = self.assistant_view.as_mut() {
+                    view.invalidate();
+                }
+                self.assistant_strip_invalidate();
+                return Err(error);
+            }
+        };
         let view = output
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -1002,6 +1050,10 @@ impl PanelState {
         if let Some(view) = self.report_view.as_mut() {
             view.presented();
         }
+        if let Some(view) = self.assistant_view.as_mut() {
+            view.presented();
+        }
+        self.assistant_strip_presented();
         self.note_native_frame_presented();
         // Read-only QA observation belongs in explicitly enabled private fixture logs,
         // never in public window-manager metadata. Ordinary surface diagnostics omit text.
@@ -1112,6 +1164,10 @@ impl PanelState {
         if let Some(view) = self.report_view.as_mut() {
             view.invalidate();
         }
+        if let Some(view) = self.assistant_view.as_mut() {
+            view.invalidate();
+        }
+        self.assistant_strip_invalidate();
         // A geometry acknowledgement must not terminate a drag that owns it.
         // Ordinary clicks, including touches, cannot survive a changed viewport.
         if !self.interaction.panel_dragging

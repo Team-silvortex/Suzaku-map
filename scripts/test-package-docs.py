@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Static and temporary-tree checks for packaged documentation; no binaries run."""
 import importlib.util
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
 import unittest
+from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +30,8 @@ class PackageDocumentation(unittest.TestCase):
         self.tree.mkdir()
         for name in DOCS.ROOT_DOCUMENTS:
             self.write(name, f"# {name}\n\n[Documentation](docs/README.md).\n")
+        self.write("README.zh-CN.md",
+                   "# 中文参考\n\n[English](README.md) [Documentation](docs/zh-CN/README.md).\n")
         self.write("data/lexicons/README.md", "# Lexicons\n")
         self.write("data/offline-packs/README.md", "# Packs\n\n[Pack](example.json).\n")
         self.write("sdk/offline-packs/README.md", "# SDK\n\n[Tool](suzaku_pack.py) [Example](example.py).\n")
@@ -43,8 +48,29 @@ class PackageDocumentation(unittest.TestCase):
             "releases/README.md": "# Source versions\n",
             "releases/0.9.9.md": "# 0.9.9\n",
             "releases/0.10.0.md": "# 0.10.0\n",
+            "languages.md": (
+                "# Documentation languages\n\n"
+                "[English](README.md) [Chinese](zh-CN/README.md)\n"
+                "[Project](../README.zh-CN.md) [Manifest](documentation.json).\n"
+            ),
+            "zh-CN/README.md": (
+                "# 中文文档\n\n[English](../README.md) "
+                "[Project](../../README.zh-CN.md) [Details](development/nested.md).\n"
+            ),
+            "zh-CN/development/nested.md": "# 细节\n\n[English](../../development/nested.md#details).\n",
+            "zh-CN/linux-packaging-data.md": "# Linux 安装参考\n\n<a id=\"release-policy\"></a>\n",
         }.items():
             self.write(f"docs/{name}", text)
+        self.write("docs/documentation.json", json.dumps({
+            "format": 1,
+            "default_language": "en",
+            "translations": {"zh-CN": {"label": "简体中文", "status": "reference"}},
+            "pages": [
+                {"source": "README.md", "translations": {"zh-CN": "README.zh-CN.md"}},
+                {"source": "docs/README.md", "translations": {"zh-CN": "docs/zh-CN/README.md"}},
+                {"source": "docs/languages.md", "translations": {}},
+            ],
+        }, ensure_ascii=False, indent=2) + "\n")
 
     def write(self, relative, text):
         path = self.repo / relative
@@ -79,6 +105,222 @@ class PackageDocumentation(unittest.TestCase):
         shutil.copytree(self.tree / "share", deb / "share")
         DOCS.verify(self.repo, deb, "deb")
         self.assertFalse((deb / "README.md").exists())
+
+    def test_locale_navigation_and_manifest_keep_paths_and_bytes_in_both_layouts(self):
+        self.staged()
+        deb = self.base / "deb/usr"
+        shutil.copytree(self.tree / "share", deb / "share")
+        expected = (
+            "README.zh-CN.md", "docs/documentation.json", "docs/languages.md",
+            "docs/zh-CN/README.md", "docs/zh-CN/development/nested.md",
+        )
+        for layout, tree in (("tar", self.tree), ("deb", deb)):
+            with self.subTest(layout=layout):
+                DOCS.verify(self.repo, tree, layout)
+                docroot = tree / "share/doc/suzaku"
+                for relative in expected:
+                    self.assertEqual((docroot / relative).read_bytes(),
+                                     (self.repo / relative).read_bytes(), relative)
+                self.assertIn("](README.md)", (docroot / "README.zh-CN.md").read_text())
+                self.assertIn("](development/nested.md)",
+                              (docroot / "docs/zh-CN/README.md").read_text())
+                self.assertFalse((tree / "README.zh-CN.md").exists())
+
+    def test_flat_guide_locale_and_language_links_resolve_in_both_package_locations(self):
+        self.write("docs/linux-packaging-data.md", (
+            "# Guide\n\n[Chinese](zh-CN/linux-packaging-data.md#release-policy) "
+            "[Languages](languages.md).\n"
+        ))
+        docroot = self.staged()
+        flat = (docroot / "linux-packaging-data.md").read_text()
+        outer = (self.tree / "README.md").read_text()
+        self.assertIn("](docs/zh-CN/linux-packaging-data.md#release-policy)", flat)
+        self.assertIn("](docs/languages.md)", flat)
+        self.assertIn("](share/doc/suzaku/docs/zh-CN/linux-packaging-data.md#release-policy)", outer)
+        self.assertIn("](share/doc/suzaku/docs/languages.md)", outer)
+        DOCS.verify(self.repo, self.tree, "tar")
+        deb = self.base / "deb/usr"
+        shutil.copytree(self.tree / "share", deb / "share")
+        DOCS.verify(self.repo, deb, "deb")
+        self.assertEqual((deb / "share/doc/suzaku/linux-packaging-data.md").read_text(), flat)
+
+    def test_verification_requires_unchanged_locale_readme_manifest_and_navigation(self):
+        self.staged()
+        deb = self.base / "deb/usr"
+        shutil.copytree(self.tree / "share", deb / "share")
+        for layout, tree in (("tar", self.tree), ("deb", deb)):
+            for relative in ("README.zh-CN.md", "docs/documentation.json", "docs/languages.md",
+                             "docs/zh-CN/README.md", "docs/zh-CN/development/nested.md"):
+                with self.subTest(layout=layout, relative=relative):
+                    target = tree / "share/doc/suzaku" / relative
+                    original = target.read_bytes()
+                    target.unlink()
+                    with self.assertRaisesRegex(ValueError, "Missing packaged documentation"):
+                        DOCS.verify(self.repo, tree, layout)
+                    target.write_bytes(b"changed\n")
+                    with self.assertRaisesRegex(ValueError, "differs from source/layout"):
+                        DOCS.verify(self.repo, tree, layout)
+                    target.write_bytes(original)
+            DOCS.verify(self.repo, tree, layout)
+
+    def test_actual_repository_ships_language_inventory_and_all_locale_pages_in_both_layouts(self):
+        tar = self.base / "actual-tar"
+        tar.mkdir()
+        DOCS.stage(ROOT, tar)
+        payloads = (
+            ("data/offline-packs", "offline-packs", sorted((ROOT / "data/offline-packs").glob("*.json"))),
+            ("sdk/offline-packs", "offline-pack-sdk",
+             [ROOT / "sdk/offline-packs" / name for name in ("suzaku_pack.py", "example.py")]),
+        )
+        for _, runtime, sources in payloads:
+            destination = tar / "share/suzaku" / runtime
+            destination.mkdir(parents=True)
+            for source in sources:
+                shutil.copyfile(source, destination / source.name)
+        deb = self.base / "actual-deb/usr"
+        shutil.copytree(tar / "share", deb / "share")
+        expected = ["README.zh-CN.md", "docs/documentation.json", "docs/languages.md"]
+        locale = ROOT / "docs/zh-CN"
+        self.assertTrue(locale.is_dir())
+        expected.extend(path.relative_to(ROOT).as_posix() for path in locale.rglob("*")
+                        if path.is_file())
+        self.assertIn("docs/zh-CN/development/testing.md", expected)
+        self.assertIn("docs/zh-CN/data/offline-packs/README.md", expected)
+        self.assertIn("docs/zh-CN/sdk/offline-packs/README.md", expected)
+        for layout, tree in (("tar", tar), ("deb", deb)):
+            with self.subTest(layout=layout):
+                DOCS.verify(ROOT, tree, layout)
+                docroot = tree / "share/doc/suzaku"
+                for relative in expected:
+                    original = (ROOT / relative).read_bytes()
+                    intended = original
+                    for source_directory, runtime, sources in payloads:
+                        if relative != f"docs/zh-CN/{source_directory}/README.md":
+                            continue
+                        for source in sources:
+                            old = f"(../../../../{source_directory}/{source.name})".encode()
+                            new = f"(../../../../../../suzaku/{runtime}/{source.name})".encode()
+                            intended = intended.replace(old, new)
+                        self.assertNotEqual(intended, original, "reference payload links must be relocated")
+                        backlink = f"[English source](../../../../{source_directory}/README.md)".encode()
+                        self.assertIn(backlink, intended)
+                    self.assertEqual((docroot / relative).read_bytes(), intended, relative)
+                manifest = json.loads((docroot / "docs/documentation.json").read_text())
+                self.assertEqual(manifest["default_language"], "en")
+                self.assertEqual(manifest["translations"]["zh-CN"]["status"], "reference")
+                for page in manifest["pages"]:
+                    for translated in page["translations"].values():
+                        self.assertTrue((docroot / translated).is_file(), translated)
+                language_index = docroot / "docs/languages.md"
+                for target in re.findall(r"\]\(([^\s)]+)\)", language_index.read_text()):
+                    uri = urlsplit(target)
+                    if uri.scheme or uri.netloc or not uri.path:
+                        continue
+                    destination = (language_index.parent / unquote(uri.path)).resolve()
+                    self.assertTrue(destination.is_relative_to(docroot.resolve()), target)
+                    self.assertTrue(destination.is_file(), target)
+                for source_directory, runtime, sources in payloads:
+                    reference = docroot / f"docs/zh-CN/{source_directory}/README.md"
+                    targets = re.findall(r"\]\(([^\s)]+)\)", reference.read_text())
+                    self.assertEqual(len(targets), len(sources) + 1, "payloads plus English-source navigation")
+                    for target in targets:
+                        destination = (reference.parent / unquote(urlsplit(target).path)).resolve()
+                        self.assertTrue(destination.is_relative_to((tree / "share").resolve()), target)
+                        self.assertTrue(destination.is_file(), target)
+                    for source in sources:
+                        target = f"../../../../../../suzaku/{runtime}/{source.name}"
+                        self.assertIn(target, targets)
+                        self.assertEqual((reference.parent / target).resolve(),
+                                         tree / "share/suzaku" / runtime / source.name)
+
+    def test_reference_payload_relocation_preserves_navigation_and_every_other_byte(self):
+        pack = self.write("data/offline-packs/example.json", '{"format_version":1}\n')
+        tool = self.write("sdk/offline-packs/suzaku_pack.py", "# Authored SDK fixture\n")
+        example = self.write("sdk/offline-packs/example.py", "# Authored example fixture\n")
+        self.write("sdk/offline-packs/private.py", "# Not a shipped SDK payload\n")
+        pack_source = (
+            '# Chinese pack reference\n\n'
+            '[English source](../../../../data/offline-packs/README.md)\n'
+            '[Languages](../../../languages.md)\n'
+            '[Pack](../../../../data/offline-packs/example.json?q=one#entry)\n'
+            '[asset]: <../../../../data/offline-packs/example.json#entry> "A title"\n'
+            '[Missing](../../../../data/offline-packs/missing.json)\n'
+            '[Other JSON](../../../functional-tensor.json)\n'
+            '[Remote](https://example.test/example.json#entry) [Anchor](#here)\n'
+            '```md\n[Example](../../../../data/offline-packs/example.json)\n```\n'
+        )
+        sdk_source = (
+            '# Chinese SDK reference\n\n'
+            '[English source](../../../../sdk/offline-packs/README.md)\n'
+            '[Languages](../../../languages.md)\n'
+            '[Tool](../../../../sdk/offline-packs/suzaku_pack.py)\n'
+            '[Example](../../../../sdk/offline-packs/example.py#usage)\n'
+            '[Private](../../../../sdk/offline-packs/private.py)\n'
+        )
+        sources = {
+            "docs/zh-CN/data/offline-packs/README.md": pack_source,
+            "docs/zh-CN/sdk/offline-packs/README.md": sdk_source,
+        }
+        for relative, text in sources.items():
+            self.write(relative, text)
+        other = self.write("docs/zh-CN/data/offline-packs/other.md", pack_source)
+        expected = {
+            "docs/zh-CN/data/offline-packs/README.md": pack_source.replace(
+                '[Pack](../../../../data/offline-packs/example.json?q=one#entry)',
+                '[Pack](../../../../../../suzaku/offline-packs/example.json?q=one#entry)').replace(
+                '[asset]: <../../../../data/offline-packs/example.json#entry> "A title"',
+                '[asset]: <../../../../../../suzaku/offline-packs/example.json#entry> "A title"'),
+            "docs/zh-CN/sdk/offline-packs/README.md": sdk_source.replace(
+                '[Tool](../../../../sdk/offline-packs/suzaku_pack.py)',
+                '[Tool](../../../../../../suzaku/offline-pack-sdk/suzaku_pack.py)').replace(
+                '[Example](../../../../sdk/offline-packs/example.py#usage)',
+                '[Example](../../../../../../suzaku/offline-pack-sdk/example.py#usage)'),
+        }
+        self.staged()
+        for source, runtime in ((pack, "offline-packs"), (tool, "offline-pack-sdk"),
+                                (example, "offline-pack-sdk")):
+            destination = self.tree / "share/suzaku" / runtime / source.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+        deb = self.base / "deb/usr"
+        shutil.copytree(self.tree / "share", deb / "share")
+        for layout, tree in (("tar", self.tree), ("deb", deb)):
+            docroot = tree / "share/doc/suzaku"
+            for relative, intended in expected.items():
+                with self.subTest(layout=layout, relative=relative):
+                    target = docroot / relative
+                    self.assertEqual(target.read_bytes(), intended.encode())
+                    self.assertEqual((self.repo / relative).read_bytes(), sources[relative].encode())
+                    for destination in re.findall(r"\]\(([^\s)]+)\)", intended):
+                        if destination.startswith("../../../../../../suzaku/"):
+                            payload = (target.parent / urlsplit(destination).path).resolve()
+                            self.assertTrue(payload.is_file(), destination)
+                    for navigation in ("../../../languages.md",
+                                       f"../../../../{relative.split('/zh-CN/', 1)[1]}"):
+                        self.assertIn(f"]({navigation})", intended)
+                        self.assertTrue((target.parent / navigation).resolve().is_file())
+                    target.write_bytes(sources[relative].encode())
+                    with self.assertRaisesRegex(ValueError, "differs from source/layout"):
+                        DOCS.verify(self.repo, tree, layout)
+                    target.write_bytes(intended.replace('[Languages](../../../languages.md)\n', '').encode())
+                    with self.assertRaisesRegex(ValueError, "differs from source/layout"):
+                        DOCS.verify(self.repo, tree, layout)
+                    target.unlink()
+                    with self.assertRaisesRegex(ValueError, "Missing packaged documentation"):
+                        DOCS.verify(self.repo, tree, layout)
+                    target.write_bytes(intended.encode())
+            self.assertEqual((docroot / other.relative_to(self.repo)).read_bytes(), other.read_bytes())
+            DOCS.verify(self.repo, tree, layout)
+
+    def test_reference_payload_relocation_does_not_follow_source_symlinks(self):
+        self.write("outside.json", "not an authored pack\n")
+        (self.repo / "data/offline-packs/linked.json").symlink_to(self.repo / "outside.json")
+        text = '[Linked](../../../../data/offline-packs/linked.json)\n'
+        relative = "docs/zh-CN/data/offline-packs/README.md"
+        self.write(relative, text)
+        docroot = self.staged()
+        self.assertEqual((docroot / relative).read_text(), text)
+        DOCS.verify(self.repo, self.tree, "tar")
 
     def test_companion_guides_point_to_existing_payload_layout_without_copying_programs(self):
         docroot = self.staged()

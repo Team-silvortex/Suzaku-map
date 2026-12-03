@@ -910,6 +910,15 @@ mod platform {
                 }
                 .into(),
                 StandardItem {
+                    label: "Assistant".into(),
+                    icon_name: "system-run".into(),
+                    activate: Box::new(|tray: &mut Self| {
+                        tray.send(PanelUserEvent::OpenAssistant);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+                StandardItem {
                     label: "Settings".into(),
                     icon_name: "preferences-system".into(),
                     activate: Box::new(|tray: &mut Self| {

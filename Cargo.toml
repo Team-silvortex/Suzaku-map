@@ -1,6 +1,6 @@
 [package]
 name = "suzaku-map"
-version = "0.10.7"
+version = "0.10.8"
 edition = "2024"
 license = "MIT"
 description = "TDD-driven XR and tablet IME engine prototype in Rust"
@@ -21,6 +21,7 @@ gpu = ["dep:wgpu", "dep:bytemuck", "dep:fontdue", "dep:pollster", "dep:winit", "
 linux-ibus = ["gpu"]
 
 [dependencies]
+base64 = "0.22.1"
 bytemuck = { version = "1.24.0", features = ["derive"], optional = true }
 fontdue = { version = "0.9.4", optional = true }
 jni = "0.21.1"

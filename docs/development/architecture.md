@@ -1,109 +1,77 @@
-# 架构与模块边界
+# Architecture and module boundaries
 
-Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再由平台宿主完成真实提交。
-面板是输入与展示端，不是第二个系统输入法；模型提供器只返回预测结果，不拥有键盘事件或提交权限。
+English source · [简体中文参考](../zh-CN/development/architecture.md)
 
-## 主链路
+Suzaku uses a shared Rust engine for editable drafts, language conversion, and candidates. The platform host owns the final commit to an application. The panel handles input and presentation; model providers return predictions without owning keyboard events or commit authority.
+
+## Main input path
 
 ```text
-应用键盘事件 → Linux IBus 桥 → HostImeSession → 共享引擎 → 语言转换与离线候选
-                                               │
-                                               ├→ 有界预测 worker → PredictionProvider → 服务适配器
-                                               │
-                                               └→ 候选快照 → 原生面板或 IBus 展示
-用户明确提交 → 宿主复核当前输入上下文 → IBus CommitText → 目标应用
+Application keys → Linux IBus bridge → HostImeSession → Shared engine → Conversion and offline candidates
+                                                            │
+                                                            ├→ Bounded worker → PredictionProvider → Service adapter
+                                                            │
+                                                            └→ Candidate snapshot → Native panel or IBus presentation
+Explicit user commit → Host rechecks the input context → IBus CommitText → Target application
 ```
 
-离线候选先可用，模型结果异步合并。编辑、语言变化、焦点或隐私边界变化会取消或淘汰旧预测；
-一次展示的候选不能在异步刷新后被旧手势误提交。选择进入可编辑草稿，与最终提交是不同动作。
+Offline candidates are available first, and model results merge asynchronously. Edits, language changes, focus changes, and privacy boundaries cancel or invalidate older predictions. A gesture against an old candidate display cannot commit a candidate from a later refresh. Adopting a candidate into the editable draft and committing it are separate actions.
 
-## 模块所有权
+## Module ownership
 
-| 边界 | 代码入口 | 负责什么 |
+| Boundary | Source entry | Responsibility |
 | --- | --- | --- |
-| 输入引擎 | [core_engine.rs](../../src/ime/core_engine.rs) | 草稿、语言注册、候选、选择、提交和会话上下文 |
-| 语言实现 | [languages](../../src/languages/mod.rs) | 英文补全、中文拼音与日文罗马音的归一化、解码和语言策略 |
-| 数据契约 | [lexicon.rs](../../src/lexicon.rs)、[packs](../../src/lexicon/packs.rs) | 有序词句、格式校验、可选包与启动快照 |
-| 预测契约 | [prediction](../../src/prediction/mod.rs) | 版本、请求编号、任务输入输出、预算、取消和类型化错误 |
-| 模型适配 | [model.rs](../../src/model.rs)、[model/](../../src/model/) | 部署配置、发现、HTTP 协议和响应解析 |
-| 共享云接入准备 | [shared_services.rs](../../src/shared_services.rs) | 独立会话门禁、候选/翻译授权与迟到结果隔离；[未接生产路径的应用侧接口](silvortex-service-interface.md)，不是已实现登录 |
-| LeseLang 离线宿主 | [leselang.rs](../../src/leselang.rs) | [官方标量协议 consumer](leselang-integration.md)，独立内存草稿、显式权限和 revision；不接个人 IBus、模型或系统提交 |
-| 模型本地传输 | [local_http.rs](../../src/model/local_http.rs) | loopback URL 校验、单次 socket 请求及有界 HTTP 解码；不依赖模型名称、部署配置或云凭据 |
-| 宿主会话 | [ime_host.rs](../../src/ime_host.rs) | 共享引擎与平台事件的桥接、会话状态和 FFI 接口 |
-| Linux 原生宿主 | [linux_ibus_host.rs](../../src/platform/linux_ibus_host.rs)、[IBus C 桥](../../src/linux/ibus_engine_bridge.c) | IBus 生命周期、按键与应用上下文、原生提交 |
-| 面板 | [panel.rs](../../src/bin/panel.rs)、[panel/](../../src/bin/panel/) | GPU 绘制、窗口、设置、候选手势、屏幕键盘和工具交互 |
-| 共享呈现状态 | [presentation.rs](../../src/ime/presentation.rs) | 不依赖 GPU 的主题、字体与语音状态值；GPU 公开路径保留重导出，原生宿主和离线工具不需渲染依赖 |
-| 面板设置同步 | [settings_sync.rs](../../src/bin/panel/settings_sync.rs)、[app_state.rs](../../src/bin/panel/app_state.rs) | 比较显示设置差异、应用和保存；不拥有宿主设置 ACK、输入会话或 GPU 呈现 |
-| 平台能力 | [platform](../../src/platform/mod.rs) | 适配器契约、运行时能力、窗口与输出桥 |
-| 偏好与持久化 | [preferences.rs](../../src/preferences.rs)、[worker](../../src/preferences/worker.rs) | 候选偏好、衰减、有界后台存储与清除 |
-| 数据管理 | [data](../../src/data.rs) | 受管路径、配置读写、备份恢复和并发租约 |
+| Input engine | [core_engine.rs](../../src/ime/core_engine.rs) | Drafts, language registration, candidates, selection, commits, and session context |
+| Languages | [languages](../../src/languages/mod.rs) | English completion, Chinese pinyin and Japanese romaji normalization, decoding, and language policy |
+| Data contracts | [lexicon.rs](../../src/lexicon.rs), [packs](../../src/lexicon/packs.rs) | Ordered words and phrases, validation, optional packs, and startup snapshots |
+| Prediction contract | [prediction](../../src/prediction/mod.rs) | Versions, request IDs, task inputs and outputs, budgets, cancellation, and typed errors |
+| Model adapters | [model.rs](../../src/model.rs), [model/](../../src/model/) | Deployment configuration, discovery, HTTP protocols, and response parsing |
+| Shared cloud preparation | [shared_services.rs](../../src/shared_services.rs) | Session gates, separate prediction and translation consent, and late-result rejection; the [application interfaces](silvortex-service-interface.md) are not connected to production login or input |
+| LeseLang operations | [leselang.rs](../../src/leselang.rs), [registry](../../src/leselang/registry.rs), [native_session](../../src/leselang/native_session.rs), [assistant_window](../../src/bin/panel/assistant_window.rs) | [Typed catalog](leselang-integration.md), isolated drafts, and native queue; the local assistant prepares proposals, with one-time grants in the candidate panel and same-connection IBus receipts |
+| Local model transport | [local_http.rs](../../src/model/local_http.rs) | Loopback URL validation, one socket request, and bounded HTTP decoding, independent of model names, deployment configuration, and cloud credentials |
+| Host session | [ime_host.rs](../../src/ime_host.rs) | Shared engine and platform event bridge, session state, and FFI |
+| Linux native host | [linux_ibus_host.rs](../../src/platform/linux_ibus_host.rs), [IBus C bridge](../../src/linux/ibus_engine_bridge.c) | IBus lifecycle, keys, application context, and native commits |
+| Panel | [panel.rs](../../src/bin/panel.rs), [panel/](../../src/bin/panel/) | GPU rendering, windows, settings, candidate gestures, on-screen keyboard, and tools |
+| Shared presentation state | [presentation.rs](../../src/ime/presentation.rs) | Theme, font, and speech state without GPU dependencies; existing GPU paths remain re-exports |
+| Panel settings synchronization | [settings_sync.rs](../../src/bin/panel/settings_sync.rs), [app_state.rs](../../src/bin/panel/app_state.rs) | Compare, apply, and save display settings; host settings ACKs, input sessions, and rendering have separate owners |
+| Platform capabilities | [platform](../../src/platform/mod.rs) | Adapter contracts, runtime capabilities, windows, and output bridges |
+| Preferences and persistence | [preferences.rs](../../src/preferences.rs), [worker](../../src/preferences/worker.rs) | Candidate preferences, decay, bounded background storage, and clearing |
+| Data management | [data](../../src/data.rs) | Managed paths, configuration I/O, backup and restore, and access leases |
 
-## 草稿和候选
+## Drafts and candidates
 
-`LanguageRegistry` 注册 `LanguagePlugin`。内置语言 ID 是 `en`、`zh-Hans` 和 `ja`；
-新增语言要实现转换规则，添加同名 JSON 不能自动提供新的输入法。
-候选包含正文、展示标签、类型、来源和本地评分；展示的序号、角标和注解不属于提交正文。
+`LanguageRegistry` registers `LanguagePlugin` implementations. The built-in language IDs are `en`, `zh-Hans`, and `ja`. Adding a language requires conversion rules; adding a JSON file with a matching name does not supply an input method.
 
-词库只提供有序数据。匹配窗口、拼音解码、罗马音处理、大小写和前缀保留属于语言实现；
-词句混排属于 [candidate_mix.rs](../../src/ime/candidate_mix.rs)。
-扩充语料不能通过改写历史首选或增加 UI 特例来绕过这些契约。
-实际按键语义见 [快捷键](../shortcuts.md)与 [IBus 候选体验](../ibus-candidates.md)。
+Candidates carry text, a display label, type, source, and local score. Display numbers, badges, and annotations are not part of the committed text. Lexicons supply ordered data. Matching windows, pinyin decoding, romaji handling, case, and prefix preservation belong to language implementations; [candidate_mix.rs](../../src/ime/candidate_mix.rs) mixes word and phrase candidates. Corpus expansion must preserve these contracts rather than change historical first choices or add UI exceptions. See [shortcuts](../shortcuts.md) and [IBus candidates](../ibus-candidates.md) for key behavior.
 
-## 预测与模型
+## Prediction and models
 
-引擎的 [PredictionWorker](../../src/ime/prediction.rs) 只有一个可替换的待处理请求和结果槽。
-模型运行期间不持有引擎会话锁；本地 revision 屏障独立于响应里的请求编号。
-`PredictionProvider` 的 v1 输出是完整草稿替换候选，不是追加 token、任意范围编辑或工具调用。
+The engine's [PredictionWorker](../../src/ime/prediction.rs) has one replaceable pending slot and one result slot. Model execution does not hold the engine session lock. A local revision barrier is independent of the request ID returned by the provider. Version 1 of `PredictionProvider` returns complete draft replacement candidates, not appended tokens, arbitrary range edits, or tool calls.
 
-`HttpModelProvider` 将该任务适配为 Ollama 或 OpenAI-compatible 请求。
-模型名称、部署在本地还是云端、HTTP 格式是独立选项；本地发现偏好已安装的 LLaMA，
-并不绑定某个家族或版本。词库查询不发起模型请求。
-旧 `languages::model`、`languages::llama` 和旧联想接口是兼容入口，不是另一套服务。
+`HttpModelProvider` maps this task to Ollama or OpenAI-compatible requests. Model name, local or cloud deployment, and HTTP format are separate choices. Local discovery prefers an installed LLaMA without requiring a particular family or version. Lexicon lookup does not call a model. The old `languages::model`, `languages::llama`, and association interfaces remain compatibility entry points.
 
-本地 HTTP 的唯一实现位于私有 `model::local_http`。`transport` 按显式部署配置选择本地或云端
-传输，`runtime` 负责有界发现并直接复用本地传输；二者不再从模型根模块导入 socket 实现。
-根模块保留配置和 provider 编排，并重导出原来的 `model::is_local_llm_endpoint` 公共入口。
-本地传输不读取凭据、不做 DNS 解析，也不承担发现、模型协议或候选排序策略。
+The private `model::local_http` module owns local HTTP. `transport` selects local or cloud transport from explicit deployment configuration; `runtime` performs bounded discovery and reuses local transport directly. The root model module owns configuration and provider orchestration and re-exports `model::is_local_llm_endpoint`. Local transport reads no credentials, performs no DNS lookup, and owns no discovery, model protocol, or ranking policy.
 
-当前协议仍共享语言前缀与提示策略，并非完全没有语言依赖的独立 crate。
-显式翻译使用独立的 `TranslationProvider`，共享服务配置和传输，不复用候选任务。
-两种任务各自保留预算、取消与结果校验规则，不能因共用传输而合并成同一种请求策略。
-预算、配置和接入方法统一见 [模型服务](../model-providers.md)。
+The protocol still shares language prefix and prompt policies; it is not a fully language-independent crate. Explicit translation uses a separate `TranslationProvider` while sharing service configuration and transport. Prediction and translation retain separate budgets, cancellation behavior, and validation. See [model services](../model-providers.md).
 
-## Linux 宿主与面板
+## Linux host and panel
 
-[linux_ime_host](../../src/bin/linux_ime_host.rs) 在输入循环启动前初始化词包和偏好，
-再进入 IBus 宿主。C 桥负责 IBus 事件与应用上下文；Rust 会话负责输入状态。
-候选默认由 Suzaku 原生面板呈现，IBus 展示保留为兼容路径，不能同时建立两个互不相干的草稿。
+[linux_ime_host](../../src/bin/linux_ime_host.rs) initializes packs and preferences before entering the IBus loop. The C bridge owns IBus events and application context; the Rust session owns input state. Suzaku's native panel presents candidates by default, with IBus presentation as a compatibility path. These views must not create independent drafts for the same native composition.
 
-[linux_ime_sync](../../src/platform/linux_ime_sync.rs) 与 [linux_ipc](../../src/platform/linux_ipc.rs)
-连接宿主和面板。面板采用宿主快照；动作必须绑定当前目标和展示状态。
-独立面板的输出同样需要送达确认，失败或未知结果不能当作成功清空草稿。
-窗口定位、缩放、设置交互属于面板；不能通过扩大系统按键钩子来实现普通 UI 功能。
+[linux_ime_sync](../../src/platform/linux_ime_sync.rs) and [linux_ipc](../../src/platform/linux_ipc.rs) connect the host and panel. The panel adopts host snapshots, and actions bind to the current target and displayed state. Sending text from the standalone panel also requires delivery confirmation. Failed or unknown delivery must preserve the draft. Window placement, scaling, and settings interactions belong to the panel.
 
-面板的 `settings_sync` 在同一个 `PanelState` 上应用设置；私有差异计划只比较当前与传入值，
-不创建窗口、访问磁盘或调用模型。实际保存仍委托 `app_state` 的原有格式和原子写入，
-保留独立设置窗口不直接写盘、实时窗口缩放覆盖保存值以及保存失败反馈。
-`prediction_settings::PanelImeSettingsSync` 仍独立负责宿主已确认/在途状态，不能把显示设置
-复制、状态刷新或本地保存成功当作原生设置 ACK。
+The panel's `settings_sync` applies settings to the existing `PanelState`. Its private difference plan only compares current and incoming values; it creates no windows and performs no disk or model access. `app_state` retains the existing format and atomic saves, including settings-window delegation, live window scale overriding saved values, and save failure feedback. `prediction_settings::PanelImeSettingsSync` separately owns acknowledged and in-flight host settings. Copying display settings, refreshing state, or saving locally is not a native settings ACK.
 
-平台抽象保留 macOS、Windows、Android 等适配入口，但当前发行与重点实测在 Linux。
-代码里的能力矩阵、接口存在或跨平台编译成功，都不是平台原生运行已经验收的证明。
+The local assistant accepts deterministic slash commands and prepares one proposal. It has no connected model. A separate grant in the Linux panel, which does not take focus, permits one capability once against the displayed host, context, revision, and proposal generation. Native edits use the bounded queue and authoritative `J` receipt. This path exposes no native `Commit`, shell, or CLI native-script execution.
 
-## 数据与隐私
+Platform adapters include macOS, Windows, and Android entry points, but Linux is the current release and primary runtime test target. A capability matrix, interface, or successful cross-compilation does not establish native runtime acceptance on another platform.
 
-内置 JSON 经 `include_str!` 嵌入并在首次使用时校验缓存。
-可选词包在进程启动时合成不可变快照；输入路径不读磁盘或网络，运行中安装包不会热替换索引。
-包是数据，不加载其脚本或动态库；详见 [词库维护](lexicons.md)。
+## Data and privacy
 
-候选偏好与模型配置无关。文件读写由后台 worker 承担，文件存储使用私有路径和单写者租约；
-存储不可用时保留内存候选，不阻塞打字。偏好摘要仍属于敏感数据，不因未保存原文而公开分发。
-焦点和隐私边界也要清理提交上下文；密码/PIN 不进入普通候选与模型链。
-具体数据位置、清除方法和云端授权见 [隐私说明](../privacy.md)及[数据管理](../linux-packaging-data.md)。
+Built-in JSON is embedded with `include_str!`, then validated and cached on first use. Optional packs form an immutable process snapshot at startup. Lexicon lookup reads neither disk nor network; installing a pack does not replace the running index. Packs contain data, not executable scripts or dynamic libraries. See [lexicon maintenance](lexicons.md).
 
-## 继续调查
+Candidate preferences are independent of model configuration. A background worker handles file I/O using private paths and a single-writer lease. Storage failure preserves in-memory candidates without blocking typing. Preference fingerprints remain sensitive even without stored plaintext. Focus and privacy boundaries also clear commit context; password and PIN fields bypass ordinary candidates and models. See [privacy](../privacy.md) and [data management](../linux-packaging-data.md) for paths, clearing, and cloud consent.
 
-[功能网络](../functional-network.md)将功能、实现和证据连接起来；
-[测试手册](testing.md)说明如何独立验证这些边界。
-早期架构描述保留在 [整理前开发记录](../history/2026-10/pre-reorganization/development.md)，
-不作为当前平台成熟度或性能承诺。
+## Further investigation
+
+The [functional network](../functional-network.md) connects capabilities, implementations, and evidence. The [testing guide](testing.md) explains how to verify these boundaries independently. Earlier architecture notes remain in the [development archive](../history/2026-10/pre-reorganization/development.md); they do not establish current platform maturity or performance commitments.

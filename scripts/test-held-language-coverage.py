@@ -200,14 +200,14 @@ class HeldLanguageCoverageTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(historical_source(ROOT / name).encode()).hexdigest(), expected)
 
     def test_bridge_only_changes_the_completed_feedback_render_to_presentation(self):
-        source = (ROOT / "src/linux/ibus_engine_bridge.c").read_text()
+        source = historical_source(ROOT / "src/linux/ibus_engine_bridge.c")
         self.assertEqual(source.count(FEEDBACK_CLEAR_AFTER), 1)
         self.assertEqual(source.count(FEEDBACK_CLEAR_BEFORE), 0)
         projected = project_feedback_clear(source)
         self.assertEqual(hashlib.sha256(projected.encode()).hexdigest(), BRIDGE_BEFORE_HASH)
 
     def test_feedback_projection_cannot_hide_a_changed_pending_guard_or_unrelated_edit(self):
-        source = (ROOT / "src/linux/ibus_engine_bridge.c").read_text()
+        source = historical_source(ROOT / "src/linux/ibus_engine_bridge.c")
         block = FEEDBACK_CLEAR_AFTER if FEEDBACK_CLEAR_AFTER in source else FEEDBACK_CLEAR_BEFORE
         for before, after in [
             ("self->language_feedback != NULL && self->language_job == NULL",

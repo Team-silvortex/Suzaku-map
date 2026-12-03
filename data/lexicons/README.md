@@ -1,26 +1,32 @@
-# Suzaku 内置词库
+# Suzaku embedded lexicons
 
-内置词库提供不依赖模型的英文补全、中文拼音与日文罗马音候选，是模型不可用时的本地回退。
-这里只保存有序词句数据；转换、排序和匹配由语言实现负责，不绑定 LLaMA 或任何具体服务。
+English source · [简体中文参考](../../docs/zh-CN/data/lexicons/README.md)
 
-## 当前资源
+These ordered resources provide local English completion, Chinese Pinyin and Japanese
+Romaji candidates when a model is unavailable. Language implementations handle conversion,
+ranking and matching; the data is independent of LLaMA or any other model service.
 
-以下为 0.10.0 源码内置数据，不含可选词包或个人偏好：
+## Current resources
 
-| 语言 | 文件 | 词形或读音 | 语境 | 完整候选句 |
+The source tree contains these built-in resources, excluding optional packs and personal
+candidate preferences:
+
+| Language | File | Forms or readings | Contexts | Full candidate sentences |
 | --- | --- | ---: | ---: | ---: |
-| 英文 | [en.json](en.json) | 6,216 个规范化索引词形 | 968 | 1,900 |
-| 简体中文 | [zh-Hans.json](zh-Hans.json) | 3,442 条读音记录 | 959 | 1,916 |
-| 日文 | [ja.json](ja.json) | 638 条读音记录 | 447 | 893 |
+| English | [en.json](en.json) | 6,216 normalized indexed forms | 968 | 1,900 |
+| Simplified Chinese | [zh-Hans.json](zh-Hans.json) | 3,442 reading records | 959 | 1,916 |
+| Japanese | [ja.json](ja.json) | 638 reading records | 447 | 893 |
 
-英文词形数包含各层词、下一词和句子投影后的去重结果，不等于 `words` 数组条目和。
-中文与日文的读音记录不是去重汉字数；同音不同文本按顺序保留。
-这些是有限原创预设，不代表完整词典、自动纠错或任意句子的覆盖率。
+The English count deduplicates forms projected from words, next-word choices and sentences;
+it is not the sum of `words` array lengths. Chinese/Japanese counts are reading records,
+not distinct characters; different texts with the same reading retain their order.
+These finite original presets do not constitute a full dictionary, automatic correction
+or coverage of arbitrary sentences.
 
-## 格式与顺序
+## Resource format and order
 
-资源为 UTF-8 JSON，必填 `format_version: 1` 和 `language`，未填写的顶层数组默认空。
-独立英文资源示例：
+Resources are UTF-8 JSON with required `format_version: 1` and `language` fields.
+Omitted top-level arrays default to empty. An independent English resource looks like this:
 
 ```json
 {
@@ -35,32 +41,40 @@
 }
 ```
 
-- 英文 `word_layers` 保存显式词形、下一词语境和完整句子；`phrase_endings` 单独保存句尾。
-- 中文/日文 `readings` 包含 `reading`、`text`、`kind` 和可选 `require_separators`；`kind` 为 `word` 或 `sentence`。
-- 中文读音用 ASCII 撇号分音节，如 `xi'an`；日文使用平假名，如 `にほんご`，不在资源里写罗马音。
-- `continuations` 是 `[语境, [完整句子…]]`，句子必须保留语境前缀，不是只填补尾。
-- 层、读音、语境和值的数组顺序影响优先级，不字母排序、不去重历史权重锚点，不重录历史指纹。
+- English `word_layers` stores explicit forms, next-word contexts and full sentences; `phrase_endings` stores suffixes separately.
+- Chinese/Japanese `readings` requires `reading`, `text` and `kind` (`word` or `sentence`), with optional `require_separators`.
+- Chinese uses ASCII apostrophes between Pinyin syllables, such as `xi'an`; Japanese stores Hiragana, such as `にほんご`, rather than Romaji.
+- `continuations` contains `[context, [full sentences...]]`; each sentence starts with the context instead of containing only a suffix.
+- Layer, reading, context and value order affects priority. Do not alphabetize, remove historical weight anchors or rerecord fingerprints.
 
-英文已有 64 层，达到单资源上限；新内容复用合适的现有层，不能照示例再追加第 65 层。
-扩充时必须保护旧词的首次索引位置，中文/日文保留原同音顺序、类型与分隔标记。
-格式校验由 [lexicon.rs](../../src/lexicon.rs)负责；完整约束与流程见 [词库维护](../../docs/development/lexicons.md)。
+English already uses the 64-layer resource limit. Extend a suitable existing layer rather
+than adding a 65th. Preserve old forms' first index positions and Chinese/Japanese
+homophone order, kinds and separator flags. [lexicon.rs](../../src/lexicon.rs) validates
+the format; [lexicon maintenance](../../docs/development/lexicons.md) defines the full workflow.
 
-## 加载与扩充
+## Load and extend the data
 
-内置 JSON 经 `include_str!` 编入程序，首次使用时校验并缓存；修改后需要重编译。
-输入路径不读词库文件或联网，增加已有语言的数据不需要修改模型协议。
-增加一种语言标签也不会自动提供转换器，仍需实现和注册语言规则。
+`include_str!` embeds the JSON at compile time. First use validates and caches it, so data
+changes require recompilation. Input processing neither reads these files nor connects to
+the network. Extending an existing language does not change the model protocol; adding a
+language tag alone does not implement or register a converter.
 
-可选内容使用独立的 [离线词包](../offline-packs/README.md)，当前推荐目录有 25 包。
-包格式、安装预算和冲突处理见 [开发规范](../../docs/development/lexicons.md)，
-作者工具见 [小型 SDK](../../sdk/offline-packs/README.md)。安装或启停后需正常重启宿主与面板，
-不热替换正在输入的草稿，也不自动安装整个推荐目录。
+The [optional pack catalog](../offline-packs/README.md) contains 25 collections. See the
+[development rules](../../docs/development/lexicons.md) for format, installation budgets
+and conflicts, and the [small SDK](../../sdk/offline-packs/README.md) for authoring tools.
+After pack changes, exit normally and restart host and panel. Pack management does not
+replace an active draft or automatically install the whole catalog.
 
-## 验证与历史
+Source and test links in this guide require a source checkout. Packaged documentation
+includes this guide, while the built-in JSON remains embedded in the binaries.
 
-[数据契约回归](../../tests/lexicon_resources.rs)保护格式和历史顺序；
-[词库维护](../../docs/development/lexicons.md)提供质量测试与原生闭环入口。
-新增候选要同时验证实际可见、采用、撤回、续写和精确提交，不能只更新总数断言。
+## Verify changes
 
-各批次原始说明和旧数量完整保存在 [整理前词库记录](../../docs/history/2026-10/pre-reorganization/lexicons.md)。
-当前说明不再累加历史流水，版本变化见 [发布记录](../../docs/releases/README.md)。
+[Resource contract tests](../../tests/lexicon_resources.rs) protect formats and historical
+order. [Lexicon maintenance](../../docs/development/lexicons.md) lists quality tests and
+private native checks. Verify actual candidate visibility, adoption, undo, continuation and
+exact commit; updating a total-count assertion alone is insufficient.
+
+The [pre-reorganization record](../../docs/history/2026-10/pre-reorganization/lexicons.md)
+preserves original batch notes and older counts. Version changes belong in
+[release records](../../docs/releases/README.md).

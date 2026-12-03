@@ -1,42 +1,43 @@
-# 界面语言
+# Interface languages
 
-在 **Settings → Appearance → Interface**（设置 → 外观 → 界面语言）选择语言。
-支持英语、简体中文、日语、韩语、西班牙语、法语、德语和葡萄牙语。
-语言按钮始终保留各语言自己的名称，方便切换回来。
+English source · [简体中文参考](zh-CN/interface-languages.md)
 
-- 默认 **System / 跟随系统**：按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序读取第一个
-  非空系统环境设置，支持地区与编码后缀；无法识别或未设置时回退英语。
-  系统环境在启动时确定；手动选择则即时生效，无需重启。
-- 面板、设置、托盘、操作提示、翻译状态使用随程序附带的静态语言资源，不请求模型或网络。
-  操作系统及外部服务返回的原始诊断、路径、服务名、键名等仍保留原文，便于排障。
-- 设置搜索同时匹配当前界面语言和原始英语标签；拉丁字母搜索支持 Unicode 大小写转换。
-  长标签按实际字体宽度排版，较窄窗口会将设置名称放在选项上方，选项自行换行。
-- 候选的“优选、简短、自然、礼貌”等风格说明和徽标使用界面语言，候选正文保持原样。
-  键盘、语音和手写页的标题与状态按实际字体宽度并排或上下排列，窗口高度同步调整。
-- 托盘中的模型检查状态和失败说明使用当前界面语言；已完成的检查报告可在切换语言后重绘，
-  不会因此重新请求模型。模型名称、服务地址和 HTTP 状态码保留原样；命令行输出不随界面语言改变。
-- 激活、释放、服务恢复和偏好清除的已知错误也使用界面语言；“未获确认”不会显示成操作成功。
-  数据目录与备份操作保留类型化结果，切换语言只更新显示，不会重复执行操作。
-  系统错误、文件路径和未知服务诊断保持原文，即使内容恰好与某个按钮名称相同。
-  托盘的输入法错误和上次数据操作详情使用相同的八语外层，参数只作可逆显示转义，不递归翻译。
-- 输入宿主的已知模型预测错误使用界面语言，并保留本地候选与云端授权状态说明。
-  上游只提供概括错误时不会推测 HTTP 码；界面本地化不改变 IPC 消息或命令行诊断。
-- `ui_language` 存在面板设置中，保存、重启、配置备份与恢复均保留它。
-  老配置缺少这个字段时使用 System，无法识别的面板设置值也回退 System；备份导入会拒绝
-  不支持的语言值。没有新增模型下载或配置迁移步骤。
+Choose **Settings → Appearance → Interface** to change Suzaku's buttons, labels, and messages. Available languages are English, Simplified Chinese, Japanese, Korean, Spanish, French, German, and Portuguese. Language buttons keep their own language names so you can find your way back.
 
-## 三种语言独立
+## Choose a language
 
-**界面语言**只改变程序按钮和说明。**输入语言**仍通过托盘选择中、英、日输入引擎。
-**翻译源语言／目标语言**只影响显式的草稿翻译请求。切换界面语言不会改写草稿、候选词、
-转写文本、手写结果或模型译文，也不会改变输入语言、模型选择或云端授权。
+The default **System** option uses the first nonempty environment value in this order: `LC_ALL`, `LC_MESSAGES`, `LANG`. Region and encoding suffixes are accepted. An unset or unrecognized locale falls back to English. System locale detection happens at startup; choosing a language manually takes effect immediately without restarting.
 
-## 维护
+The panel, settings, tray, action hints, and translation statuses use static resources bundled with the program. Changing their language does not request a model or use the network. Paths, service names, key names, model names, endpoints, HTTP codes, and raw operating-system or external-service diagnostics retain their original text where needed for troubleshooting. Command-line output does not follow the interface language.
 
-语言类型与回退规则在 `src/ui.rs`，语言资源在 `src/ui/catalog.tsv`。
-每行依次是英语原文键和中、日、韩、西、法、德、葡七种译文。
-每条动态消息最多一个 `{}` 槽位，只代入原始参数，不再次翻译参数。
-程序自有的动态风格标签应先本地化，再用于说明；不要把候选正文或其他用户文本交给本地化接口。
-错误显示使用 `UiLanguage::diagnostic` 的明确消息表，不用通用界面标签匹配来猜测原始诊断。
-数据操作报告只翻译固定外层；已渲染的报告不再交给 `message`，避免重复解释参数。
-测试检查资源完整性、重复键、槽位对应、切换与持久化、搜索、工具页头和候选徽标，以及实际字体渲染。
+The `ui_language` panel setting survives save, restart, configuration backup, and restore. Older settings without the field use System. An unrecognized value in panel settings also falls back to System; backup import rejects unsupported language values. No model download or configuration migration is required.
+
+## Keep language choices independent
+
+| Choice | Changes | Where to choose it |
+| --- | --- | --- |
+| Interface language | Suzaku labels, explanations, and known diagnostics | Settings → Appearance → Interface |
+| Input language | English, Chinese Pinyin, or Japanese input behavior | Tray → Input language; the English/Chinese shortcut is also available |
+| Translation source and target | One explicitly requested draft translation | Translation tool |
+
+Changing the interface language does not rewrite a draft, candidate, transcription, handwriting result, or model translation. It does not change the input language, selected model, or cloud consent. Eight interface languages do not imply eight native input engines; see [IBus input](ibus-candidates.md) and [Translation](translation.md).
+
+## Search settings and read status
+
+Settings search matches both the current translation and the original English label. Latin-script search uses Unicode case conversion. Layout uses measured font widths: narrow windows can place a setting name above its controls and wrap the options. Keyboard, voice, and handwriting headings and statuses similarly use rows or stacked text, with window height adjusted to fit.
+
+Candidate style labels and badges, such as preferred, brief, natural, and polite, follow the interface language. Candidate text stays exactly as returned by the local engine or model.
+
+Completed tray model checks can be redrawn after a language change without another model request. Known activation, release, recovery, preference-clear, and host-prediction failures use translated explanations while retaining their parameters. A missing acknowledgment is still unconfirmed, not success. If an upstream error supplies no HTTP status, localization does not invent one.
+
+Data-directory and backup operations retain typed results. Changing language redraws a report without repeating the operation. Only the fixed outer explanation is translated; paths, system errors, unknown diagnostics, and escaped parameters are not recursively interpreted as interface labels, even if their contents happen to match a button name. Localization does not change IPC messages or CLI diagnostics.
+
+## Maintain translations
+
+Language types and fallback rules are in [src/ui.rs](../src/ui.rs). [src/ui/catalog.tsv](../src/ui/catalog.tsv) stores an English source key followed by seven translations in this order: Chinese, Japanese, Korean, Spanish, French, German, Portuguese.
+
+Each dynamic message supports at most one `{}` slot. Insert the raw parameter without translating it again. Localize program-owned dynamic style labels before using them in explanations, but never pass candidate bodies or other user text to the localization API.
+
+Use the explicit `UiLanguage::diagnostic` table for known errors rather than guessing from a generic interface-label match. Translate only the fixed outer layer of a data-operation report; do not pass an already rendered report back through `message`.
+
+Tests cover resource completeness, duplicate keys, matching slots, language switching and persistence, search, tool headings, candidate badges, and rendering with actual fonts. The [Chinese migration reference](zh-CN/interface-languages.md) preserves the pre-migration guide.

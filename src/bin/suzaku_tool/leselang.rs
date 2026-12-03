@@ -8,6 +8,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use suzaku_map::leselang::registry::Target;
 use suzaku_map::leselang::{self, MAX_DRAFT_BYTES, MAX_SOURCE_BYTES, RunOptions};
 
 const MIN_TIMEOUT_MS: u64 = 100;
@@ -22,7 +23,8 @@ enum DraftInput {
 
 enum Command {
     Help,
-    Describe,
+    Describe(Target),
+    Coverage,
     Run {
         source: PathBuf,
         worker: PathBuf,
@@ -51,6 +53,8 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
         Command::Help => Ok(json!({
             "usage": [
                 "suzaku_tool leselang describe",
+                "suzaku_tool leselang describe --target native (owner-bridge declarations only)",
+                "suzaku_tool leselang coverage",
                 "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--allow CAPABILITY]... [--timeout-ms N]"
             ],
             "default_grants": [],
@@ -60,7 +64,8 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
             "draft_limit_bytes": MAX_DRAFT_BYTES,
             "scope": "Explicit offline worker and isolated in-memory draft; no desktop input, model service, personal settings or automatic downloads."
         })),
-        Command::Describe => Ok(leselang::catalog()),
+        Command::Describe(target) => Ok(leselang::registry::catalog_for(target)),
+        Command::Coverage => Ok(leselang::coverage()),
         Command::Run {
             source,
             worker,
@@ -93,7 +98,15 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     match args.first().map(String::as_str) {
         None => return Ok(Command::Help),
         Some("help" | "--help" | "-h") if args.len() == 1 => return Ok(Command::Help),
-        Some("describe") if args.len() == 1 => return Ok(Command::Describe),
+        Some("describe") if args.len() == 1 => return Ok(Command::Describe(Target::Local)),
+        Some("describe") if args.len() == 3 && args[1] == "--target" => {
+            return match args[2].as_str() {
+                "local" => Ok(Command::Describe(Target::Local)),
+                "native" => Ok(Command::Describe(Target::Native)),
+                _ => Err("Unsupported Lese operation target".into()),
+            };
+        }
+        Some("coverage") if args.len() == 1 => return Ok(Command::Coverage),
         Some("run") => {}
         _ => return Err("Expected leselang describe or run; see leselang --help".into()),
     }
@@ -275,9 +288,58 @@ mod tests {
     fn help_and_describe_do_not_require_a_worker_or_read_files() {
         assert!(matches!(parsed(&[]), Command::Help));
         assert!(matches!(parsed(&["--help"]), Command::Help));
-        assert!(matches!(parsed(&["describe"]), Command::Describe));
+        assert!(matches!(
+            parsed(&["describe"]),
+            Command::Describe(Target::Local)
+        ));
         assert!(dispatch(&args(&["describe"])).is_ok());
         for values in [vec!["describe", "extra"], vec!["--help", "extra"]] {
+            assert!(parse_args(&args(&values)).is_err());
+        }
+    }
+
+    #[test]
+    fn coverage_and_native_discovery_are_metadata_not_a_live_execution_target() {
+        assert!(matches!(parsed(&["coverage"]), Command::Coverage));
+        assert!(matches!(
+            parsed(&["describe", "--target", "native"]),
+            Command::Describe(Target::Native)
+        ));
+        let coverage = dispatch(&args(&["coverage"])).unwrap();
+        assert_eq!(coverage["operations"].as_array().unwrap().len(), 21);
+        assert_eq!(coverage["local_execution"], "isolated_local");
+        assert_eq!(coverage["assistant_ui"], cfg!(feature = "gpu"));
+        assert_eq!(
+            coverage["native_assistant_attachment"],
+            cfg!(all(target_os = "linux", feature = "gpu"))
+        );
+        assert_eq!(coverage["assistant_model"], false);
+        assert_eq!(coverage["native_cli_scripts"], false);
+        assert_eq!(coverage["native_queue"], cfg!(target_os = "linux"));
+        assert_eq!(coverage["native_default_attachment"], false);
+        assert_eq!(
+            coverage["native_execution"],
+            if cfg!(target_os = "linux") {
+                "explicit_owner_queue; no CLI attachment"
+            } else {
+                "owner_bridge_only; no native transport"
+            }
+        );
+        let native = dispatch(&args(&["describe", "--target", "native"])).unwrap();
+        assert_eq!(native["operations"].as_array().unwrap().len(), 18);
+        assert!(
+            !native["operations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|operation| operation["name"] == "suzaku.language.set")
+        );
+        for values in [
+            vec!["describe", "--target", "desktop"],
+            vec!["coverage", "--target", "native"],
+            vec!["run-native"],
+            vec!["run", "x", "--worker", worker_path(), "--target", "native"],
+        ] {
             assert!(parse_args(&args(&values)).is_err());
         }
     }

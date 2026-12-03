@@ -1,85 +1,85 @@
 flowchart TB
-    APP["目标应用 / 实体键盘"]
-    INPUT["IBus 宿主：事件、隐私门控、连续草稿"]
-    CORE["宿主引擎：中英日插件、词句候选、排序"]
-    PREF["F66 内存偏好：有界指纹频率与衰减"]
-    PREFIO["F69 Linux 宿主：后台偏好存储与清除确认"]
-    PREFFILE["本机偏好文件：指纹、计数与 key；仍属敏感数据"]
-    CAND["IBus 候选区草稿与候选条"]
-    IPC["本用户 Unix 通道：快照、动作、确认"]
-    PANEL["浮动面板 / 屏幕键盘 / 悬浮球"]
-    LOCAL["面板独立编辑：另一引擎实例与候选"]
-    TOOLS["翻译 / 有限手写 / 模拟语音"]
-    MODEL["可选 HTTP 模型适配：本地或已授权云端"]
-    TRAY["托盘 / 生命周期控制器"]
-    SERVICE["已注册的用户服务"]
-    IMESET["输入语言与模型设置"]
-    UISET["外观、交互与界面语言设置"]
-    DATA["配置备份 / 预览恢复"]
-    PACKAGE["Linux 分发包：只提供程序文件"]
-    PACKSDK["25 个可选语言/主题包 + 纯数据制包 SDK"]
-    PACKSTORE["离线包 CLI：校验、启停、原子注册表"]
-    PACKSNAP["启动冻结词表：内置 + 有界扩展；坏包隔离"]
-    LONG["F64 中英局部长稿：精确保留字面前缀"]
-    BUDGET["F65 候选真实列表：单项 / 整帧字节预算"]
-    LEASE["F29 已绘制版本租约；失效恢复系统候选"]
-    PAGING["F60 自绘六槽分页与完整候选操作"]
-    PLACE["F61 光标定位 / F62 底部覆盖布局"]
-    AUTO["F63 启动平台探测；显式选择优先"]
+    APP["Target application / physical keyboard"]
+    INPUT["IBus host: events, privacy gate, continuous draft"]
+    CORE["Host engine: EN/ZH/JA plugins, word and phrase candidates, ranking"]
+    PREF["F66 Memory preferences: bounded fingerprint frequency and decay"]
+    PREFIO["F69 Linux host: background preference storage and clear confirmation"]
+    PREFFILE["Local preference file: fingerprints, counts, key; sensitive data"]
+    CAND["IBus preedit and candidate bar"]
+    IPC["Per-user Unix channel: snapshots, actions, acknowledgments"]
+    PANEL["Floating panel / on-screen keyboard / floating ball"]
+    LOCAL["Standalone panel editing: separate engine and candidates"]
+    TOOLS["Translation / limited handwriting / simulated speech"]
+    MODEL["Optional HTTP provider: local or explicitly authorized cloud"]
+    TRAY["Tray / lifecycle controller"]
+    SERVICE["Registered user service"]
+    IMESET["Input language and model settings"]
+    UISET["Appearance, interaction, and interface language settings"]
+    DATA["Configuration backup / restore preview"]
+    PACKAGE["Linux package: program files only"]
+    PACKSDK["25 optional language/topic packs and data-only SDK"]
+    PACKSTORE["Pack CLI: validation, enable/disable, atomic registry"]
+    PACKSNAP["Frozen startup lexicon: built-ins and bounded extensions; bad packs isolated"]
+    LONG["F64 Local EN/ZH long-draft completion: exact literal prefix"]
+    BUDGET["F65 Actual candidate list: per-item and whole-frame byte budgets"]
+    LEASE["F29 Rendered revision lease; expiry restores system candidates"]
+    PAGING["F60 Custom six-slot paging and full candidate actions"]
+    PLACE["F61 Caret placement / F62 bottom overlay layout"]
+    AUTO["F63 Startup platform detection; explicit choice takes priority"]
 
-    APP -->|输入事件| INPUT
-    INPUT -->|当前草稿| CORE
-    CORE -->|已确认且保留的选择| PREF
-    PREF -->|只给现有候选加权；隐私字段禁用| CORE
-    PREF -->|有界快照；后台保存| PREFIO
-    PREFIO -->|启动恢复 / 内存清除| PREF
-    PREFIO -->|异步原子保存 / 文件清除| PREFFILE
-    PREFFILE -->|有界读取；错误回退内存| PREFIO
-    INPUT -->|启动、退出与状态确认| PREFIO
-    TRAY -->|请求清除；完成 ACK 后确认| PREFIO
-    CORE -->|候选与选中状态| CAND
-    CORE -->|超过短稿窗口| LONG
-    LONG -->|安全尾部生成后拼回前缀| CORE
-    CORE -->|本地与模型偏好排序后| BUDGET
-    BUDGET -->|真实列表与完整载荷一致| IPC
-    CAND -->|采用后继续写| INPUT
-    CAND -->|回车或主按钮点击请求提交| INPUT
-    INPUT -->|明确提交完整载荷| APP
-    INPUT -->|当前公开快照| IPC
-    IPC -->|镜像| PANEL
-    PANEL -->|实际绘制的版本| LEASE
-    LEASE -->|仅展示互斥，不改草稿| CAND
-    PANEL -->|当前页与忙态| PAGING
-    PAGING -->|页内映射到带版本的真实索引| IPC
-    IPC -->|公开光标矩形，不读周边文本| PLACE
-    AUTO -->|跟随或底部的默认建议| PLACE
-    UISET -->|手动布局覆盖| PLACE
-    PLACE -->|窗口几何，不是输入状态| PANEL
-    PANEL -->|带版本的动作或独立文本发送| IPC
-    IPC -->|校验后执行并确认| INPUT
-    PANEL -->|进入独立编辑| LOCAL
-    LOCAL -->|确认目标后发送候选| IPC
-    PANEL -->|显式使用工具| TOOLS
-    TOOLS -->|回填草稿而非自动提交| PANEL
-    CORE -.->|PredictionProvider：启用预测| MODEL
-    LOCAL -.->|PredictionProvider：启用预测| MODEL
-    TOOLS -.->|TranslationProvider：显式翻译| MODEL
-    PANEL -->|启动与退出事件| TRAY
-    TRAY -->|启动就绪 / 安全停止| SERVICE
-    SERVICE -->|运行宿主| INPUT
-    TRAY -->|同总线宿主替换后仅修复空输入源| INPUT
-    TRAY -->|语言或联想设置| IMESET
-    INPUT -->|Ctrl+Shift+Space 中英切换| IMESET
-    IMESET -->|加载 / 异步保存后应用| CORE
-    IMESET -->|模型配置| MODEL
-    IMESET -->|独立编辑配置| LOCAL
-    UISET -->|布局、主题、字体、本地化| PANEL
-    DATA -->|备份 / 显式恢复| IMESET
-    DATA -->|备份 / 显式恢复| UISET
-    PACKAGE -->|提供宿主文件，不自动注册或启动| INPUT
-    PACKAGE -->|提供启动器| PANEL
-    PACKAGE -->|附带 SDK 和示例，不自动安装个人包| PACKSDK
-    PACKSDK -->|用户显式安装| PACKSTORE
-    PACKSTORE -->|下一次启动读取；不是热更新| PACKSNAP
-    PACKSNAP -->|宿主进程快照| CORE
-    PACKSNAP -->|面板进程独立快照| LOCAL
+    APP -->|Input events| INPUT
+    INPUT -->|Current draft| CORE
+    CORE -->|Confirmed retained choices| PREF
+    PREF -->|Reweight existing candidates; disabled in private fields| CORE
+    PREF -->|Bounded snapshot; background save| PREFIO
+    PREFIO -->|Startup restore / memory clear| PREF
+    PREFIO -->|Asynchronous atomic save / file clear| PREFFILE
+    PREFFILE -->|Bounded read; memory fallback on error| PREFIO
+    INPUT -->|Startup, exit, and status confirmation| PREFIO
+    TRAY -->|Request clear; confirm after completion ACK| PREFIO
+    CORE -->|Candidates and selection| CAND
+    CORE -->|Beyond the short-draft window| LONG
+    LONG -->|Generate safe tail and restore prefix| CORE
+    CORE -->|After local/model preference ranking| BUDGET
+    BUDGET -->|Actual list matches full payloads| IPC
+    CAND -->|Adopt and continue writing| INPUT
+    CAND -->|Enter or primary-button commit request| INPUT
+    INPUT -->|Explicit full-payload commit| APP
+    INPUT -->|Current public snapshot| IPC
+    IPC -->|Mirror| PANEL
+    PANEL -->|Actually rendered revision| LEASE
+    LEASE -->|Coordinate display only; no draft change| CAND
+    PANEL -->|Current page and busy state| PAGING
+    PAGING -->|Page slot to revision-bound actual index| IPC
+    IPC -->|Public caret rectangle; no surrounding text| PLACE
+    AUTO -->|Default follow-caret or bottom suggestion| PLACE
+    UISET -->|Manual layout override| PLACE
+    PLACE -->|Window geometry, not input state| PANEL
+    PANEL -->|Revision-bound action or standalone text send| IPC
+    IPC -->|Validate, execute, acknowledge| INPUT
+    PANEL -->|Enter standalone editing| LOCAL
+    LOCAL -->|Send candidate after target confirmation| IPC
+    PANEL -->|Explicit tool use| TOOLS
+    TOOLS -->|Return to draft without automatic commit| PANEL
+    CORE -.->|PredictionProvider: enabled prediction| MODEL
+    LOCAL -.->|PredictionProvider: enabled prediction| MODEL
+    TOOLS -.->|TranslationProvider: explicit translation| MODEL
+    PANEL -->|Startup and exit events| TRAY
+    TRAY -->|Ready startup / safe stop| SERVICE
+    SERVICE -->|Run host| INPUT
+    TRAY -->|Repair only empty input source after same-bus host replacement| INPUT
+    TRAY -->|Language or prediction settings| IMESET
+    INPUT -->|Ctrl+Shift+Space EN/ZH switch| IMESET
+    IMESET -->|Load / apply after asynchronous save| CORE
+    IMESET -->|Model configuration| MODEL
+    IMESET -->|Standalone editing configuration| LOCAL
+    UISET -->|Layout, theme, font, localization| PANEL
+    DATA -->|Backup / explicit restore| IMESET
+    DATA -->|Backup / explicit restore| UISET
+    PACKAGE -->|Supply host files without registration or startup| INPUT
+    PACKAGE -->|Supply launcher| PANEL
+    PACKAGE -->|Include SDK/examples; no personal pack installation| PACKSDK
+    PACKSDK -->|Explicit user installation| PACKSTORE
+    PACKSTORE -->|Read at next startup; no hot reload| PACKSNAP
+    PACKSNAP -->|Host process snapshot| CORE
+    PACKSNAP -->|Separate panel process snapshot| LOCAL

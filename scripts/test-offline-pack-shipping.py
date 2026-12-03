@@ -35,7 +35,7 @@ def navigation_rows(source):
         raise ValueError("reversed pack navigation boundaries")
     lines = source.split(start, 1)[1].split(end, 1)[0].strip().splitlines()
     if len(lines) < 3 or lines[:2] != [
-        "| 语言 | 包文件 | ID | 版本 | 主题标签 | 范围 |",
+        "| Language | Pack file | ID | Version | Topic tags | Scope |",
         "| --- | --- | --- | --- | --- | --- |",
     ]:
         raise ValueError("missing pack navigation header or entries")
@@ -121,8 +121,10 @@ class ShippingLists(unittest.TestCase):
                         source.replace("<!-- pack-catalog:end -->", ""),
                         source + "\n<!-- pack-catalog:end -->",
                         source.replace("](en-outdoors.json)", "](../en-outdoors.json)"),
-                        source.replace("| 英文观星与观测用语 |", "| |")]:
+                        source.replace("| English stargazing and observation |", "| |"),
+                        source.replace("| Language | Pack file |", "| 语言 | 包文件 |")]:
             with self.subTest(source=invalid):
+                self.assertNotEqual(invalid, source, "mutation must alter the English source")
                 with self.assertRaises(ValueError):
                     navigation_rows(invalid)
 

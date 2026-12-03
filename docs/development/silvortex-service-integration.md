@@ -1,254 +1,171 @@
-# Suzaku 接入 Silvortex 共享服务需求
+# Silvortex shared service integration requirements
 
-提交方为 Suzaku 应用，接收方为 Team Silvortex 共享服务。负责人是同一维护者
-chiharu-kiryu。首阶段接通统一登录和可选云候选、显式翻译，云不可用时保持本地输入。
-词库包分发列为 P1，个人词库、偏好、草稿和设置暂不云同步。
+English source · [简体中文参考](../zh-CN/development/silvortex-service-integration.md)
 
-更新日期为 2026-12-02。本文的 P0 是待联调目标，不表示现有安装包已接入平台。
-本轮应用内接口及其边界见[接线说明](silvortex-service-interface.md)；服务域名、协议细节
-和客户端登记项未确认前，不启用网络接线，也不向现有用户索取或发送凭据。
+Suzaku submits these requirements to Team Silvortex shared services. The maintainer for both sides is chiharu-kiryu. The first phase targets unified login, optional cloud candidates, and explicit translation while preserving local input during cloud failures. Lexicon distribution is P1; personal lexicons, preferences, drafts, and settings are outside cloud synchronization scope.
 
-## 1 应用信息
+The requirements baseline is 2026-12-02. P0 describes acceptance targets, not features already available in an installed release. The [application interface](silvortex-service-interface.md) prepares local access gates. The [LAN handoff](silvortex-lan-handoff.md) records the registered public client, exact issuer and callback, task OpenAPI, HTTPS checks, and remaining real-login dependencies. Production input is not wired to these preview interfaces.
 
-| 项目 | 内容 |
+## 1 Application information
+
+| Item | Value |
 | --- | --- |
-| 名称 | Suzaku Map 朱雀输入法，应用标识建议为 `suzaku-map`，最终登记值待确认 |
-| 用途 | 本地优先的连续写作输入法，英文补全、中文拼音、基础日文罗马音候选及显式文本翻译 |
-| 仓库 | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
-| 需求编写基线 | 0.10.6，build 56，Linux Alpha；后续源码版本见[版本目录](../releases/README.md)，不因此替换已发布包 |
-| 接入开发基线 | `5b5d292`；本轮新增的准备接口尚未发布 |
-| 负责人 | Team Silvortex / chiharu-kiryu，应用与平台负责人；联调渠道待填写 |
+| Product | Suzaku Map, also named 朱雀输入法; proposed application identifier `suzaku-map`, final product registration identifier pending |
+| Purpose | Local-first continuous writing with English completion, Chinese pinyin, basic Japanese romaji candidates, and explicit text translation |
+| Repository | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
+| Requirements baseline | 0.10.6, build 56, Linux Alpha; later source versions appear in the [release index](../releases/README.md) and do not replace published artifacts |
+| Current source | 0.10.8, build 58; preview integration is not connected to production input or a published package |
+| Initial integration baseline | `5b5d292`; preparation interfaces were added after it |
+| Owner | Team Silvortex / chiharu-kiryu, application and platform maintainer; coordination channel pending |
 
-现有模型入口是 [PredictionProvider](../../src/prediction/mod.rs) 和独立的
-[TranslationProvider](../../src/languages/translation.rs)。已有本地/云 HTTP 适配与云授权，
-但没有平台账号、登录、刷新令牌、团队权限或服务端额度接线。
+Existing model entry points are [PredictionProvider](../../src/prediction/mod.rs) and the independent [TranslationProvider](../../src/languages/translation.rs). Local/cloud HTTP adapters and explicit cloud consent already exist. The platform preview adds identity and protocol helpers, but normal application paths have no platform account session, refresh tokens, team permission integration, or server quota integration.
 
-## 2 客户端组成
+## 2 Client components
 
-| 组件 | 平台与职责 | 登录要求 |
+| Component | Platform and responsibility | Login requirement |
 | --- | --- | --- |
-| 桌面面板和设置 | P0 为 Ubuntu 24.04 amd64、glibc 2.39，X11 / GNOME XWayland；登录入口、云发送授权、候选和翻译交互 | 本地使用不登录；使用平台云能力才登录 |
-| Linux IBus 宿主 | 原生输入、草稿、离线候选、后台预测 | 不弹浏览器或收集密码；未来消费同一用户的有效云会话 |
-| 系统浏览器 | 仅承载平台登录授权，不是 Suzaku Web 应用 | 使用平台登录页；应用不保存平台密码 |
-| CLI `suzaku-tool` | 本地配置、词包、备份和诊断 | 现有命令不需登录；P0 不新增无交互或机器账号登录 |
-| Rust 库与离线包 SDK | 共享引擎及 Python 离线制包器；无独立云 SDK 产品 | 本地调用不需登录；不得内嵌应用机密 |
-| Suzaku 服务端 | 无独立对外后端，不新增 Agent 控制服务 | 云身份和推理由共享平台提供 |
+| Desktop panel and settings | P0 targets Ubuntu 24.04 amd64, glibc 2.39, X11 / GNOME XWayland; login, cloud consent, candidates, and translation UI | Local use requires no login; platform cloud capabilities do |
+| Linux IBus host | Native input, drafts, offline candidates, and background prediction | Opens no browser and collects no password; future integration consumes the same user's valid cloud session |
+| System browser | Platform authorization only; Suzaku is not a web application | Credentials are entered on the platform page and are not stored by Suzaku |
+| `suzaku_tool` CLI | Local configuration, packs, backups, and diagnostics | Existing commands need no login; P0 adds no unattended or machine-account login |
+| Rust library and offline pack SDK | Shared engine and Python offline pack builder; no separate cloud SDK product | Local calls need no login; no embedded application secret |
+| Suzaku backend | No separate public backend or new Agent control service | Shared services provide identity and inference |
 
-Windows、macOS、Android 的已有代码与编译入口不等于正式运行支持，首轮不承诺这些
-平台的登录、回调或原生输入闭环；浏览器 SPA、无头云 SDK 也不在首轮范围。
+Existing Windows, macOS, and Android code or build entry points do not establish supported native runtime behavior. First-phase login, callbacks, and native input acceptance cover Linux only. Browser SPAs and headless cloud SDKs are outside scope.
 
-## 3 第一阶段最小闭环
+## 3 First phase workflow
 
-一个 Linux 用户打开 Suzaku，不登录就能用本地词库。用户在设置中主动选择
-“连接 Silvortex”，经系统浏览器完成平台授权，返回后只显示登录状态，不自动发送草稿。
-用户单独开启云候选，看到发送范围说明后，在普通公开输入框输入合成短文；
-离线候选先出现，平台候选异步加入，选择仍只编辑草稿，明确提交才写入目标应用。
-用户另行开启云翻译并点击翻译，查看结果后自行采用；最后退出账号，继续本地输入。
-任一步超时、拒绝授权或额度不足都不清空草稿，不自动换服务商或重发。
+A Linux user can start Suzaku and use local lexicons without signing in. The intended settings flow lets the user choose Connect to Silvortex and authorize in the system browser. Returning from login displays session status without sending drafts. The user separately enables cloud candidates after reviewing their data scope. Offline candidates appear first for synthetic text in a public input field; platform results join asynchronously. Selection edits the draft, and explicit commit writes to the application. Cloud translation has separate consent and an explicit request; the user reviews and adopts its output. Signing out leaves local input usable. Timeout, rejected authorization, or quota failure preserves the draft without automatic resend or provider switching.
 
-| 优先级 | 范围 |
+| Priority | Scope |
 | --- | --- |
-| P0 必须 | 原生公共客户端登录；会话过期、撤销、退出与重新登录；候选和翻译分别授权；显式模型网关配置；服务端准入/限流；有界请求、错误分类和本地回退；账号及目标切换使旧结果失效；脱敏诊断 |
-| P1 后续 | 签名离线词库目录和下载；模型能力目录；用量展示；可选安全保存登录及后台续期；团队工作区选择及权限变更；CLI 交互登录 |
-| 暂不需要 | 偏好/个人词库/设置/草稿云同步；输入历史、麦克风或截图采集；云手写/ASR；支付、跨应用套餐、退款、离线授权；机器身份、管理员控制面；执行代码或下载动态库插件 |
+| P0 required | Native public-client login; expiry, revocation, logout, and re-login; separate candidate and translation consent; explicit gateway configuration; server admission and limits; bounded requests, error classification, and local fallback; account/target invalidation; redacted diagnostics |
+| P1 later | Signed offline lexicon catalog/downloads; model capability catalog; usage display; optional secure session persistence and refresh; team workspace selection and permission changes; interactive CLI login |
+| Outside current scope | Cloud sync of preferences, personal lexicons, settings, or drafts; input history, microphone, or screenshot collection; cloud handwriting/ASR; payments, shared plans, refunds, offline licensing; machine identities or admin controls; code execution or downloaded library plugins |
 
-P0 必须保持现有自选本地模型和自配云提供器独立可用。选择 Silvortex 不能偷偷迁移
-现有配置、复用其他服务凭据，或把平台故障变成整个输入法不可用。
+P0 must preserve independently configured local and cloud providers. Choosing Silvortex must not migrate existing configuration, reuse another provider's credentials, or make platform failure disable the input method.
 
-## 4 共享能力需求
+## 4 Shared capabilities
 
-以下容量仅作首轮受邀联调的规划包络，不是活跃用户统计、已实现限流或服务 SLA：
-10 名受邀用户、5 人同时输入；按每人最多两个候选进程、每进程短峰 2 请求/秒评估，
-得到约 20 请求/秒的短峰测试量。实际配额、并发数和长期容量由双方确认。
+Initial capacity planning assumes 10 invited users, five typing concurrently, up to two candidate processes per user, and short peaks of two requests per second per process: approximately 20 requests per second. These are test planning assumptions, not user statistics, implemented rate limits, or an SLA. Quotas, concurrency, and sustained capacity require agreement.
 
-### 统一身份与会话 P0
+### Unified identity and sessions P0
 
-- **能力名称：** 统一登录、会话有效性、显式登出和撤销。
-- **具体使用场景：** Linux 面板启动浏览器登录，宿主与独立面板在同一账号下使用云能力。
-- **需要平台提供什么：** 原生公共客户端登记、明确的 issuer/授权/token/公开验证资料、
-  PKCE 支持、资源受众和权限范围、会话有效期/刷新/撤销规则，以及取消/拒绝/停用错误。
-  账号凭据只能在平台登录页输入。
-- **应用自己负责什么：** 外部浏览器事务与回调校验，验证身份后建立本地会话；
-  授权独立于登录，失效时停止新请求并清理旧任务。跨进程会话分发另做受控实现，
-  不把令牌塞进现有候选快照、设置 JSON、日志或备份。
-- **涉及哪些数据、谁拥有、谁可以访问：** 最小身份为平台环境、`iss` 与 `sub`，
-  另需权限和有效期；显示名可选，不需要邮件、电话、头像、通讯录。
-  账号资料由平台管理，用户和获授权的 Suzaku 会话访问；不跨账号或跨应用共享输入数据。
-- **成功条件与失败后的行为：** 登录结果绑定原授权事务，过期或失效不得再发云请求；
-  账号切换不继承云授权，旧回调和旧结果不能作用于新账号。失败保留本地输入。
-- **预估用户量、调用频率、文件大小或存储量：** 首轮 10 用户；登录/登出按用户操作，
-  刷新频率依平台 TTL 待定，不逐键请求身份；无账号文件上传。
+The platform must provide native public-client registration, explicit issuer/authorization/token/verification endpoints, PKCE, audience validation, session expiry/revocation rules, and distinct cancellation, denial, and disabled-account errors. The current registration requests only `openid`, with no resource/audience authorization parameter or background refresh. Users enter credentials only on the platform login page.
 
-### 模型网关 P0
+Suzaku owns the external-browser transaction and callback validation, then establishes a local session only after identity verification. Consent remains separate from login. Session invalidation stops new tasks and clears old work. Cross-process session distribution needs a controlled owner; tokens must not enter candidate snapshots, settings JSON, logs, or backups.
 
-- **能力名称：** 低延迟候选和显式文本翻译，两个独立任务。
-- **具体使用场景：** 英中日普通草稿的词/句候选，以及用户主动提交的八语翻译任务。
-- **需要平台提供什么：** 明确 HTTPS 目标、可用模型 ID/能力与参数档、用户访问令牌
-  验证、请求/响应 schema、版本兼容和超限行为；上游模型凭据留在平台。
-  优先协商复用现有非流式兼容接口，不能仅因模型名字相似就假设协议兼容。
-- **应用自己负责什么：** 复用现有两个 provider 契约、语言策略、预算、取消/过期结果屏障，
-  离线候选先可用。平台响应没有按键、系统提交、工具执行或直接写目标应用的权限。
-- **涉及哪些数据、谁拥有、谁可以访问：** 候选仅发送语言、当前草稿、本地转换和
-  当前聚焦会话自身的短提交上下文；翻译仅发送显式原文与语言选择。
-  不采集桌面周边正文。用户控制输入内容；平台及其明确披露的模型处理方仅按该次授权处理，
-  不用于跨应用画像、训练或默认正文日志；输出权益按平台披露的模型条款确认。
-- **成功条件与失败后的行为：** 接受匹配的、有界且合规的结果；失败、坏格式、迟到、
-  授权撤回、账号/目标变化时保留本地候选或翻译原文。无自动重试、供应商回退或离线积压发送。
-- **预估用户量、调用频率、文件大小或存储量：** 使用上述 20 请求/秒短峰包络；
-  翻译暂按每人 0–10 次/日评估，不持久化正文。具体任务预算如下。
+Minimum identity is platform environment plus verified `iss` and `sub`, permissions, and expiry. Display name is optional; email, phone, avatar, and contacts are unnecessary. The platform owns account records, accessible to the user and authorized Suzaku session. Input data is not shared across accounts or applications.
 
-| 项目 | 保留的应用约束 |
+Acceptance requires binding results to the original authorization transaction and rejecting expired sessions. Account changes do not inherit consent, callbacks, or results. Failures preserve local input. The invited trial assumes 10 users, login/logout on explicit action, a 900-second session TTL, interactive login at expiry, and no account-file uploads or per-key identity requests.
+
+### Model gateway P0
+
+Candidates and explicit translation are separate tasks: English/Chinese/Japanese word and phrase suggestions for ordinary drafts, and user-submitted translation across eight languages. The platform must provide explicit HTTPS targets, capability and parameter profiles, access-token verification, schemas, compatibility rules, and limit errors. Upstream model credentials remain on the platform. The agreed API uses structured task endpoints rather than generic messages or client-selected models.
+
+Suzaku retains its two provider contracts, language policies, budgets, cancellation, and stale-result barriers. Offline candidates are available first. Platform output grants no keys, system commits, tool execution, or direct application writes. Candidate input is limited to language, current draft, local conversion, and short commit context from that focused session. Translation sends only explicit source text and language choices, without collecting surrounding application text.
+
+Users control their content. The platform and disclosed model processors must process it only for that authorization, without cross-application profiling, training, or default plaintext logs. Output rights require the platform's disclosed model terms. Invalid, late, failed, revoked, or mismatched account/target results preserve local candidates or translation source. There is no automatic retry, provider fallback, or queued upload after an outage. Planning uses the 20 requests/second peak above and 0–10 translations per user per day, without persisted plaintext.
+
+| Item | Retained application limit |
 | --- | --- |
-| 候选请求 | 原稿最多 256 个 Unicode 标量；当前会话提交上下文 160；本地转换 416 |
-| 候选响应 | 最多 6 条；新增最多 160 字符，符合精确前缀规则时整体最多 416，不截断原稿 |
-| 候选调度 | 每 worker 一个可替换 pending 和 result，120 ms debounce；不是全局 RPM 限流 |
-| 候选时限/输出预算 | 默认 1200 ms，总时限 20–5000 ms；默认 256，范围 16–512 输出预算 tokens，依协议含义解释 |
-| 翻译 | 输入 1000、输出 2000 个 Unicode 标量；30 秒；独立 512/4096 tokens 策略 |
-| HTTP 响应体 | 现有上限 128 KiB，超限拒绝；全量带提示词的请求字节上限需与平台 schema 一并确定 |
-| 语言 | 候选 EN / zh-Hans / JA；翻译 en、zh-Hans、ja、ko、es、fr、de、pt，仍取决于模型实际能力 |
+| Candidate request | Draft 256 Unicode scalars; current-session commit context 160; local conversion 416 |
+| Candidate response | At most six candidates; at most 160 added scalars; up to 416 total only under exact prefix rules; never truncate the input draft |
+| Scheduling | One replaceable pending and result slot per worker; 120 ms debounce, not a global RPM limit |
+| Candidate deadline | Default 1200 ms total; protocol range 20–5000 ms; platform requests send no token parameter |
+| Translation | Input 1000 and output 2000 Unicode scalars; 30 seconds; explicit source language, no auto-detection request |
+| HTTP bodies | Complete JSON request 16 KiB; response 128 KiB; excess is rejected |
+| Languages | Candidates `en`, `zh-Hans`, `ja`; translation `en`, `zh-Hans`, `ja`, `ko`, `es`, `fr`, `de`, `pt`, subject to actual model capability |
 
-### 云准入与故障诊断 P0
+### Cloud admission and diagnostics P0
 
-- **能力名称：** 服务端权限、限流/额度判定及脱敏关联诊断；不包含商业计费页面。
-- **具体使用场景：** 账号无权访问模型、到达服务配额、模型过载或平台不可用时明确降级。
-- **需要平台提供什么：** 服务端按账号/资源验证权限和配额；稳定的错误码、HTTP 映射、
-  有界关联 ID 和可选等待提示；请求是否接纳及用量的权威来源。网络超时不能等同未执行。
-- **应用自己负责什么：** 显示授权/权限/额度/限流/超时/不可用的区别，停止不允许的云请求，
-  不解析任意错误正文作为候选、不弹出逐键登录提示、不从 HTTP 重试猜测计费状态。
-  现有 `HttpStatus` 尚无平台额度、等待头或用量解析，后续适配器必须补测。
-- **涉及哪些数据、谁拥有、谁可以访问：** 最小元数据为账号引用、任务种类、时间、
-  服务结果和关联 ID；仅用户及有审计权限的平台运维访问，不记录原文和令牌。
-- **成功条件与失败后的行为：** 拒绝情况可定位，输入仍可用；缺少 usage 时显示未知而不是 0。
-  退出/停用后不靠本地缓存绕过平台权限。客户端门禁不能替代服务器鉴权和额度检查。
-- **预估用户量、调用频率、文件大小或存储量：** 随实际网关请求产生元数据；
-  不为每个按键单独记账，不逐键拉额度。元数据保留建议 7 天，实际策略与平台确认。
+The platform owns account/resource permissions, quotas and limits, stable error codes and HTTP mappings, bounded correlation IDs, optional wait hints, authoritative admission, and usage records. This does not require commercial billing pages. Network timeout does not establish that a request was never executed.
 
-### 离线词库目录和签名下载 P1
+Suzaku must distinguish authentication, permission, quota, rate limit, timeout, and unavailability; stop disallowed cloud requests; and preserve local input. Arbitrary error text cannot become a candidate, and errors must not trigger per-key login prompts or billing guesses based on retries. The existing `HttpStatus` does not parse platform quota, wait headers, or usage; the adapter needs dedicated checks.
 
-- **能力名称：** 按语言/主题发现、验证和显式安装数据词包。
-- **具体使用场景：** 用户选择日用、工作等主题包作为离线候选扩展，模型故障时仍可使用。
-- **需要平台提供什么：** 发布者和可见性、不可变 ID/版本、语言/主题目录、兼容声明、
-  长度/摘要/签名、受信公钥及轮换/撤回状态、HTTPS 下载；具体端点和签名格式待定。
-- **应用自己负责什么：** 校验包来源、长度/摘要/签名和现有 schema/组合冲突，
-  用户明确安装/启用，重启后按现有快照加载；不执行脚本、SDK 或动态库。
-- **涉及哪些数据、谁拥有、谁可以访问：** 项目公共词包遵守原作者/许可证；
-  私有词包与上传暂不接入，作者声明不等于身份验证。下载不上传个人草稿或偏好。
-- **成功条件与失败后的行为：** 正确包可安装；篡改、不兼容、未信任或被召回的新包拒绝安装。
-  召回不删除个人数据、不静默替换旧包，后续停用策略需用户可见且待确认。
-- **预估用户量、调用频率、文件大小或存储量：** 仓库现有 25 个样例包共 112849 B，
-  单个 1162–8034 B；用户工具当前单包上限 256 KiB。仅显式按需下载，不后台遍历或自动更新。
+Diagnostic metadata is limited to account reference, task type, time, result, and correlation ID, accessible to the user and authorized platform operators without plaintext or tokens. Missing usage is unknown, not zero. Local caches cannot bypass logout or disabled accounts, and client gates cannot replace server authentication or quotas. Metadata follows real gateway requests, not each key; seven-day retention is a proposal requiring platform agreement.
 
-## 5 账号与身份
+### Offline lexicon catalog and signed downloads P1
 
-没有现成产品本地账号，只有设备上的配置、词包和偏好文件，因此不做账号合并或自动迁移。
-第一次登录不认领、不上传、不清除本地数据；以后若同步，必须另定迁移和归属确认流程。
+The platform should expose language/topic discovery, publisher/visibility, immutable IDs and versions, compatibility, length/digest/signature, trusted keys and rotation/withdrawal status, and HTTPS downloads. Endpoints and signature format remain pending. Users explicitly install or enable data packs for offline use.
 
-建议采用 OIDC / OAuth 授权码加 PKCE S256 的原生公共客户端，通过系统浏览器授权，
-不内嵌登录 WebView、不在桌面安装包保存客户端机密。以已验证的 `iss` 与 `sub` 作为
-身份组合，而不是邮箱或显示名。依据：[原生应用登录](https://www.rfc-editor.org/rfc/rfc8252)、
-[OAuth 安全建议](https://www.rfc-editor.org/rfc/rfc9700)、
-[OIDC 稳定身份](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)。
+Suzaku must verify origin, length, digest, signature, schema, and merge conflicts, then load an enabled pack at the next process start. It executes no downloaded scripts, SDKs, or libraries. Public packs retain author and license obligations; private packs and uploads are outside scope. An author declaration is not identity verification. Downloads upload no drafts or preferences.
 
-仅云能力需要有效登录，本地输入没有登录墙。P0 不请求团队列表、角色管理、管理员或
-机器身份；Team Silvortex 是服务所属组织，不代表每个用户都必须成为其成员。
-若网关首期已要求工作区，需将明确的工作区选择和服务端校验升级为 P0，不默认选团队。
+Tampered, incompatible, untrusted, and newly withdrawn packs must be rejected. Withdrawal must not delete personal data or silently replace existing packs; future disabling policy needs visible behavior and agreement. The repository contains 25 samples totaling 112849 B, individually 1162–8034 B. The current tool permits 256 KiB per pack. Downloads are explicit and on demand, without background catalog traversal or automatic updates.
 
-持续登录是可选设计：首期只在内存保有短会话，到期重新登录；“记住登录”和后台续期列 P1，
-再接 Linux Secret Service 等安全存储。平台确认 access/refresh 生命周期及撤销语义后才实现刷新。
-现有自配模型的环境变量凭据与平台登录分开，平台 access token 不作为 ID token、
-GitHub 凭据或长期模型 API key 混用。账号、工作区、环境、受众或网关目标变化均须
-建立新的本地绑定、撤销原云授权，并清理相关 worker/context/已呈现结果。
+## 5 Accounts and identity
 
-## 6 接入地址
+Suzaku has device configuration, packs, and preference files, but no existing local product accounts to merge. First login must not claim, upload, or delete them. Any future synchronization requires a separate migration and ownership flow.
 
-原生桌面没有 Web 应用 origin；这不等于允许任意 CORS origin。下表的“待定”不可用于
-登记或上线，不填通配符、虚构域名或未实现的自定义 URI。
+The chosen native public-client design uses OIDC/OAuth authorization code with PKCE S256 in the system browser, without an embedded login WebView or packaged client secret. Verified `iss` and `sub` identify the user, not email or display name. Relevant standards are [native application authorization](https://www.rfc-editor.org/rfc/rfc8252), [OAuth security guidance](https://www.rfc-editor.org/rfc/rfc9700), and [OIDC claim stability](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
 
-| 环境 | 应用 origin | 登录回调 | 登出回调 | issuer 和模型网关 |
+Only cloud capabilities need login. P0 requests no team lists, role management, admin or machine identity. Team Silvortex owns the service; users need not implicitly become organization members. If the initial gateway requires a workspace, explicit workspace selection and server validation become P0 rather than silently choosing a team.
+
+The initial session is short-lived and memory-only. Remembered login and background refresh are P1, with secure storage such as Linux Secret Service after access/refresh lifetimes and revocation semantics are confirmed. Existing provider environment credentials remain separate. Platform access tokens must not be used as ID tokens, GitHub credentials, or long-lived model keys. Changes to account, workspace, environment, audience, or gateway require a new binding, revoked consent, and cleared workers, context, and presented results.
+
+## 6 Integration addresses
+
+A native application has no web origin; this does not permit arbitrary CORS origins. Pending values below cannot be used for registration or deployment. Do not substitute wildcards, invented domains, or unimplemented custom URI schemes.
+
+| Environment | App origin | Login callback | Logout callback | Issuer and gateway |
 | --- | --- | --- | --- | --- |
-| 本地服务端开发 | 不适用，原生客户端 | 待定，回调接收器未实现 | 待定；先支持应用内退出，平台 SSO 登出另确认 | 待定，需提供可受信 HTTPS 目标 |
-| 团队联调 | 不适用，原生客户端 | 待定，逐条登记完整地址 | 待定，逐条登记完整地址 | 待定 |
-| 生产 | 不适用，原生客户端 | 待定，逐条登记完整地址 | 待定，逐条登记完整地址 | 待定 |
+| LAN integration | Not applicable | Registered and implemented: `http://127.0.0.1:43821/oidc/callback`; public client `svx_client_suzaku_map_desktop` | None; local session cleanup first, platform SSO logout pending | `https://id.silvortex.test:3443`; see the handoff |
+| Other team environments | Not applicable | Pending; register each complete URI | Pending; register each complete URI | Pending |
+| Production | Not applicable | Pending; register each complete URI | Pending; register each complete URI | Pending |
 
-平台在本地服务器或局域网部署，不会自动变成可信的回环模型。当前 Cloud 传输仍要求
-HTTPS、证书验证、禁重定向；不能为联调关闭验证或把局域网 HTTP 假称 Local 模式。
-私有 CA 的公有证书链与信任部署方式待确认，当前没有产品化自定义 CA 配置入口。
+LAN deployment is not trusted loopback inference. Cloud transport still requires HTTPS, certificate verification, and no redirects. Integration must not disable verification or classify LAN HTTP as Local. The public CA has been checked, and the preview CLI accepts an explicit CA for its process; system trust and browser acceptance still require administrator setup.
 
-若采用原生 loopback 授权回调，可按 RFC 8252 只监听回环 IP，短时接收授权结果，
-不对局域网开放；它与模型 API 的 HTTPS 要求不同。实际回环主机/路径/端口策略须与
-平台客户端登记能力确认，不能用通配地址替代。当前不绑定端口、不接收回调。
+The authorization callback listens briefly on IPv4 loopback only, unlike the gateway's HTTPS endpoint. The implemented receiver uses the exact registered host, port, and path above. Port conflict fails instead of choosing another port. Normal startup and read-only probes do not start a login receiver.
 
-## 7 商业能力
+## 7 Commercial capabilities
 
-首阶段无付费功能、付费套餐、支付、跨应用套餐、退款或离线授权需求。
-共享模型的服务配额用于资源准入，不在 Suzaku 内自行承诺可消费余额。
+The first phase has no paid features, plans, payments, shared subscriptions, refunds, or offline licenses. Model quotas govern resource admission; Suzaku promises no spendable balance.
 
-计费单位、计数事件和重置周期：商业部分无；技术限流可按“被网关接纳的候选/翻译请求”
-和平台实际 token usage 分开统计，具体额度、窗口和取消/超时的结算规则待平台定义。
-不按按键数、候选被采用次数或客户端成功回调估算上游费用，不将缺失 usage 计为零。
-将来收费时另提交计费需求，不从免费测试权限推断正式套餐。
+Technical limits may separately count admitted candidate/translation requests and actual platform token usage. Quotas, windows, and settlement after cancellation or timeout require platform rules. Key count, adoption count, and successful client callbacks cannot estimate upstream charges. Missing usage is not zero. Future pricing requires new requirements rather than inferring a paid plan from test access.
 
-## 8 文件与资源
+## 8 Files and resources
 
-P0 无上传文件、个人云存储或可执行资源需求。模型调用只传有界 JSON 文本，不上传
-输入历史、偏好文件、备份、语音、截图或本机模型权重。P1 才接公共词包下载。
+P0 needs no uploads, personal cloud storage, or executable resources. Model calls send bounded JSON text, without input history, preferences, backups, voice, screenshots, or local weights. Public pack downloads are P1.
 
-| 现有资源 | schema 与版本 | 当前应用约束 |
+| Resource | Schema and version | Current application limits |
 | --- | --- | --- |
-| 离线词包 | JSON `format_version=1`，manifest 与 lexicon；版本为不带前导零的 MAJOR.MINOR.PATCH | 单包 256 KiB、最多 8 层/2048 索引单元；每语言扩展 4096 单元；含禁用最多 16 包 |
-| 词包注册表 | JSON `format_version=1`，包含已安装包和 enabled | 4 MiB，本地管理；不是云目录 schema |
-| 设置备份 | `format=suzaku-settings`，`schema_version=1` | 256 KiB，本地未加密；不含偏好/词包/草稿/模型/密钥值，恢复时关闭云发送授权 |
-| 候选偏好 | `format=suzaku-preferences`，schema 1 | 2048 条/512 KiB、24 小时半衰期；指纹密钥同文件，敏感且非匿名，不云同步 |
-| 制包 SDK | Python 3.10+ 标准库工具，生成并调用显式校验 | 不是共享云服务 SDK；客户端不执行下载的 SDK 代码 |
+| Offline pack | JSON `format_version=1`, manifest and lexicon; MAJOR.MINOR.PATCH without leading zeroes | 256 KiB; depth 8; 2048 index units per pack; 4096 extension units per language; 16 installed packs including disabled ones |
+| Pack registry | JSON `format_version=1`, installed packs and enabled state | 4 MiB; local management, not a cloud catalog schema |
+| Settings backup | `format=suzaku-settings`, `schema_version=1` | 256 KiB, local and unencrypted; excludes preferences, packs, drafts, models, and secret values; restore disables cloud consent |
+| Candidate preferences | `format=suzaku-preferences`, schema 1 | 2048 entries / 512 KiB; 24-hour half-life; fingerprint key in the same file; sensitive, non-anonymous, no cloud sync |
+| Pack SDK | Python 3.10+ standard-library builder with explicit validation | Not a cloud SDK; clients execute no downloaded SDK code |
 
-词包是平台无关的数据内容，首轮客户端验收仅 Linux amd64。P1 目录需声明格式版本、
-最低应用版本及支持语言，拒绝超出本地预算的包；同一发布者/包 ID/版本对应不可变字节。
-平台确认签名算法、公钥分发/轮换、撤回和兼容政策后再实现验证，现有包校验不验证签名。
-对象存储/CDN 下载不得携带发给模型网关的认证头，也不得在日志中暴露带授权的下载地址。
+Pack content is platform-independent, but initial client acceptance covers Linux amd64. The P1 catalog must declare format version, minimum app version, and languages, and reject content beyond local limits. Publisher/pack ID/version must identify immutable bytes. Existing validation does not verify signatures; implementation awaits agreed algorithms, key distribution/rotation, withdrawal, and compatibility rules. Storage/CDN downloads must not carry gateway authentication headers or log authorized download URLs.
 
-## 9 可用性与数据生命周期
+## 9 Availability and data lifecycle
 
-| 情况 | 要求 |
+| Condition | Required behavior |
 | --- | --- |
-| 断网或平台故障 | 本地词库、已有本地模型和正常草稿继续；云失败可见，无后台排队上传或自动重发 |
-| 退出账号或程序 | 关闭该会话的新云请求、撤销授权、淘汰旧结果并清理会话凭据；退出账号不删除本地词库/偏好 |
-| 会话过期或账号停用 | 服务端拒绝访问；客户端回退本地、明确提示登录/停用，不逐键重复打开浏览器 |
-| 订阅到期或额度耗尽 | 首期无订阅；若平台返回资源不足，仅停云功能，保留本地输入和用户数据 |
-| 取消或未知提交结果 | 不承诺撤回已发数据、停止上游计费或服务端未执行；需要用户明确重试，不自动重放 |
-| 数据导出与删除 | 继续本地设置备份、偏好显式清除；无云草稿/偏好副本可导出。平台账号资料/用量的导出、删除和回执由平台提供，产品接线待实现 |
-| 保留与跨应用共享 | 建议正文不落盘、不训练；最小诊断元数据建议 7 天，备份/账目留存和删除时限待平台确认；其他应用不得读取 Suzaku 输入、偏好或私有配置 |
+| Offline or platform failure | Local lexicons, configured local models, and drafts continue; cloud failure is visible; no queued uploads or automatic resend |
+| Logout or application exit | Stop new requests for that session, revoke consent, discard old results, and clear credentials; keep local lexicons/preferences |
+| Expiry or disabled account | Server rejects access; client falls back locally with a clear state and no repeated per-key browser launch |
+| Exhausted quota | No initial subscription product; resource exhaustion stops cloud features while preserving local input and data |
+| Cancellation or unknown execution | No promise of data recall, stopped billing, or non-execution; only explicit user retry can resend |
+| Export and deletion | Retain local backup and explicit preference clearing; no cloud draft/preference copies exist. Platform account/usage export, deletion, and receipts require platform support and future application wiring |
+| Retention and other applications | Proposed no plaintext storage or training and seven-day minimal diagnostics; backup/accounting retention and deletion deadlines need agreement. Other apps must not read Suzaku input, preferences, or private configuration |
 
-候选的协作取消不等于数据撤回；现有翻译接口没有网络取消参数，只能丢弃旧结果并等
-有界请求结束。应用侧会话门禁只在发前和返回后复核，不能单独替代 worker 的呈现前
-revision 屏障。未来登录/授权边界须同步清理两个任务的 pending、result 和显示状态。
+Cooperative candidate cancellation cannot recall sent data. Translation has no network cancellation parameter; it can discard stale results and wait for bounded I/O to finish. Session gates check before dispatch and after return, while workers retain an independent revision check before presentation. Login and consent boundaries must clear pending, result, and display state for both tasks.
 
-本地数据不会因登录自动归属平台账号；注销账号与“删除本机数据”是不同操作。
-清除偏好须等待实际完成，不能把异步受理当删除成功；跨应用共享或新增云存储须另行授权。
+Login does not assign local data to a platform account. Account deletion and local data deletion are separate actions. Preference clearing must wait for actual completion, not asynchronous acceptance. New cloud storage or cross-application sharing requires separate consent.
 
-## 10 联调验收
+## 10 Integration acceptance
 
-可提供当前 0.10.6 Linux Alpha 作为本地输入基线、源码构建的接口合成测试，以及
-英文 `hel`、中文 `nihao`、日文 `nihongo` 与八语翻译的公开合成样例。
-旧发布包不包含本轮云接线；实际账号/HTTP 联调需要专门测试构建，不使用真实个人输入。
+The published 0.10.6 Linux Alpha provides a local-input baseline. Source builds provide synthetic interface tests and public samples `hel`, `nihao`, `nihongo`, and eight-language translation. The published package lacks this preview integration; real account/HTTP checks require a dedicated test build and synthetic text.
 
-平台需提供有效/拒绝/取消登录、过期/撤销、账号切换、错误受众/权限、停用账号，
-以及网关正常、超时、断线、未授权、无权限、资源不足、限流、不可用、超大/坏响应、
-迟到结果和重复请求判定的测试场景；刷新失败在 P1 启用续期时另验。
-测试账号通过受控渠道提供，文档只写用途和角色。
+The platform must supply cases for successful, denied, and cancelled login; expiry/revocation; account changes; wrong audience or permissions; disabled accounts; and gateway success, timeout, disconnect, unauthenticated, forbidden, quota, rate limit, unavailable, oversized/malformed responses, late results, and duplicate requests. Refresh failure is tested when P1 refresh is enabled. Test credentials belong in controlled channels; documentation records purpose and role only.
 
-第一阶段全部通过才算接入完成：
+P0 is complete only when all of these pass:
 
-1. Linux 上真实浏览器登录与精确回调往返通过；错误 state/nonce/PKCE、取消及重放被拒绝。
-2. 无登录或无相应云授权时，应用不调用网关；登录本身不打开候选或翻译发送开关。
-3. EN/ZH/JA 候选与显式八语翻译分别通过协议/预算检查，草稿采用和系统提交行为保持。
-4. 退出、过期、撤销、账号/目标切换时，新发送停止、旧结果不显示到新上下文；跨进程一致。
-5. 平台故障和权限/额度错误保留本地输入与原文，无自动重试或秘密切换供应商。
-6. 日志、配置、备份、候选 IPC 和诊断包不含密码、令牌、客户端机密或私钥；平台准入和
-   额度以服务端测试证明，不把本地门禁测试当作平台鉴权验收。
+1. A real Linux system-browser login completes the exact callback round trip; invalid state/nonce/PKCE, cancellation, and replay are rejected.
+2. No session or no task consent means no gateway call. Login alone enables neither candidate nor translation sending.
+3. EN/ZH/JA candidates and explicit eight-language translation pass their separate protocols and budgets while preserving adoption and commit semantics.
+4. Logout, expiry, revocation, and account/target changes stop new sends and prevent old results reaching new contexts, consistently across processes.
+5. Platform failures and permission/quota errors preserve local input and source text without automatic retry or provider switching.
+6. Logs, configuration, backups, candidate IPC, and diagnostics contain no passwords, tokens, client secrets, or private keys. Server tests establish admission and quotas; local gate tests cannot substitute for them.
 
-阻塞项是：各环境的受信地址、原生公共客户端登记/回调策略、身份/刷新/撤销契约、
-网关 schema/能力/错误及额度语义、最小日志留存策略、测试账号和可用联调环境。
-期望在下一次接入迭代启动受邀 Linux 联调；具体开始和完成日期待这些依赖就绪后由
-chiharu-kiryu 排定，不承诺未确认的平台上线日期。
-
-本文不包含密码、访问令牌、刷新令牌、客户端机密、签名私钥或个人输入样本。
+Remaining dependencies are system-browser DNS/CA setup, a dedicated account and task permissions, application session/task wiring, revocation acceptance, platform model configuration, and data/log retention rules. chiharu-kiryu will schedule invited Linux integration when those dependencies are ready; no platform launch date is committed.

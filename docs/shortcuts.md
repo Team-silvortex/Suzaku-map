@@ -1,62 +1,65 @@
-# 快捷键：连续输入与主键区方案
+# Keyboard shortcuts
 
-0.6.7 起提供，0.7.2 增加保留草稿的中英切换快捷键，针对 Linux / IBus；
-源码提交和标签不会更新正在运行的安装版。
+English source · [简体中文参考](zh-CN/shortcuts.md)
 
-0.6.8 的[安装版人机工程学实测](ergonomics-audit-2026-09-25.md)补验了真实 GNOME 英文
-操作和隔离中英按键链。随后补上下面的设置页键盘导航（纳入 0.6.9），
-已更新本机安装；不等同于完整的屏幕阅读器可访问性或真人舒适度验收。
+Suzaku's Linux IBus shortcuts keep text editable until you explicitly commit it. Candidate adoption, a separator space, and punctuation continue the draft; Enter or a candidate click commits it to the application. See [IBus input and candidates](ibus-candidates.md) for the complete input rules.
 
-## 入口与默认行为
+Shortcuts act inside the active IBus context or Suzaku's own focused window. They do not install global key grabs, take another application's focus, or change desktop bindings, keyboard mappings, Caps Lock, or Num Lock. Source changes require an updated native host to affect an existing installation.
 
-面板获得键盘焦点时，`F1` 打开「设置 → 快捷键」，`Ctrl+,` 打开设置。
-这些不是系统全局热键，不会从其他应用抢走焦点，也不修改 GNOME 绑定、键盘映射或锁定状态。
-组合输入尚未结束时，面板不执行这些命令。
+## Choose a shortcut profile
 
-### 快速切换中英文（0.7.2）
+With the panel focused, press `F1` to open **Settings → Shortcuts**, or `Ctrl+,` to open settings. These commands are ignored while text composition is unfinished. The page offers two profiles:
 
-默认 `Ctrl+Shift+Space` 在 **已激活 Suzaku 的普通 IBus 输入框**中切换 English ↔ 中文拼音，空草稿也可用，
-标准与主键区方案都支持。从日文模式按下则进入 English；日文仍可由托盘「输入语言」选择。
-这是 Suzaku 内部输入语言切换，不是切换系统输入法、界面语言或翻译目标语言。
-在面板按 `F1`，可在快捷键页查看对应说明。
+- **Standard**, the default for new and older configurations, keeps additional Alt combinations available to the application.
+- **Home row (Alt)** adds the QWERTY logical-key aliases below. All standard candidate keys remain available.
 
-- **保留未提交草稿，不自动上屏**。保存成功后使用新语言重算词句候选，清除旧语言的
-  候选选中、采用撤回及模型上下文；普通空格仍继续写，只有明确提交才上屏。
-- 后台保存期间仍可继续输入，成功时保留当时最新的草稿。候选提示区显示当前模式及
-  保存进度/失败提示；保存失败维持原语言、草稿和采用撤回，外部配置不被旧状态覆盖。
-- 长按只切一次；先松 Ctrl/Shift 也不会把仍按住的空格变成连写。松开空格后可再次
-  切换；上一保存任务尚未完成时不排队补切，等待提示后再操作。
-- 焦点离开、Esc/Reset 清稿、明确提交、停用、销毁、进入隐私字段或开始 Compose 会放弃未完成切换。
-  未完成的 Compose 不触发切换；密码/数字字段及失焦目标不接管此快捷键。
-- 默认仅识别精确 Ctrl+Shift+Space，允许 Caps Lock / Num Lock，但不修改锁状态或键位；
-  Alt、AltGr、Super 等额外修饰键不触发。若桌面或应用提前截获该组合，仍可从托盘切换。
+The native input service must be running and support the setting. The page can be searched and is available in all eight interface languages.
 
-快捷键与托盘复用有界异步保存；只有这个键盘切换入口保留草稿，托盘明确选另一语言的
-既有清稿行为不变。没有新增系统全局监听或跨语言自动识别。
+| Action | Standard keys | Additional home-row keys |
+| --- | --- | --- |
+| Previous or next candidate | Shift+Tab or Tab; arrow keys | Alt+K or Alt+J |
+| Previous or next page, six items per page | PageUp or PageDown | Alt+H or Alt+L |
+| Adopt the current candidate and keep editing | Shift+Enter; `1`–`6` adopt the corresponding page item | Alt+semicolon |
+| Undo the last adoption | Backspace immediately after adoption | — |
+| Continue writing | Space | — |
+| Commit to the application | Enter or candidate click | — |
+| Cancel the draft | Esc | — |
+| Enter literal digits | Alt+`0`–`9` or keypad digits; ordinary digits pass through on an empty draft | — |
+| Switch English and Chinese while retaining the draft | Ctrl+Shift+Space, including on an empty draft | — |
 
-### 自定义组合（0.8.7）
+For example, type `hel`, select `hello`, and press Alt+semicolon, then Space. The draft becomes `hello ` and remains editable. Chinese `nihao → 你好` works the same way. An immediate Backspace restores the spelling before adoption. Further text, another selection, or the end of input retires that undo step.
 
-在「设置 → 快捷键」点击操作的绑定按钮，再按希望使用的组合。先开放上/下一候选、
-上/下一页、采用当前候选及中英切换六项。`Esc` 取消录入；失焦、关闭设置或开始 IME
-预编辑也会取消，不把录入内容写入搜索框或草稿。单项重置恢复该操作的预设行为，
-「重置自定义键」清空全部自定义绑定，但保留选择的标准/主键区方案。
+### Navigate without changing the draft
 
-第一版支持 **Ctrl 或 Alt + 可选 Shift + A–Z / Space**，按逻辑字母而非固定物理键位
-匹配，忽略 Caps Lock / Num Lock。禁止纯字母、仅 Shift、Ctrl+Alt（AltGr）、Super、
-Alt+Space 及其他键；同一组合不能分配给两项操作，也不能覆盖另一个操作的有效预设。
-与 GNOME 或应用的快捷键冲突不能完全自动探测：被桌面提前截获的按键无法送达 Suzaku。
+Paging selects the first item on the adjacent page. At the first or last page, an outward page key leaves selection, undo, and pending predictions untouched. Likewise, an outward arrow, Tab, Shift+Tab, or home-row navigation key at the first or last candidate does not make the default candidate explicitly selected, freeze the list, clear adoption undo, or cancel prediction. A one-item list has a boundary in both directions. These keys are still consumed while a draft exists so that they do not scroll the application or move its cursor. Actual movement and explicit adoption retain their normal effects.
 
-候选操作的自定义组合是额外别名，不删除 Tab、方向键、PageUp/Down、Shift+Enter、
-数字选词或主键区方案已有别名；因此不会更改普通文字、空格续写、回车提交和 Esc 清稿。
-**语言切换例外**：自定义后替换原 `Ctrl+Shift+Space`；清除该绑定后才恢复原组合。
-候选别名只在有效、非隐私的非空 IBus 草稿中接管，语言切换也允许空草稿；这些均不是
-系统全局快捷键，也不改变独立面板编辑器的按键语义。
+With Num Lock off, keypad arrows and keypad PageUp/PageDown have the same candidate-navigation meaning. Suzaku uses the delivered logical key symbol, including changes caused by Shift; it does not force a lock state or rewrite physical keycodes. With Num Lock on, keypad digits and operators stay literal. Keypad Home, End, Insert, and Delete have no added navigation aliases. These aliases are recognized after Compose processing.
 
-绑定在原生宿主确认保存后生效，使用既有窄补丁、异步确认、过期配置保护和失败回退。
-非法配置整体拒绝，不部分修改模型、语言或绑定；配置备份包含绑定，不包含录入过程
-和输入文本。旧配置不含该字段时维持原按键，旧宿主不支持新补丁时报告保存失败。
+Holding a physical number selection key, Shift+Enter including keypad Enter, or Alt+semicolon adopts once until that key itself is released. Releasing modifiers, changing language, or paging does not release a still-held adoption key; releasing a modifier first cannot turn held Enter into a commit. Quick separate taps remain separate actions. Navigation, letters, spaces, and deletion can repeat normally. This guard requires nonzero physical keycodes and release events; synthetic keycode-`0` input retains per-event semantics. Focus, privacy, and clear boundaries discard old held-key state.
 
-配置字段 `shortcut_bindings` 是操作标识到组合字符串的对象，例如：
+## Switch between English and Chinese
+
+The default `Ctrl+Shift+Space` switches English ↔ Chinese Pinyin in an ordinary field with Suzaku active, including an empty draft. In Japanese it switches to English; Japanese remains available from the tray's **Input language** menu. This changes Suzaku's input language, not the system input method, interface language, or translation target.
+
+The shortcut preserves the latest uncommitted draft. An asynchronous save runs while you continue typing, and the candidate hint shows the current mode and save progress. After success, Suzaku regenerates candidates with the new language and retires the old language's selection, adoption undo, and model context. On failure it keeps the old language, current draft, and still-valid latest adoption undo. Selecting, undoing, or typing while the save is pending does not prematurely remove the switching notice. Clearing a completed notice only refreshes display; it does not invalidate a valid panel action.
+
+Holding the shortcut switches once. Releasing Ctrl or Shift first does not turn a held Space into repeated draft spaces. Release Space before switching again. Another switch is not queued while the previous save is pending; wait for the result. After cancellation, a background write may still occupy the save channel until it finishes, but new text remains editable and a late result cannot rewrite the new draft.
+
+Leaving the field, Esc/Reset cancellation, explicit commit, disable, destruction, entering a private field, or starting Compose abandons an unfinished switch. An incomplete Compose sequence does not trigger it. Password/numeric fields and unfocused targets pass it through. Only the exact Ctrl+Shift+Space chord is recognized by default; Caps Lock and Num Lock are allowed, while extra Alt, AltGr, or Super modifiers are not.
+
+This keyboard entry point shares the tray's bounded asynchronous saving, but only the keyboard switch retains the draft. Explicitly choosing a different language in the tray retains its established clear-draft behavior. If a desktop or application intercepts the chord before IBus receives it, use the tray or configure another binding.
+
+## Customize a binding
+
+In **Settings → Shortcuts**, click an action's binding button and press a supported chord. The six actions are previous/next candidate, previous/next page, adopt, and switch English/Chinese. Esc cancels recording. Losing focus, closing settings, or starting IME preedit also cancels it; recording does not type into search or the draft. Reset an action to its preset, or use **Reset custom keys** to clear all custom bindings while retaining the selected profile.
+
+Supported chords use **Ctrl or Alt, optionally Shift, plus A–Z or Space**. Matching follows logical letters rather than fixed physical positions and ignores Caps Lock/Num Lock. Plain letters, Shift-only, Ctrl+Alt/AltGr, Super, Alt+Space, and other keys are rejected. Alt+Space is reserved for desktop window actions. A chord cannot be assigned to two actions or conflict with another action's effective preset. Changing profiles revalidates conflicts rather than silently replacing a binding. Desktop and application conflicts cannot be detected completely.
+
+Custom candidate chords add aliases: they do not remove Tab, arrows, PageUp/PageDown, Shift+Enter, number adoption, or home-row aliases. A custom language-switch chord instead **replaces** Ctrl+Shift+Space; clearing that binding restores the default. Candidate chords require a valid, nonprivate, nonempty IBus draft. The language switch also allows an empty draft. These bindings do not change the independent panel editor's key handling.
+
+Bindings take effect only after the native host confirms saving. Invalid configuration is rejected as a whole. An older host that lacks the patch reports a save error. Configuration backups include saved bindings, not recorded keystrokes or input text.
+
+The `shortcut_bindings` settings object maps action IDs to chord strings:
 
 ```json
 {
@@ -72,205 +75,47 @@ Alt+Space 及其他键；同一组合不能分配给两项操作，也不能覆�
 }
 ```
 
-省略某操作表示使用预设；空对象 `{}` 清空全部自定义。更换方案时也校验绑定与新预设
-的冲突，拒绝静默覆盖。新配置需使用支持它的源码构建版；2026-10-11 按用户授权已将
-本机日常安装更新为含此功能的 0.8.6 开发快照，原个人绑定和预设不自动修改。
-这不是新发布版本，安装来源与私有应用验证见[安装记录](install-audit-0.8.6-2026-10-11.md)。
+An omitted action uses its preset. An empty object `{}` clears all custom bindings. Older settings without this field keep the original keys.
 
-2026-10-11 另补上 10 组隔离长草稿组合：标准/主键区预设分别验证中英文词、句候选的
-自定义采用、完整原文撤回、松修饰键后的持键保护、空格续写、词到句续写和字面数字，
-以及英文多页候选的真实前后翻页与首末边界。只有明确 Enter 才提交一次完整文本。
-前文由私有面板协议准备，再以实际 IBus 事件补尾和操作；不等同于真人长句输入、
-长草稿自定义切语言/保存取消、真实模型效果或本机安装升级。详见开发记录。
+## Operate settings with the keyboard
 
-随后单独补验了长草稿自定义切语言：4 组普通保存及 16 组受控保存流程在两种 IBus
-显示模式下通过。成功保留全文并清除旧语言撤回；写盘失败保留原语言和完整原文撤回。
-Reset 清稿或明确提交会取消未完成切换，之后的新草稿不会被迟到的保存改写；
-写盘尚未结束时仍保留保存通道的占用，但新草稿可继续输入。这些仍是私有协议回归，
-不等同于本机安装升级、实体键盘舒适度或真实模型质量。
+| Key | Action in Suzaku settings |
+| --- | --- |
+| Tab or Shift+Tab | Move forward/backward through categories, search, interactive settings, close, and save retry; offscreen focus scrolls into view |
+| Arrow keys | Move focus within or between rows without changing a value |
+| Enter or Space | Activate the focused button or choice once per press |
+| Ctrl+F, or Command+F on macOS | Focus search |
+| PageUp/PageDown, Home/End outside search | Scroll the settings page |
+| Esc | Close settings |
 
-另补验 28 组长草稿自定义切语言的焦点、隐私与 Compose 边界，两种显示模式均通过。
-离开输入框或直接转入另一输入框后，旧引擎事件和迟到保存不能修改新草稿；密码/PIN
-按键交给应用，隐私提示仍允许本地输入但不公开草稿。取消未完成的组合输入仍能完整
-撤回选词；完成重音字符后按字符删除，不再恢复旧读音。取消保存期间新输入可继续，
-直到后台写盘结束才释放保存通道。这是隔离原生回归，不代表实体键盘或安装升级验收。
+Read-only shortcut descriptions, collapsed items, and filtered options are skipped. Typing can search directly; Space in the search field is search text. During IME preedit, keys go to the input method. Selecting a profile still needs host confirmation and can roll back after a failed save. These controls apply only in Suzaku's window and do not alter the draft's Tab, Space, or digit behavior. They are not a claim of complete screen-reader accessibility or verified comfort for every keyboard layout.
 
-保存过程中连续选词另有 16 组长草稿回归，两种显示模式均通过：先选词、空格续写，
-再选整句、撤回到完整「词＋空格」并重新选句，整个过程都发生在真实写盘屏障内。
-成功切语言保留最新全文并清除旧撤回；写盘失败保留最近一次选句的撤回，而不是恢复
-最初输入的读音。继续键入字母或字面数字后则按字符删除，不让旧撤回复活。
-持键和无效边界操作不误提交，仍由明确 Enter 一次提交完整文本。未使用在线模型。
+## Independent panel candidates
 
-### 设置页键盘操作（0.6.9）
+<a id="独立面板候选键盘操作"></a>
 
-- `Tab` / `Shift+Tab`：依次前进/后退，包含分类、搜索、可操作设置、关闭及保存重试。
-  跳过只读快捷键说明、被折叠或筛掉的选项；屏幕外的焦点会自动滚入视野。
-- 方向键：在同一行左右移动、向相邻行上下移动；**只移动焦点，不修改选项**。
-- `Enter` / `Space`：确认焦点处的按钮或选项，长按不重复确认。选择快捷键方案仍需
-  宿主确认保存，失败按原流程回退。
-- `Ctrl+F`（macOS 为 `Command+F`）聚焦搜索；直接键入文字也可搜索。搜索框中的空格
-  是搜索文本，不触发选项。组合输入的预编辑期间，按键仍交给当前输入法。
-- 非搜索状态的 `PageUp` / `PageDown`、`Home` / `End` 滚动页面；`Esc` 关闭设置。
+After leaving text editing and collapsing tools, `1`–`4` adopt the corresponding visible panel candidate into the editable draft. If a model update has not been painted yet, or window geometry is stale, the key requests a redraw only. It does not adopt an unseen result, switch tools, or replay later. Choose again after the new frame appears.
 
-这些只在 Suzaku 自己的窗口中生效，不改变 IBus 草稿里的 Tab/空格/数字行为。
+If arrow keys explicitly selected a candidate, Enter sends that item; otherwise it retains the panel's primary-candidate behavior. A stale frame cannot send. Rejection or missing acknowledgment preserves the draft without choosing the first item instead or retrying. The panel's protection against submitting to itself remains active. While editing text, digits remain characters and Enter first exits editing. Native mirrored input retains its own acknowledgment rules.
 
-旧配置与新安装都默认使用「标准按键」。在快捷键页选择「主键区 (Alt)」后，增加
-下面的 QWERTY 主键区别名；原按键仍可用。原生输入法服务需要运行且支持该设置。
-同一页可搜索、查看按键说明；英文、中文等已有八种界面语言均可使用。
+Outside editing, debug keys `D` and `R` lower the signal or restore its baseline. They update only the independent panel's candidates and hints, without replaying the draft, moving the cursor, or discarding adoption undo or translation. A real signal change requires a new candidate frame; reapplying an already calibrated value does not rebuild candidates or cancel an in-flight prediction/translation. With a native context active they do not modify the external draft, and during editing they remain letters.
 
-| 操作 | 标准按键（语言切换可自定义） | 主键区方案增加 |
-| --- | --- | --- |
-| 上 / 下一候选 | Shift+Tab / Tab，方向键 | Alt+K / Alt+J |
-| 上 / 下一页（每页 6 项） | PageUp / PageDown | Alt+H / Alt+L |
-| 采纳当前候选，继续编辑 | Shift+Enter；1–6 采纳页内对应项 | Alt+;（分号） |
-| 撤回刚才的选词 | 立即按 Backspace | — |
-| 继续写，不提交 | Space | — |
-| 提交到目标应用 | Enter / 点击候选提交 | — |
-| 取消当前草稿 | Esc | — |
-| 字面数字 | Alt+0–9 / 数字小键盘；空草稿数字直通应用 | — |
-| 中英切换并保留草稿（0.7.2） | Ctrl+Shift+Space；空草稿也可用 | — |
+Backspace at the editor's beginning or on an empty draft is also a no-op: it does not regenerate candidates or clear adoption undo or translation. A real deletion updates normally.
 
-例如英文输入 `hel`，浏览到 `hello` 后按 `Alt+;`，再按空格，得到可继续编辑的
-`hello `。中文 `nihao` → `你好` 同样可继续写，仍只有明确提交才上屏。
-直接按一次 Backspace 可以撤回刚才的采纳；继续键入、换候选或结束输入后不再恢复旧选词。
+## Conflicts and saving
 
-翻页统一跳到相邻页的第一项，键盘 `PageUp` / `PageDown`、主键区 `Alt+H` / `Alt+L`
-和原生候选面板保持一致。已经在首页或末页时继续向外翻页，不改变选中项、不清除
-选词撤回，也不冻结或取消正在生成的模型候选；有草稿时仍消费翻页按键，不传给应用滚动。
-这不改变方向键的逐项导航规则。
+Home-row aliases apply only to an exact Alt chord in a valid nonprivate IBus draft. Extra Shift, Ctrl, Super, AltGr, release events, or unfinished Compose do not trigger them. With an empty draft they pass to the application. If an application needs the same Alt chord during composition, select Standard. A desktop can intercept a key before Suzaku sees it. QWERTY home row is an optional logical-key preset, not a general ergonomic guarantee; there are no per-application or dedicated left/right-hand presets.
 
-开发版中，清除已完成的语言切换提示只刷新显示，不改变草稿的操作版本。
-因此切换语言后，在首页再按一次上一页不会让仍有效的面板操作失效。
-键盘切语言、真实翻页或松开其它修饰键都不会释放仍按住的采纳键；
-只有该键自身释放后才允许再次采用或提交。保存成功会清除旧语言的选词撤回，
-保存失败仍保留撤回。这些组合已在隔离中英原生输入链验证，非实体键盘验收；
-源码修复仍需更新宿主才会进入日常安装。
+Candidate aliases do not directly commit, change languages, toggle models, or use the clipboard. An adoption can trigger prediction under existing settings, but never bypasses model enablement or cloud consent.
 
-开发版补齐 Num Lock 关闭时的小键盘导航：`KP↑/↓/←/→` 与方向键等价，
-`KP PageUp/PageDown` 与翻页键等价，只在有效草稿中接管；空草稿、密码/数字用途及
-应用修饰快捷键仍交给应用。按实际送达的键符判断，不强制修改锁状态或物理键码；
-Num Lock 开启后的数字、运算符保持字面输入，Shift 导致的键符变化也按布局结果处理。
-小键盘 Home/End/Insert/Delete 等没有扩展。候选边界保留撤回，真正移动仍按原规则清除。
-这些别名在 Compose 处理之后识别，不在入口把原始组合键符改成普通方向键。
-需要更新原生宿主才生效；源码修改不会自动替换当前安装。
+In `suzaku-ime/settings.json`, `shortcut_profile` is `standard` or `home-row`, defaulting to `standard`; invalid values reject loading. The panel saves through a narrow native-host patch so it does not replace model, language, or consent settings. Unreloaded external changes cause a conflict instead of an overwrite. A failed save rolls back an option only if it has not been edited again, and late acknowledgments cannot replace a newer choice.
 
-开发版进一步让逐项导航的边界操作也保持无副作用：第一项继续按上/左、
-`Shift+Tab` 或 `Alt+K`，最后一项继续按下/右、`Tab` 或 `Alt+J`，
-不会把默认候选变成主动选中，不取消正在生成的预测，也不清掉刚采纳词语的撤回。
-只有一项时两个方向都不改变状态；有草稿时仍消费这些键，不让应用光标意外移动。
-实际移动到另一项、数字采用及点击/明确选择当前项仍按原规则执行。
+Changing the profile itself preserves the draft, selected candidate, undo, Compose, and active prediction. Backups include the settings without input content. Interface-language selection is independent of the three input engines; see [Interface languages](interface-languages.md).
 
-独立面板编辑器在光标起点或空草稿上按退格也不重算候选、不清除补全撤回或
-翻译结果；真正删除字符时仍正常更新。这没有改变 IBus 的撤回、空格续写和提交规则。
+## Validation and historical evidence
 
-物理键盘上的数字选词、Shift+Enter（含小键盘）及 Alt+分号，长按只采纳一次，松开后
-可立即再次使用。先松修饰键也不会把仍按住的 Enter 变成提交。导航、字母、空格和删除
-仍可长按连发；快速分开点按不会被时间防抖吞掉。详见 [N49 长按审计](bug-audit-shortcut-repeat-2026-09-24.md)。
+The [shortcut implementation](../src/ime/shortcuts.rs), [settings validation](../src/ime/settings.rs), and [async settings coordinator](../src/bin/panel/prediction_settings.rs) define these rules. The [native input gate](../scripts/test-native-sync.py) checks navigation, adoption, undo, spaces, modifiers, Compose, focus, privacy, save failure, and reload. The [GTK keyboard gate](../scripts/test-linux-keyboard.py) exercises repeat/release behavior through a private X server. [UI localization tests](../tests/ui_localization.rs), [settings controls](../src/bin/panel/settings_native_test.rs), [panel keyboard tests](../src/bin/panel/keyboard_native_test.rs), and [backup tests](../src/data/backup_tests.rs) cover their respective paths.
 
-## 独立面板候选键盘操作
+These tests use isolated settings, private IBus, and synthetic text; they do not switch the user's active input method or reinstall services. Actual hardware, GNOME Shell/native Wayland, and arbitrary application menu conflicts need their own checks.
 
-开发版在独立面板退出文字编辑、收起工具后，用 `1`–`4` 采用对应候选，仍保留为可编辑
-草稿。模型更新了候选但新画面尚未呈现，或窗口几何已失效时，本次候选按键只请求重绘，
-不采用尚未显示的新词、不切换到工具，也不延迟重放。看到新画面后可再次选择。
-
-方向键已经明确选中候选时，`Enter` 优先发送该项；未明确选择时保留原来的主候选行为。
-候选画面失效期间不发送；拒绝或未确认的发送仍保留草稿，不自动改发首项或重试。
-面板不得向自身提交的焦点保护不变。文字编辑状态下数字仍输入字符，`Enter` 先退出编辑；
-这些改动不改变 IBus 的数字选词、空格续写或原生镜像的确认规则。
-
-退出文字编辑后，调试键 `D` 降低信号、`R` 恢复基准信号，只更新独立面板的候选与提示，
-不重播草稿、不移动光标、不清除补全撤回或翻译。真正改变信号后须等待新候选画面；
-重复应用相同且已校准的信号不重建候选，也不取消在途预测或翻译。
-原生输入上下文接管时不操作外部草稿；这两个键不是全局快捷键，编辑时仍输入字母。
-
-## 冲突与边界
-
-- 主键区别名只在 **IBus 有非空草稿、当前输入目标有效且不是隐私字段** 时生效。
-  独立面板的文本编辑器仍使用编辑器按键；本轮没有把这些别名扩展成全局命令。
-- 只匹配精确的 Alt 组合。Shift、Ctrl、Super、AltGr、按键释放和未完成的 Compose
-  不会触发别名；Caps Lock / Num Lock 不妨碍正常别名，程序不更改它们。
-- 空草稿时 Alt 组合交还应用。若应用在输入过程中也需要同名 Alt 快捷键，切回标准方案。
-  某些桌面会先拦截 Alt 组合，Suzaku 无法处理未送达 IBus 的事件。
-- QWERTY 主键区只是一个预设，不是针对所有键盘布局的人体工学结论；按逻辑键名匹配，
-  不是固定物理键位。开发版的自定义组合范围见上；尚无按应用配置或左右手专用预设。
-- 主键区别名不会直接提交、切语言、开关 LLM 或操作剪贴板。采纳后草稿发生变化，
-  仍按既有设置触发自动联想；快捷键不绕过模型启用或云端授权限制。
-- 长按保护需要客户端提供非零物理键码和释放事件；键码为 `0` 的合成输入保留逐事件
-  语义。焦点/隐私/清稿边界清除旧按键状态，不把上一字段的长按带入新字段。
-
-## 保存与兼容
-
-`suzaku-ime/settings.json` 的 `shortcut_profile` 取 `standard` 或 `home-row`，缺省为
-`standard`，不合法的值拒绝加载。面板通过原生宿主的窄补丁保存，避免覆盖语言、模型或
-云端授权；存在未重载的外部修改时拒绝覆盖。旧宿主不支持该补丁时保留原设置并提示错误。
-保存失败回退未再次编辑的选项；较晚返回的确认不会覆盖更新的选择。
-
-切换方案本身保留草稿、选中候选、撤回状态、Compose 和正在运行的预测。设置会进入
-配置备份，不包含输入内容。八种界面语言不表示八种原生输入法支持；原生能力范围见
-[IBus 候选说明](ibus-candidates.md)与[已知限制](known-limitations.md)。
-
-## 回归入口
-
-- [配置与校验](../src/ime/settings.rs)、[按键映射](../src/ime/shortcuts.rs)、
-  [异步设置协调](../src/bin/panel/prediction_settings.rs)。
-- [物理键盘链](../scripts/test-linux-keyboard.py)：私有 X 服务器连发 → 实际 GTK 编辑器，
-  检查中英选词长按、先松修饰键、快速点按及锁定/键盘映射不变。
-- [原生输入链](../scripts/test-native-sync.py)：英中日导航/采纳/撤回/空格续写、修饰键、
-  空草稿、隐私、Compose、焦点以及保存/重载。
-- [界面布局](../tests/ui_localization.rs)、[真实设置控件](../src/bin/panel/settings_native_test.rs)、
-  [面板键盘](../src/bin/panel/keyboard_native_test.rs)、[配置备份](../src/data/backup_tests.rs)。
-
-测试只使用隔离配置、私有 IBus 和合成文本，不切换用户当前输入法，不重新安装服务。
-实际键盘硬件、GNOME Shell / 原生 Wayland 及任意应用菜单冲突仍需要进一步实测。
-
-### 本轮验证（2026-09-24）
-
-- 全特性回归：862 通过、0 失败、27 个按需测试默认跳过；严格 Clippy 与格式检查通过。
-- `test-linux-ci.sh ibus`：默认候选区与行内预编辑两种模式完整通过；另外验证了
-  模型请求进行中、模型候选已出现时切换方案不重新请求、不丢弃已有选中状态。
-- `test-linux-ci.sh ui`：17 个隔离窗口/启动测试通过，包含真实 F1/Esc 事件、快捷键
-  方案点击、两窗口同步、失败回退和分类窗口随内容调整。
-- `test-settings-chain-audit.sh`：3 个专项测试通过，快捷键补丁纳入模型变更、云端
-  撤权、目标变更三类外部配置冲突检查；不自动采用或覆盖新配置。
-- 包含快捷键说明的打包清单、文档链接与功能图一致性检查通过；源码/测试/脚本/文档
-  敏感信息扫描未发现问题。未重新构建发布包、安装、提交或推送。
-
-首轮完整回归发现新配置尚未进入备份允许字段，已补齐并增加往返断言。新增分类触发
-滚动裁剪后，旧的渲染测试错误地假定所有矩形都可见，现改为校验有无提示层时底层
-实际绘制范围一致，不改动渲染规则。日文仍会消费罗马音分隔空格，原生快捷键测试
-明确选择原文候选再验证字面提交，不把原始草稿等同于默认转换候选，也不改写日文算法。
-
-### 长按跟进（2026-09-24）
-
-N49 当轮的真实 GTK 键盘回归为 38 组，连续两次完整通过；862 项核心/界面默认回归、
-两种预编辑模式的完整原生链及严格 Clippy 通过。一次测试文档清空/保存异常未再次复现，
-失败及复跑范围保留在 [长按审计](bug-audit-shortcut-repeat-2026-09-24.md)，不计作通过。
-未重跑上一轮独立 `ui`/设置专项，也未更新发布包或本机安装。
-
-后续补充了中英三种选词键的跨窗口松键、重新采用/撤回和焦点返回，键盘门扩展至
-44 组并完整通过。此前 38 组另外连续三轮通过，保存异常仍未确认；详见
-[跨窗口松键记录](bug-audit-shortcut-focus-2026-09-24.md)。
-
-### 中英切换开发回归（2026-09-27，随后纳入 0.7.2）
-
-- 全特性 Rust 回归 909 项通过、0 失败、27 项按需测试默认跳过；严格 Clippy 与格式检查通过。
-- 两种 IBus 显示模式的完整原生链通过，均包含 24 组语言/方案/空草稿/锁定状态组合、
-  2 组长 Unicode 草稿，以及旧面板动作、隐私、修饰键、Compose、保存失败和模型取消边界。
-- 隔离 X 服务器上的真实 GTK 编辑器键盘链 49 组通过，新增的 5 组覆盖语言切换长按、
-  先松修饰键、选词后返回、明确提交与真实逐键重音组合；不代表实体键盘或原生 Wayland 验收。
-- 慢保存门的既有 9 组设置检查与新增 10 组语言快捷键检查通过；保存期间可继续写，
-  切窗、清稿、提交、隐私、Compose 开始/完成及销毁都不会让过期切换落盘。
-- 另外显式运行的 17 项隔离窗口/启动测试通过，包含设置控件、F1/键盘入口及多语 GPU
-  渲染；快捷键说明在八语界面、三种宽度及两种字号下不截断、不生成伪按钮。
-- 功能图一致性、221 处审计文档链接及 Bash 语法检查通过。本机未安装 ShellCheck，
-  本轮未报告该项通过；未构建发布包或验证原生 Wayland / 任意桌面快捷键冲突。
-
-先添加测试确认旧实现未处理该快捷键。首轮完整回归另保留两项旧断言失败：原生测试曾
-要求 Ctrl+Shift+Space 直通应用，现验证切换时不采用已选候选、不提交且保留草稿；设置
-布局测试曾假定固定 1200px 高度永不滚动，现验证新增说明超出视口时仅滚动溢出部分，
-按实际首选高度渲染仍必须完全容纳内容。没有跳过失败项或放宽输入/保存期限。
-
-验证使用单编译任务、串行测试及独立 systemd 用户 scope，限制内存高水位 2 GiB、
-上限 3 GiB、禁用 scope 内交换。原始失败与后续日志保存在本机临时目录
-`/tmp/szlang.OqBmrd`；未重新打包、安装、提交或推送。逐键事件与长按保护的约束已记入
-[原生设置开发指引](../.github/instructions/native-settings.instructions.md)。
+Dated test totals and failures remain in the [Chinese migration reference](zh-CN/shortcuts.md), [repeat-key audit](bug-audit-shortcut-repeat-2026-09-24.md), [cross-window release audit](bug-audit-shortcut-focus-2026-09-24.md), [ergonomics audit](ergonomics-audit-2026-09-25.md), and [0.8.6 installation record](install-audit-0.8.6-2026-10-11.md). Those records describe their specific source snapshots and installations, not automatic upgrades of a current installation.

@@ -10,6 +10,9 @@ import hashlib
 from pathlib import Path
 import re
 import unittest
+from fixtures.native_owned_edit_projection import (
+    COMPANION_ADDITION, OWNED_DISPATCH, checked_projection, project_bridge,
+)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -211,7 +214,7 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
         self.assertNotRegex(body[:compose], r"keyval\s*=\s*IBUS_KEY_(Up|Down|Left|Right|Page_Up|Page_Down)")
 
     def test_c_projection_only_removes_the_six_bounded_aliases(self):
-        projected = BRIDGE
+        projected = project_bridge(BRIDGE)
         # A later, separately tested status-only refresh must not invalidate
         # this historical six-alias projection. Normalize only its exact block;
         # every original byte and the old baseline digest remain protected.
@@ -228,6 +231,79 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
             self.assertEqual(projected.count(added), 1)
             projected = projected.replace(added, original, 1)
         self.assertEqual(hashlib.sha256(projected.encode()).hexdigest(), BRIDGE_BEFORE_HASH)
+
+    def test_real_owned_edit_contract_preserves_both_legacy_native_sources(self):
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        legacy_bridge, legacy_companion = checked_projection(BRIDGE, companion)
+        self.assertEqual(BRIDGE.count("request[0] == 'J'"), 1)
+        self.assertEqual(companion.count("static gboolean suzaku_companion_owned_action("), 1)
+        self.assertNotIn("suzaku_companion_owned_action", legacy_bridge)
+        self.assertNotIn("suzaku_companion_owned_action", legacy_companion)
+        self.assertNotIn("ibus_engine_commit_text", COMPANION_ADDITION)
+        self.assertNotIn("suzaku_ibus_engine_commit(", COMPANION_ADDITION)
+
+    def test_owned_dispatch_projection_rejects_missing_permission_receipt_and_cleanup_changes(self):
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        mutations = [
+            ("missing J", ""),
+            ("duplicate J", OWNED_DISPATCH * 2),
+        ]
+        for before, after in (
+                ("request[0] == 'J'", "request[0] == 'A'"),
+                (" && client->context == suzaku_companion_context", ""),
+                ("g_utf8_validate(request, (gssize)bytes_read, NULL)", "TRUE"),
+                ("delivered ? suzaku_companion_snapshot() : NULL", "suzaku_companion_snapshot()"),
+                ('suzaku_ipc_reply(client, "0");', 'suzaku_ipc_reply(client, "1");'),
+                ("            g_free(response);\n", ""),
+                ("            suzaku_host_ime_free_utf8(frame);\n", ""),
+                ("        return;\n", "")):
+            self.assertEqual(OWNED_DISPATCH.count(before), 1, before)
+            mutations.append((before, OWNED_DISPATCH.replace(before, after, 1)))
+        for name, replacement in mutations:
+            with self.subTest(mutation=name), self.assertRaises(AssertionError):
+                checked_projection(BRIDGE.replace(OWNED_DISPATCH, replacement, 1), companion)
+        moved = BRIDGE.replace(OWNED_DISPATCH, "", 1) + OWNED_DISPATCH
+        with self.assertRaises(AssertionError):
+            checked_projection(moved, companion)
+
+    def test_owned_helper_projection_rejects_weakened_scope_commits_budgets_and_cleanup(self):
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        mutations = [("missing helper", ""), ("duplicate helper", COMPANION_ADDITION * 2)]
+        for before, after in (
+                ("g_strcmp0(parts[0], suzaku_companion_host_id) == 0 &&", "TRUE &&"),
+                ("context == suzaku_companion_context &&", "TRUE &&"),
+                ("revision == suzaku_companion_revision && revision < G_MAXUINT64", "TRUE"),
+                ("valid = valid && engine != NULL && !engine->private_input &&",
+                 "valid = valid && engine != NULL &&"),
+                ('gboolean allowed = keyboard || strcmp(action, "X") == 0;',
+                 'gboolean allowed = keyboard || strcmp(action, "X") == 0 || strcmp(action, "K") == 0;'),
+                ("allowed = !suzaku_ibus_engine_is_composing(engine);", "allowed = TRUE;"),
+                ("#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1105", "#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1106"),
+                ("#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 1024", "#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 2048"),
+                ("#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 256", "#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 257"),
+                ("            g_free(legacy);\n", ""),
+                ("            g_clear_object(&current);\n", ""),
+                ("    g_clear_object(&focused);\n", ""),
+                ("    g_strfreev(parts);\n", ""),
+                ("    return applied;\n", "    ibus_engine_commit_text(IBUS_ENGINE(engine), NULL);\n    return applied;\n")):
+            # The context predicate occurs both before and after the edit; a
+            # mutation of either location must not become a removable block.
+            self.assertGreater(COMPANION_ADDITION.count(before), 0, before)
+            mutations.append((before, COMPANION_ADDITION.replace(before, after, 1)))
+        for name, replacement in mutations:
+            with self.subTest(mutation=name), self.assertRaises(AssertionError):
+                checked_projection(BRIDGE, companion.replace(COMPANION_ADDITION, replacement, 1))
+
+    def test_owned_projection_cannot_hide_unrelated_legacy_source_changes(self):
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        for bridge, helper in (
+                (BRIDGE.replace("    gboolean delivered = FALSE;", "    gboolean delivered = TRUE;", 1), companion),
+                (BRIDGE, companion.replace("subscribers->len >= 8", "subscribers->len >= 9", 1)),
+                (BRIDGE, companion.replace("action[0] == 'T' && strlen(action + 1) <= 8192",
+                                          "action[0] == 'T' && strlen(action + 1) <= 16384", 1))):
+            self.assertNotEqual((bridge, helper), (BRIDGE, companion))
+            with self.assertRaises(AssertionError):
+                checked_projection(bridge, helper)
 
     def test_native_matrix_is_six_fixed_keyvals_two_profiles_and_two_languages(self):
         node = definition(NATIVE, "check_keypad_navigation")

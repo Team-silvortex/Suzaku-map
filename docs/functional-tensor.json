@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "snapshot": {
-    "date": "2026-12-02",
-    "head": "5b5d292d73b614f99b453863d8ec7fa55b51bfe8",
+    "date": "2026-12-03",
+    "head": "2b927fe4b8709524d4af3e01f110e0cab1b36167",
     "dirty": true,
-    "source_sha256": "0cecd1eb2546683602742d427807499f2ae3dc4cf30dfd4c954e6dfc5ee56ab9",
-    "note": "2026-12-02在5b5d292基线准备0.10.7/build57源码提交推送，用户明确不发布包/标签/Release、不恢复自动化。保留Silvortex共享服务准备，并新增LeseLang官方worker v4离线CLI consumer；共享云未接真实登录/HTTP，Lese不是模型API。F70仅独立内存草稿七个标量操作、显式三权限和revision；保留各项目Serde约束与锁文件，不下载运行时、不开放系统提交/按键/网络。修复无GPU编译边界、保留旧GPU类型路径并增加独立门禁；原217证据与79旧格评分限制不变，新增关联仍I2/T2/Vnull/O1。升版前完整3263/0/39旧ignore与升版后定向检查分别记于docs/history/2026-12/release-0.10.7.md，不拼为新完整或真实桌面/云验收。不读凭据、不更改个人安装/输入法/配置，下载仍0.10.6、回滚0.10.2；旧NVIDIA/143限制保持。"
+    "source_sha256": "9979c52fcf7d0cd81a098bd6aa4bb9a70dc848bf9d67fc9da3822bd88f62693e",
+    "note": "2026-12-03在0.10.7/build57准确基线2b927fe后准备Silvortex局域网预览与Lese面板接线。平台已登记svx_client_suzaku_map_desktop，仅绑定明确LAN issuer，保持openid/public none/no refresh；登录交换调度、绝对事务期限和callback取消仍未接云UI/IBus，无真实登录、令牌交换、模型调用或跨进程云输入验收；测试账号待受控领取。公开CA与临时解析下的HTTPS成功不等于系统DNS/CA/Chrome就绪，管理员配置待完成，详见docs/development/silvortex-lan-handoff.md。LeseLang统一21项类型目录，隔离草稿与原生桥各18项；Linux单任务后台队列、共享撤销凭据、350ms绝对期限和IBus J同连接回执拒绝重复JSON字段及过量续写。面板新增独立RAM本地操作助手，仅准备单项提案，由非焦点候选面板单次授权；不抢用自己的已知输入上下文、不重试，旧A/E队列互斥，断线边界不被邮箱合并吞掉。助手明确模型未连接，未开放模型规划、CLI原生脚本、系统提交或电脑控制。原生协议使用私有DBus/IBus Factory engine，助手窗口使用私有Xvfb与合成事件/帧，不代表日常应用或真实模型验收；范围见docs/development/leselang-integration.md。旧评分、历史evidence与发布回执保持，专项测试不替代完整项目或发布验收。不读取个人凭据、不改日常输入法服务/系统配置、不提交推送或恢复定时任务。"
   },
   "architectures": [
     {
@@ -889,7 +889,7 @@
       "id": "model",
       "a": "A04",
       "title": "协议/授权/结果校验",
-      "scope": "本地Ollama + 显式授权compatible HTTPS；另含无生产接线的共享云会话准备",
+      "scope": "本地Ollama + 显式授权compatible HTTPS；另含无生产接线的共享云会话/平台协议与身份核心预览",
       "paths": [
         "Cargo.toml",
         "Cargo.lock",
@@ -898,6 +898,14 @@
         "src/languages/llama.rs",
         "src/model.rs",
         "src/shared_services.rs",
+        "src/shared_services/platform.rs",
+        "src/shared_services/platform/discovery.rs",
+        "src/shared_services/platform/identity.rs",
+        "src/shared_services/platform/login.rs",
+        "src/shared_services/platform/callback.rs",
+        "src/shared_services/platform/https.rs",
+        "src/shared_services/platform/wire.rs",
+        "src/bin/suzaku_tool/platform.rs",
         "src/model/configuration.rs",
         "src/model/local_http.rs",
         "src/model/legacy.rs",
@@ -987,12 +995,17 @@
       "scope": "本用户Unix通道/Linux IBus",
       "paths": [
         "src/platform/linux_ime_sync.rs",
+        "src/platform/linux_ime_sync/owned_edit.rs",
+        "src/platform/linux_ipc.rs",
+        "src/strict_json.rs",
         "src/linux/ibus_companion.inc.c",
         "src/bin/panel/native_sync.rs",
         "src/bin/panel/native_keyboard.rs",
         "src/bin/panel/native_typing.rs"
       ],
       "tests": [
+        "src/platform/linux_ime_sync/owned_edit.rs",
+        "scripts/test-leselang-native.py",
         "src/bin/panel/native_sync_test.rs",
         "src/bin/panel/native_action_audit_test.rs",
         "scripts/test-native-sync.py",
@@ -1392,6 +1405,7 @@
         "scripts/test-linux-apps.sh",
         "scripts/functional-tensor.py",
         "scripts/fixtures/native_partition_projection.py",
+        "scripts/fixtures/native_owned_edit_projection.py",
         ".github/workflows/ci.yml",
         "scripts/check-documentation.py"
       ],
@@ -1466,25 +1480,58 @@
       "id": "leselang",
       "a": "A06",
       "title": "LeseLang离线标量宿主",
-      "scope": "Linux显式worker v4、独立内存草稿；非真实桌面/模型/云账号控制",
+      "scope": "Linux显式worker v4与独立内存草稿18操作；统一目录21项，原生桥18项经后台队列与IBus J同连接回执；本地助手准备单项提案、非焦点候选面板单次授权；未接CLI原生脚本/模型规划/云账号控制，旧评分保持历史范围",
       "paths": [
         "src/ime.rs",
         "src/platform/mod.rs",
         "src/leselang.rs",
+        "src/leselang/registry.rs",
+        "src/leselang/native.rs",
+        "src/leselang/native_session.rs",
+        "src/bin/panel/assistant.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_window.rs",
+        "src/bin/panel/bottom_layout.rs",
+        "src/bin/panel/controller.rs",
+        "src/bin/panel/keyboard.rs",
+        "src/bin/panel/native_sync.rs",
+        "src/bin/panel/tray.rs",
+        "src/bin/panel/windowing.rs",
+        "src/bin/panel.rs",
+        "src/ime/gpu/types.rs",
+        "src/ui/catalog.tsv",
+        "src/platform/linux_ime_sync/owned_edit.rs",
+        "src/platform/linux_ipc.rs",
+        "src/linux/ibus_companion.inc.c",
+        "src/linux/ibus_engine_bridge.c",
+        "src/strict_json.rs",
         "src/leselang/strict_json.rs",
         "src/leselang/transport.rs",
         "src/bin/suzaku_tool/leselang.rs",
         "src/bin/suzaku_tool.rs",
         "src/lib.rs",
         "examples/leselang/preview.lese",
-        "examples/leselang/compose.lese"
+        "examples/leselang/compose.lese",
+        "examples/leselang/controls.lese"
       ],
       "tests": [
         "src/leselang/tests.rs",
+        "src/leselang/registry.rs",
+        "src/leselang/native.rs",
+        "src/leselang/native_session_tests.rs",
+        "src/bin/panel/assistant_test.rs",
+        "src/bin/panel/assistant_native_test.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/bottom_layout.rs",
+        "src/bin/panel/native_sync.rs",
+        "src/platform/linux_ime_sync/owned_edit.rs",
         "src/leselang/transport.rs",
         "src/bin/suzaku_tool/leselang.rs",
         "tests/leselang_worker.rs",
-        "scripts/test-leselang-integration.py"
+        "scripts/test-leselang-integration.py",
+        "scripts/test-leselang-native.py"
       ]
     }
   ],

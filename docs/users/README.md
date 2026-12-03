@@ -1,29 +1,44 @@
-# 使用指南
+# User guide
 
-先看 [开始使用](getting-started.md)，再按需要查阅下列详细说明。
-当前原生验收重点是 Linux / IBus；跨平台代码存在不等于其他平台已完成同等验收。
+English source · [简体中文参考](../zh-CN/users/README.md)
 
-| 任务 | 说明 |
+Start with [Getting started](getting-started.md), then choose a task below.
+Linux and IBus are the primary verified native path; shared cross-platform code
+does not establish equivalent support elsewhere.
+
+| Task | Guide |
 | --- | --- |
-| 安装、升级、数据备份和离线词包 | [Linux 打包与数据管理](../linux-packaging-data.md) |
-| 连续输入、选词、分页、提交与偏好缓存 | [IBus 输入与候选](../ibus-candidates.md) |
-| 切换语言、自定义组合和设置页键盘操作 | [快捷键](../shortcuts.md) |
-| 本地模型发现、服务配置与云端接入 | [模型提供器](../model-providers.md) |
-| 显式翻译和目标语言 | [文本翻译](../translation.md) |
-| 修改程序界面语言 | [界面多语言](../interface-languages.md) |
-| 输入数据、模型请求和本地偏好数据的边界 | [隐私](../privacy.md) |
-| 支持范围与故障边界 | [已知限制](../known-limitations.md) |
+| Install, upgrade, back up settings or manage offline packs | [Linux packaging and data](../linux-packaging-data.md) |
+| Compose, adopt, page, submit and manage learned preferences | [IBus input and candidates](../ibus-candidates.md) |
+| Switch languages or customize key combinations | [Shortcuts](../shortcuts.md) |
+| Discover local services or configure cloud providers | [Model providers](../model-providers.md) |
+| Translate a draft explicitly | [Translation](../translation.md) |
+| Change the application's interface language | [Interface languages](../interface-languages.md) |
+| Review local data and text-sending boundaries | [Privacy](../privacy.md) |
+| Check platform and feature limitations | [Limitations](../known-limitations.md) |
 
-面板布局在“设置 → 外观 → 面板布局”中选择：自动、跟随光标或底部布局。
-底部布局是浮动覆盖层，不会为其他应用保留屏幕空间；定位受窗口系统和应用报告的光标位置限制。
-托盘提供显示/隐藏、激活/释放、输入语言及退出入口。
+## Panel and tray
 
-悬停说明与操作反馈跟随“文字大小”设置。正在设置窗中操作时，输入法错误就近显示；
-其他情况下会显示主面板，必要时展开悬浮球。反馈最多显示六行，特别长的诊断仍可能省略。
-输入法错误可从托盘的“输入法错误详情”查看；数据管理中的“查看上次数据操作”可打开上次结果。
-详情使用只读分页，支持前后页按钮、滚轮、PageUp / PageDown 和 Esc 关闭，
-不会重做操作或自动复制内容。关闭后保留原设置页的位置；超过 2 MiB 的显示内容会明确标为有界预览。
+Choose **Settings → Appearance → Panel layout**: Auto, Follow caret or Bottom layout.
+The bottom layout is a floating overlay; it does not reserve space for other applications.
+Placement depends on the window system and the caret information reported by the application.
+The tray provides show/hide, activate/release, input-language and quit actions.
 
-详细指南沿用原文件地址，便于旧书签与安装包继续访问。
-过去的回归和安装试验请从 [历史目录](../history/README.md)查找；
-查下载和版本变化请看 [版本说明](../releases/README.md)，不要按旧开发日志安装。
+Tooltips and feedback follow the text-size setting. Input-method errors appear
+near the active settings window, or reveal the main panel and unfold the orb if needed.
+Long feedback may be shortened. The tray's input-method error details and last
+data-operation details open a read-only paged report.
+
+Reports support buttons, the wheel, PageUp/PageDown and Escape. Reading them does
+not rerun an operation or copy its text. Closing preserves settings navigation;
+content above 2 MiB is explicitly presented as a bounded preview.
+
+## Versions and source-only work
+
+Use the [release index](../releases/README.md) for downloads and the
+[history index](../history/README.md) for old investigations.
+The [local operation assistant](../development/leselang-integration.md#panel-local-operation-assistant)
+is source-only integration work, not a connected model conversation or a feature
+promised by older installed packages.
+
+Existing guide addresses stay valid for bookmarks and package documentation.

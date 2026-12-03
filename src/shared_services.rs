@@ -15,6 +15,8 @@ use crate::prediction::{
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+pub mod platform;
+
 /// Opaque, process-local binding, deliberately without identity data or serialization.
 /// Each verified login creates a fresh marker, including login to the same account.
 #[derive(Clone)]

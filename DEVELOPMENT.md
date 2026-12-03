@@ -1,25 +1,29 @@
-# Suzaku 开发入口
+# Developing Suzaku
 
-Suzaku 当前以 Linux 和 IBus 输入体验为主线，共享 Rust 引擎供原生宿主和面板使用。
-开发说明只保留当前架构、约束和可复现命令；版本变化与验收过程分别保存，不再在这里追加流水。
+English source · [简体中文参考](docs/zh-CN/DEVELOPMENT.md)
 
-## 开发手册
+Suzaku prioritizes continuous input on Linux and IBus. Native hosts and the panel
+share a Rust engine but own separate input contexts. Start with the relevant owner
+and use isolated tests before trying a personal desktop installation.
 
-- [开发导航](docs/development/README.md)：按任务找到代码与验证入口。
-- [架构与模块边界](docs/development/architecture.md)：输入、模型、面板、平台和数据的职责。
-- [构建与测试](docs/development/testing.md)：Linux 依赖、静态检查、隔离 IBus 和 UI 回归。
-- [词库维护](docs/development/lexicons.md)：格式、排序、预算与新增内容的回归要求。
-- [功能链条与成熟度](docs/functional-network.md)：功能路由、实现和证据索引。
-- [发布与打包](docs/linux-packaging-data.md)：安装包、数据管理和发布门禁。
-- [贡献约定](CONTRIBUTING.md)、[安全报告](SECURITY.md)。
+## Find the right guide
 
-使用方法见 [项目入口](README.md)、[快捷键](docs/shortcuts.md)、
-[模型服务](docs/model-providers.md)和[隐私边界](docs/privacy.md)。
+| Task | Guide |
+| --- | --- |
+| Build, lint and run tests | [Testing](docs/development/testing.md) |
+| Trace input, prediction or panel state | [Architecture](docs/development/architecture.md) |
+| Add vocabulary without changing the decoder | [Lexicon maintenance](docs/development/lexicons.md) |
+| Author an optional language or topic pack | [Pack SDK](sdk/offline-packs/README.md) |
+| Integrate application operations or shared services | [Integration index](docs/development/README.md#integrations) |
+| Inspect functional coverage and evidence | [Functional network](docs/functional-network.md) |
+| Build and validate Linux packages | [Packaging and data](docs/linux-packaging-data.md) |
+| Change documentation | [Documentation policy](docs/development/documentation.md) |
 
-## 本机开发起步
+## Build from the repository root
 
-在仓库根目录执行。Linux 原生构建需要 Rust 1.95.0 和 IBus、图形库等开发依赖；
-完整依赖清单以 [CI 工作流](.github/workflows/ci.yml)为准。
+The checked-in CI configuration uses Rust 1.95.0 and the committed lockfile.
+Use the [CI dependency list](.github/workflows/ci.yml) for Linux native build
+requirements and the testing guide for complete commands.
 
 ```sh
 cargo build --locked --all-features --bin panel --bin linux_ime_host --bin linux_ime_probe --bin suzaku_tool
@@ -28,23 +32,25 @@ cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo test --locked --all-features -- --test-threads=1
 ```
 
-依赖已经缓存时可以额外加 `--offline`；缓存缺失不应通过去掉 `--locked` 解决。
-完整测试使用单线程，避免共享进程状态的 FFI 测试互相干扰。
-以上命令不注册或启用个人输入法。原生、图形和应用工作流请使用
-[测试手册](docs/development/testing.md)中的私有会话入口，不向日常窗口模拟输入。
+Add `--offline` only when dependencies are cached; do not remove `--locked`
+to work around missing downloads. Keep shared-state FFI tests single-threaded.
+Limit compiler jobs and run builds serially on a memory-constrained desktop.
 
-## 文档维护原则
+These commands do not register or activate a personal input method.
+Use the testing guide's private sessions for native/UI checks. Real model requests,
+personal installation and publication are separate, explicitly scoped workflows.
 
-- README 只放简介、下载、快速开始和导航；日常说明维护在对应指南，不复制整段更新记录。
-- 架构和开发手册描述当前契约；功能变化要同时更新实际受影响的说明与测试入口。
-- 版本说明写入 `docs/releases/<版本>.md`，区分源码变化、本地验证和准确提交的远端验收。
-- 调查过程、失败证据和旧说明保留在历史记录，通过链接引用，不当作当前操作指南。
-- 不以本地测试、合成模型或编译检查推导真实模型质量、个人桌面验收或其他平台的运行支持。
-- 移动或压缩文档时同步检查相对链接、打包清单和功能证据索引；已发布标签与安装包不改写。
+## Maintain clear boundaries
 
-## 历史记录
+- Write current instructions in English. Link Chinese references rather than mixing
+  translated prose into the source page.
+- Keep behavior and contracts in the owning guide, changes in release notes, and
+  dated failures or acceptance logs in history.
+- Preserve source versions, exact failures and evidence scope; compilation,
+  synthetic providers and isolated tests do not prove real-model or desktop quality.
+- Update links, packaged documentation and evidence paths together when moving files.
+  Do not rewrite published tags, packages or immutable historical source records.
 
-[整理前开发记录](docs/history/2026-10/pre-reorganization/development.md)保留原始开发流水，
-[整理前词库说明](docs/history/2026-10/pre-reorganization/lexicons.md)保留各批次的原始说明。
-其中日期、数量、命令和验证范围属于当时快照，不覆盖当前指南。
-历史版本变化见 [发布记录目录](docs/releases/)。
+See [contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md).
+The [pre-reorganization development record](docs/history/2026-10/pre-reorganization/development.md)
+preserves earlier investigations; it is not the current build guide.

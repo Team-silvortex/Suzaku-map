@@ -718,6 +718,19 @@ pub struct TextBlock {
     pub role: TextRole,
 }
 
+impl TextBlock {
+    /// Lossless single-line editor layout, shared with application-owned
+    /// text fields. Unlike label wrapping this retains literal whitespace.
+    pub fn layout_input_line(
+        &self,
+        viewport: [f32; 4],
+        caret_index: usize,
+        caret_width: f32,
+    ) -> (TextLayout, [f32; 4]) {
+        super::layout_input_line(self, viewport, caret_index, caret_width)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLayout {
     pub quads: Vec<CandidateQuad>,

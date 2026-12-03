@@ -23,15 +23,80 @@ SOURCES = {
 }
 MAPPING = {source: f"{ARCHIVE}/{value[0]}" for source, value in SOURCES.items()}
 ENTRY_LIMITS = {
-    "README.md": 120, "DEVELOPMENT.md": 120, "data/lexicons/README.md": 120,
+    "README.md": 120, "README.zh-CN.md": 120, "CONTRIBUTING.md": 120,
+    "DEVELOPMENT.md": 120, "data/lexicons/README.md": 120,
     "docs/README.md": 120, "docs/users/README.md": 120,
     "docs/users/getting-started.md": 200, "docs/development/README.md": 120,
     "docs/development/architecture.md": 200, "docs/development/testing.md": 200,
     "docs/development/lexicons.md": 200, "docs/development/documentation.md": 120,
-    "docs/history/README.md": 120, "docs/releases/README.md": 120,
+    "docs/history/README.md": 120, "docs/releases/README.md": 120, "docs/languages.md": 120,
     "docs/functional-network.md": 350,
 }
 MAX_BYTES = 16 * 1024 * 1024
+
+# Current English pages cannot silently disappear from the language manifest.
+CURRENT_DOCUMENTS = frozenset({
+    "README.md",
+    "DEVELOPMENT.md",
+    "docs/README.md",
+    "docs/users/README.md",
+    "docs/users/getting-started.md",
+    "docs/ibus-candidates.md",
+    "docs/shortcuts.md",
+    "docs/model-providers.md",
+    "docs/translation.md",
+    "docs/interface-languages.md",
+    "docs/linux-packaging-data.md",
+    "docs/development/README.md",
+    "docs/development/architecture.md",
+    "docs/development/testing.md",
+    "docs/development/lexicons.md",
+    "docs/development/documentation.md",
+    "docs/development/leselang-integration.md",
+    "docs/development/silvortex-service-integration.md",
+    "docs/development/silvortex-service-interface.md",
+    "docs/development/silvortex-lan-handoff.md",
+    "docs/functional-network.md",
+    "docs/history/README.md",
+    "docs/releases/README.md",
+    "data/lexicons/README.md",
+    "data/offline-packs/README.md",
+    "sdk/offline-packs/README.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "docs/privacy.md",
+    "docs/known-limitations.md",
+    "docs/languages.md",
+})
+PORTABLE_CATALOGS = frozenset({
+    "data/offline-packs/README.md", "sdk/offline-packs/README.md",
+})
+# Incoming fragments from existing guides survive the English migration.
+LEGACY_FRAGMENTS = {
+    "docs/functional-network.md": ("当前-rust-模块与职责",),
+    "docs/ibus-candidates.md": (
+        "中英日常写作词库",
+        "中英词库扩充0692026-09-27",
+        "偏好文件持久化088",
+        "偏好频率缓存",
+        "居家生活兜底词库未发布2026-10-02",
+        "数字生活兜底词库未发布2026-10-02",
+        "日常办事兜底词库未发布2026-10-02",
+        "本机实装词库验收",
+        "模型不可用时的本地兜底词库",
+        "词库数据与实现分层",
+    ),
+    "docs/shortcuts.md": (
+        "独立面板候选键盘操作",
+    ),
+    "docs/linux-packaging-data.md": (
+        "从-080-开始的发布要求",
+        "候选偏好文件",
+        "原生候选分页与光标定位2026-10-03",
+        "离线词库包与制包-sdk",
+    ),
+}
+
 
 
 def require(condition, message):
@@ -210,10 +275,10 @@ def check_release_index(root):
 def check_moved_backlinks(root):
     """Check incoming anchors from older guides, not only the short new entries.
 
-    Historical snapshots retain their original claims/defects; only live pages
-    are scanned here. Other unrelated legacy links are outside this migration.
+    The six earlier relocation targets and current English sources retain
+    incoming fragments from older guides. Frozen snapshots keep their defects.
     """
-    moved, count = set(MAPPING) | set(MAPPING.values()), 0
+    moved, count = set(MAPPING) | set(MAPPING.values()) | set(CURRENT_DOCUMENTS), 0
     pages = set(root.glob("*.md")) | set((root / "docs").rglob("*.md"))
     pages.update(root / path for path in ("data/lexicons/README.md", "data/offline-packs/README.md",
                                          "sdk/offline-packs/README.md", "src/00-Map.md"))
@@ -229,6 +294,108 @@ def check_moved_backlinks(root):
     return count
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"Duplicate manifest field: {key}")
+        result[key] = value
+    return result
+
+
+def document_path(root, value):
+    require(isinstance(value, str) and value and "\\" not in value and "\x00" not in value,
+            "Invalid document path")
+    uri = urlsplit(value)
+    require(not value.startswith("/") and posixpath.normpath(value) == value
+            and all(part not in (".", "..") for part in value.split("/"))
+            and not (uri.scheme or uri.netloc or uri.query or uri.fragment)
+            and unquote(value) == value and value.endswith(".md"), f"Unsafe document path: {value}")
+    cursor = root
+    for part in value.split("/"):
+        cursor = cursor / part
+        require(not cursor.is_symlink(), f"Symlink in document path: {value}")
+    return read_file(root, value)
+
+
+def links_to(raw, source, destination):
+    for _, _, target in markdown_targets(raw):
+        uri = urlsplit(target.decode().strip("<>"))
+        if not uri.scheme and not uri.netloc and uri.path:
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(uri.path)))
+            if path == destination:
+                return True
+    return False
+
+
+def check_language_manifest(root):
+    manifest = json.loads(read_file(root, "docs/documentation.json"), object_pairs_hook=unique_fields)
+    require(isinstance(manifest, dict) and set(manifest) == {
+        "format", "default_language", "historical_language_policy", "translations", "pages", "legacy_fragments",
+    }, "Invalid language manifest fields")
+    require(type(manifest["format"]) is int and manifest["format"] == 1, "Invalid language manifest format")
+    require(manifest["default_language"] == "en", "Current documentation must default to English")
+    require(manifest["historical_language_policy"] == "preserve-original", "Historical language policy differs")
+    require(manifest["translations"] == {"zh-CN": {"label": "简体中文", "status": "reference"}},
+            "Invalid translation language/status declaration")
+    pages = manifest["pages"]
+    require(isinstance(pages, list) and 1 <= len(pages) <= 128, "Invalid current-page count")
+    originals, references, pairs = {}, {}, []
+    for row in pages:
+        require(isinstance(row, dict) and set(row) in ({"source", "translations"},
+                {"source", "translations", "navigation"}), "Invalid current-page fields")
+        source = row["source"]
+        raw = document_path(root, source)
+        require(source not in originals and not source.startswith("docs/zh-CN/")
+                and source != "README.zh-CN.md", f"Duplicate or localized English source: {source}")
+        title = raw.decode("utf-8").splitlines()[0] if raw else ""
+        require(re.fullmatch(r"# [\x20-\x7e]+", title) is not None and re.search(r"[A-Za-z]", title),
+                f"English source requires an English H1: {source}")
+        originals[source] = raw
+        translations = row["translations"]
+        require(isinstance(translations, dict) and set(translations) <= set(manifest["translations"]),
+                f"Undeclared translation language: {source}")
+        catalog = row.get("navigation")
+        require("navigation" not in row or (catalog == "catalog" and source in PORTABLE_CATALOGS),
+                f"Invalid catalog-navigation exception: {source}")
+        require(source not in PORTABLE_CATALOGS or catalog == "catalog",
+                f"Portable guide must use catalog navigation: {source}")
+        for language, reference in translations.items():
+            translated = document_path(root, reference)
+            require(reference == f"README.{language}.md" or reference.startswith(f"docs/{language}/"),
+                    f"Translation outside language tree: {reference}")
+            require(reference not in references, f"Duplicate translation: {reference}")
+            references[reference] = translated
+            pairs.append((source, reference, catalog))
+    require(CURRENT_DOCUMENTS <= set(originals),
+            f"Required English sources missing: {sorted(CURRENT_DOCUMENTS - set(originals))}")
+    require(not set(originals) & set(references), "English source reused as translation")
+    declared = manifest["legacy_fragments"]
+    require(isinstance(declared, dict), "Invalid legacy fragment map")
+    for source, anchors in declared.items():
+        require(source in originals and isinstance(anchors, list) and len(anchors) <= 128
+                and all(isinstance(anchor, str) and anchor for anchor in anchors), "Invalid legacy fragments")
+        require(len(set(anchors)) == len(anchors) and set(anchors) <= headings(originals[source]),
+                f"Missing or duplicate legacy fragment: {source}")
+    for source, anchors in LEGACY_FRAGMENTS.items():
+        require(source in declared and set(anchors) <= set(declared[source]),
+                f"Required legacy fragments omitted: {source}")
+    catalog_path = "docs/languages.md"
+    for source, reference, catalog in pairs:
+        if catalog == "catalog":
+            require(catalog_path in originals and links_to(originals[catalog_path], catalog_path, source)
+                    and links_to(originals[catalog_path], catalog_path, reference),
+                    f"Portable language pair missing from catalog: {source}")
+        else:
+            require(links_to(originals[source], source, reference), f"Missing reference navigation: {source}")
+        require(links_to(references[reference], reference, source), f"Missing English-source backlink: {reference}")
+    actual = {path.relative_to(root).as_posix() for path in (root / "docs/zh-CN").rglob("*.md")}
+    if (root / "README.zh-CN.md").exists():
+        actual.add("README.zh-CN.md")
+    require(actual == set(references), f"Unregistered or missing language pages: {sorted(actual ^ set(references))}")
+    links = sum(check_links(root, path, raw) for path, raw in {**originals, **references}.items())
+    return len(originals), len(pairs), links
+
+
 def check(root):
     links = 0
     for relative, limit in ENTRY_LIMITS.items():
@@ -237,9 +404,11 @@ def check(root):
         require(not re.search(rb"<!--\s*[^>\n]*:start\s*-->", raw), f"Batch log in current entry: {relative}")
         links += check_links(root, relative, raw)
     check_release_index(root)
+    sources, pairs, language_links = check_language_manifest(root)
     backlinks = check_moved_backlinks(root)
     documents, rewrites = check_archive(root)
     return (f"PASS: {len(ENTRY_LIMITS)} entries, {links} local links, {backlinks} moved-page backlinks; "
+            f"{sources} English originals, {pairs} Chinese reference pairs, {language_links} language-page links; "
             f"{documents} exact historical sources, {rewrites} reversible link relocations")
 
 

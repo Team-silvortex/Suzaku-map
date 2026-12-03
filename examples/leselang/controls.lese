@@ -1,0 +1,7 @@
+fn main() = bind(before: suzaku.revision(), body:
+    bind(edited: suzaku.draft.replace(text: "hel", revision: before), body:
+        bind(moved: suzaku.candidates.next(revision: edited), body:
+            bind(restored: suzaku.candidates.previous(revision: moved), body:
+                bind(appended: suzaku.draft.append(text: "lo", revision: restored), body:
+                    bind(deleted: suzaku.draft.delete_last(revision: appended), body:
+                        suzaku.seed.read()))))))

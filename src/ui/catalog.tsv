@@ -1,4 +1,39 @@
 # English key, Simplified Chinese, Japanese, Korean, Spanish, French, German, Portuguese
+# Memory-only application operation assistant
+Assistant	助手	アシスタント	어시스턴트	Asistente	Assistant	Assistent	Assistente
+Authorize once	仅授权一次	一度だけ許可	한 번만 허용	Autorizar una vez	Autoriser une fois	Einmal erlauben	Autorizar uma vez
+Cancel assistant action	取消助手操作	アシスタント操作を中止	어시스턴트 작업 취소	Cancelar acción del asistente	Annuler l’action de l’assistant	Assistentenaktion abbrechen	Cancelar ação do assistente
+Proposal ready	操作提案已就绪	操作の提案を準備しました	작업 제안 준비됨	Propuesta lista	Proposition prête	Vorschlag bereit	Proposta pronta
+Unsupported local command	不支持此本地命令	未対応のローカルコマンド	지원하지 않는 로컬 명령	Comando local no compatible	Commande locale non prise en charge	Lokaler Befehl nicht unterstützt	Comando local não suportado
+Return to a public target field	请返回非隐私目标输入框	非機密の入力欄に戻ってください	비공개가 아닌 대상 입력란으로 돌아가세요	Vuelve a un campo de destino no privado	Revenez à un champ cible non privé	Zu einem nicht privaten Zielfeld zurückkehren	Volte a um campo de destino não privado
+Native operation pending	等待原生操作确认	ネイティブ操作の確認待ち	네이티브 작업 확인 대기 중	Operación nativa pendiente	Opération native en attente	Native Operation ausstehend	Operação nativa pendente
+Operation confirmed	操作已确认	操作を確認しました	작업 확인됨	Operación confirmada	Opération confirmée	Operation bestätigt	Operação confirmada
+Operation unconfirmed; prepare again	操作未获确认；请重新准备提案	操作は未確認です。提案を準備し直してください	작업 미확인; 제안을 다시 준비하세요	Operación sin confirmar; prepara otra propuesta	Opération non confirmée ; préparez à nouveau	Operation unbestätigt; neu vorbereiten	Operação não confirmada; prepare novamente
+Proposal cancelled	操作提案已取消	提案を取り消しました	제안 취소됨	Propuesta cancelada	Proposition annulée	Vorschlag abgebrochen	Proposta cancelada
+Native target changed	原生输入目标已改变	ネイティブ入力先が変わりました	네이티브 입력 대상이 변경됨	Cambió el destino de entrada nativa	La cible de saisie native a changé	Natives Eingabeziel geändert	O destino de entrada nativa mudou
+Native assistant unavailable on this platform	此平台暂不支持原生助手操作	このプラットフォームではネイティブ操作を利用できません	이 플랫폼에서는 네이티브 어시스턴트를 사용할 수 없음	Asistente nativo no disponible en esta plataforma	Assistant natif indisponible sur cette plateforme	Nativer Assistent auf dieser Plattform nicht verfügbar	Assistente nativo indisponível nesta plataforma
+Read draft	读取草稿	下書きを読む	초안 읽기	Leer borrador	Lire le brouillon	Entwurf lesen	Ler rascunho
+Read seed	读取原始输入	元の入力を読む	원본 입력 읽기	Leer entrada original	Lire la saisie originale	Rohtexteingabe lesen	Ler entrada original
+List candidates	列出候选	候補を一覧表示	후보 목록	Listar candidatos	Lister les candidats	Kandidaten auflisten	Listar candidatos
+Next candidate	下一个候选	次の候補	다음 후보	Candidato siguiente	Candidat suivant	Nächster Kandidat	Próximo candidato
+Previous candidate	上一个候选	前の候補	이전 후보	Candidato anterior	Candidat précédent	Vorheriger Kandidat	Candidato anterior
+Select candidate	选择候选	候補を選択	후보 선택	Seleccionar candidato	Sélectionner un candidat	Kandidaten auswählen	Selecionar candidato
+Adopt candidate	采用候选并继续编辑	候補を採用して編集を続ける	후보 채택 후 편집 계속	Adoptar candidato y seguir editando	Adopter le candidat et poursuivre l’édition	Kandidaten übernehmen und weiter bearbeiten	Adotar candidato e continuar editando
+Append text	追加文本	テキストを追加	텍스트 덧붙이기	Añadir texto	Ajouter du texte	Text anhängen	Acrescentar texto
+Replace draft	替换草稿	下書きを置換	초안 바꾸기	Reemplazar borrador	Remplacer le brouillon	Entwurf ersetzen	Substituir rascunho
+Clear draft	清空草稿	下書きを消去	초안 지우기	Borrar borrador	Effacer le brouillon	Entwurf leeren	Limpar rascunho
+Continue input	继续输入	入力を続ける	입력 계속	Continuar la entrada	Continuer la saisie	Eingabe fortsetzen	Continuar a entrada
+Read language	读取输入语言	入力言語を読む	입력 언어 읽기	Leer idioma de entrada	Lire la langue de saisie	Eingabesprache lesen	Ler idioma de entrada
+Local operation assistant	本地操作助手	ローカル操作アシスタント	로컬 작업 어시스턴트	Asistente de operaciones locales	Assistant d’opérations locales	Assistent für lokale Aktionen	Assistente de operações locais
+Model not connected	尚未连接模型	モデル未接続	모델 연결 안 됨	Modelo no conectado	Modèle non connecté	Kein Modell verbunden	Modelo não conectado
+Return to target field and authorize once in candidate panel	请返回目标输入框，在候选面板中单次授权	入力先に戻り、候補パネルで一度だけ許可してください	대상 입력란으로 돌아가 후보 패널에서 한 번만 허용하세요	Vuelve al campo de destino y autoriza una vez en el panel de candidatos	Revenez au champ cible et autorisez une fois dans le panneau des candidats	Zum Zielfeld zurückkehren und im Kandidatenpanel einmal erlauben	Volte ao campo de destino e autorize uma vez no painel de candidatos
+Ready to prepare a local proposal	可以准备本地操作提案	ローカル操作の提案を準備できます	로컬 작업 제안 준비 가능	Listo para preparar una propuesta local	Prêt à préparer une proposition locale	Bereit für einen lokalen Vorschlag	Pronto para preparar uma proposta local
+Assistant input	输入指令或选择快捷提案	指示を入力するか提案を選択	지시를 입력하거나 빠른 제안을 선택하세요	Escribe una instrucción o elige una propuesta	Saisissez une instruction ou choisissez une proposition	Anweisung eingeben oder Vorschlag wählen	Digite uma instrução ou escolha uma proposta
+Prepare proposal	准备操作提案	操作の提案を準備	작업 제안 준비	Preparar propuesta	Préparer une proposition	Vorschlag vorbereiten	Preparar proposta
+Close assistant	关闭助手	アシスタントを閉じる	어시스턴트 닫기	Cerrar asistente	Fermer l’assistant	Assistent schließen	Fechar assistente
+Proposals do not run in this window	此窗口仅准备提案，不执行操作	このウィンドウは提案のみで操作は実行しません	이 창은 제안만 준비하며 작업을 실행하지 않습니다	Esta ventana solo prepara propuestas; no ejecuta operaciones	Cette fenêtre prépare des propositions sans exécuter d’opération	Dieses Fenster erstellt nur Vorschläge und führt keine Aktion aus	Esta janela só prepara propostas e não executa operações
+Proposed local operation	本地操作提案	ローカル操作の提案	로컬 작업 제안	Operación local propuesta	Opération locale proposée	Vorgeschlagene lokale Aktion	Operação local proposta
+You	你	あなた	사용자	Tú	Vous	Du	Você
 System	跟随系统	システム	시스템	Sistema	Système	System	Sistema
 Input method error: {}	输入法错误：{}	入力方式のエラー：{}	입력기 오류: {}	Error del método de entrada: {}	Erreur de saisie : {}	Eingabemethodenfehler: {}	Erro do método de entrada: {}
 Model diagnostic: {}	模型诊断：{}	モデルの診断：{}	모델 진단: {}	Diagnóstico del modelo: {}	Diagnostic du modèle : {}	Modelldiagnose: {}	Diagnóstico do modelo: {}

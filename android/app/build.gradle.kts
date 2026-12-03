@@ -18,8 +18,8 @@ android {
         applicationId = "dev.suzaku.android.ime"
         minSdk = 29
         targetSdk = 35
-        versionCode = 57
-        versionName = "0.10.7"
+        versionCode = 58
+        versionName = "0.10.8"
     }
 
     buildTypes {

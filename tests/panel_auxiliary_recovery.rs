@@ -165,6 +165,27 @@ mod report_view {
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub struct ReportSnapshot(pub String);
 }
+mod assistant {
+    pub enum StripAction { Open, Execute, Cancel }
+    #[derive(Default)]
+    pub struct AssistantControl {
+        pub owned_input: bool,
+        pub ownership_updates: usize,
+        pub authorized: bool,
+    }
+    impl AssistantControl {
+        // Ownership notifications can only revoke in this CPU fixture. It has
+        // no proposal, grants, worker, transport or native-edit implementation.
+        pub fn own_input(&mut self, owned: bool, _: Option<&super::Frame>) {
+            self.owned_input = owned;
+            self.ownership_updates += 1;
+            self.authorized = false;
+        }
+        pub fn cancel_proposal(&mut self) {
+            panic!("unexpected assistant proposal cancellation");
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 struct PanelChromeState {
     settings_open: bool, compact_mode: bool, seed_text: String, input_focused: bool,
@@ -215,6 +236,7 @@ struct PanelState {
     kind: PanelWindowKind, settings_window_request: Option<bool>, input_dispatch_guard: bool,
     window: Arc<Window>, chrome: PanelChromeState, native: Native,
     report_view: Option<report_view::ReportSnapshot>, report_return_to_settings: bool,
+    assistant_control: assistant::AssistantControl,
     last_commit_feedback: Option<String>, commit_feedback_ticks: u8, is_focused: bool,
     last_compact_toggle: Option<()>,
     text_input: TextInput, last_scene: Option<()>, close_requested: bool,
@@ -237,6 +259,7 @@ impl PanelState {
             kind: PanelWindowKind::Main, settings_window_request: None, input_dispatch_guard: false,
             window, chrome, native: Native { keyboard_blocked: false, typing_blocked: false,
                 presented: Some(()), frame: None }, report_view: None,
+            assistant_control: Default::default(),
             report_return_to_settings: false, last_commit_feedback: None,
             commit_feedback_ticks: 0, is_focused: true,
             text_input: TextInput { allowed: true, preedit: String::new(), revocations: 0, command_holds: Vec::new() },
@@ -275,6 +298,14 @@ impl PanelState {
     fn cancel_translation(&mut self) { panic!("unexpected translation cancellation"); }
     fn finish_text_editing(&mut self) { panic!("unexpected input ownership change"); }
     fn clear_pointer_hover(&mut self) { panic!("unexpected hover reset"); }
+    fn handle_assistant_window_event(&mut self, _: &ActiveEventLoop, _: WindowEvent) {
+        panic!("unexpected assistant window dispatch");
+    }
+    fn handle_assistant_strip_event(&mut self, _: &WindowEvent) -> (bool, Option<assistant::StripAction>) {
+        assert!(!self.assistant_control.authorized);
+        (false, None)
+    }
+    fn execute_assistant_proposal(&mut self) { panic!("unexpected assistant execution"); }
     fn request_settings_by_gear(&mut self) {
         // PRODUCTION_GEAR_REQUEST
     }
@@ -301,6 +332,7 @@ impl SystemTray {
 #[derive(Clone, Copy)]
 enum WindowEvent {
     CloseRequested, RedrawRequested, Gear, Shortcut, Preferences, Other,
+    Focused(bool),
     KeyboardInput { event: KeyEvent, is_synthetic: bool },
 }
 fn handle_panel_window_event(state: &mut PanelState, _: &ActiveEventLoop, event: WindowEvent, _: bool) -> bool {
@@ -310,6 +342,7 @@ fn handle_panel_window_event(state: &mut PanelState, _: &ActiveEventLoop, event:
         WindowEvent::Gear => state.request_settings_by_gear(),
         WindowEvent::Shortcut => state.request_settings_by_shortcut(true),
         WindowEvent::Preferences => state.request_settings_by_shortcut(false),
+        WindowEvent::Focused(focused) => state.is_focused = focused,
         // Own-window release is an existing input-dispatch responsibility. The
         // cross-window retirement under test stays in the extracted PanelApp.
         WindowEvent::KeyboardInput { event, is_synthetic: false }
@@ -323,6 +356,7 @@ fn handle_panel_window_event(state: &mut PanelState, _: &ActiveEventLoop, event:
 }
 struct PanelApp {
     panel: Option<PanelState>, settings: Option<PanelState>, native_auto_shown: bool,
+    assistant: Option<PanelState>,
     native_hidden_context: Option<(String, u64)>, panel_visible: bool,
     next_frame_at: Option<()>, tray: Option<SystemTray>,
 }
@@ -335,6 +369,20 @@ impl PanelApp {
     }
     fn request_quit(&self, _: &ActiveEventLoop) { panic!("unexpected event-loop exit"); }
     fn close_report_details(&mut self) { self.settings = None; }
+    fn refresh_assistant_input_owner(&mut self) {
+        assert!(self.assistant.is_none(), "auxiliary recovery must not create an assistant");
+        let owned = self.settings.as_ref().is_some_and(|state| state.is_focused)
+            || self.panel.as_ref().is_some_and(|state| state.is_focused);
+        if let Some(panel) = self.panel.as_mut() {
+            panel.assistant_control.own_input(owned, panel.native.frame.as_ref());
+        }
+    }
+    fn open_assistant(&mut self, _: &ActiveEventLoop) { panic!("unexpected assistant open"); }
+    fn handle_assistant_request(&mut self) { panic!("unexpected assistant request"); }
+    fn sync_assistant_view(&mut self) { panic!("unexpected assistant view synchronization"); }
+    fn close_assistant(&mut self) {
+        assert_no_assistant_operations(self);
+    }
     // PRODUCTION_METHODS
 }
 fn fixture(failure: Failure) -> (PanelApp, ActiveEventLoop) {
@@ -342,11 +390,18 @@ fn fixture(failure: Failure) -> (PanelApp, ActiveEventLoop) {
         finishes: 0, dropped_auxiliary_windows: 0 }));
     let panel = PanelState::new(Arc::new(Window { id: 0, visible: Cell::new(true), focus_requests: Cell::new(0),
         fixture: shared.clone() }), PanelChromeState::default());
-    (PanelApp { panel: Some(panel), settings: None, native_auto_shown: true,
+    (PanelApp { panel: Some(panel), settings: None, assistant: None, native_auto_shown: true,
         native_hidden_context: Some(("host-owned".into(), 71)), panel_visible: true,
         next_frame_at: None, tray: None }, ActiveEventLoop { fixture: shared })
 }
+fn assert_no_assistant_operations(app: &PanelApp) {
+    assert!(app.assistant.is_none(), "auxiliary actions must not open an assistant");
+    for state in app.panel.iter().chain(app.settings.iter()) {
+        assert!(!state.assistant_control.authorized, "auxiliary actions must not authorize an assistant");
+    }
+}
 fn assert_failure(app: &PanelApp, events: &ActiveEventLoop, stage: Failure, attempts: usize, blocked: bool) {
+    assert_no_assistant_operations(app);
     let panel = app.panel.as_ref().unwrap();
     assert!(app.settings.is_none(), "a failed constructor cannot publish an auxiliary state");
     assert!(!panel.chrome.settings_open, "failed settings must not remain pending");
@@ -364,6 +419,7 @@ fn assert_failure(app: &PanelApp, events: &ActiveEventLoop, stage: Failure, atte
     assert_eq!(fixture.dropped_auxiliary_windows, fixture.initializes, "a failed initialization must release its hidden window");
 }
 fn assert_settings_success(app: &PanelApp, events: &ActiveEventLoop, attempts: usize) {
+    assert_no_assistant_operations(app);
     let panel = app.panel.as_ref().unwrap();
     let settings = app.settings.as_ref().expect("explicit retry can open settings");
     assert!(panel.chrome.settings_open);
@@ -432,15 +488,18 @@ struct InputOwnership {
     chrome: PanelChromeState, focused: bool, allowed: bool, visible: bool,
     panel_visible: bool, auto_shown: bool, hidden_context: Option<(String, u64)>,
     keyboard_blocked: bool, typing_blocked: bool, presented: Option<()>,
+    assistant_window_open: bool, assistant_authorized: bool,
 }
 fn ownership(app: &PanelApp) -> InputOwnership {
+    assert_no_assistant_operations(app);
     let panel = app.panel.as_ref().unwrap();
     InputOwnership { chrome: panel.chrome.clone(), focused: panel.is_focused,
         allowed: panel.text_input.allowed, visible: panel.window.visible.get(),
         panel_visible: app.panel_visible, auto_shown: app.native_auto_shown,
         hidden_context: app.native_hidden_context.clone(),
         keyboard_blocked: panel.native.keyboard_blocked, typing_blocked: panel.native.typing_blocked,
-        presented: panel.native.presented }
+        presented: panel.native.presented, assistant_window_open: app.assistant.is_some(),
+        assistant_authorized: panel.assistant_control.authorized }
 }
 fn check_report_failures(stage: Failure) {
         for blocked in [false, true] {
@@ -700,5 +759,48 @@ fn a_new_read_only_report_does_not_inherit_main_owned_commands() {
     assert!(app.settings.as_ref().unwrap().text_input.command_holds.is_empty());
     assert_eq!(app.panel.as_ref().unwrap().text_input.command_holds, [PhysicalKey::Comma]);
     assert_eq!(events.fixture.borrow().creates, 1);
+}
+
+#[test]
+fn auxiliary_focus_routing_only_revokes_assistant_authority() {
+    let (mut app, events) = fixture(Failure::None);
+    let original_seed = app.panel.as_ref().unwrap().chrome.seed_text.clone();
+    app.window_event(&events, 0, WindowEvent::Focused(false));
+    assert!(!app.panel.as_ref().unwrap().assistant_control.owned_input);
+    let before_unknown = app.panel.as_ref().unwrap().assistant_control.ownership_updates;
+    app.window_event(&events, usize::MAX, WindowEvent::Focused(true));
+    let panel = app.panel.as_ref().unwrap();
+    assert!(!panel.is_focused && !panel.assistant_control.owned_input);
+    assert_eq!(panel.assistant_control.ownership_updates, before_unknown + 1,
+        "an unknown window may reach final refresh but cannot claim managed focus");
+    assert_no_assistant_operations(&app);
+    assert_eq!(events.fixture.borrow().creates, 0);
+
+    let before_main = app.panel.as_ref().unwrap().assistant_control.ownership_updates;
+    // A synthetic stale flag proves that the extracted managed-focus branch
+    // revokes before the inactive strip is queried, not only in final refresh.
+    app.panel.as_mut().unwrap().assistant_control.authorized = true;
+    app.window_event(&events, 0, WindowEvent::Focused(true));
+    let panel = app.panel.as_ref().unwrap();
+    assert!(panel.is_focused && panel.assistant_control.owned_input);
+    assert_eq!(panel.assistant_control.ownership_updates, before_main + 2,
+        "managed focus must revoke before dispatch and refresh after dispatch");
+    assert_no_assistant_operations(&app);
+
+    app.open_settings(&events);
+    assert_settings_success(&app, &events, 1);
+    let target = app.settings.as_ref().unwrap().window.id();
+    app.window_event(&events, 0, WindowEvent::Focused(false));
+    app.window_event(&events, target, WindowEvent::Focused(false));
+    assert!(!app.panel.as_ref().unwrap().assistant_control.owned_input);
+    let before_settings = app.panel.as_ref().unwrap().assistant_control.ownership_updates;
+    app.window_event(&events, target, WindowEvent::Focused(true));
+    let panel = app.panel.as_ref().unwrap();
+    assert!(panel.assistant_control.owned_input);
+    assert_eq!(panel.assistant_control.ownership_updates, before_settings + 2);
+    assert_eq!(panel.chrome.seed_text, original_seed);
+    assert_no_assistant_operations(&app);
+    assert_eq!(events.fixture.borrow().creates, 1,
+        "focus bookkeeping cannot create another auxiliary window");
 }
 "#;

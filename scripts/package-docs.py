@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Stage and verify the static documentation layout of future Linux packages.
 
-The docs tree has one policy: copy regular .md/.mmd/.json files, preserving paths
-and bytes. Symlinks, special files and other extensions are errors, not silently
-omitted inputs. Code and user-data directories are never traversed.
+The docs tree copies regular .md/.mmd/.json files, preserving paths and bytes.
+Two Chinese pack/SDK reference pages additionally relocate known payload links
+to share/suzaku, preserving every other link and the repository source bytes.
+Symlinks, special files and other extensions are errors, not silently omitted
+inputs. Code and user-data directories are never traversed.
 """
 import argparse
 from dataclasses import dataclass
@@ -12,10 +14,10 @@ from pathlib import Path, PurePosixPath
 import posixpath
 import re
 import stat
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 
-ROOT_DOCUMENTS = ("README.md", "SECURITY.md", "CONTRIBUTING.md", "DEVELOPMENT.md")
+ROOT_DOCUMENTS = ("README.md", "README.zh-CN.md", "SECURITY.md", "CONTRIBUTING.md", "DEVELOPMENT.md")
 FLAT_GUIDES = (
     "linux-packaging-data.md", "model-providers.md", "ibus-candidates.md",
     "translation.md", "interface-languages.md",
@@ -27,6 +29,12 @@ COMPANION_GUIDES = (
     ("data/offline-packs/README.md", "../../../../suzaku/offline-packs"),
     ("sdk/offline-packs/README.md", "../../../../suzaku/offline-pack-sdk"),
 )
+# Only these documentation copies need source-payload links redirected. Their
+# language/source navigation remains relative to the unchanged documentation tree.
+REFERENCE_PAYLOAD_GUIDES = {
+    "docs/zh-CN/data/offline-packs/README.md": ("data/offline-packs", "offline-packs"),
+    "docs/zh-CN/sdk/offline-packs/README.md": ("sdk/offline-packs", "offline-pack-sdk"),
+}
 MAX_FILES = 4096
 MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
@@ -107,7 +115,12 @@ def relocate_target(target, prefix, source_base="docs"):
 
 
 def relocate_markdown(text, prefix, source_base="docs"):
-    """Relocate inline/reference link targets, leaving fenced examples alone.
+    """Relocate a complete guide, leaving fenced examples alone."""
+    return rewrite_markdown_links(text, lambda target: relocate_target(target, prefix, source_base))
+
+
+def rewrite_markdown_links(text, transform):
+    """Transform inline/reference link targets, leaving fenced examples alone.
 
     This matches the repository's portable Markdown links, including angle
     destinations and optional titles; it is not a general Markdown renderer.
@@ -118,9 +131,9 @@ def relocate_markdown(text, prefix, source_base="docs"):
     def replace(match):
         target = match[2]
         if target.startswith("<"):
-            target = f"<{relocate_target(target[1:-1], prefix, source_base)}>"
+            target = f"<{transform(target[1:-1])}>"
         else:
-            target = relocate_target(target, prefix, source_base)
+            target = transform(target)
         return match[1] + target
 
     result = []
@@ -139,12 +152,41 @@ def relocate_markdown(text, prefix, source_base="docs"):
     return "".join(result)
 
 
+def relocate_reference_payloads(repo, relative, text):
+    """Redirect existing shipped payloads only; never relocate navigation links."""
+    source_directory, runtime_directory = REFERENCE_PAYLOAD_GUIDES[relative]
+    source = Path(repo) / source_directory
+    candidates = (source.glob("*.json") if runtime_directory == "offline-packs"
+                  else (source / name for name in ("suzaku_pack.py", "example.py")))
+    payloads = {
+        path.relative_to(repo).as_posix(): PurePosixPath("share/suzaku") / runtime_directory / path.name
+        for path in candidates if not path.is_symlink() and path.is_file()
+    }
+    packaged_parent = PurePosixPath("share/doc/suzaku") / PurePosixPath(relative).parent
+
+    def transform(target):
+        uri = urlsplit(target)
+        if uri.scheme or uri.netloc or not uri.path or uri.path.startswith("/"):
+            return target
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(relative), unquote(uri.path)))
+        payload = payloads.get(resolved)
+        if payload is None:
+            return target
+        relocated = quote(posixpath.relpath(str(payload), str(packaged_parent)), safe="/.-_~")
+        return urlunsplit(("", "", relocated, uri.query, uri.fragment))
+
+    return rewrite_markdown_links(text, transform)
+
+
 def package_documents(repo, layout):
     documents = source_documents(repo)
     expected = {}
     base = PurePosixPath("share/doc/suzaku")
     for item in documents:
-        expected[str(base / item.relative)] = item.source.read_bytes()
+        data = item.source.read_bytes()
+        if str(item.relative) in REFERENCE_PAYLOAD_GUIDES:
+            data = relocate_reference_payloads(repo, str(item.relative), data.decode("utf-8")).encode("utf-8")
+        expected[str(base / item.relative)] = data
     for relative, prefix in COMPANION_GUIDES:
         text = (Path(repo) / relative).read_text(encoding="utf-8")
         expected[str(base / relative)] = relocate_markdown(text, prefix, "").encode("utf-8")

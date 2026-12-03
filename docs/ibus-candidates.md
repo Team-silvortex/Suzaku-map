@@ -1,752 +1,221 @@
-# IBus 词句候选体验
+# IBus input and candidates
 
-本轮针对 Linux 原生 IBus 候选窗；英、中、日语言可由托盘的「输入语言」切换。
-0.7.2 起支持 `Ctrl+Shift+Space` 保留草稿快速切换中英，详见[快捷键说明](shortcuts.md)。
-0.7.3 纳入下文两轮词库扩充、词库数据分层和内存偏好缓存；阶段性实装记录不代表
-完整 0.7.3 已安装。版本验收见 [0.7.3 发布说明](releases/0.7.3.md)。
-0.7.4 纳入下文三轮独立兜底词库及 N57 偏好/模型合并修复，未更新个人安装；
-当前源码版本验收见 [0.7.4 发布说明](releases/0.7.4.md)。
-不启动新的键盘监听器，不切换其他应用的输入焦点。
-当前以**中文与英文输入**为核心，同时逐步增强日语罗马音/假名和日常兜底；
-日语仍不是完整形态分析输入法，界面/翻译语种数量不代表输入能力。
+English source · [简体中文参考](zh-CN/ibus-candidates.md)
 
-当前开发版默认优先 **Suzaku 自绘候选面板**：它实际绘制公开草稿后才接管显示，
-接管期间隐藏本输入法的 IBus 候选窗和辅助预览，不关闭 IBus 输入引擎。
-面板未运行、隐藏、收成球、被遮挡或进入设置/本地编辑时，系统候选仍作兜底。
-接管前保留系统候选，避免启动/渲染失败时无候选可用；显示权有短期租约，依赖 UI 线程
-持续确认。面板卡住或异常退出，最后一次有效续租后最多约 1.2 秒恢复 IBus 显示，无需
-再按一个键。UI 心跳允许 600 毫秒的新鲜期，所以从 UI 停滞算起，回退可能接近
-1.8 秒；主动隐藏/退出会先尝试释放，不必等租约耗尽。
-普通状态订阅不算接管，隐私/输入框切换不继承旧显示权。
-两端需更新到支持此协议的开发版本；这不是对任意 Wayland 桌面的显示可见性保证。
+Suzaku provides continuous draft input through Linux IBus. Choose English, Chinese Pinyin, or Japanese from the tray's **Input language** menu. The default `Ctrl+Shift+Space` shortcut switches between English and Chinese while preserving the draft; see [Keyboard shortcuts](shortcuts.md).
 
-0.6.2 起将未确认草稿显示在**候选区和 Suzaku 伴随面板**，不写入应用的行内
-预编辑缓存。这样切框不会让 Chrome/Qt 擅自确认旧草稿；Enter/点击才提交。
-0.6.2 的候选区预览仅限制到末尾 160 个 Unicode 码点；0.6.3 另补充 48 显示列的
-上限（宽字符计两列、零宽字符计零列），避免不换行的系统弹窗被长文本撑出屏幕。
-这里只缩短预览，完整草稿与提交载荷不截断，模型上下文预算也不变。
-见 [原生弹窗回归](bug-audit-native-popup-2026-09-23.md)。
-高级宿主环境选项 `SUZAKU_IBUS_INLINE_PREEDIT=1` 可恢复行内显示，但会重新带来
-客户端切框确认的风险。见 [跨应用修复](bug-audit-cross-app-fixes-2026-09-23.md)。
+English and Chinese are the main input paths. Japanese supports a small built-in vocabulary, romaji completion, kana conversion, and limited segmented kanji conversion. It is not a full Japanese morphological input method. The eight interface and translation languages do not imply eight input engines.
 
-## 输入与候选
+The behavior below describes the current source. Rebuilding or publishing source does not update an installed host or panel; update both together when a feature changes their protocol.
 
-0.6.7 的[快捷键设置页](shortcuts.md)提供可选主键区方案：`Alt+J/K` 切换候选、
-`Alt+H/L` 翻页、`Alt+;` 采纳续写。默认标准按键不变，空格仍不提交。
-面板内按 `F1` 可查看说明；这些不是系统全局快捷键。
-开发版保留正在保存的切语言提示：这时选词、撤回或继续打字不会提前清掉
-“正在切换输入语言”。成功后按最新草稿重新生成候选，并退休旧语言的采用撤回；
-保存失败则保持旧语言，未被普通编辑替换的采用仍可撤回。空格和数字采用都不提交。
-0.6.7 还让物理选词键长按只采用一次，松开后才能再选；导航/文字编辑仍可连发，
-见 [长按与撤回审计](bug-audit-shortcut-repeat-2026-09-24.md)。
+## Write and choose candidates
 
-| 模式 | 输入 | 本地词候选示例 | 本地句子候选示例 |
+Typing builds an editable draft. Adopting a candidate replaces that draft with its complete text so you can continue writing. Committing sends the text to the target application and ends the draft. Spaces, punctuation, and number-key adoption do not commit.
+
+| Action | Result in an active IBus draft |
+| --- | --- |
+| Tab, Down, or Right | Select the next candidate |
+| Shift+Tab, Up, or Left | Select the previous candidate |
+| PageDown or PageUp | Move to the first candidate on the next or previous page |
+| `1`–`6` | Adopt the corresponding candidate on the current page |
+| Space or Shift+Space | Adopt an explicitly selected candidate, if any, then add a separator space; otherwise add a space |
+| Shift+Enter, including keypad Enter | Adopt the current candidate without adding a space |
+| Backspace immediately after adoption | Undo that adoption and restore the original spelling |
+| Ctrl+Backspace in an English draft | Delete the last whitespace-delimited word and its trailing spaces |
+| Enter, including keypad Enter, or left-click a candidate | Commit the selected text without adding a space |
+| Esc | Cancel an unfinished Compose sequence first; otherwise clear the draft and candidates |
+
+For example, type `hel`, adopt `hello`, press Space, and type `world!`. The full `hello world!` remains editable until Enter or a candidate click commits it. Selecting `hello` with Tab and pressing Space also produces `hello `. Japanese conversion consumes reading separators, while the complete romaji original remains available as a candidate.
+
+Adoption has one temporary undo step. Ordinary typing, another selection, clearing, a language or privacy change, and loss of focus retire that step. Ctrl+Backspace deletes a word; it does not restore an earlier adoption or change text already committed to the application. It includes contractions, attached punctuation, and Unicode characters in the deleted word. With an empty draft, in Chinese or Japanese, in a password field, or with extra Shift/Alt/AltGr/Super modifiers, Ctrl+Backspace passes to the application.
+
+Navigation at the first or last candidate or page has no side effects: it does not create an explicit selection, discard adoption undo, freeze the list, or cancel a prediction. Suzaku still consumes these keys while a draft exists, so they do not move the application's cursor. Real movement to another candidate follows the normal selection rules. See [Keyboard shortcuts](shortcuts.md) for the optional home-row profile, custom bindings, and keypad navigation.
+
+### Enter literal digits and whitespace
+
+With an empty draft, ordinary digits and keypad digits pass directly to the application, so values such as `2026` or `12.5` do not start a composition. In a draft, main-row digits select candidates; digits with no corresponding row, including `0`, `7`, `8`, and `9` in the six-row layout, do not insert text. Use Alt+`0`–`9` or keypad digits for literal numbers. Alt+digit can also explicitly start an editable numeric draft. Shift+digit retains the symbol supplied by the keyboard layout.
+
+An accepted draft containing only spaces retains a literal candidate. Enter or a candidate click commits those exact spaces and clears the draft. An ordinary physical Space on an empty draft still passes through. Whitespace-only drafts do not request model predictions.
+
+Holding a physical adoption key, including a number, Shift+Enter, or Alt+semicolon, adopts only once until that key is released. Releasing a modifier first cannot turn the held Enter into a commit. Navigation, text, spaces, and deletion may repeat. This protection requires a nonzero physical keycode and release events; synthetic events with keycode `0` retain per-event behavior.
+
+## Read candidate labels and order
+
+A row such as `hello ᵂ₉₂` or `hello world again ˢᴬᴵ₈₅` uses these labels:
+
+| Label | Meaning |
+| --- | --- |
+| `ᵂ` | Word completion or the next word |
+| `ˢ` | Phrase or sentence |
+| `ᴿ` | Literal original text |
+| `ᴬᴵ` | A candidate added by a model |
+| `₀`–`₁₀₀` | A bounded ranking weight, not accuracy or probability |
+| `¹`–`⁶` at the start of a row | Selection number on the current page, unrelated to weight |
+
+The list contains at most 12 candidates, with six rows per page. English keeps the original and best local word completion anchored; Chinese and Japanese keep the first local conversion anchored. When available, the first page reserves two word and two sentence positions. Anchors and type coverage take priority over strict weight order; missing types are not filled with unrelated text. A local/model duplicate keeps its local origin and receives only a weight adjustment, so a successful model response need not add an AI-marked row.
+
+Explicit selection freezes the list until the next edit. Late model replies cannot replace newer input. Preference weighting occurs in a temporary merge pool of at most 24 items before the final 12-item limit; it does not enlarge the model or input budgets. Japanese readings that cannot be classified reliably show only a weight.
+
+Candidate previews contain at most 42 Unicode code points, including type and weight labels but excluding the leading row number. Long previews use an ellipsis. Long English previews, and Chinese previews with a shared long prefix, show useful tail differences where possible. A changed beginning remains visible rather than being hidden as a common prefix. The independent full text is used for adoption and commit: row numbers, labels, ellipses, and AI markers never become input.
+
+The row number and text share one clickable row for IBus compatibility. Only an unmodified left click commits; right/middle clicks, wheel events, and release events do not. Unicode superscripts and subscripts use the desktop's fonts and candidate-window rendering; IBus does not supply arbitrary vertical text offsets. See the [ordinal click audit](bug-audit-ordinal-click-2026-09-23.md).
+
+## Use each input language
+
+| Mode | Example input | Local word | Local sentence |
 | --- | --- | --- | --- |
-| English | `hel` | `hello`、`help` | `hello, how are you?` |
-| 中文拼音 | `nihao` / `ni hao` | `你好` | `你好，很高兴认识你。` |
-| 日本語・ローマ字 | `nihongo` / `niho` | `日本語` | `日本語を勉強しています。` |
-
-英文保留大小写、空格和原始字母。中文支持连续拼音和分隔拼音；日文支持罗马音补全、
-假名转换，以及小词库的分段汉字转换，例如 `nihongo wo benkyoushitai` → `日本語を勉強したい`。
-原文始终保留为可选项，未知标识符不会被随意拼接成本地英文句子。
-
-0.8.3 补齐日语模式的平假名起笔：IBus 收到 `ひかく` 时，
-可从空草稿开始提供 `比較` / `比較してから決めたいです。`，不再漏掉首个 `ひ`。
-仅日语模式接收平假名字母起笔；中英文的平假名、空草稿数字/标点、独立片假名/汉字
-仍透传，密码和数字用途及应用快捷键的既有规则不变。这不等于新增 JIS 假名键盘布局，
-也不是任意片假名反查或完整日语形态分析；内置词库和原生入口需重建/重装才生效。
-
-未发布版还保留未完成读音后的补全：`nihong` 后按空格，仍可选择 `日本語` 和
-`日本語を勉強しています。`；空格不提交，采用后撤回可恢复带空格的原始拼写。
-已识别词也不会被后续读音拆走：采用 `同じ` 后输入 `kanji`，主转换保持
-`同じ漢字`，并可选 `同じ感じ`。只保护词库中的已知表记，不是任意文本分词；
-换行仍是边界，也没有新增跨内部空格重拼单个罗马音音节的规则。
-
-中文半截拼音也遵循这条连续输入规则：`zhong w ` 仍提供 `中文` 和
-`中文输入很方便。`，`shu ru f  ` 仍提供 `输入法` 和句子候选。
-已采用 `发音` 后输入 ` ke y `，可继续选 `发音 可以再示范一下吗？`；
-汉字之间的原始间距保留，拼音尾空白只在主动采用转换时按读音分隔处理。
-原文仍可完整提交，换行、引号与音节内部错误分隔不会被吞掉凑词。
-
-开发版还修复了已采用汉字后的半拼音整句衔接：`登录失败后可以zaishiyi`
-已能选 `登录失败后可以再试一次`，现在也能继续选词库原有的
-`登录失败后可以再试一次。`。正确词在前五条转换之外时，复用现有有界词补全，
-不扩大解码搜索或候选数量；长草稿同样保留已采用的汉字、水平空白和冻结前文。
-精准词及旧同音选择（如 `shijian` 的 `时间` / `世间`）保持原规则，已采用汉字
-不会被纠正，路径、标识符与换行也不会被删掉来凑整句。这仍是有限词库匹配，
-不是任意拼音句子的自动续写；候选可能位于第二页，采用前空格仍不提交。
-
-开发词库补入独立的 `hai → 还`、`hou → 后`，不再只能从“还是”“后天”等
-长词补全中找这两个基础字。可以先用数字采用“优惠券”或“登录失败”，接着输入
-`hai zai` 或 `hou ke yi` 并采用汉字语境，再输入未完成的 `youxi` 或 `zaishiyi`
-选择词或既有整句。中间空格仍保留在草稿中，撤回只恢复刚采用那一步的原拼音，
-回车才明确提交；没有新增任意句子预测规则。词库需重建/重装才在日常版本生效。
-
-开发版修复短草稿中的混合文字边界：`已确认 API。nihao` 不再因前面的
-英文缩写只剩原文，可选 `已确认 API。你好` 及词库已有的问候句。仅在完整
-转换失败、且已有汉字或中文标点边界时恢复局部拼音；英文大小写、数字、符号和
-冻结前文原样保留，长短草稿共用边界规则。不是自动语言识别，也不会仅凭 ASCII
-标点或空格切开未知词。末尾单引号即使恰好处于音节边界也不再被吞掉补出下一音节；
-完整读音后的引号保留，内部拼音分隔仍可用。原文始终可选，空格仍不提交。
-
-0.6.8 的 N51 修复让可选声调数字在句末标点和闭合引号/括号前正常结束，例如
-`ni3hao3，shi4jie4！` → `你好，世界！`；标点不被替换，原拼写仍可选。
-小数 `3.5`、时间 `3:30`、分组数字 `3,000` 和分数 `3/4` 的数字保留。
-数字键默认仍用于选词，要输入声调数字请走 `Alt+数字` 的字面输入路径。
-详见 [声调与标点回归](bug-audit-pinyin-tone-punctuation-2026-09-24.md)。
-
-英语的本地词与句子候选共用明确的常用搭配。空格、逗号后的续写和下一个词的半截拼写
-不会把已经匹配的句子候选丢掉，例如 `please send ` → `please send me` / `please send me the details.`，
-继续写到 `please send me the d` 仍可选完整词或句子；`let me know ` 也能接上 `what` / `if`。
-只补充明确匹配的后续文本，不强制纠错、不改写已输入的大小写或重复空格，不把之前已提交的
-上下文重新塞入草稿。不认识的拼写、URL、路径和标识符仍保持原文；这不是完整语法检查器。
-
-0.6.8 的 N50 修复统一了「完整词之后」的分类：`hello → hello world` 和
-`hello ` → `hello world` 都是接一个词，标为 `ᵂ`；`hello world again` 或带结束标点的
-整句仍归入 `ˢ`。模型只返回 `hello sunshine today.` 时，当前草稿 `hello` 也能同时
-选择词候选 `hello sunshine` 和完整句子。派生词直接取模型原文前缀，不额外请求模型，
-不重写大小写/空格，不把 `hel there`、URL 或连字符词强行拆开。
-详见 [下一词分类与采用回归](bug-audit-english-next-word-2026-09-24.md)。
-
-2026-10-06 补齐额外水平空白的派生词：输入 `we need `，模型句子为
-`we need  reliable backups.` 时，同时提供 `we need  reliable` 词候选和完整句子，
-原始双空格不合并。已知完整词后由模型添加 NBSP、全角等水平空白也适用；不跨换行
-提取词，不拆 URL、标识符或连字符词。保护 token 内的括号/引号不再伪造短语上下文：
-`src/(please sen` 不把路径中的 `please` 当作自然语言句首；正常的 `(please sen`
-及路径后另起空白的短语仍有词句候选。短稿、长稿和本会话已提交上下文共用此规则。
-
-0.6.8 的 N52 修复让中文模型候选完整保留本地转换中的字面空白：例如草稿
-`  nihao` 的本地前缀是 `  你好`，模型续写不能把前面的两格空白删掉。
-缩进、重复空格和全角空格在解析、合并、采用及提交过程中保持一致；有效长候选
-仍按精确前缀加新增正文校验，不放大长度上限。内置提供器拒绝改坏前缀的回复，
-不擅自重建模型漏写的文本。详见 [模型前缀保真回归](bug-audit-model-prefix-spacing-2026-09-25.md)。
-
-0.5.6 还统一了英文直撇号与弯撇号的词库匹配：`we'` → `we're`、`we’` → `we’re`，
-不会替换已输入的符号或大小写。单引号中的 `'hel` 和 `He said 'please sen` 也能补词和续句；
-不会自动补闭合引号，也不会把缩写、标识符中间的撇号当成新单词的起点。
-这些改进已纳入 0.5.6 源码，0.5.5 安装包不包含。
-
-末词还没有拼完时，也会保留前面已经识别的内容，例如 `woxihuanbei` → `我喜欢北京`、
-`watashihanihong` → `私は日本語`，同时提供已覆盖的短句搭配。`ᵂ` 在这种情况下表示
-补全最后一个词，提交/补全的替换文本仍包含整个预编辑，不能丢掉前缀。
-接受转换后还能继续字母输入，例如 `日本語` 后接 `wobenky` → `日本語を勉強`。
-中文空格和撇号明确保留音节边界：`xi an` / `xi'an` → `西安`，与 `xian` → `先` 区分。
-
-0.6.6 的 N47 修复为已有中文词条记录明确音节：`shurufa`、`shu ru fa`、`shu'ru'fa`
-都能得到 `输入法`，`wo xi huan bei j` 可补成 `我喜欢北京`，并保留原文及对应短句候选。
-连续拼写、分隔拼写、大写和已有的声调数字形式共用同一有限词表；分隔符只能位于已知
-音节边界，不能把 `bei j ing` 直接删空格凑成 `北京`。未增加强制纠错或完整词典。
-40 组已知词句的四种形式共 160 项首选转换检查从 43 项通过变为 160 项通过；这是针对
-已有词表的回归，不是任意中文准确率。详见 [中英核心输入审计](bug-audit-bilingual-core-2026-09-24.md)。
-
-0.6.7 的 N48 修复将拼音分隔与原文分开处理：`你好  bei jing` → `你好  北京`，
-已经采用的 `你好 ` 不再丢掉尾随空格，非拼音 `ΩΣ` 也不会被改成小写。
-已有汉字周围的引号和空白保留；核心转换器不把换行/段落边界连接成同一个拼音词。
-`ni hao ` 中用于结束拼音的尾随空白仍可被转换消费，而采用汉字后新输入的空白是原文。
-带横向空白的已知词仍有对应短句候选，续写只追加新内容。原生 Enter 仍提交、Tab 仍选词，
-回填接口仍拒绝控制字符；这不是新增原生多行输入。见 [原文边界审计](bug-audit-chinese-literal-boundaries-2026-09-24.md)。
-
-离线句子来自明确的常用搭配，不是假装由模型生成。启用「LLM 联想」后，本地/云端模型
-异步补充候选，统一接口请求词和短句两类输出，不依赖 LLaMA 或其他特定模型名称。
-没有模型、超时或结果无效时，离线候选仍可使用。
-
-这是基础词库和短句联想，不是完整中日文词典、日文形态分析器或任意长句转换系统。
-不是每个未知拼写都能生成两类有效候选；有结果才显示，不用无关句子凑满列表。
-
-开发版补齐了此前遗漏的基础表达：`henqiang` / `hen qiang` → `很强`，
-`henlihai` / `hen li hai` → `很厉害`，同时补充独立的 `强`、`厉害` 和对应有限续句。
-这是独立 JSON 词库数据，不需要启用 LLM；原有读音顺序与排名不重排。
-
-### 中英日常写作词库
-
-2026-09-27，0.7.2 之后开发、现纳入 **0.7.3** 的两轮扩充，继续优先中英输入。词条、搭配和短句均由
-项目编写，不下载外部语料、不读取个人输入历史，也不要求本地或云端模型在线。
-
-| 内容 | 0.7.2 基线 | 首轮写作扩充 | 本轮日常扩充 |
-| --- | ---: | ---: | ---: |
-| 英文去重索引（含显式词形） | 3,906 | 4,827 | 5,251 |
-| 英文下一词搭配 | 81 | 113 | 137 |
-| 英文完整短句 | 128 | 190 | 238 |
-| 中文拼音词条（含同音备选） | 602 | 888 | 1,143 |
-| 中文续写语境 / 完整短句 | 41 / 80 | 89 / 176 | 129 / 256 |
-
-首轮英文增加 912 个显式词形，另有 9 个词形从新增搭配/句子进入同一去重索引；不是 921 个
-独立词根。覆盖确认收件、改期、交接、报销、通勤、收寄件、学习写作和界面操作；保留
-`acknowledgment` / `acknowledgement` 等英美拼写，以及 `resubmitted` / `commuting`
-等实际词形，不靠任意拼接后缀。中文增加 286 条明确音节词条，如“改期”“查收”“报销”
-“备忘录”“会议纪要”“联系方式”，并保留“北京 / 背景”“进展 / 进站”等同音选择。
-
-本轮再增加 419 个显式英文词形及 5 个从搭配/句子纳入的词形，包括 `could've` /
-`should've` 等缩写、`overslept` / `swept` / `picnicked` 等真实词形，以及家务、购物、
-设备操作词汇；支持保留弯撇号与已输入大小写，不把 `rechargeing` 等拼接伪词收进词表。
-中文再增加 255 条，如“早安”“一会儿”“购物车”“充电宝”“触摸板”，保留“时间 / 事件 /
-实践 / 世间”“安检 / 按键”等同音选择。新增 24 组英文搭配、48 条英文短句和 40 组中文
-语境、80 条中文短句，覆盖聊天约见、时间安排、家务、购物与设备操作。
-
-可复现示例：
-
-- `please acknowledge rece` → `please acknowledge receipt` / `please acknowledge receipt of this message.`
-- `please keep me po` → `please keep me posted` / `please keep me posted on your progress.`
-- `hui yi ji yao` → `会议纪要` / `会议纪要已经发到群里了。`
-- `gai'qi` → `改期` / `改期后的时间我再确认一下。`
-- `the battery needs rech` → `the battery needs recharging` / `the battery needs recharging.`
-- `i should’ve call` → `i should’ve called` / `i should’ve called earlier.`
-- `chong dian bao` → `充电宝` / `充电宝需要提前充电。`
-- `zao'an` → `早安` / `早安，今天也要加油。`
-
-新增英文数据使用独立的尾部排序层：即使旧词出现在新句子里，既有 3,906 个词的索引
-权重也不变；本轮进一步锁定首轮结束时全部 4,827 个词的索引权重。中文只在原表末尾追加，
-首字母索引、搜索宽度、候选数量、长稿窗口及模型请求预算保持不变。新短句按明确上下文
-匹配；通用前缀不会保证每一种续写都在首页。
-
-[词库工作流测试](../tests/offline_vocabulary_quality.rs)新增真实词形、多种拼音拼写、同音选择、
-词句并列、长短稿采用后续写、空白保真及标识符保护检查。插件单元测试另外覆盖全部旧英文
-词的排序、新数据唯一性、每条中文词条的可达性及全部明确短句的前缀/空白保真；原生
-[IBus 回归](../scripts/test-native-sync.py)把中英词句采用/撤回/续写/明确提交增加到 76 组，
-其中包括弯撇号英文缩写和带音节分隔的中文口语词。
-
-首轮重新验证：完整 Rust 回归 **918 项通过、27 项显式启用测试按预期跳过**，四组
-词库/中英补全/长草稿定向测试 42 项通过，严格 Clippy 和格式检查通过。默认候选区和
-行内预编辑两种隔离 IBus 完整回归均通过，分别覆盖 60 组中英词句采用工作流，以及
-既有快捷键、长稿、隐私、受控模型混排和单次提交检查。原 602 条拼音数据顺序静态对照
-未变，全部 888 条词条的合法拼写可到达候选。按[资源安全检查方法](../CONTRIBUTING.md#build-and-test)
-单任务、单编译并发运行，使用 2 GiB / 3 GiB 的内存软/硬限制，不放宽输入或测试期限。
-
-第二轮重新验证：完整 Rust 回归 **924 项通过、27 项显式启用测试按预期跳过**，四组
-定向测试 47 项通过，严格 Clippy 和格式检查通过。默认/行内预编辑两种隔离 IBus 完整
-回归均通过，各含 76 组中英词句采用工作流。全部 1,143 条拼音词条均经过合法拼写
-可达性检查，原 888 条数据顺序未变，前轮 4,827 个英文索引权重逐一核对通过。
-本轮同样限内存串行运行，没有扩大输入、候选、模型或测试时间预算；这些是自编样例
-回归，不是独立语料覆盖率或实际桌面使用效果评分。
-
-这仍是有限词表，不是通用中文组句或个人学习词库；日文词表未改动。后续已完成下面的
-本机实装和定向应用验收，但不代表独立性能基准、任意应用或真实模型语义质量通过。
-源码改动不会自动更新其他安装版，本轮扩充仍未提交或发布。
-
-### 本机实装词库验收
-
-2026-09-27，按用户要求将现有用户级 **0.7.0** 更新为 **0.7.2 ＋两轮未发布词库扩充**。
-基线提交为 `a941c11097c5204c98b1dfd819a49cabb1c365aa`，词库来自未提交工作区；
-程序版本仍显示 0.7.2，不能据此把安装内容等同于已发布的 0.7.2 标签。
-
-- 限内存、单编译并发重新构建四个 release 程序，沿用用户级 libexec 目录、启动链接和
-  桌面启动器。替换前备份旧程序、配置、文档、服务和组件，通过正常托盘退出再更新。
-  四个安装文件逐字节匹配本轮构建；正在运行的面板、宿主也核验了可执行文件。
-- 重新注册后 `linux-register verify` 通过。个人两份配置、服务与启动器均保留；
-  GNOME 输入源及 MRU、Caps/Num Lock 与原状态一致，桌面 IBus 守护进程没有重启。
-- 测试指定 `SUZAKU_APP_QA_BIN_DIR="$HOME/.local/libexec/suzaku"`，使用实际安装程序，
-  不以 debug 或发布前测试结果替代。本轮五套隔离应用检查全部通过：
-
-| 安装版检查 | 本轮通过组数 | 主要范围 |
-| --- | ---: | --- |
-| 新增词库编辑器流程 | 12 | 两轮中英新词、词句标签、数字采用、精确撤回、空格续写及词句保存 |
-| GTK 基础应用 | 12 | 长草稿、跨阈值续句、标点、编辑器光标、隐私字段和面板不抢焦点 |
-| 物理键盘 | 49 | 中英快捷切换、长按、提前松修饰键、跨窗口松键、Compose、布局和锁定键 |
-| 系统候选弹窗 | 47 | 页内点击、多语/长稿、末页、次键保护，含 18 组序号字形检查 |
-| 应用生命周期 | 21 | 输入法切换、密码框保护、面板/宿主重启、重连及旧草稿不重放 |
-
-合计 **141 组**。新增 [词库应用入口](../scripts/test-linux-vocabulary.py)可通过
-`bash scripts/test-linux-apps.sh vocabulary` 重复执行；使用私有 Xvfb、D-Bus、IBus、
-配置和合成文档，输入全部经过 XTest 与实际 GNOME Text Editor，未从面板接口注入草稿。
-保存检查同时观察编辑器缓冲区、保存完成状态和文件内容，原 240 秒期限未扩大。
-这些结果不是个人桌面、默认编辑器自动保存时序或任意应用的全面验收。
-
-随后在当前 **GNOME / X11 桌面**创建专用 GTK TextView，连接已安装宿主，另外通过
-**5 组**：`please keep me po`、`the battery needs rech`、`hui yi ji yao`、
-`chong dian bao` 的词句采用、撤回、空格续写和单次提交，以及草稿中
-`Ctrl+Shift+Space` 英→中→英后继续选词上屏。只输入合成文本；每次注入前检查焦点
-属于自身窗口或其子窗口，没有按键被外部持有，焦点离开立即中止，仅释放自己注入的键。
-这五组全部完成，不用隔离显示结果替代，也不追改早期 0.7.0 实测的焦点中止记录。
-
-新版正常托盘退出后服务保持停止，重新打开安装启动器后宿主自动启动，输入源仍为 Rime。
-结束时新面板与宿主运行，原中文偏好和个人配置恢复；旧程序和本轮日志保留在用户备份目录
-`install-vocabulary-20260927.*`，没有把个人配置或桌面材料加入仓库。
-收尾首次进程诊断仅匹配 `panel`，漏掉启动链接对应的 `suzaku-panel` 进程而返回非零；
-补查两个名称并比较 `/proc/PID/exe` 后确认新版面板仍在运行，没有重跑输入门禁或重启进程来掩盖失败。
-本轮未确认新增产品缺陷，增加的是可重复的安装版应用回归；没有启用 LLM、下载模型、
-改动个人键盘映射、生成分发包、修改版本号、提交或推送。
-
-### 词库数据与实现分层
-
-实装之后的工作区重构把中英日词句迁至 [data/lexicons](../data/lexicons/README.md)，
-统一使用版本化 JSON 与[纯数据接口](../src/lexicon.rs)。该接口不依赖语言插件、
-输入宿主、面板或模型；拼音/罗马音转换、大小写及空白保真、索引和候选排序留在各语言实现。
-英文扩充只追加有序数据层，引擎不认识“写作”“日常”等批次名；中文的“词/句”类别和
-强制音节边界也由数据声明，不再针对特定词条硬编码。
-
-词条、顺序与既有基础权重不变：英文索引仍为 5,251 项，中文 1,143 条读音，日文
-26 条读音；本轮不扩词或改变模型预算。增加[数据契约回归](../tests/lexicon_resources.rs)，
-检查版本/未知字段、重复语境、同音顺序、类型/边界标记以及资源大小；从重构前 Rust 表
-采集的指纹检查全部英文索引权重和中日读音顺序，独立资源可不经过语言插件或模型加载。
-
-资源目前编译进程序，首次使用一种语言时校验并缓存，输入期间不做文件或网络读取。
-**这不是动态词库导入或热更新**：修改资源仍需重编译、重新安装；此分层改动没有覆盖
-上一次安装，不以此前的安装版 141 组/桌面 5 组通过代替本轮源码验收。
-
-本轮重新验证：完整 Rust 回归 **934 项通过、27 项显式启用测试按预期跳过**；
-五组定向测试合计 55 项通过，严格 Clippy、格式检查通过。默认/行内两种私有 IBus
-完整门禁均通过，各含 76 组中英采用工作流；新构建源码程序的实际 GTK 词库门禁
-12 组通过。还逐项比对了迁移前的全部三语言词条、搭配和句子，内容及顺序一致。
-本轮未修改当前安装或用户配置，没有把这些隔离应用结果当成重新实装、独立性能
-或真实模型质量验收；验证日志位于任务临时目录 `szlex.*`。
-
-### 偏好文件持久化（0.8.8）
-
-按用户选择，源码中的 Linux 原生宿主现已**默认开启、可随时清除**。持久化包括
-[模型无关的文件格式](../src/preferences/persistence.rs)、
-[Linux 私有文件存储](../src/preferences/store.rs)、
-[单后台写者](../src/preferences/worker.rs)及[宿主接线](../src/ime_host/persistence.rs)。
-启动时在进入输入循环前读取并恢复；确认提交后后台合并保存最新快照，输入线程不访问磁盘。
-托盘显示本地持久化、仅内存、保存中、清除中或文件错误，以及已记住的偏好数量，
-并提供刷新状态和清除入口；状态、清除结果及文件错误已覆盖八种界面语言。
-**升级到 0.8.8 后生效，源码提交不会替换日常安装**；下节保留早期纯内存功能的历史记录。
-
-普通路径为 `$XDG_STATE_HOME/suzaku-ime/preferences-v1.json`，未设置时使用
-`$HOME/.local/state/suzaku-ime/preferences-v1.json`。
-设置了绝对的 `SUZAKU_IME_CONFIG` 时改用该配置父目录下的
-`candidate-preferences/preferences-v1.json`，不回落到个人状态目录。
-`SUZAKU_PREFERENCE_MODE=memory` 可在启动前显式关闭文件读写，保持原有内存学习；
-已有文件不会因此删除，清除菜单也会明确标注“仅内存”。默认/`disk` 模式的清除才包括文件。
-旧原生回归的 `SUZAKU_NATIVE_SYNC_QA=1` 保留其原本要验证的内存策略，显式 `disk` 可覆盖；
-新的持久化实测不设置这两项，直接验证普通默认策略。
-
-- v1 最多 2,048 项、512 KiB；保存稳定 HMAC-SHA256-128 指纹、有效频率、保存时间
-  和 32 字节随机指纹密钥，不保存正文、草稿、待确认采纳或撤回历史。
-  语言/完整规范化拼写/候选分别带字节长度，跨重启稳定但不同语境不会自动泛化。
-  **指纹密钥也在文件里，这不是加密或匿名化**：能读取文件的人仍可猜测常见输入，
-  因此文件属于敏感本机数据，不自动加入备份/导出。
-- 停机时间也计入 24 小时半衰期，恢复后继续用单调时钟衰减；系统时钟倒退不增加频率。
-  频率上限 8、权重加成上限 24、确认后才学习以及已有候选排序边界均保留。
-  严格拒绝未知版本/字段/算法、重复指纹、非法频率或超限文件，不部分接收坏文档。
-- Linux 要求显式指定绝对路径、本人所有的私有目录与单链接普通文件，创建目录 0700、
-  文件 0600；拒绝可见符号链接、硬链接、FIFO 和公开权限。独占写者锁不等待，写入使用
-  私有临时文件、同步与原子替换，并同步父目录。已检测到外部修改或坏文件时保留原文件。
-  这是协作写者保护，不保证抵御同一用户的恶意目录替换；同步文件 API 必须在后台调用，
-  不能在输入线程或持有输入会话锁时访问磁盘。
-- 偏好保存使用独立的 `.suzaku-preferences-<进程号>-<序号>.tmp` 临时文件名。
-  如果保存超时退出，未发布的临时摘要可能暂时遗留；下次文件模式启动或主动清除时，
-  在独占锁下安全回收该专属空间，不读取或恢复未完成快照，也不碰设置、备份的通用临时文件。
-  先完整校验本人私有、单链接普通文件，最多扫描 128 项、回收 64 个；链接、权限异常或超限
-  会在删除前报错，不递归清理或扩大目标。清除仍须等父目录同步确认，取消的清除不会提前删除。
-- 清除必须发送清空后的快照并等到磁盘删除与父目录同步成功，才可确认文件已清除。
-  旧保存快照（包括过期生成、同一修订的空快照）不能重新创建文件；之后新确认的选择
-  可以开始积累。旧缓存的撤回凭据也不能操作重载后的缓存。删除不等于安全抹除备份介质。
-  隐私字段拒绝导出/恢复；启动恢复要求尚未开始输入，迟到恢复不覆盖当前选择或新偏好。
-
-后台最多一个在途操作、一个最新保存和一个优先清除，不会为每个按键/清除创建线程。
-进入隐私状态取消尚未发布的普通保存，隐私输入不学习；用户主动全局清除在隐私字段中也可用，
-只导出清空后的缓存。普通服务退出会等待已确认快照的有限冲刷；强杀/OOM/文件系统挂起仍可能
-损失最后未确认的保存，不保证零丢失。启动读取超过 500ms 或文件不安全/损坏时保留基本内存输入
-并报告状态，不允许迟到恢复覆盖新稿。对坏文档的**显式清除**可以在验证私有文件和锁后删除该
-确切文件，再允许新学习；权限错误、外部冲突或另一个写者仍会报告失败，不静默覆盖。
-
-托盘清除与 `suzaku_tool preferences clear` 使用同一确认协议。宿主首先返回“已接受、尚未完成”，
-客户端只查询同一宿主实例、同一操作编号的结果，所有请求共用原本 700ms 时限，绝不重发清除。
-磁盘删除及父目录同步成功才报告完成；超时/断线视为未确认，请刷新状态。
-已开始删除的明确请求可能在客户端超时后完成同步；这不是再次执行清除。
-托盘保留已接受的操作凭据，随后打开菜单或点击“刷新候选偏好状态”，只有同一宿主、
-同一清除任务的完成结果才能把“未确认”更新为“已清除”。宿主重启、另一清除任务、
-缺失/无效状态均不会冒充原操作成功；失败原因单独保留。刷新在后台按需合并，不持续轮询，
-不会重发清除，也不阻塞激活前的面板准备。已知清除进行中时禁用重复清除；新学习开始后
-恢复显示当前缓存状态，不一直停留在“已清除”。
-`suzaku_tool preferences status` 只查询数量和状态，不读取输入正文或指纹文件。
-
-[15 项定向集成回归](../tests/preference_persistence.rs)包括真实私有文件、两个独立进程、
-跨停机衰减、坏文件/外部修改保留、清除防回写和冷启动候选排序。
-第一阶段完整 Rust 回归 1,737 项通过，30 项显式启用检查跳过；旧实例撤回的红测
-和更早的 1,736 项结果分别保留在[开发记录](history/2026-10/pre-reorganization/development.md)。宿主接线另有九项队列竞态、
-四项客户端确认/超时回归及[八组真实私有 IBus 流程](../scripts/test-preference-host.py)，
-覆盖中英学习/重启恢复、当前选择/撤回保留、实际卡住文件同步时输入响应、清除防回写、
-不提前确认、写入失败、隐私、坏文件恢复及两种路径/内存模式。
-新实测进入普通 all-feature Rust 门禁，不以旧内存夹具代替默认落盘验收。
-这些结果不代表托盘标签视觉、日常安装/升级、真实键盘、Wayland 或模型质量验收。
-第二阶段首次全量回归为 1,752 项通过、30 项显式启用检查跳过；严格代码检查通过。
-整理新模块的顺序后，九项队列与八组原生专项再次通过，旧默认/行内完整门禁各包含
-全部 106 个 HTTP 失败/超时回退子案例并通过，原断言和会话时限没有改动。
-退出恢复补测曾真实复现重启后遗留一个敏感临时文件，失败记录保留。
-修复后增加到九组原生流程：实际保存卡住时退出，验证时限内完成的最新选择与候选排序恢复；
-超时明确报告未确认，保留已发布文件，并在重启时回收遗留摘要。
-启动超时的单写者租约、迟到恢复丢弃，以及临时文件回收的安全负例另有专项回归。
-本轮完整回归 1,758 项通过、零失败，30 项显式启用检查未运行；严格代码检查通过。
-最新完整结果见[开发记录](history/2026-10/pre-reorganization/development.md#post-087-preference-exitrecovery-privacy--2026-10-12)。
-
-### 偏好频率缓存
-
-词库分层之后的工作区新增[独立频率缓存](../src/preferences.rs)和
-[候选生命周期适配](../src/ime/preferences.rs)，优先用于 Linux/IBus 及其伴随面板。
-该路径默认启用内存学习；词库 JSON 和基础权重不修改，缓存不认识词库格式、
-语言解码算法或模型提供方。
-
-- 按**语言＋完整规范化拼写＋候选文本**的加盐指纹计数，最多 2,048 项；不保存原文。
-  同一词在不同拼写/语境下不自动泛化。只重排当前词库/模型已经返回的候选，不生成新词句。
-- 每次确认增加一次频率，最多 8 次有效频率，24 小时半衰期；最多增加 24 点排序权重。
-  内部先排序再把显示权重限制为 0–100；它仍不是统计概率。
-- 英文保留原文首项，偏好词可成为紧随其后的首选补全；中文常选同音词可成为首选转换。
-  句子偏好不抢占词锚点，第一页继续保留词/句配额。异步模型到达不移动既有输入锚点，
-  已手动选择的列表仍冻结；重复刷新不重复加分。
-- 数字、Shift+Enter、选词后的 Space、伴随面板采纳只暂存反馈；最终 Enter/点击提交时，
-  仍保留在提交文本里的选择才计数。立即 Backspace、Escape、改掉词尾、清空、切框、
-  语言/模型身份/隐私切换不把旧采纳记为喜好；仅浏览和未选择的默认提交也不自我强化。
-  单稿最多暂存 32 次采纳；共享引擎同一上下文最近 64 次提交的偏好反馈可随内部撤销回退，
-  这不拦截应用自己的 Ctrl+Z，也不撤回已经发出的 IBus 提交。
-- 隐私字段不读写偏好。缓存只在本宿主进程内跨普通输入框保留，重启清空；不写设置、
-  备份或磁盘，不执行输入线程 I/O。超过 1,024 UTF-8 字节的拼写/候选不计入缓存。
-- 托盘增加“清除候选偏好（仅内存）”。清除同时丢弃待确认反馈，但不打断当前选择、
-  Compose 或一步采纳撤回；下一次重建候选使用基础顺序。
-
-这是**内存偏好缓存，不是跨重启学习或用户词库导入**。独立面板和其他宿主不自动启用
-IBus 混排策略。偏好属于进程内敏感状态，指纹不等于匿名化；字段必须正确声明隐私属性。
-状态接口只返回内存标记与条目数量，不返回指纹或文本。此次源码变更尚未重新安装。
-
-覆盖入口：[引擎回归](../tests/preference_learning.rs)、
-[模型合并回归](../tests/ime_prediction.rs)、[原生链路](../scripts/test-native-sync.py)。
-本轮最终完整 Rust 回归 **950 项通过、27 项显式启用测试跳过**，严格 Clippy、格式和
-文档链接检查通过。默认/行内两种私有 IBus 完整门禁通过，包含新增偏好确认、撤回、
-隐私、清除和英文标识符边界；隔离面板采纳/后续输入回归也通过。收尾用失败回归确认
-并修复了采纳 `hello` 后接数字、下划线或组合音标误学习的问题，没有放宽断言或期限。
-日志保留在任务临时目录 `szpref.*`；未重新安装、变更版本、提交或推送，个人安装和配置保留。
-
-0.7.3 后续打磨修复 N57：模型一次返回多条句子时，常用本地句子可能在偏好加权前
-被裁掉。现在先在最多 24 项的临时合并池中应用偏好，再裁至最终 12 项；第一页词/句
-配额、原文首项、输入锚点和明确选择冻结不变，不扩大输入或模型请求上限。
-见[偏好与模型合并审计](bug-audit-preference-model-2026-09-27.md)；此修复纳入 0.7.4，尚未重新安装。
-
-### 模型不可用时的本地兜底词库
-
-2026-09-27，0.7.3 后续工作区按“本地词库是模型不可用时的 fallback”继续扩充。
-不是用有限词表替代开放式模型联想：模型关闭、缺失、超时、报错或无结果时仍有基础词句，
-请求进行中也先显示本地候选，不等失败后才回退。不改词库/模型/宿主的接口分层。
-
-| 数据 | 扩充前 | 第一轮 |
-| --- | ---: | ---: |
-| 去重英文索引 | 5,251 | 5,410 |
-| 英文下一词搭配 / 短句 | 137 / 238 | 177 / 318 |
-| 中文读音 | 1,143 | 1,254 |
-| 中文续写语境 / 短句 | 129 / 256 | 169 / 336 |
-
-英文追加独立 `fallback` 层：153 个显式词形，加上短句投影共新增 159 项索引；
-中文追加 111 条读音；各增加 40 组语境和 80 条完整短句。重点是确认消息、请求澄清、
-日常出行、设备和离线故障，例如 `could you speak more slo`、`the network is temp`、
-`qing shao deng`、`mei shou dao`、`li xian mo shi`。
-旧英文四层和中文旧表完整保留；原迁移指纹仍校验旧词权重、同音顺序和边界标记，
-不靠重录旧指纹让新增数据通过。日文不变；没有词库下载、用户历史读取或运行时 I/O。
-
-[兜底引擎回归](../tests/fallback_vocabulary.rs)覆盖中英各 12 个场景、中文四种拼写、
-长草稿和类型化错误；[私有 IBus 回归](../scripts/test-native-sync.py)单独使用回环 HTTP
-503 和实际请求超时，检查等待中/失败后的候选、数字采用、撤回、空格和准确提交。
-[真实 GTK 门禁](../scripts/test-linux-vocabulary.py)扩充为 20 组实体键入/保存流程。
-这些是作者编写的回归，不是独立语料准确率或真实模型质量结论；本轮未重新安装或发布。
-
-验证结果：先用旧词库复现四个兜底场景测试失败，追加数据后四项通过；最终完整 Rust
-回归 **958 项通过、27 项显式启用测试跳过**，严格 Clippy、格式、脚本语法及 226 条
-打包审计文档链接检查通过。默认/行内两种完整私有 IBus 门禁均通过，各包含新增中英
-503/超时四组；新构建源码程序的真实 GTK 词库门禁 **20 组通过**。源码数据对照确认
-旧英文四层、中文旧表和日文资源不变；测试期间没有放宽候选断言或套件截止时间。
-初次全量检查中的三个新增索引数量断言有统计误差，按实际规范化索引核对为 5,410 后
-修正；旧排序指纹未更改。原失败及最终日志保留于任务目录 `szfallback.*`。
-本轮未提交、推送或覆盖个人安装；程序仍需重新构建安装才能使用新增词条。
-
-第二轮继续扩充工作区，不修改第一轮数据或语言算法。英文追加独立 `conversation` 层，
-含 184 个显式词形，加上搭配/短句投影共新增 197 项索引；中文新增 174 条显式读音。
-中英各追加 48 组语境和 96 条完整短句，重点是联系安排、工作协作、出行、点餐及家务：
-例如 `please grant me acc`、`my flight has been del`、`hui yi lian jie`、
-`fang wen quan xian`、`sui shen xing li`、`gou wu qing dan`。
-
-| 数据 | 第一轮 | 第二轮 |
-| --- | ---: | ---: |
-| 去重英文索引 | 5,410 | 5,607 |
-| 英文下一词搭配 / 短句 | 177 / 318 | 225 / 414 |
-| 中文读音 | 1,254 | 1,428 |
-| 中文续写语境 / 短句 | 169 / 336 | 217 / 432 |
-
-兜底场景扩展到中英各 24 个，中文保留四种拼写；另外检查 14 组无句子语境的英文词形、
-大小写/空白/弯撇号保真、长稿前缀和类型化错误。新增快照保护第一轮 5,410 项英文索引
-权重及 1,254 条中文读音的顺序/类型/分隔标记，同时保留最初的数据迁移指纹。
-私有 IBus 的真实 HTTP 503/超时检查扩为每模式八组，GTK 实体键入与保存扩为 28 组；
-不调整原有截止时间、输入上限、候选数量或旧质量预期。词库继续编译内嵌，日文不变；
-这不是动态词库导入、任意句子生成或真实模型质量提升，本轮不覆盖个人安装。
-
-第二轮验证：扩展后的六项兜底场景测试在旧词库上复现缺项，追加数据后六项全部通过。
-最终完整 Rust 回归 **961 项通过、27 项显式启用测试跳过**；严格 Clippy、格式、脚本
-语法和 226 条打包审计链接检查通过。默认/行内两种完整私有 IBus 回归均通过，各含
-八组真实 HTTP 503/超时检查；源码构建的真实 GTK 词库流程 **28 组通过**。
-全部 1,428 条中文词条通过合法拼写可达性检查，旧词权重及两代数据指纹仍保持。
-验证单作业串行执行并设置任务内存上限，原失败和最终日志保留于 `szconversation.*`；
-未重新安装、改版本、提交或推送。
-
-第三轮追加独立 `essentials` 层，含 321 个显式英文词形，另有 6 个词从新短句投影
-进入索引；中文追加 203 条显式读音。两种语言各增加 48 组语境和 96 条完整短句，
-覆盖日期时间、订阅付款、配送售后和日常沟通，也补齐 `believing`、`realized`、
-`supposed`、`sharing` 等真实词形。没有通过机械拼接后缀造词，也没有下载语料。
-
-| 数据 | 第二轮 | 第三轮工作区 |
-| --- | ---: | ---: |
-| 去重英文索引 | 5,607 | 5,934 |
-| 英文下一词搭配 / 短句 | 225 / 414 | 273 / 510 |
-| 中文读音 | 1,428 | 1,631 |
-| 中文续写语境 / 短句 | 217 / 432 | 265 / 528 |
-
-例如 `would tomorrow mor` → `would tomorrow morning` / `would tomorrow morning work for you?`，
-`when does the subscription exp` → `when does the subscription expire` / `when does the subscription expire?`，
-`chong fu kou kuan` → `重复扣款` / `重复扣款了，请帮我核对。`，
-`dian zi fa piao` → `电子发票` / `电子发票请发到我的邮箱。`。
-既有六层英文数据、中文前 1,428 条读音和 217 组语境以及整份日文资源不变；
-新增第二轮末尾的索引/读音指纹，不替换任何早期指纹。
-
-兜底回归扩至中英各 36 个场景，中文仍检查四种拼写；无语境英文词形扩至 30 组，
-另加四组末音节未完成的拼音词/句候选，如 `dian zi fa p`。大小写、连续空白、
-弯撇号及长稿前缀保真继续覆盖。原生 HTTP 503/实际超时检查扩至每模式十二组，
-真实 GTK 键入、撤回、空格续写和保存流程扩至 36 组；候选容量和原截止时间保持。
-这批仍是独立数据追加，不修改语言算法、模型接口、运行时 I/O 或个人安装。
-
-第三轮验证：先在旧数据上复现七项扩展场景测试缺词/缺句，追加数据后七项全部通过。
-完整 Rust 回归 **963 项通过、27 项显式启用测试跳过**，包含全部 1,631 条中文词条
-可达性、旧索引权重和历次指纹检查。严格 Clippy、格式、脚本语法及 226 条打包审计
-链接检查通过。默认/行内两种完整私有 IBus 回归均通过，各含十二组实际 HTTP 503/
-超时工作流；源码构建的真实 GTK 编辑器 **36 组通过**，未放宽 120/240 秒套件期限。
-检查单作业串行执行，任务内存软/硬限制仍为 2/3 GiB。原始缺项与最终验证日志保留于
-`szessentials.*`，编辑器合成材料保留于任务临时目录；未重装、改版本、提交或推送。
-
-第四轮（现纳入 0.7.5）追加 `clarity` 层：58 个显式英文词形，加上搭配/短句投影
-共新增 70 项索引；中文新增 174 条显式读音。中英各追加 40 组语境与 80 条短句，
-覆盖解释澄清、学习写作、表达意见、进度跟进。总量达到 6,004 项英文索引、
-313 组搭配/590 条英文短句、1,805 条中文读音和 305 组语境/608 条中文续句。
-
-例如 `what does this me` → `what does this mean` / `what does this mean in this context?`，
-`fa yin` → `发音` / `发音可以再示范一下吗？`。采用英文词后继续输入 ` in this cont`，
-仍应同时提供词尾 `context` 和完整句子；采用中文词后添加的空格保留在续句中。
-只追加资源，不改变解码、输入路由、模型接口、候选数量、256 字符窗口或 6,144 项索引预算。
-旧七层英文、前 1,631 条中文读音、旧语境及整份日文资源保持不变，并追加 0.7.4
-指纹保护，不覆盖旧指纹。词库仍内嵌编译，无网络下载、个人输入采集或动态导入。
-
-兜底检查扩至中英各 44 个场景、40 组独立英文词形和八组未完成拼音；另检查选词后
-空格/连续空格/全角空格续句及短/长稿下一词补全。私有 IBus 的真实 HTTP 503/超时
-工作流扩至每模式 16 组；隔离真实 GTK 编辑器扩至 40 组，并加强选词后空格仍保留
-首页句子候选的断言。保留原 120/240 秒限制；这不代表个人安装或实际模型质量验收。
-
-第四轮验证：旧词库上先复现八项扩展检查的词/句缺项，追加后九项兜底回归通过，
-含新增的后续英文词补全。长稿夹具按既有 Han/CJK 冻结边界构造，不把长段未确认的
-ASCII 拼音当作已确认中文前缀。完整 Rust 回归 **966 项通过、27 项显式启用测试跳过**；
-严格 Clippy、格式、脚本语法、成对功能图及 229 条打包审计链接检查通过。
-默认/行内两种完整私有 IBus 回归均通过，各含 16 组实际 HTTP 503/超时工作流；
-源码构建的真实 GTK 编辑器 **40 组通过**（中英各 20 组），包含空格后的首页句子检查。
-全程单构建作业串行，任务内存软/硬限制 2/3 GiB，未放宽原生套件期限或数据预算。
-初始失败、诊断与最终日志保留于 `szclarity.*`，编辑器合成材料留在任务临时目录；
-未重新安装、修改版本、提交或推送。
-
-### 数字生活兜底词库（未发布，2026-10-02）
-
-第五轮追加独立 `digital` 数据层：30 个显式英文词形（含投影共新增 37 项索引）、
-125 条中文读音，中英各 32 组语境和 64 条短句。覆盖登录验证、文件收发、音视频通话、
-显示设置和离线使用；总量达到 6,041 项英文索引 / 1,931 条中文读音，英文 345 组搭配 /
-654 条短句，中文 337 组语境 / 672 条续句。英文补入 `grayscale` / `greyscale`、
-`passkey`、`spreadsheet`、`thumbnail` 等显式词形，不用规则任意派生单词。
-
-例如 `please save a co` 同时提供词候选 `please save a copy` 和句子
-`please save a copy before closing.`；`ping mu jie tu` 可选 `屏幕截图` 与
-`屏幕截图稍后发给你。`。采用词后仍能按原来的空格和草稿继续写；旧英文行边界、
-保护 token、中文同音首选及已采用文本不变。账号/验证码等只作为合成预设主题，
-不读取真实凭据、剪贴板或个人输入历史。
-
-九项兜底回归在旧词库上先复现新增场景的缺项，再追加数据；中英场景扩至各 52 个，
-独立英文词形 50 组、未完成拼音 12 组，并保留短/长稿、空白、缩写和模型错误检查。
-真实 HTTP 503/超时夹具新增中英各一个场景（每模式合计 20 组），真实 GTK 词库
-工作流由 42 扩至 46 组。旧断言、原生 120 秒 / GTK 240 秒期限不变。
-版本号仍为 0.7.5，未安装或发布；数据与具体模型、平台和解码实现保持分离。
-
-第五轮验证：新增场景在旧词库上的九项失败均保留，追加数据后九项兜底回归通过。
-完整 Rust **978 项通过、0 失败、27 项显式启用测试跳过**；全目标/全特性严格 Clippy、
-格式、Python/Bash 语法、成对主功能图和 242 条源码审计链接检查通过。额外逐项核对
-旧八层英文、前 1,806 条中文读音、旧语境和整份日文资源未变，生产语言算法未改动。
-默认候选与行内预编辑两种完整私有 IBus 套件均退出 0，每种均含 20 组真实回环 HTTP
-503/超时检查。源码构建的真实 GTK 编辑器 **46 组通过**：中英各 22 组词库流程，加
-两组连续选词续句，检查真实缓冲区和完成保存的正文；没有复用旧安装或放宽期限。
-编译与原生套件单作业串行，任务内存软/硬限制 2/3 GiB，任务禁止换页。
-初始失败与最终日志保留于 `/tmp/szdigital.MUHuDN`，编辑器合成材料保留于
-`/tmp/suzaku-app-qa.LvIB9O`。未修改版本、打包、安装、提交或推送；这些验证不替代
-真实模型质量、个人桌面、Wayland 或独立性能验收。
-
-### 居家生活兜底词库（未发布，2026-10-02）
-
-第六轮追加独立 `home` 数据层：20 个显式英文词形，连同搭配和短句投影共新增
-33 项索引；中文追加 53 条读音，中英各 16 组语境、32 条短句。当前总量为
-6,074 项英文索引、361 组搭配、686 条英文短句，以及 1,984 条中文读音、353 组语境、
-704 条中文续句。覆盖找钥匙、门窗、浇水、家务、借工具和预约维修。
-
-`please close the win` 同时提供 `please close the window` 与
-`please close the window before leaving.`；采用词后继续输入 `  before lea`，仍可选
-保留两个空格的完整词和句子。`bei yong yao shi` 同时提供 `备用钥匙` 与
-`备用钥匙放在抽屉里。`，连续/分隔/大写拼音及未完成尾音均有检查。
-旧九层英文、前 1,931 条中文读音、已有语境和日文保持原样，另增加旧排序指纹；
-例如旧 `洗衣机` 语境不改动，维修表达使用独立的 `洗衣机漏水` 语境。
-不增加模型分支、候选配额或英文 6,144 项索引预算。
-
-兜底场景扩至中英各 60 组，独立英文词形 56 组、未完成拼音 16 组；旧词库上
-九项测试先复现缺项，追加后定向质量门禁 75 项通过，包括长稿、字面空白、
-后续半截英文、模型关闭/缺失/错误/超时/空响应和明确提交。
-真实回环 HTTP 503/超时夹具增加中英各一组（两类失败合计每模式 24 组），
-GTK 增加中英各两组（48 组词库流程加两组逐词续句）；原期限和断言保持不变。
-
-本轮本机已是 Ubuntu 26.04 / amd64：首次重建因缺少 GLib/xkbcommon 开发头文件失败，
-不是输入测试断言失败。随后将当前发行版的开发包仅解包到任务拥有的构建目录，
-显式指定头文件/链接搜索路径后才进行以上红绿回归；没有系统安装、权限提升或个人
-输入法重启。环境失败与测试日志分别保留于 `/tmp/szhome.KVn8CX`。
-本机可在构建子 shell 中加载 `target/linux-build-deps.0htzGe/env.sh` 复用这些依赖；
-它是忽略的本地环境，不是随包分发的 SDK，也不应写进桌面启动配置。
-这些本地检查不自动扩大 Ubuntu 24.04 发布包基线，也不代表个人安装已更新。
-
-验证中确认新版 IBus 会就地迁移 `XCOMPOSEFILE`，在原共享 Compose 夹具前插入
-`include "%L"` 并生成备份。IBus/应用测试启动器已改为复制到各自的私有临时目录，
-启动前拒绝共享路径、符号链接和硬链接；四项隔离单测与五项既有诊断单测均通过。
-新守卫在旧启动器上先明确失败，随后修正复制路径。此次自动生成的源码改动与备份
-已还原/移除，原夹具指纹保持不变，不以修改个人 Compose 或键盘配置绕过问题。
-
-首轮完整 GTK 在原 240 秒期限退出 124，只完成 44/50 项，不计为全量通过；
-失败日志为 `gtk.log`，合成应用材料保留在 `/tmp/suzaku-app-qa.QgTzuY`。
-新增 `SUZAKU_VOCABULARY_QA_SCOPE=home` 仅用于四个新词库场景和两个既有逐词续句
-场景的单独诊断，结果明确标注范围；默认 CI 仍跑全部 50 项，不放宽期限。
-两种私有 IBus 的 Python 客户端出现 `g_object_is_floating` 告警；不连接总线、
-不启动 Suzaku 的 16 次系统 IBus 文本/候选表序列化对照没有复现，因此尚不能归因。
-这些告警不隐藏、不作为已修复项，也不等同于相应输入断言失败。
-
-首轮最终已完成：完整 Rust **979 项通过、0 失败、27 项显式启用测试跳过**，
-全特性/全目标严格 Clippy、格式、Python/Bash 语法、ShellCheck 和 242 条审计链接检查通过。
-Compose 隔离修正后，默认及行内两种完整私有 IBus 再次退出 0，每模式仍含 24 组实际
-HTTP 503/超时检查；源码 Compose 哈希保持原值，未再生成旁路备份。
-GTK `scope=home` **6 组通过**（4 组新增中英词库、2 组既有逐词续句），真实缓冲区和
-完成保存的正文一致，材料在 `/tmp/suzaku-app-qa.mEshuW`；它不覆盖或抹去前述完整
-50 项套件的超时；当时尚待调查完整 GTK 运行时间和 Python IBus 对象告警。
-编译、原生和应用检查串行，单构建作业，任务内存软/硬限制 2/3 GiB、禁止任务换页。
-个人设置与已安装主机的校验和未变；未修改版本、打包、重装、提交或推送。
-
-随后开发依赖安装后的续查（2026-10-02）：系统 `pkg-config` 已识别 GLib/GIO 2.88.0
-和 xkbcommon 1.13.1，使用系统头文件/链接路径重建三个 Linux 可执行文件通过。
-IBus 开发包尚非系统安装，本次仍显式使用任务目录的 1.5.34 头文件。
-
-GDB 将对象告警定位在 Python 客户端：借用的信号载荷在回调返回时已经释放，
-但 [IBus 信号分派](https://github.com/ibus/ibus/blob/main/src/ibusinputcontext.c)
-随后仍检查浮动引用。独立 GObject C 发射器、不启动 Suzaku 或任何总线即可复现
-这个生命周期错误；撤掉保护的回归明确失败。Python 观察器现将载荷保留至每次
-C 分派返回后释放，同步 post-process 也覆盖，不隐藏告警、不改生产引擎、不永久
-保留信号历史。四项回归验证 32 次同步信号、128 次连续分派、观察器自行持有引用
-以及七类 IBus 对象信号接线，已纳入 Linux CI。
-
-GTK 的定向性能记录显示，旧观察器单次状态读取平均约 165 毫秒，重复查询同一
-界面树占用显著。改为仅在**一次观察内部**复用子节点、角色和状态，下一次保存
-前/后仍重新查询，保留所有所有权、焦点、忙碌状态、精确缓冲区和文件内容断言。
-未减少物理按键、改动按键延时、重试保存或延长套件期限。带性能记录的完整运行
-在 **194.7 秒通过全部 50 项**（48 项词句工作流、2 项逐词续句），393 次物理保存、
-787 次状态读取，平均每次读取约 92 毫秒；不是用定向六项替代完整验收。
-本次记录在 `/tmp/szcompat.zi3uwS`，完整应用材料在 `/tmp/suzaku-app-qa.38ViOS`。
-私有桌面门户仍会输出不支持非空闲抑制的提示；这与已定位的对象生命周期不同，
-没有以隐藏提示的方式获取通过结果。首轮超时及告警日志仍保留。
-默认及行内预编辑两种完整私有 IBus 套件随后均退出 0，原先的
-`g_object_is_floating` 告警均为 **0 条**，每模式的 24 组 HTTP 503/超时和全部
-既有输入断言仍执行，原生期限仍为 120 秒。这些是源码构建/隔离环境结果，
-不是重新安装或发布包的验收。
-共享观察器另通过两个真实 GTK 编辑器进程的切换焦点、清空和精确保存测试；
-14 项保存/观察单测、9 项隔离/诊断单测、4 项生命周期单测，以及语法、格式、
-ShellCheck、242 条审计链接和成对功能图一致性检查通过。本次没有重跑此前
-979 项 Rust 测试或严格 Clippy，也没有更改 Rust 生产逻辑；不将旧结果写成本次重跑。
-个人设置、已安装主机和源 Compose 的指纹保持不变，个人输入法进程未重启。
-
-### 日常办事兜底词库（未发布，2026-10-02）
-
-继续在独立 JSON 中追加 `errands` 英文层和中文词条/语境，覆盖寄取快递、图书借还、
-打印复印、排队和失物认领；没有添加模型提供器或输入算法分支。
-新增 22 个显式英文词形、28 项去重英文索引、59 条中文读音，中英各 16 组语境、
-32 条短句；总量为 **6,102 项英文索引、377 组搭配、718 条英文短句；2,043 条中文
-读音、369 组语境、736 条中文续句**。
-
-例如 `please print it on bo` 同时给出词候选 `please print it on both` 和句候选
-`please print it on both sides.`；选词后可接空格和半截 `si` 继续补成 `sides`。
-`xu jie tu shu` 同时给出 `续借图书` 和 `续借图书可以在网上办理吗？`，并保留已有
-快递单号、快递柜、失物招领等语境，不重排或覆盖旧数据。预设内容不读取真实验证码、
-物流、图书账户或服务时间，不代表联网办理业务。
-
-追加前保存原十层英文、1,984 条中文读音、353 组汉字语境和全部日文的指纹，追加后
-逐一比较保持一致。新回归另外锁定完整 6,074 词旧英文权重及 1,984 条旧读音，
-保留所有历史指纹；6,144 项英文索引预算、解码束宽和候选页大小不变。
-新增场景先在旧数据上运行，8 项兜底测试失败，补入数据后定向测试通过；失败日志
-保留在 `/tmp/szerrands.M0inpa/fallback-red.log`，没有放宽断言来满足新数据。
-
-直接引擎门禁扩至中英各 68 个场景，中文覆盖连写、空格、撇号、大写四种拼写，
-另有 64 项独立英文词形和 20 项未完成拼音；新增词句同时覆盖长稿、字面空格、
-词采用后的半截英文续写，以及类型化模型不可用/超时/空结果。原生 IBus 的真实
-回环 HTTP 503/超时用例由每模式 24 组扩至 28 组；GTK 默认门禁由 50 项扩至
-54 项（52 项词句链、2 项逐词续句），旧场景均保留，120/240 秒期限不变。
-这些是作者编写的回归场景，不是独立语料准确率或真实模型质量评估。
-
-数据补入后，七组定向 Rust 测试 **75 项通过**；完整全特性回归 **980 项通过、
-0 失败、27 项显式启用测试跳过**，全特性/全目标严格 Clippy 通过。原生和 GTK
-门禁另外串行执行，使用短私有临时目录、单构建作业及任务内存 2/3 GiB 软/硬限制，
-不停止桌面进程或改全局限制。日志保存在 `/tmp/szerrands.M0inpa`。
-两种完整私有 IBus 模式随后均通过，每模式的 28 组真实 HTTP 503/超时检查均执行；
-上一轮修正的 Python 对象告警没有复现。默认草稿位置与行内预编辑、词句数字采用、
-撤回、空格连写、明确提交及旧隐私/焦点/模型边界的断言全部保留。
-完整默认 GTK 门禁 **54/54 通过**，包含新增打印、借书和取件码的物理输入、数字
-选词/选句、精确撤回、Space 续写及保存正文检查；整个任务含构建/启动的墙钟时间
-196.4 秒，未触碰原 240 秒期限。材料保留在 `/tmp/suzaku-app-qa.KwgNke`。
-格式、Python/Bash 语法、ShellCheck、242 条审计链接与成对功能图一致性检查通过。
-私有门户的抑制功能提示仍如实保留，不作为对象生命周期告警或输入失败处理。
-源 Compose、个人设置及已安装主机的指纹未变；未更新版本、打包、重装、提交或推送。
-
-### 中文逐词续句（N58，0.7.5）
-
-修复仅按最后一个语境词续写导致的上下文丢失：`发音 ke yi` 可继续提供
-`发音 可以再示范一下吗？`；采用“可以”后继续空格和 `zai`，仍可选
-`发音 可以 再示范一下吗？`，不提前提交，不删除用户空格。
-长稿保留经实际解码验证的句子进度，最多在既有 256 字符窗口内匹配；未知输入、换行、
-保护标识符、原文及已采用汉字保真不变。另补入 `再`，中文读音总量为 1,806；
-候选只来自词库的有限句子，并未扩大模型能力。详见[第五十轮审计](bug-audit-sentence-progress-2026-09-27.md)。
-
-### 英文上下文边界（N59，0.7.5）
-
-本地搭配和有限句子候选不再跨真实换行/段落匹配；普通空格、重复空格和横向空白仍能
-连续补全并逐字保留。`hello123 `、`example.hello ` 等不再被当成 `hello ` 来提示下一词，
-后续输入正常短语仍可获得词/句候选。最近 160 字符上下文中的半截 token 不参与匹配，
-不扩大上下文窗口，也不改词库或模型请求。数字采用、撤回和 Space 保持原语义。
-这不是新增原生多行输入或通用语法解析，尚未更新个人安装；见[第五十一轮审计](bug-audit-english-context-2026-09-28.md)。
-
-### 中英词库扩充（0.6.9，2026-09-27）
-
-0.6.9 扩充项目编写的离线词表，不下载第三方语料，不读取个人输入历史：
-
-- 英文去重后的索引从 **1,242 项增加到 3,906 项**，包含显式词形，不是 3,906 个独立词根。
-  新增日常、出行、办公及开发词汇，如 `groceries`、`reservation`、`debugging`、
-  `authentication`，以及 `brought` / `bought` / `choosing` 等真实词形，不靠任意拼后缀造词。
-- 英文下一词搭配从 65 组增加到 81 组，完整短句从 80 条增加到 128 条。
-  例如 `please run the reg` 同时覆盖 `please run the regression` 和
-  `please run the regression tests.`；空格、大小写和弯撇号仍走原有保真路径。
-- 中文拼音词条从 **98 条增加到 602 条**，包含单字、多字词和同音备选。
-  增加 `会议`、`快递`、`数据库`、`回归测试` 等词，保留 `时间 / 事件`、`同事 / 同时` 等选择。
-  短句语境从 17 组增加到 41 组，共 80 条续写，不代表任意中文长句转换。
-- 拼音匹配增加首字母索引，每个搜索分支只检查对应桶；桶内保持原词表顺序，
-  不增加原有搜索宽度或候选数量。既有词条仍在新增词之前，英文仍使用有界前缀索引。
-
-新增 [词库工作流回归](../tests/offline_vocabulary_quality.rs)，覆盖词形、词句并列、
-分隔拼音、声调数字边界、同音选择、空格续写、长草稿尾部补全和模型/本地整句混排；
-插件单元测试还检查新增英文词的唯一性、拼音索引顺序，以及每条中文词条的合法拼写能否到达候选。
-
-复跑时修复了扩词引入的排序回归：`nihao` 的更多拼音歧义拼接和补词分支会把明确的
-本地整句挤出首页。现在只降低非首选的拼音句子备选权重，首选转换和词候选不动；
-本地续写和有效模型续写仍能同时出现在首页，不靠抬高全部本地整句权重挤掉模型结果。
-
-**验证状态：完整 Rust 回归 897 项通过，27 项显式启用测试按预期跳过；严格 Clippy
-和格式检查通过，隔离 IBus 默认/行内两种完整回归均通过。** 原生回归包含 36 组中英
-词句采用/撤回/续写/提交、32 组长草稿和 12 组模型前缀保真流程，不操作桌面会话。
-四组词库/中英补全/长草稿定向测试共 30 项通过。已检查新增词去重、拼音音节数量、
-续写前缀一致性、原 98 条拼音数据顺序，以及旧英文词表 2,995 个非空补全前缀的首词不变。
-静态首词检查只比较词表索引，运行回归另行验证候选混排。
-
-此前的 `no default is configured` 来自受限会话的工具链可见性，不是本机未安装 Rust；
-恢复执行访问后直接使用已有的 stable Rust/Cargo 1.95.0，没有重装或改全局默认版本。
-测试命令补齐与 CI 一致的 `--all-features`。本轮还修正了常量词表测试错误的地址比较，
-将实时桌面状态比较改为固定的就绪/未就绪夹具；没有更改产品的宿主探测逻辑。
-长 `TMPDIR` 曾使测试 Unix socket 路径超限，本次仅为测试进程使用短的私有临时目录，
-复跑方法见 [开发检查说明](../CONTRIBUTING.md#build-and-test)。
-
-复跑入口：
+| English | `hel` | `hello`, `help` | `hello, how are you?` |
+| Chinese Pinyin | `nihao` or `ni hao` | `你好` | `你好，很高兴认识你。` |
+| Japanese romaji | `nihongo` or `niho` | `日本語` | `日本語を勉強しています。` |
+
+The original text remains selectable. Offline sentences are explicitly authored vocabulary entries, not model output. Unknown words, URLs, paths, and identifiers do not receive unrelated sentences to fill the list. Local input remains usable while a model is disabled, absent, waiting, timed out, or returning invalid results.
+
+### English completion
+
+English preserves the entered letters, case, apostrophes, and spaces. Longer known contexts take priority: `how can I ` prefers `help` over an isolated `I → am`, and `I would like to ` can offer `know`, `ask`, or `schedule`. Context affects ranking without copying previously committed text into the draft.
+
+Word and sentence suggestions remain available across spaces, commas, and partial next words. For example, `please send ` offers `please send me` and `please send me the details.`; `please send me the d` can still complete the word or sentence. Straight and curly apostrophes retain their form: `we'` can complete to `we're`, and `we’` to `we’re`. Opening quotes such as `'hel` and `He said 'please sen` can begin completion; Suzaku does not add a closing quote or treat an apostrophe inside an identifier as a new word.
+
+An effective model sentence can also supply its first additional word without another request. From `hello` and `hello sunshine today.`, the list can offer both `hello sunshine` and the sentence. A single next word is labeled `ᵂ`; a longer phrase or a sentence ending in punctuation is `ˢ`. Model-added horizontal whitespace is preserved, including repeated spaces, NBSP, and full-width spaces: `we need ` with `we need  reliable backups.` can yield `we need  reliable`.
+
+Completion does not cross real line or paragraph boundaries, split URLs or hyphenated words, or rewrite protected tokens. `hello123 ` and `example.hello ` are not the context `hello `; `src/(please sen` is not a natural-language phrase opening. A normal `(please sen`, or a phrase beginning after whitespace following a path, can still match. The context window does not use a token that was cut off at its beginning. These are bounded vocabulary and prefix rules, not general grammar checking or forced correction.
+
+### Chinese Pinyin
+
+Known readings support continuous spelling, spaces, apostrophes, case variants, and optional tone digits. For example, `shurufa`, `shu ru fa`, and `shu'ru'fa` can produce `输入法`. Separators must occur at known syllable boundaries: `xi an` and `xi'an` distinguish `西安` from `xian → 先`; deleting arbitrary spaces from `bei j ing` does not create a valid reading.
+
+Partial final syllables can complete known words and sentences: `woxihuanbei → 我喜欢北京`, `zhong w  → 中文`, and `shu ru f  → 输入法`. Trailing reading separators are consumed only when you adopt a conversion. The original remains available, and newlines, quotes, or incorrect separators inside a syllable are not removed to manufacture a match. A trailing apostrophe does not silently complete another syllable; a quote after a complete reading is retained.
+
+After adopting Chinese text, continue with more Pinyin. `发音 ke yi` can offer `发音 可以再示范一下吗？`; after adopting `可以`, adding a space and `zai` can offer `发音 可以 再示范一下吗？`. Entered horizontal whitespace and adopted Han text remain intact, including repeated or full-width spaces. `你好  bei jing` becomes `你好  北京`, and non-Pinyin text such as `ΩΣ` retains its case. Newlines remain boundaries.
+
+Known sentence continuation can follow an incomplete reading, as in `登录失败后可以zaishiyi → 登录失败后可以再试一次。`, even when the matching word is outside the first five conversions. This reuses bounded word completion rather than broadening decoding or generating arbitrary sentences; a result may be on the second page. The independent entries `hai → 还` and `hou → 后` also support continued composition after adopted text. Known homophones, such as `时间` and `世间`, retain their normal choices.
+
+If whole-draft conversion fails, an existing Han or Chinese punctuation boundary can permit local Pinyin conversion after mixed text: `已确认 API。nihao` can offer `已确认 API。你好`. Existing English, digits, symbols, and frozen prefixes remain unchanged. ASCII punctuation or whitespace alone does not trigger automatic language detection or split an unknown token.
+
+Tone digits end correctly before sentence punctuation and closing quotes or brackets: `ni3hao3，shi4jie4！ → 你好，世界！`. Literal numbers such as `3.5`, `3:30`, `3,000`, and `3/4` remain numbers. Use Alt+digit to enter tone numbers because ordinary number keys select candidates.
+
+### Japanese romaji and kana
+
+Japanese supports romaji completion, kana conversion, and a small segmented kanji vocabulary, for example `nihongo wo benkyoushitai → 日本語を勉強したい`. A partial final reading retains recognized earlier text: `watashihanihong → 私は日本語`. After adopting `日本語`, typing `wobenky` can continue as `日本語を勉強`.
+
+An unfinished reading followed by a separator can still complete: `nihong ` offers `日本語` and `日本語を勉強しています。`; undo restores the original reading with its space. Known adopted forms are protected from later readings: adopting `同じ` then typing `kanji` keeps `同じ漢字` as the primary conversion while allowing `同じ感じ`. This protection applies to known vocabulary forms, not arbitrary text segmentation. Newlines remain boundaries, and internal spaces do not join a broken romaji syllable.
+
+In Japanese mode, hiragana can start a draft: `ひかく` can offer `比較` and `比較してから決めたいです。`. Hiragana in English or Chinese, standalone katakana or Han starts, and digits or punctuation on an empty draft pass through. This is not a new JIS kana layout, arbitrary katakana reverse lookup, or full morphological analysis.
+
+## Continue a long draft
+
+Automatic model prediction accepts at most 256 Unicode code points in the full draft. Longer input stops new model requests; shortening it restores eligibility. English and Chinese local completion have separate bounded tail windows:
+
+- English takes at most 256 code points from a complete word boundary. A long draft ending in `please sen` can still offer `please send` and `please send me the details.`.
+- Chinese preserves the preceding Han or Chinese punctuation prefix and converts only a bounded trailing Pinyin segment. Known adopted phrases can continue into known sentences without requiring another Pinyin character. The longest validated sentence context takes priority, including when adoption shortens a draft back below 256 code points.
+- Japanese retains its existing draft limit. Long unconverted continuous Pinyin, URLs, and identifiers are not cut apart to force completion.
+
+The full earlier text is preserved exactly. Local Chinese sentence progress stays inside the existing 256-character window; it does not provide open-ended paragraph generation.
+
+Each text item in the companion protocol is limited to 8,192 UTF-8 bytes, not characters. Long drafts reduce the number of transmitted local candidates rather than truncating a candidate or the original. Above the mirror limit, the native draft remains editable and can be committed in full with physical Enter; the panel mirror hides until the draft becomes short enough. A panel-originated oversized replacement is rejected and leaves the original draft intact. See the [draft limits audit](bug-audit-draft-limits-2026-09-23.md) and [local tail window audit](bug-audit-long-draft-window-2026-09-25.md).
+
+## Candidate display and focus
+
+The current source prefers Suzaku's own candidate panel once it has actually drawn the public draft. While it owns display, Suzaku hides its IBus lookup table and auxiliary preview but keeps the IBus engine running. The system candidate window remains the fallback when the panel is absent, hidden, collapsed, obscured, in settings, or editing a local draft.
+
+Display ownership uses a short lease renewed by a live UI thread. After the last valid renewal, IBus display resumes within about 1.2 seconds without another keypress. The UI heartbeat may be up to 600 ms old, so fallback from a UI stall can approach 1.8 seconds. Hiding or exiting first attempts to release ownership. Ordinary status subscription does not claim display, and a privacy or input-field change cannot inherit old ownership. Both panel and host must support this protocol; visibility still depends on the desktop, particularly under native Wayland.
+
+By default, uncommitted text is shown in the candidate area and companion panel rather than the application's inline preedit buffer. This prevents clients such as Chrome or Qt from committing an old draft when fields change. The auxiliary preview shows at most the final 160 Unicode code points and 48 display columns, counting wide characters as two columns and zero-width characters as zero. These are display limits only; the draft, commit payload, and model budget are separate. Advanced hosts can set `SUZAKU_IBUS_INLINE_PREEDIT=1`, which restores inline display and its client-side commit risk. See the [native popup audit](bug-audit-native-popup-2026-09-23.md) and [cross-application fixes](bug-audit-cross-app-fixes-2026-09-23.md).
+
+Suzaku does not install a new keyboard listener or move another application's focus. Password/PIN fields and fields explicitly marked for digits, numbers, or telephone input bypass the engine, including editing keys, signs, decimal points, phone symbols, and keypad input. Panel injection is rejected there. Fields marked private do not expose drafts or candidates to the companion or request models; a private hint may still allow physical local input. Applications that omit the appropriate purpose or privacy metadata cannot receive those protections automatically.
+
+A new FocusIn creates an empty input session and clears prior draft, adoption undo, and model context even if FocusOut was delayed. Old engine objects cannot edit the new field through late keys, navigation, clicks, reset, disable, or destruction. Destruction of the current object immediately invalidates its target and late model replies. Normal commits within one focus session may still contribute to its bounded model context.
+
+Clearing with Esc/Reset, a successful real language switch, or a successful external commit ends the old operation target. Late panel actions cannot clear or send a later draft, even when intervening snapshots were coalesced. Cancelling only Compose, ordinary deletion, and failed commits do not create that boundary. Repeating the same language, prediction toggle, or tone setting preserves draft and selection; actual tray language changes clear the composition, while the dedicated keyboard language switch preserves it. Configuration conflicts and save failures still report errors.
+
+### Accents and Compose
+
+Linux uses libxkbcommon Compose with the system locale and XCompose table. For example, `caf` followed by a dead acute key and `e` produces `café`; a configured Compose sequence can produce `é` or `½`. English can also start with a Latin character such as `é` or `É`.
+
+While composing, `Compose…` replaces native candidates. Digits and spaces finish the sequence rather than select an old candidate. Esc or Backspace first cancels the unfinished sequence without deleting the draft. An unmatched sequence preserves its final printable character literally. Shift, Caps Lock, and releases do not consume a pending accent; application shortcuts cancel the sequence and pass through. Reset, language/privacy changes, focus changes, and panel replacement clear it.
+
+The host loads the Compose table once; restart the host after changing it. A missing valid table disables this feature. Printable results must fit within 255 UTF-8 bytes, and the system library may impose a smaller limit; results are not truncated or executed as shortcuts. Unfinished sequences are never sent to models. Completed text follows the usual privacy and model-consent rules.
+
+## Type through the mirrored screen keyboard
+
+The panel retains fast local edits while allowing only one native replacement request at a time. It sends accumulated follow-up text only after both a success acknowledgment and its matching draft snapshot arrive, in either order. Candidate adoption, selection, commit, clear, and tool insertion use the confirmed resulting draft in the same way. After a confirmed commit or clear, follow-up typing starts from an empty draft.
+
+Screen Backspace and Space use host semantics. Backspace first cancels Compose, then undoes a just-adopted candidate, then deletes a Unicode character; it does not guess that adopted `hello` should become `hell`. Space adopts only an explicitly selected candidate and never commits. These operations return an authoritative draft before later text continues.
+
+The queue holds at most 64 operations and 8,192 bytes of unsent text. Further events report the limit while retaining the old queue. While a semantic Backspace or Space awaits confirmation, old candidates may remain gray and disabled to avoid keyboard layout jumps. Ordinary unconfirmed text does not expose old candidates. A weight-only refresh does not cancel a held stable letter key; host, field, language, or privacy changes cancel old presses and queued input.
+
+Timeout, rejection, disconnection, or a physical-keyboard conflict stops the queue without replay or automatic overwrite. Click the panel's draft field to recover retained text into the independent editor; recovery itself does not commit. Disconnected recovery includes the last confirmed public prefix for the same field and unsent literal text. Unconfirmed semantic operations are not replayed during recovery. If physical input changes the selected candidate while adoption is pending, an old queued Space stops rather than adopting the new row.
+
+An unsupported older host rejects semantic operations instead of guessing an equivalent whole-draft replacement. A semantic operation may already have succeeded even if its result exceeds the 8,192-byte mirror limit and only a hidden snapshot can be returned. The queue then stops; use physical Backspace to shorten the native draft. Missing confirmation does not prove an action was unapplied. Check the application before manually retrying. Draft recovery is in memory only and does not survive a crash.
+
+An automatically opened panel does not collapse merely because deletion or commit briefly produces an empty snapshot when more keyboard text is queued. With no follow-up draft, normal hiding still applies. Manual hide, privacy, focus, and disconnection rules remain in force. See the [native actions audit](bug-audit-native-actions-2026-09-23.md).
+
+## Send from the independent panel
+
+Outside native mirroring, the panel sends the candidate text it actually displays, not another engine's candidate or accumulated history. It clears the draft and records local context only after delivery is acknowledged. A rejection or lost acknowledgment preserves the draft without retrying. Check the application before a manual retry, because a missing acknowledgment does not prove nondelivery.
+
+The panel cannot send to itself or to a field declared private. A change to privacy or numeric bypass policy invalidates an old send even if the field later becomes ordinary again; sending requires a new explicit action. Late updates from another engine cannot modify the current field. Panel candidate shortcuts adopt full text into the draft, while its draft editor and settings search continue to treat digits as text. See [independent panel keyboard controls](shortcuts.md#independent-panel-candidates).
+
+## Learn and clear candidate preferences
+
+<a id="偏好频率缓存"></a>
+<a id="偏好文件持久化088"></a>
+
+The Linux native host learns bounded preferences from explicit choices that survive into a confirmed commit. It reorders candidates already returned by the vocabulary or model; it does not create new words, edit the bundled vocabulary, or import a personal dictionary. The independent panel and other hosts do not automatically use the IBus preference policy.
+
+A preference key combines language, the complete normalized spelling, and candidate text in a salted fingerprint. Different spellings and contexts do not automatically share learning. The cache holds at most 2,048 entries; spellings or candidates above 1,024 UTF-8 bytes are excluded. Each confirmed choice adds one effective use, capped at eight, with a 24-hour half-life and at most 24 ranking points. Sorting happens before displayed weights are clamped to 0–100; weights remain scores rather than probabilities.
+
+English retains the original first; a preferred word may become its first completion. Chinese homophone preferences can become the primary conversion. Sentence preferences do not displace word anchors or first-page quotas. Async responses preserve anchors and explicit selection; refresh alone never learns.
+
+Numbers, Shift+Enter, selected-candidate Space, and panel adoption stage feedback only. Final Enter or click learns only choices still present in the committed text. Immediate undo, Escape, editing away a chosen ending, clearing, field changes, and language/model-identity/privacy changes discard obsolete feedback. Browsing and an unselected default commit do not reinforce themselves. A draft stages at most 32 adoptions; the shared engine can roll back feedback for its latest 64 commits in the same context through internal undo. It does not intercept the application's Ctrl+Z or retract an IBus commit.
+
+### Choose file or memory storage
+
+Current Linux hosts default to local persistence. Startup restores preferences before accepting input; after a confirmed commit, one background writer merges the newest snapshot. The input thread does no disk I/O. The tray reports local persistence, memory-only mode, saving, clearing, file errors, and the entry count.
+
+The normal path is `$XDG_STATE_HOME/suzaku-ime/preferences-v1.json`, falling back to `$HOME/.local/state/suzaku-ime/preferences-v1.json`. With an absolute `SUZAKU_IME_CONFIG`, storage instead uses `candidate-preferences/preferences-v1.json` under that configuration's parent; it does not fall back to personal state. Start the host with `SUZAKU_PREFERENCE_MODE=memory` to disable file reads and writes. This leaves an existing file in place, and the clear action explicitly reports memory-only scope. Default or `disk` mode includes the file when clearing. The legacy `SUZAKU_NATIVE_SYNC_QA=1` fixture selects memory mode unless explicitly overridden with `disk`.
+
+The v1 file is limited to 2,048 entries and 512 KiB. It stores HMAC-SHA256-128 fingerprints, effective frequencies, save time, and a random 32-byte fingerprint key. It omits raw text, drafts, pending choices, and undo history. Because the key is in the same file, fingerprints are not encryption or anonymization: a reader can guess common inputs. Treat the file as sensitive local data; it is excluded from automatic backup and export.
+
+Time while the host is stopped counts toward decay; a backward system clock does not increase frequencies. Invalid versions, fields, algorithms, duplicate fingerprints, frequencies, and oversized files are rejected as a whole. A restore taking more than 500 ms, or an unsafe or damaged file, leaves basic memory input available and reports an error. A late restore cannot overwrite new input or learning. Old undo credentials cannot mutate a newly restored cache.
+
+Linux storage requires an absolute path, owned private directories, and a single-link regular file. Directories are created with mode `0700`, files with `0600`. Visible symbolic links, hard links, FIFOs, public permissions, and concurrent writers are rejected. Writes use a nonwaiting exclusive lock, private temporary files, file synchronization, atomic replacement, and parent-directory synchronization. Detected external edits and damaged documents are preserved rather than overwritten. This protects cooperating writers; it does not defend against malicious directory replacement by the same user.
+
+Only one operation runs at a time, with one latest save and one priority clear queued. Privacy fields neither read nor learn preferences and cancel unpublished ordinary saves. An explicit global clear remains available in a private field using only an empty snapshot. Normal shutdown has a bounded flush; forced exit, OOM, or a stalled filesystem can lose the latest unconfirmed save.
+
+Interrupted saves can leave a `.suzaku-preferences-<pid>-<sequence>.tmp` file. The next file-mode startup or explicit clear safely reclaims this dedicated namespace under the exclusive lock; it never restores an incomplete snapshot or touches general settings/backup temporary files. It validates ownership, privacy, file type, and link count, scans at most 128 entries, and reclaims at most 64. Unsafe entries or exceeded bounds fail before deletion; cleanup is not recursive.
+
+### Clear preferences and confirm completion
+
+Use the tray's clear action, or query and clear through the installed CLI:
+
+```sh
+suzaku-tool preferences status
+suzaku-tool preferences clear
+```
+
+`status` returns counts and storage state, not text or fingerprints. Clearing discards pending feedback while preserving the current selection, Compose sequence, and one-step adoption undo; the next candidate rebuild uses the base order. New confirmed choices can learn again afterward.
+
+File clearing succeeds only after the empty snapshot is accepted, the exact file is deleted, and the parent directory is synchronized. An obsolete save, including an old empty snapshot at the same revision, cannot recreate the file. Explicitly clearing a damaged document is allowed only after private-file and lock validation; permission errors, external conflicts, or another writer still fail. Deletion is not secure erasure of storage media or backups.
+
+The host first acknowledges acceptance, not completion. The client queries the same host instance and operation ID within one 700 ms budget and never resends the clear. A timeout or disconnect is **unconfirmed**; an already accepted deletion may finish afterward. Refresh tray status to reconcile that same operation. A restarted host, another clear, or missing/invalid status cannot impersonate its success. Refreshing runs in the background on demand, coalesces requests, and does not continuously poll. Repeat clearing is disabled while a known clear is pending; new learning restores the current cache status.
+
+The [persistence integration tests](../tests/preference_persistence.rs) and [private-host workflows](../scripts/test-preference-host.py) cover storage, decay, restart, failure, clearing, and responsiveness. Earlier memory-only records remain in the [Chinese migration reference](zh-CN/ibus-candidates.md#偏好频率缓存); they do not describe the current disk default.
+
+## Maintain the bundled vocabulary
+
+<a id="词库数据与实现分层"></a>
+<a id="模型不可用时的本地兜底词库"></a>
+
+English, Chinese, and Japanese words and authored continuations live in versioned JSON under [data/lexicons](../data/lexicons/README.md). The [data interface](../src/lexicon.rs) is independent of language plugins, hosts, panels, and models. Language implementations own decoding, case/whitespace fidelity, indexing, and ranking. English uses ordered additive layers; Chinese data declares word/sentence types and required syllable boundaries.
+
+Resources are compiled into the program, validated and cached on first use of a language, and require a rebuild and reinstall after modification. There is no runtime vocabulary import, hot reload, corpus download, or reading of personal input history. Authored fallback phrases remain available before and after model failure. Search width, candidate counts, the 256-character local window, and the 6,144-entry English index budget remain bounded. Vocabulary coverage is not a general language accuracy score.
+
+Representative offline tasks include `please acknowledge rece`, `the battery needs rech`, `hui yi ji yao`, `chong dian bao`, `please save a co`, `bei yong yao shi`, and `xu jie tu shu`. A phrase about an account, verification code, delivery, or library service is preset text; it does not read credentials, track a delivery, or perform an online transaction.
+
+## Validation and historical evidence
+
+The private IBus gate checks candidate types, paging, adoption/undo/continuation, complete commits, long drafts, modifiers, Compose, focus, privacy, model failures, and host restart. The UI gate checks independent-panel delivery acknowledgment and draft retention. Tests use isolated configuration, synthetic text, and fixed local test services, not personal input or a real model.
 
 ```sh
 cargo fmt --all -- --check
@@ -754,269 +223,17 @@ cargo test --locked --all-features -- --test-threads=1
 cargo clippy --locked --all-features --all-targets -- -D warnings
 bash scripts/test-linux-ci.sh ibus
 SUZAKU_IBUS_INLINE_PREEDIT=1 bash scripts/test-linux-ci.sh ibus
+bash scripts/test-linux-ci.sh ui
+bash scripts/test-linux-apps.sh vocabulary
 ```
 
-独立性能基准、GUI、实际安装和真实模型语义质量不在此次复跑范围。此扩充没有新增
-个人词库、自动学习或词库导入设置；随程序构建分发，**源码发布不会更新已安装程序；0.6.8 不包含这次改动**。
+Use the resource limits and private-session requirements in [Contributing](../CONTRIBUTING.md#build-and-test). These gates do not establish arbitrary application, desktop, native Wayland, independent performance, or model semantic quality. See the [GTK audit](bug-audit-gtk-apps-2026-09-23.md), [Chrome and Qt audit](bug-audit-cross-apps-2026-09-23.md), [English next-word audit](bug-audit-english-next-word-2026-09-24.md), [literal boundary audit](bug-audit-chinese-literal-boundaries-2026-09-24.md), and [known limitations](known-limitations.md).
 
-### 长草稿限制
+<a id="中英日常写作词库"></a>
+<a id="中英词库扩充0692026-09-27"></a>
+<a id="本机实装词库验收"></a>
+<a id="数字生活兜底词库未发布2026-10-02"></a>
+<a id="居家生活兜底词库未发布2026-10-02"></a>
+<a id="日常办事兜底词库未发布2026-10-02"></a>
 
-自动**模型**联想仍最多处理 256 个 Unicode 码点，超过后不发送新请求；删短后可恢复。
-0.6.9 把中英本地补全与这个模型上限分开：英文在完整词边界取
-末尾至多 256 码点；中文保留已有汉字/中文标点前缀，只转换后面的有限拼音片段。
-例如长篇英文后的 `please sen` 仍可补成 `please send` / `please send me the details.`，
-长汉字草稿后仍可接 `ni hao`，数字采用、立即退格还原和空格续写不提交。
-前文逐字保留，不切开超长连续拼音、URL 或标识符强行补全；日文保持原来的上限。
-中文 IBus 候选预览会省略相同长前缀、显示末尾差异，提交仍使用完整正文。
-
-0.7.0 的 N54 修复补齐选词后的间隙：长中文稿采用「你好」「会议」等已知
-词组之后，不必再输入新的拼音，仍能选择明确的本地整句；新输入的空格完整保留。
-局部窗口优先最长的已有搭配，不把「我想学习中文」降成只按「中文」续句；不是任意
-长中文段落生成。详见 [选词后续句回归](bug-audit-adopted-continuation-2026-09-27.md)。
-同版 N55 将这条匹配规则用于普通混排路径：拼音采用为汉字后，即使草稿
-缩短到 256 码点以内，带前文的明确续句也不会消失；标点删掉后可重新选择续句。
-模型仍只按完整草稿长度启停。见 [跨长度边界回归](bug-audit-continuation-threshold-2026-09-27.md)。
-
-伴随面板的单项文本上限仍是 8192 个 UTF-8 字节（不是字符数）。长稿会按消息容量
-减少本地候选数量，始终保留完整原文，不截断某个候选来凑空间。原生草稿超限时
-会隐藏面板镜像，但不会截断或自动提交，仍可继续编辑原生草稿并按 Enter 完整提交；
-默认候选区仍显示末尾预览，删短后恢复面板镜像。面板发起的超长替换则直接拒绝，保留原稿。
-详见 [原有长草稿边界](bug-audit-draft-limits-2026-09-23.md)及
-[本地末尾窗口回归](bug-audit-long-draft-window-2026-09-25.md)。新能力纳入 0.6.9，不在 0.6.8 中。
-
-0.6.8 的 N53 修复了上限以内的拼音搜索提前结束：已有约 128 个汉字后继续输入
-`nihao`，精确的「你好」转换不再消失或被较长猜测抢占首选。256 码点上限、原文
-候选和搜索宽度在当时未变。当前开发版在引擎外层增加上述局部窗口，底层拼音搜索
-仍有界；超长未转换连续拼音仍需删短后恢复。详见当时的
-[长草稿拼音续写回归](bug-audit-long-pinyin-continuation-2026-09-25.md)。
-
-### 英文补全质量回归（0.5.6）
-
-优先使用匹配更长上下文的明确搭配，而不是只看最后一个词。例如 `how can I ` 优先补 `help`，
-不会被孤立的 `I → am` 抢位；`I would like to ` 优先 `know` / `ask` / `schedule`，
-`we need to t` 优先 `test`，不套用泛化的 `to → the`。同样长的搭配仍保留自己的顺序和备选。
-前文只参与排序，替换文本不重复已提交内容。单独输入 `can` 时仍保留 `can't` 等词尾补全。
-
-补充了缩写、请求、回复和开发协作的常用短句，例如 `I’m w` → `I’m working` / `I’m working on it.`，
-`could you sh` → `could you share` / `could you share the link?`，以及 review changes、run tests、
-fix the bug 等搭配。这些是项目编写的有限离线词句，不是模型训练、自动学习或完整语法理解。
-
-若英文模型仅返回 `please reconsider the proposal.` 这样的长句，而当前输入为 `please rec`，
-会额外提取已经出现在句子中的 `please reconsider` 作为词候选，原句仍可单独选择。
-空格后的下一个词也适用；不改写输入前缀、不把 URL、路径或连字符表达式拆成假词。
-提取项保留 AI 来源、去重后参与原有混排；若与离线词相同，仍保留本地来源和固定位置。
-数字采用、立即退格撤回、空格继续写和 Enter 提交的边界不变。
-
-固定样例位于 [english_completion_quality.rs](../tests/english_completion_quality.rs)：
-
-| 同一组 40 条项目编写的写作场景 | 本轮修改前 | 本轮修改后 |
-| --- | --- | --- |
-| 目标词出现在首页前三个非原文词候选中 | 15 / 40 | 40 / 40 |
-| 目标短句出现在首页六项中 | 13 / 40 | 40 / 40 |
-
-这是针对明确场景的回归集，词句与测试均由项目编写，**不是独立语料测评或通用英文准确率**。
-模型链路用隔离模拟服务验证，不代表任意真实模型的语言质量。另有原文、代码/URL、结束标点、
-候选去重、模型词句拆分和提交上下文隔离测试；实际 IBus 测试覆盖数字采用、撤回、续写与独立提交。
-以上改进已纳入 0.5.6 源码，0.5.5 安装包不包含。
-
-## 上下标和排序
-
-例如 `hello ᵂ₉₂`、`hello world again ˢᴬᴵ₈₅`：
-
-- `ᵂ`：词补全；`ˢ`：短语/句子；`ᴿ`：原文。
-- `ᴬᴵ`：由模型新增的候选。本地候选与模型重复时只调整权重，不改写本地来源。
-- 下标 `₀`–`₁₀₀`：排序权重，**不是正确率、置信概率或持久化学习统计**。
-- 行号 `¹`–`⁶`：当前页的选择编号，与右侧权重无关。
-
-0.6.3 把行号与候选正文放在同一可点击行，另一个系统标签列传空字符串，避免
-IBus 1.5.29 点击独立序号列时传回错误索引。点上标或正文都提交对应候选；实体
-数字键仍只采用、保持续写。见 [序号点击兼容修复](bug-audit-ordinal-click-2026-09-23.md)。
-这是 Suzaku 的显示层兼容处理，不是修改系统 IBus 或改变候选数据；旧安装需升级才生效。
-
-无法可靠分类的日文未完成读音仅显示权重，不把半截假名标成句子。
-
-候选最多 12 个，每页 6 行。英文原文与最佳本地词补全、中文/日文首个本地转换保持固定，
-以免模型返回后 Space/Tab 的目标变化。其余项按有界权重排序；首页在可用时预留两项词和
-两项句子的位置，因此类型覆盖与固定首项优先于全列表严格降序。无法满足配额时不填假项。
-开始选择后锁定列表，直到下一次编辑；旧请求不能覆盖新输入。
-
-候选正文预览（含类型/权重标记，不含行首编号）最多 42 个 Unicode 码点，超长句加
-省略号；系统显示行另加一个上标编号和一个空格。提交使用独立的完整原文，
-不会提交行号、上下标、省略号或 AI 标记。伴随面板也继续接收完整文本和选择索引，
-新类型/来源/权重字段是协议 v1 的可选扩展，旧帧仍可解析。
-连续提交时也逐次使用候选原文，不从累计上下文裁剪；候选自带的前导、末尾和全角空格
-都不会因此丢失。Space 是当前草稿中的分隔空格，不再触发提交。
-0.6.0 也让模型上下文按这些候选提交载荷原样累积：例如 `foo`、`bar`
-两次提交记录 `foobar`，已有空格不再多加一次；仍只向模型提供当前字段最近 160 字符。
-独立编辑面板的自动分隔规则不变，见 [原生提交上下文审计](bug-audit-commit-context-2026-09-23.md)。
-
-英文长草稿优先省略与当前预编辑相同的前缀，让候选末词和新续写能看清，例如几行很长的
-`For the next release ... docu` 不再都截成相同的开头。省略只发生在预览；模型若改写了开头，
-仍显示不同的开头，不把差异藏起来。IBus 与伴随协议使用同一预览规则，原文载荷完全不变。
-
-使用 Unicode 上下标，而非依赖自定义字体大小或 HTML 标记。
-[IBus 标准文本属性](https://github.com/ibus/ibus/blob/main/src/ibusattribute.h)
-不提供任意垂直偏移属性；具体字形、字号和候选窗外观仍由桌面 IBus 面板及系统字体决定。
-
-## 键盘
-
-| 操作 | 效果 |
-| --- | --- |
-| Tab / Shift+Tab、方向键 | 下一项 / 上一项 |
-| PageDown / PageUp | 下一页 / 上一页，每页 6 项 |
-| 1–6（已有草稿） | 三种语言均采用当前页对应候选，完整文本留在草稿中继续联想，不上屏 |
-| 0–9 / 小键盘数字（空草稿） | 直接交给应用，不启动候选；可直接输入 `2026`、`12.5` |
-| Alt+0–9 | 输入普通数字，不选择候选；保留 Shift+数字原有的 `! @ #` 等键盘布局符号 |
-| Space / Shift+Space | 已显式选中候选时采用该候选，再加分隔空格；否则仅插入分隔空格，继续连写 |
-| Shift+Enter（含小键盘 Enter） | 将当前候选放回预编辑，不上屏、不加空格；词与完整 AI 句子均可继续编辑 |
-| 补全后立即 Backspace | 撤回刚才的补全，恢复原拼写；普通输入或再次选择候选后恢复逐字符退格 |
-| 英文草稿中 Ctrl+Backspace | 删除末尾按空白分隔的一个词及其后空格；缩写、附着标点和 Unicode 字符一起删除，不动应用内已提交的文字 |
-| Enter（含小键盘 Enter）/ 左键点击候选 | 提交所选项并结束本次草稿，不额外添加空格 |
-| 标点 | 保留在当前草稿中，不自动提交 |
-| Esc | 清空本次预编辑和候选；有未完成的 Compose 组合时先仅取消组合 |
-
-这是连续写作输入模式：空格、数字选词和标点都不是提交边界。例如英文输入 `please`，Space，再输入 `sen`，会保留 `please sen` 并给出
-`please send` 和短句。日文分隔空格不进入转换后的日文，但完整罗马音原文仍可选择。
-输入 `hel` 后按 `2` 采用 `hello`，Space 后接 `world!`，整个 `hello world!` 始终可编辑，
-直到 Enter 或左键点击候选才一次性上屏。Tab 选中 `hello` 后直接 Space 同样得到 `hello `。
-这些续写操作不会生成应用提交事件、不会加入已提交上下文，也不会带入候选展示标记。
-0.5.9 修复了数字选回原文时的选择同步：即使草稿文字没变，系统候选栏和
-伴随面板也会同步显示原文为选中项，避免仍高亮其他词、回车却提交原文的不一致。
-候选不重排，不改变续写或撤回规则；见 [原文候选选择审计](bug-audit-literal-selection-2026-09-23.md)。
-开发版对已经接受的纯空格草稿保留字面候选：Enter 或候选左键点击会精确提交这些空格并清稿，
-包括屏幕键盘输入和英文删词后只剩空格的情况。纯空白不触发模型请求；空草稿上的实体 Space
-仍直接交给应用，不改变数字/密码字段的直通策略。
-有候选时，主键区没有对应行的数字键不插入数字（包括当前六行布局未使用的 `0/7/8/9`）；
-没有草稿时数字直接交给应用，不作为草稿起笔，小键盘数字同样按字面输入。
-已有草稿中需要输入版本号、标识符内的数字时使用 Alt+数字或小键盘；若想从空草稿起笔
-并将数字保留为可编辑草稿，可显式使用 Alt+数字。不修改系统布局、Caps Lock 或应用快捷键。
-仅保留一步临时撤回内容；清空、切换语言、切换隐私状态和失去焦点都会清除它，不写入磁盘。
-除明确保留的 Alt+数字外，AltGr、Ctrl/Alt 组合应用快捷键不作为选词键。Super/Meta/Hyper 及桌面传入的 Mod4
-组合键直接交还应用，不改写、翻页或提交当前候选；Caps Lock、Num Lock 不阻断普通输入。
-原生候选只接受不带应用快捷键修饰的左键点击；右键、中键、滚轮和按键释放事件不会提交。
-密码/PIN，以及应用明确标记为数字、数值或电话用途的输入框，直接绕过引擎，
-包括普通数字、正负号、小数点、电话符号、小键盘与编辑按键；也拒绝面板注入。
-未正确标记用途的输入框仍按普通文本处理。
-隐私字段不请求模型，也不向伴随面板暴露候选。
-
-Ctrl+Backspace 只在已有英文预编辑时由 Suzaku 处理；空草稿、中日文模式、密码字段以及
-带 Shift/Alt/AltGr/Super 的其他组合仍交还应用。它是删词，不是补全撤回；不会恢复已清掉的旧拼写。
-
-0.6.0 保留重复设置同一输入语言时的草稿、补全撤回和未完成重音组合；
-同语别名也不视为切换。重复设置当前联想开关或 Tone 不重建候选，不解除已经选中的
-本地/模型候选，因此后续 Space 仍沿已选项续写。真正语言切换仍清稿，显式重载仍生效；
-同值设置遇到配置冲突或保存失败也会报错。见 [同值设置审计](bug-audit-noop-controls-2026-09-23.md)。
-
-0.6.1 在真正切换输入语言成功后，也使旧的输入目标失效：即使快速切走再
-切回、面板只看到最终相同语言/拼写的快照，也不会继续旧发送或未完成的按压。
-读取配置时切到其他语言同样适用；同语别名、只换模型的重载、保存/读取失败都不视为
-成功的语言切换。新一轮明确输入仍正常，见 [语言目标审计](bug-audit-language-target-2026-09-23.md)。
-
-0.6.1 的 Esc 整段取消和当前输入对象 Reset 也使旧目标失效，防止在途发送
-上屏并清掉后来重新输入的草稿；即使中间空快照被合并，也不会恢复旧键盘缓冲或按压。
-仅取消 Compose、普通退格、空草稿 Esc 和面板清空/提交后的连续输入行为不变；取消
-未提交草稿不会清除同一字段已提交的联想历史。见 [取消输入审计](bug-audit-cancel-target-2026-09-23.md)。
-
-0.6.1 在实体 Enter/小键盘 Enter、IBus 原生候选条点击或独立面板字面
-发送成功后，也结束旧操作目标，防止旧的排队发送干扰下一段输入。伴随面板带版本的
-提交继续保留确认后的快速续写；Space、数字采用、Shift+Enter 及未成功的提交不结束
-目标。此处不清除同框已提交的候选联想历史，见 [外部提交审计](bug-audit-commit-target-2026-09-23.md)。
-
-新的 FocusIn 会建立空白输入会话，清除之前的预编辑、补全撤回和模型上下文，即使旧
-FocusOut 尚未到达。未获焦的引擎对象不能通过迟到按键、翻页或选词改变当前输入框；
-旧对象的 Reset/Disable/FocusOut 也只清理自身。当前输入框内连续提交的上下文仍可用于联想。
-0.6.0 也处理未先失焦的对象销毁：立即撤销当前输入目标、清理候选并通知
-伴随面板，迟到模型结果不会让旧候选重新出现；已失焦旧对象的销毁不干扰新输入框。
-见 [输入引擎销毁审计](bug-audit-engine-destruction-2026-09-23.md)。
-
-### 重音字母与 Compose（0.5.6）
-
-Linux IBus 现在使用 [libxkbcommon Compose](https://xkbcommon.org/doc/current/group__compose.html)
-完成重音键和 Compose 序列，再将结果追加到当前草稿，例如 `caf` + `dead_acute` + `e` → `café`，
-Compose + `'` + `e` → `é`，Compose + `1` + `2` → `½`。这里的 Compose 指键盘布局配置的
-组合键，不是同时按下这些字符。英文模式也允许直接用 `é`、`É` 等拉丁字母起笔。
-
-组合过程中显示 `Compose…`，临时隐藏原生候选；数字和空格先用于完成组合，不选择旧候选。
-组合完成后仍然可继续打字、空格、退格，只有 Enter 或点击候选才提交。
-Esc / Backspace 先取消未完成的组合而不删除原草稿；不匹配序列的最后一个可打印字符按字面保留，
-不会意外变成数字选词。Shift、Caps Lock 和按键释放不会吃掉正在组合的重音；应用快捷键取消组合后交还应用。
-重置、语言/隐私切换、失焦或新的 FocusIn、面板替换草稿都会清除未完成序列，不带入下一个输入框。
-
-组合表按系统语言环境及 XCompose 配置加载，宿主进程中只读取一次；修改组合表后需重启宿主。
-不修改系统键盘布局、Caps Lock 或其他应用设置。未完成的按键序列不传给模型；组合后的草稿仍遵循原有
-模型授权和隐私规则。缺少有效组合表时此能力不可用；仅支持最长 255 个 UTF-8 字节的可打印结果
-（系统库可能有更小的限制），
-不截断、不当成快捷键执行。未被组合表接受的序列仍按上述规则保留最后一个可打印字符。
-0.5.6 源码包含此修复，0.5.5 不包含；任意桌面/布局仍需实际验证。
-
-## 原生镜像的屏幕键盘
-
-快速连续点击会先保留完整的本地草稿，同一时刻只发送一个替换请求。收到成功确认与
-对应的新草稿快照后，才发送积累的后续编辑；确认和快照乱序到达也不会吞掉后一个字符。
-普通文字仍合并发送；开发版屏幕退格/空格使用宿主语义，不把已采用的 `hello` 猜删为
-`hell`，也不忽略已经主动选择的候选。退格先取消未完成的 Compose，再撤回刚选的词，
-最后才逐 Unicode 字符删除；空格只在有主动选择时采用候选，仍不提交正文。
-语义操作由同一连接确认并返回完整权威草稿，随后文字才基于这个结果续写。
-等待期间最多保留 64 个操作、8192 字节未发送文字；新事件超限会明确提示，不丢旧队列。
-纯退格/空格等待期间保留原候选作为灰色、不可操作的占位，避免底部键盘先收缩再回弹；
-拿到权威结果后才更新候选。普通未确认文字仍不显示旧候选。
-已经开始的普通文字编辑中的退格仍可合并；尚未确认的选词、工具插入及语义操作必须
-等对应结果，不能根据旧画面猜测原拼写。相同输入框内只更新候选权重，不会取消按住的稳定字母键；
-切换输入框、语言、宿主或隐私状态则取消旧按压和待发送内容，不跨输入框回放。
-
-请求超时、被拒绝或物理键盘改写草稿时，不自动重发，也不覆盖新输入。
-可点击面板输入框，把保留的键盘草稿取回独立编辑；取回本身不上屏。
-连接断开后立即取回，也保留同一输入框最后确认的公开草稿前缀及未发送文字，
-不要求先重连。选择确认期间若实体按键已切换到另一候选，旧的排队空格停下，
-不会替你采用新的一行。
-无法确认的语义操作不会在恢复时重做，只保留字面文字，并提示检查原输入框。
-旧宿主不支持新的语义请求时会拒绝，不退回可能误删的整稿替换；面板和宿主需一起更新。
-语义空格或撤回若把原生草稿带到超过 8192 字节的镜像上限，可能已经编辑但只能返回
-隐藏快照，面板将停队而不是自动重发。可用实体退格缩短原生草稿后恢复镜像；不确认
-不能当成“尚未应用”。该限制不扩大实体输入的草稿预算。
-确认期间候选与清空/提交动作暂缓，避免把未确认文本误作已发送。请先检查目标应用，
-因为确认丢失不代表文本一定没有送达。草稿仅在内存中，不提供崩溃恢复。
-
-0.5.9 将这个保护扩展到候选采用、选择切换、提交与清空：成功确认先于新
-快照到达时，后续屏幕键盘输入按操作后的草稿继续，拿到对应的新版本后才发送。
-成功提交/清空后的下一笔从空草稿开始，不再接上旧原文；不会自动重试已完成的动作。
-
-删除最后一个字符或提交后马上继续键入时，自动唤出的面板不会仅因中间空快照而收起。
-真正没有后续草稿时仍正常隐藏；手动隐藏、隐私、失焦和断连规则不变。
-见 [原生候选操作与连续输入审计](bug-audit-native-actions-2026-09-23.md)。
-
-## 独立面板的发送确认
-
-未处于原生候选镜像时，面板发送自己展示的候选文本，不替换成进程内另一引擎的候选，
-也不发送累计历史。确认送达后才清空当前草稿并记入本地上下文，下一次输入从空草稿开始。
-发送被拒绝或确认连接中断时保留草稿，不记作成功提交、不自动重发；确认丢失并不能证明
-应用没有收到内容，因此手动重试前应先检查目标应用。
-0.6.1 也拒绝独立面板向声明 PRIVATE 的字段发送文本；字段仍可用实体键盘
-进行本地候选输入。隐私/数字等直通策略变化会使已经接入的旧发送失效，即使随后又回到
-普通模式也不会恢复旧请求；需要重新明确发送。普通提示或同策略更新不打断草稿，
-旧引擎的迟到更新不影响当前字段，见 [输入类型边界审计](bug-audit-content-type-2026-09-23.md)。
-面板候选区的数字快捷键也只把完整候选带回草稿，Space 用于续写，Enter/点击发送。
-独立草稿文本框和设置搜索框仍按文本编辑器处理数字，不把编辑动作解释为输入模式切换。
-
-## 验证范围
-
-运行 `bash scripts/test-linux-ci.sh ibus`，在独立 D-Bus/IBus 会话中验证三语候选、
-上下标/字体回退、6 项翻页、中日文末词补全、连续输入、预编辑补全/撤回、数字与 Alt 快捷键、长句完整提交、异步选择锁定、
-隐私边界、连续提交的空白保真和宿主重启。独立引擎对象还覆盖乱序焦点通知、迟到按键/
-翻页/点击、跨输入框模型上下文隔离、两页的鼠标按键和桌面快捷键兼容性。
-模型请求还验证：数字选词、连续空格和标点始终属于完整的 `raw_composition`，
-只有显式提交后才进入下一次请求的 `committed_context`。
-`bash scripts/test-linux-ci.sh ui` 另验证独立面板
-词/句发送的确认门槛、准确载荷，以及拒绝或确认丢失时的草稿保留。
-IBus 测试还覆盖托盘控制器的三语激活/输入/释放、重复操作和清理时恢复；测试只允许在
-私有会话中执行。错误配置（含 FIFO 和指向 FIFO 的链接）重载后仍必须能继续编辑并提交。
-模型路径使用固定本地测试服务，不上传真实输入，也不加载实际模型。
-不同桌面外观和实际模型联想质量仍需对应环境实测。
-英语额外验证逐词续写时首页同时保留词/句候选、长候选的可区分预览和完整发送，以及
-Ctrl+Backspace 对当前草稿的边界、Unicode/空格处理和应用快捷键兼容性。
-
-实际应用检查另见 [GTK 审计](bug-audit-gtk-apps-2026-09-23.md) 和
-[Chrome/Qt 审计](bug-audit-cross-apps-2026-09-23.md)。后续
-[跨应用修复](bug-audit-cross-app-fixes-2026-09-23.md) 已将默认草稿移出应用缓存，并使空
-草稿数字直接交还应用，修复切框落字和小数吞键。用途缺失仍不能当作隐私保护通过，
-敏感输入应切换到可信输入法；也不代表所有应用、后端已全面验收。
+The full [Chinese migration reference](zh-CN/ibus-candidates.md) preserves dated vocabulary inventories, failures, reruns, and installation observations. Specific records include [daily writing expansion](zh-CN/ibus-candidates.md#中英日常写作词库), [0.6.9 expansion](zh-CN/ibus-candidates.md#中英词库扩充0692026-09-27), [the local installation audit](zh-CN/ibus-candidates.md#本机实装词库验收), and the [digital](zh-CN/ibus-candidates.md#数字生活兜底词库未发布2026-10-02), [home](zh-CN/ibus-candidates.md#居家生活兜底词库未发布2026-10-02), and [errands](zh-CN/ibus-candidates.md#日常办事兜底词库未发布2026-10-02) batches. Their counts and installation claims apply to those dated runs. Release scope is recorded separately in the [0.7.3](releases/0.7.3.md), [0.7.4](releases/0.7.4.md), and later [release notes](releases/README.md).

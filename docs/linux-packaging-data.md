@@ -1,241 +1,247 @@
-# Linux 打包与数据管理
+# Linux packaging and data management
 
-这一版以 Linux / IBus 为核心。macOS 和 Windows 的原有构建入口保留；
-`.deb` 只针对构建它的 Debian/Ubuntu 系列及相容 ABI，压缩包也不是静态万能包。
-Fcitx 目前仍不是完整的原生输入法后端。
-当前验证基线是 Ubuntu 24.04 / amd64 / IBus，面板走 X11 或 GNOME 下的 XWayland。
-其他发行版、ARM64 和完整原生 Wayland 会话尚不能视为通过同一安装验收。
+English source · [简体中文参考](zh-CN/linux-packaging-data.md)
 
-## 从 0.8.0 开始的发布要求
+Use this guide to build a Linux distribution, install or register Suzaku, manage local
+data and understand release acceptance. The published download is
+[0.10.6 / build 56](releases/0.10.6.md), a **Linux Alpha prerelease** for **Ubuntu 24.04
+amd64, glibc 2.39 and IBus**, with the panel on X11 or GNOME/XWayland. Source
+0.10.8 / build 58 does not establish another published package.
 
-从 **0.8.0（含）**起，每次**明确选定的对外 GitHub Release**都必须附上通过验收的 Linux
-`.deb`、二进制 `.tar.gz` 和各自的 SHA-256 校验文件，四个资产齐全，并提供安装/升级说明及已知限制。
-提交、推送、源码标签或版本号本身不等于对外 Release；会过期的 CI artifact 也不算已发布下载。
-**发布节奏与保留规则更新（2026-10-25）：**不再要求每个源码版本都新建或永久保留 GitHub Release。
-日常词库补充、小型 patch 默认累计到里程碑；重大能力、可靠性改进、安全 hotfix，或用户明确选择时，
-再进行一次对外发布。这改变发布频率和历史保留方式，不降低任何一次选定发布的验收门槛。
+A `.deb` targets compatible Debian/Ubuntu systems and the ABI used to build it; the tar
+archive is not a universal static binary. Other distributions, ARM64 and fully native
+Wayland sessions require their own acceptance. Fcitx is not a complete native backend.
+The existing macOS and Windows build entry points remain available, but compile checks
+do not establish native input or installation acceptance on those platforms.
 
-先覆盖 Ubuntu 24.04 / amd64；其他平台和架构须单独验收，不因同步版本号而自动列为支持。
-产物必须来自对应不可移动标签的准确干净提交。该提交的八个必需 CI 检查（Linux 核心、应用、
-包安装、secrets、format、Windows/macOS 两项 desktop-check 和 linux-artifacts 聚合）必须全部 success；
-仅使用该运行的 accepted artifact，通过安全归档清单、源码与版本绑定、完整校验和及干净容器
-安装/升级/卸载验收。四个资产先上传草稿，再重新下载逐字节比对，才发布为 **Linux Alpha prerelease，
-非 latest stable**。缺项、skipped、neutral、旧提交或本机结果均不能替代。本规则不引入自动上传或
-自动发版，也不追溯宣称 0.7.x 已有 Release 附件。
+<a id="从-080-开始的发布要求"></a>
+<a id="release-policy"></a>
+## Accept and publish a Linux release
 
-GitHub Release 历史分层保留：最新发行、直接回滚版本、较旧 minor 的代表版本，以及显式固定的
-兼容基线；**每个保留的 Release 都保留完整四资产**，不能以仅剩 tar 包冒充完整发行。
-退役前先明确列出版本和理由，导出 Release ID、说明、标签及准确提交、资产 ID/名称/尺寸/哈希等
-元数据，并保存核验过的完整资产恢复备份；再次核对远端 ID、标签和实际字节后，才按授权名单
-手工逐个退役整个 Release 及其资产。**不删除或移动 Git tags、commits，也不删除文档历史。**
-退役的下载链接可能失效，应保留退役记录和备份位置。不得自动扫描批量清理，也不恢复已取消的
-定时任务；这与本机缓存整理分开，不操作个人安装、输入法服务或用户数据。
+For every explicitly selected public GitHub Release from **0.8.0 onward**, provide four
+accepted assets: a Linux `.deb`, a binary `.tar.gz` and a SHA-256 file for each, together
+with installation/upgrade instructions and known limitations. A commit, push, source tag,
+version increment or expiring CI artifact is not a published download.
 
-本次历史整理选择（2026-10-25；这是一份选择清单，不将其当作远端操作已成功的回执）：
+Ordinary vocabulary additions and small patches can accumulate into milestones. Select
+a public release for major capabilities, reliability improvements, security hotfixes or
+an explicit user request. This cadence policy changes how often releases happen, not
+the acceptance required for a selected release.
 
-| 保留发行点 | 用途 |
-| --- | --- |
-| 0.9.7 | 最新已验收 Linux Alpha 下载 |
-| 0.9.6 | 直接回滚；保留中日候选路由与分页修复基线 |
-| 0.9.3 | 显式选定的较早兼容代表，与本地兼容包 pin 一致 |
-| 0.8.7 | 上一个 minor 中实际发布过安装包的最高版本 |
+1. Build from the exact clean commit referenced by an immutable tag. Start with Ubuntu 24.04 amd64; accept other platforms and architectures separately.
+2. Require all eight checks for that commit to succeed: Linux core/native input, Linux application workflows, Linux package installation, secrets, formatting, Windows and macOS desktop compile checks, and the Linux artifact aggregate. Missing, skipped, neutral, stale-commit or local results do not substitute.
+3. Use only the accepted artifact from that run. Validate a safe archive inventory, source/version binding, complete external/internal checksums and clean-container installation, upgrade and removal. The aggregate requires every upstream job result to be `success`, then binds exactly four assets and matching tar/deb manifests to that run's source.
+4. Upload the four assets to a draft, download them again and compare actual bytes with the accepted files. Publish as a **Linux Alpha prerelease**, with `make_latest: false`, after verification.
 
-其余现存中间发行点 0.9.5、0.9.2、0.9.1、0.8.5、0.8.4、0.8.2、0.8.1、0.8.0、0.5.5
-列入退役清单；不是删除这些版本的标签、源码或历史说明，也不否认它们曾经发布。
-0.8.8、0.8.9、0.9.0、0.9.4 不在本次远端现存 Release 清单中，不能拿源码准备说明冒充已发包。
-本次恢复副本与公开保留集分开；它用于回滚整理操作，不构成“所有旧版本永久本地镜像”的要求。
-未来选择新的代表点时应重新评估，而不是永久固定这四个版本号。
+The [CI workflow](../.github/workflows/ci.yml) and [release graph guard](../scripts/test-ci-release-graph.py)
+define the checks. Publication is an explicit operation; this policy does not authorize
+automatic upload or release creation, or retroactively assert 0.7.x package attachments.
+The [0.10.6 publication receipt](releases/0.10.6.md) records the accepted commit, artifact
+and verified asset bytes. Documentation changes do not rebuild or replace those assets.
 
-### 0.8.1 发布门禁跟进（2026-10-03）
+### Retain or retire release downloads
 
-首轮 [CI 37104179636](https://github.com/chiharu-kiryu/Suzaku-map/actions/runs/37104179636)
-通过 Rust、默认/行内 IBus、词包、UI、两种 GTK3 传输、66 条词库流程、编辑器、键盘和
-系统候选条检查后，在生命周期测试第 19 条准备阶段失败：旧夹具仍要求显示系统候选条，
-而同一草稿已由真实绘制的 Suzaku 面板接管。没有发布该轮产物，也没有把失败改记为通过。
+Keep the newest release, a direct rollback, representative older minor releases and
+explicitly pinned compatibility baselines. Every retained release keeps all four assets.
+A tar-only remainder is not a complete retained release. Reassess representatives when
+choosing a new release rather than permanently fixing a historical version list.
 
-生命周期及总线重连夹具现按真实呈现方核验：原生面板须实际绘制当前草稿、系统候选隐藏；
-面板关闭后不输入新键也须恢复系统候选，保留逐字草稿、版本、选择、焦点及提交断言。
-总线重连中的系统候选字形点击仍保留，先通过自有私有托盘的真实 Hide 操作释放呈现，
-点击并准确提交后 Show，同一个面板进程全程存活。测试 watcher 不接入用户桌面。
+Before retiring anything, name the versions and reasons, export Release ID, notes, tag,
+exact commit and asset IDs/names/sizes/hashes, and preserve a verified complete recovery
+backup. Recheck remote IDs, tags and bytes before manually retiring each whole release
+and its assets from the authorized list. Preserve Git tags, commits and documentation
+history. Record retired links and backup locations; a retirement selection is not a receipt
+that remote deletion succeeded.
 
-更严格的检查还暴露了旧 Compose 夹具的 Ctrl+S 会先取消未完成组合。首次本地修正版
-因此失败，日志保留于 `/tmp/suzaku-release-0.8.1.BrO1XN/lifecycle-fixed.log`；现改为
-只读核验自有编辑器的精确空缓冲区及空文件，边界前再次确认真实 Compose 提示，提交后
-仍执行实际保存。最终 **21 条生命周期 + 13 条总线重连**均通过，日志分别为
-`lifecycle-compose-fixed.log`、`bus-restart-fixed.log`（同目录）。产品代码、用例数量、
-8/30 秒观察时限及 240 秒会话时限未放宽。最终提交仍须重新通过完整 CI 后才能发布。
+Do not scan and bulk-delete releases automatically or restore canceled scheduled tasks.
+Release retirement is separate from local cache maintenance and does not operate personal
+installations, input services or user data. The
+[2026-10-25 selection and earlier release history](zh-CN/linux-packaging-data.md#从-080-开始的发布要求)
+remain preserved as historical records; their then-current release list is not the current
+download baseline.
 
-## 构建分发包
+## Build distribution packages
 
-```bash
+Run from the source root:
+
+```sh
 bash scripts/package-linux.sh
-# 只生成压缩包；不要求 dpkg-dev
+# Build only the tar archive; dpkg-dev is not required.
 bash scripts/package-linux.sh --format tar --output dist-tar
 ```
 
-脚本构建 `panel`、`linux_ime_host`、`linux_ime_probe`、`suzaku_tool`，然后生成
-`dist/suzaku-VERSION-TARGET.tar.gz`、`dist/suzaku_VERSION_ARCH.deb` 及各自 `.sha256`。
-它不安装程序、不接入用户桌面，也不读取或打包个人配置、模型、缓存和输入数据。
-已有同名产物不会被覆盖；重建时使用新的 `--output` 目录。
-`--skip-build` 供 CI 在完成四个发布程序的构建后复用，不能用来打包过期二进制。
+The script builds `panel`, `linux_ime_host`, `linux_ime_probe` and `suzaku_tool`, producing
+`dist/suzaku-VERSION-TARGET.tar.gz`, `dist/suzaku_VERSION_ARCH.deb` and their `.sha256`
+files. It does not install programs, connect to the user desktop or read/package personal
+configuration, models, caches or input. Existing output names are never overwritten;
+choose a new `--output` directory to rebuild. `--skip-build` is for CI after all four
+release binaries have been built from that source, not for reusing stale binaries.
 
-需要现有 Linux 构建依赖，以及 `jq`、`tar`、`gzip`、`binutils`、`python3`；生成 `.deb` 另需
-`dpkg-dev`。`.deb` 的链接库依赖由 `dpkg-shlibdeps` 从 ELF 推导，另外声明通过
-运行时加载的图形库和 IBus 工具。CI 在 Ubuntu 24.04 上构建；在更新的系统本机构建
-可能要求更新的 glibc。请检查 `manifest.json` 的 `build_libc` 和 `.deb` 的 `Depends`。
-输入法必需的 CJK/拉丁字体、Fontconfig、systemd 用户服务工具以及 X11 键盘运行库均为
-明确依赖；使用 `--no-install-recommends` 也不应出现缺字或缺失键盘库。
+In addition to Linux build dependencies, packaging needs `jq`, `tar`, `gzip`, `binutils`
+and `python3`; `.deb` generation also needs `dpkg-dev`. `dpkg-shlibdeps` derives ELF
+dependencies and the package explicitly declares runtime-loaded graphics libraries,
+IBus tools, fonts, Fontconfig, systemd user-service tools and X11 keyboard libraries.
+Required fonts and keyboard libraries remain dependencies with `--no-install-recommends`.
+Building on a newer system can require a newer glibc: inspect `manifest.json`'s
+`build_libc` and the `.deb`'s `Depends`, rather than assuming the CI baseline applies.
 
-压缩包内还有逐文件 `SHA256SUMS`、版本/架构/源码提交/工作区是否有改动的清单、
-项目许可证、锁定依赖的许可证声明和其源码目录提供的 LICENSE/COPYING/NOTICE 文件。
+The tar contains per-file `SHA256SUMS`, version/architecture/source revision/dirty-state
+metadata, the project license, locked dependency license declarations and the
+LICENSE/COPYING/NOTICE files supplied in dependency source directories. Checksums detect
+changes; they are not signatures or evidence that an unknown source is trustworthy.
+`SOURCE_DATE_EPOCH` controls archive timestamps, not cross-toolchain binary reproducibility.
 
-文档入口位于 `share/doc/suzaku/README.md`，完整导航位于
-`share/doc/suzaku/docs/README.md`；`.deb` 的对应位置在 `/usr/share/doc/suzaku/` 下。
-后续打包统一保留 `docs/` 下普通 `.md`、`.mmd`、`.json` 文件的目录和字节，包含使用与开发手册、
-历史归档和全部源码版本说明；源码版本说明不等于该版本曾对外发布安装包。
-打包拒绝符号链接、特殊文件和其他扩展名，不遍历仓库外目录或个人数据。
-根目录的安装、模型、候选、翻译及界面语言五个兼容说明副本继续保留，
-其相对链接按新位置重定位，支持子目录与片段；归档和主文档本身不改写。
-`data/lexicons/README.md` 同时保留在文档根目录的相同相对位置，源码或测试链接仍需源码树。
-离线包目录和 SDK 指南在文档根目录另有镜像，其同级资源链接指向现有 `share/suzaku/` 内容，
-不重复复制 JSON 或 Python 程序，也不改动原便携指南和资源的字节。
-这只改变后续构建的文档布局，不改写已有标签或已发布安装包。
-校验和用于完整性检查，不是签名；不要把来源不明的包当成可信发布。
-`SOURCE_DATE_EPOCH` 控制归档时间；这里不宣称跨工具链的二进制可重现。
+### Find documentation in a package
 
-## 安装和启动
+For packages built from this source, the entry point is `share/doc/suzaku/README.md`, with full navigation at
+`share/doc/suzaku/docs/README.md`; `.deb` installs these under `/usr/share/doc/suzaku/`.
+English is the default. `share/doc/suzaku/README.zh-CN.md` opens the Chinese reference;
+the [language index](languages.md) lists all source/reference pairs.
+Packaging preserves regular `.md`, `.mmd` and `.json` files beneath `docs/`, including
+manuals, archives and source-version notes, with paths intact. Bytes are preserved
+except for payload-link relocation in the two Chinese pack/SDK references below. Source-version
+notes do not establish that a version had public packages. Symlinks, special files and
+other extensions are rejected; packaging does not traverse outside the repository or
+into personal data.
 
-Debian/Ubuntu，先在包所在目录检查校验和，再明确安装：
+Five compatibility copies remain at the documentation root: installation/data, models,
+IBus candidates, translation and interface languages. Their relative links are relocated
+for the new path, including subdirectories and fragments. The main document tree and
+archives retain their content. `data/lexicons/README.md` is also included in the same
+relative position; built-in JSON, implementation and test links still require a source
+checkout. English and Chinese optional-pack and SDK guides have documentation-root mirrors whose payload
+links target existing `share/suzaku/` files rather than duplicate JSON/Python files.
+The portable guides also accompany those runtime payloads. Changes to future package
+layout do not change existing tags or published packages.
 
-```bash
+## Install and register Suzaku
+
+For Debian/Ubuntu, check the checksum in the package directory and install explicitly:
+
+```sh
 sha256sum -c suzaku_VERSION_ARCH.deb.sha256
 sudo apt install ./suzaku_VERSION_ARCH.deb
 /usr/bin/suzaku-panel
-# 需要正式作为输入法使用时，在当前桌面用户会话里执行，不要 sudo：
+# Register from the current desktop user's session, without sudo.
 /usr/bin/suzaku-tool linux-register install
 /usr/bin/suzaku-tool linux-register verify
 ```
 
-系统应用菜单会出现 Suzaku。安装 `.deb` 本身不注册输入源、不启动用户服务、不启用
-开机自启，也不切换当前输入法。注册命令会安装用户服务、添加 Suzaku 输入源，并保留
-原活动输入法。打包版本的用户服务直接引用 `/usr/lib/suzaku/linux_ime_host`，不复制
-一个会在升级后过期的宿主。升级前从托盘完整退出 Suzaku，更新后重新打开面板即可；
-有输入正在进行时请先完成或取消组合。
+Installing the `.deb` adds an application-menu entry. It does not register an input source,
+start a user service, enable autostart or switch the active engine. Explicit registration
+installs the user service and adds Suzaku while preserving the active input method.
+The packaged service uses `/usr/lib/suzaku/linux_ime_host` directly so upgrades do not
+leave a copied stale host. Before upgrading, finish or cancel composition and choose the
+tray's full Quit action; reopen the panel after updating.
 
-注册与注销必须显式指定动作；裸 `linux-register` 只显示帮助，多余参数会拒绝执行，
-没有 `--dry-run` 之类的隐式选项。root/sudo、无效 HOME、缺失宿主、不可用的用户服务
-管理器会被拒绝；当前正在使用 Suzaku 时也拒绝重装/注销，请先释放回原输入法。
-初次注册启用宿主自启，重新注册保留已有的启用/禁用偏好。宿主文件采用独占临时文件和
-原子替换，含空格、中文、引号、`$`、`%` 的用户路径经过专门的启动参数转义。
-服务通过固定的 `/usr/bin/env --` 直接执行绝对路径，不经过 shell；这是为了兼容
-[systemd 对可执行路径中引号和反斜杠的限制](https://github.com/systemd/systemd/blob/v255/src/core/load-fragment.c)，
-并与 IBus 实际使用的 GLib 参数解析器分别验证。
-已屏蔽或由符号链接提供的用户服务不会被重装命令擅自覆盖、解除屏蔽。
+`linux-register` requires an explicit action. A bare command shows help; extra arguments
+are rejected, with no implicit `--dry-run` option. Registration rejects root/sudo, invalid
+HOME, missing hosts and unavailable user-service managers. It also rejects reinstall or
+unregister while Suzaku is active: release back to the original engine first. Initial
+registration enables host autostart; repeat registration preserves the existing preference.
+Masked or symlink-provided user services are not overwritten or unmasked.
 
-0.5.7 将首次注册尚未完成的自启步骤记录在服务文件注释里；reload/enable 失败后，
-再次 `install` 会继续完成，而不会把残留文件误判为用户关闭自启。已经完成注册或没有该
-标记的旧服务仍保留已有偏好，不自动猜测旧版半安装状态。`status`、`verify`、`diag` 均只读，
-其中 `diag` 是 `verify` 的别名，不安装或重启服务。桌面查询与 GNOME 设置命令有 2 秒时限，
-服务操作有 10 秒时限，恢复原输入法的查询/切换/读回共用 2 秒总预算；出错明确返回失败。
-详情见 [注册与打包修复记录](bug-audit-packaging-2026-09-13.md)。
+Host installation uses exclusive temporary files and atomic replacement. Generated launch
+arguments support spaces, Chinese, quotes, `$` and `%` in user paths. Services execute an
+absolute path through `/usr/bin/env --` without a shell, accounting for
+[systemd executable-path parsing](https://github.com/systemd/systemd/blob/v255/src/core/load-fragment.c)
+and the separate GLib parser used by IBus. A service-file marker lets a repeat install
+finish an interrupted initial reload/enable; completed or unmarked old services retain
+their preferences rather than having a half-install state guessed.
 
-0.8.1 修复了本机升级时发现的一个恢复缺口：IBus 移除旧组件后可能暂时
-返回 `No global engine.`，且 `ibus engine` 以非零状态退出。注册工具现在只把明确的
-`org.freedesktop.DBus.Error.Failed: No global engine.` 回应识别为“当前为空”，在已有
-2 秒总预算内恢复并读回事先记录的输入源。权限错误、连接失败和含糊的诊断仍然失败，
-不会被当成可以切换输入源的依据。诊断输出通过可选的有界 stderr 通道读取，与 stdout
-分离、共用 64 KiB 输出上限；原有命令默认仍丢弃 stderr。此修复不在 0.8.0 安装包中；
-升级请参照 [0.8.1 发布说明](releases/0.8.1.md)。
+`status`, `verify` and its alias `diag` are read-only. Desktop/GNOME queries have a
+2-second timeout; service operations have 10 seconds. Restoring the original engine
+shares one 2-second query/switch/readback budget. Only the explicit IBus
+`org.freedesktop.DBus.Error.Failed: No global engine.` reply is treated as an empty engine;
+permissions, connection errors and ambiguous diagnostics fail. Diagnostic stderr is bounded
+separately from stdout within a shared 64 KiB output cap. See the
+[registration audit](bug-audit-packaging-2026-09-13.md) and [0.8.1 recovery fix](releases/0.8.1.md).
 
-系统菜单启动器直接指向包内程序，不经过 PATH 中可能残留的旧用户安装。
-如果曾手动安装到 `~/.local/bin` 或创建了用户级桌面快捷方式，请检查这些入口：
-包管理器不会擅自删除它们；终端可用上面的 `/usr/bin/...` 明确运行 `.deb` 版本。
+The system launcher points directly to packaged programs. If an old installation created
+`~/.local/bin` links or user desktop entries, inspect them separately: the package manager
+does not remove them. The absolute `/usr/bin/...` commands select the `.deb` installation.
 
-### 面板与输入法服务的生命周期
+### Run an extracted tar package
 
-完成一次宿主注册后，无需每次手动执行 `systemctl`：
-
-- 打开面板：在后台启动已注册的 `suzaku-ibus.service`，等待实际连接就绪，不自动切走原输入法。
-- 托盘「激活 Suzaku 输入法」：服务停止时先启动，再切换；已经运行时复用，不重复拉起宿主。
-- 「释放并恢复」：恢复原输入法，面板和服务仍保留，便于再次激活。
-- 完整「退出 Suzaku」或退出快捷键：先确认原输入法恢复，再停止宿主服务，最后退出面板。
-- 关闭窗口到托盘、隐藏面板或收缩为悬浮球：不停止输入法服务。
-
-启动、就绪等待和退出清理都有时间上限，不在 UI 线程等待服务。没有托盘扩展时仍运行
-生命周期控制器；关闭唯一的窗口会走完整退出。若恢复或停止失败，正常退出会保留界面
-并显示错误供重试，不强行中断输入。系统菜单激活的 Suzaku 会回退到本次运行中实际观察
-到的原输入法；如果从未观察到安全回退目标，会提示先从系统菜单切换，不猜测用户的默认项。
-
-只管理当前桌面用户已注册的 Suzaku 服务，不重启 IBus 守护进程，不更改键盘锁定状态、
-布局或既有自启设置，也不会自动安装/注册缺失的服务。自定义宿主 socket、私有 D-Bus
-测试会话以及独立启动的非服务宿主仍归其启动器管理，不随面板被误停。
-正常退出流程不等同于强杀进程；崩溃或强杀后的服务状态仍需由系统服务管理器检查。
-
-0.6.5 为宿主服务关闭时间窗口内的启动次数配额，并保留 **2 秒重试间隔**，避免
-IBus 暂时不可用时耗尽系统默认配额、恢复后服务却永久停在失败状态。显式停止仍取消
-自动重试，不重新启用已关闭的自启偏好；该服务策略本身不会切回输入法或恢复丢失的草稿。
-这会持续重试永久配置错误，因此仍需依据日志处理；它不是无限快速重启。
-修改只在新版工具执行显式 `linux-register install` 时写入用户服务文件，构建或
-替换二进制不会自动改动既有服务。重新注册前先完成输入并释放/退出 Suzaku。
-隔离审计及随后明确授权的本机安装补验见 [N43 服务恢复审计](bug-audit-service-recovery-2026-09-24.md)。
-首次本机补验确认服务可自动恢复，但 GNOME 的活动输入源可能仍为空，需要重新选择；
-不要将宿主进程就绪视为原输入源和草稿都已恢复。
-0.6.5 的 N44 修复在受管面板中观察同一 IBus 上的宿主替换：确认新宿主就绪且
-全局输入源确实为空时，有限恢复最近观察到的输入源；有效的用户/桌面选择优先。
-IBus 整体断开会清空恢复历史，主动退出会停止观察器，不重放草稿。N45 同时修正密码
-探针的用途清理和恢复读回。这两项已补隔离回归，并按用户要求更新了本机用户安装：
-GNOME 46/X11 的 TERM/KILL、活动草稿重启、两次密码探针及托盘退出/重开通过；配置
-和原输入源保留。本机实测使用升版前含同样修复的 0.6.4 构建；准备 0.6.5 源码版本
-不再改动安装，也未生成新分发包，不代表任意安装会自行升级。详见
-[输入源与密码探针恢复审计](bug-audit-engine-recovery-2026-09-24.md)。
-
-压缩包解压后可直接运行，无需 Cargo：
-
-```bash
+```sh
 sha256sum -c suzaku-VERSION-TARGET.tar.gz.sha256
 tar -xzf suzaku-VERSION-TARGET.tar.gz
 cd suzaku-VERSION-TARGET
 sha256sum --quiet -c SHA256SUMS
 ./bin/panel
-# 显式注册宿主时使用以下命令，它会复制到用户 libexec：
+# Explicit registration copies the host into the user's libexec directory.
 ./bin/suzaku_tool linux-register install
 ```
 
-压缩包不会自动安装菜单项或设置 PATH。桌面启动器由 `.deb` 提供。
-模型服务需另行配置，默认发现本机 LLaMA，也支持其他本地模型和显式授权的 HTTPS 云端服务。
-包不附带模型，也不会自动下载权重。详见[模型服务配置](model-providers.md)。
+The tar needs no Cargo to run, but does not install menu entries or configure `PATH`.
+Configure model services separately. Suzaku defaults to local LLaMA discovery and supports
+other local models and explicitly authorized HTTPS cloud services; packages include no
+models and do not download weights. See [model providers](model-providers.md).
 
-## 数据位置和托盘入口
+### Understand panel and service lifetime
 
-沿用既有目录，不强行迁移老用户配置：
+After one explicit registration, the panel manages the registered `suzaku-ibus.service`:
 
-| 内容 | Linux 默认位置 |
+- Opening the panel starts the service in the background and waits for a real connection without switching engines.
+- The tray's Activate action starts a stopped service before switching and reuses a running host.
+- Release and restore returns to the original engine while leaving panel and service available.
+- Full Quit, including the quit shortcut, confirms engine restoration, stops the managed host, then exits the panel.
+- Hiding, closing to the tray or folding into a floating ball keeps the service running.
+
+Startup, readiness and shutdown have deadlines and do not block the UI thread. Without
+a tray extension, closing the only window performs full Quit. A restore/stop failure leaves
+the interface visible with an error for retry. System-menu activation uses a safe original
+engine actually observed during this run; if none exists, switch through the system menu
+first rather than having Suzaku guess a default.
+
+The controller manages only the current desktop user's registered Suzaku service. Custom
+sockets, private D-Bus sessions and independently launched hosts remain their launcher's
+responsibility. It does not install a missing registration, restart the IBus daemon or
+change keyboard locks, layouts or existing autostart preferences. Normal Quit is distinct
+from a crash or forced kill; check the service manager after abnormal termination.
+
+Generated services disable the start-rate quota and retain a **2-second retry interval**
+so temporary IBus loss does not permanently exhaust retries. Explicit stop cancels retries
+and does not enable disabled autostart. Permanent configuration failures will still retry
+until addressed. This policy is written only by explicit `linux-register install`, not by
+building or replacing a binary. Finish input and release/quit before re-registering.
+
+The managed panel can observe a replacement host on the same IBus and restore the most
+recent observed engine only after the new host is ready and the global engine is truly
+empty. A valid user/desktop selection wins. Full IBus disconnection clears recovery history;
+Quit stops the observer. Host readiness does not prove that the engine or draft recovered,
+and drafts are not replayed. See the [service audit](bug-audit-service-recovery-2026-09-24.md)
+and [engine/password-probe audit](bug-audit-engine-recovery-2026-09-24.md).
+
+## Locate and back up configuration
+
+Existing user directories remain in place:
+
+| Data | Default Linux location or lifetime |
 | --- | --- |
-| 输入法语言、LLM 配置 | `~/.config/suzaku-ime/settings.json` |
-| 面板显示、操作配置 | `~/.config/suzaku-panel/panel-settings.toml` |
-| 配置备份 | `~/.local/share/suzaku/backups/` |
-| 维护锁 | 输入法设置文件同目录的 `.suzaku-data.lock` |
-| 输入、候选、语音/手写草稿 | 仅内存，不进入备份 |
-| 候选偏好缓存（0.8.8 起默认持久化） | `~/.local/state/suzaku-ime/preferences-v1.json`；不进入配置备份 |
-| 内置词库 | 编译在程序内，始终保留兜底 |
-| 可选离线包 | `~/.local/share/suzaku/lexicons/registry.json`；不进入配置备份 |
-| 模型权重 | 由外部 Llama/Ollama 服务管理，不由 Suzaku 搬移或清理 |
+| Input language and model settings | `~/.config/suzaku-ime/settings.json` |
+| Panel appearance and controls | `~/.config/suzaku-panel/panel-settings.toml` |
+| Configuration backups | `~/.local/share/suzaku/backups/` |
+| Maintenance lock | `.suzaku-data.lock` beside the input-method settings |
+| Input, candidates, voice/handwriting drafts | Memory only; excluded from backups |
+| Candidate preferences | `~/.local/state/suzaku-ime/preferences-v1.json`; excluded from configuration backups |
+| Built-in vocabulary | Embedded in binaries; always available as fallback |
+| Optional packs | `~/.local/share/suzaku/lexicons/registry.json`; excluded from configuration backups |
+| Model weights | Managed by the external Llama/Ollama service, not moved or cleaned by Suzaku |
 
-遵循 [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)：
-支持绝对的 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`；空值和相对值退回默认位置。
-`SUZAKU_IME_CONFIG` 仍可单独指定输入法设置文件。
-候选偏好另遵循 `XDG_STATE_HOME`，隔离配置和停用方式见下节。
+Absolute `XDG_CONFIG_HOME` and `XDG_DATA_HOME` follow the
+[XDG specification](https://specifications.freedesktop.org/basedir/latest/); empty or
+relative values fall back to defaults. `SUZAKU_IME_CONFIG` can select the input-method
+settings file. Candidate preferences use `XDG_STATE_HOME` and the isolation rules below.
 
-右键托盘 → **数据管理**：立即备份配置、打开备份目录、打开两个配置目录。
-操作在后台运行，结果在子菜单里显示。打开目录使用桌面的
-[FileManager1 服务](https://wiki.freedesktop.org/www/Specifications/file-manager-interface/)；
-服务不可用会显示错误和路径，不会杀死或重启文件管理器。
-新建配置目录/备份目录使用 0700，配置和备份使用 0600；现有目录权限不会被修改。
-备份没有加密，可能包含模型服务地址和偏好设置，请自行保管。
+The tray's Data management submenu backs up configuration and opens backup/configuration
+directories in the background, showing results in the menu. Directory opening uses
+[FileManager1](https://wiki.freedesktop.org/www/Specifications/file-manager-interface/).
+Failure displays the path and error rather than restarting the file manager. Newly created
+directories use 0700 and files use 0600; existing directory permissions are not changed.
+Backups are unencrypted and can include service addresses and preferences.
 
-命令行也可以管理：
-
-```bash
+```sh
 suzaku-tool data status
 suzaku-tool data backup
 suzaku-tool data backup ./my-settings.json
@@ -243,200 +249,118 @@ suzaku-tool data validate ./my-settings.json
 suzaku-tool data open backups
 ```
 
-压缩包用户把 `suzaku-tool` 替换为 `./bin/suzaku_tool`。
-备份只接受已知设置字段，不扫描目录或收集任意文件。原始输入法 JSON 中的未知字段
-不会被导出；未知面板字段会使校验失败，避免把任意文本当配置备份。
-配置上限 64 KiB、备份上限 256 KiB；备份/恢复操作拒绝特殊文件和最终路径为符号链接的备份/配置。
-没有配置文件时仍可备份，其中 `null` 表示该项使用默认设置。
+Tar users substitute `./bin/suzaku_tool`. Backups accept known settings fields only;
+they do not scan directories or collect arbitrary files. Unknown input-method JSON fields
+are not exported; unknown panel fields fail validation. Configurations allow **64 KiB**
+and backups **256 KiB**. Backup/restore rejects special files and final-component symlinks
+for backup or configuration paths. Missing settings can still be backed up; `null` means
+that component uses defaults.
 
-Linux 宿主和模型命令的运行时配置读取仍兼容指向普通 JSON 文件的符号链接，但会以
-非阻塞方式打开，并按打开后的文件类型拒绝 FIFO、目录、套接字等特殊文件。
-重载失败时保留内存中的配置和当前草稿，键盘输入仍可使用；不会自动重试或覆盖异常文件。
+Runtime settings reads by the Linux host/model commands remain compatible with symlinks
+to regular JSON. They open nonblocking and check the opened type, rejecting FIFOs,
+directories and sockets. A reload error preserves in-memory configuration and the draft;
+input continues without automatic retry or replacement of the problematic file.
 
-工作区修复版在进程生命周期内同时保留配置文件链接各层与最终目标目录的维护锁，
-保存替换链接后也不提前释放；配置写锁同样覆盖这些别名，见 [N10 修复记录](bug-audit-data-2026-09-13.md)。
-循环链接、目标父目录无法解析或无法建立锁时会拒绝启动/写入，请使用可保护的用户配置路径。
-外部手工更改链接或父目录指向时，先停止 Suzaku，改完后重启，不以此进行运行期热切换。
-备份和恢复仍使用真实路径，不跟随最终组件的软链接。
+Runtime maintenance locks cover each configuration-link alias and the final target's
+directory for the process lifetime, including after a save replaces a link. Write locks
+protect the same aliases. Cycles, unresolved target parents or unavailable locks reject
+startup/writes. Stop Suzaku before manually changing links or parent targets, then restart;
+these paths are not a runtime configuration switch. Backup/restore uses real paths and
+does not follow final symlinks. See the [data and lock audit](bug-audit-data-2026-09-13.md).
 
-### 候选偏好文件
+<a id="候选偏好文件"></a>
+## Manage candidate preferences
 
-0.8.8 起 Linux/IBus 宿主默认恢复和后台保存候选偏好，升级前的纯内存学习无法追回。
-默认路径为 `$XDG_STATE_HOME/suzaku-ime/preferences-v1.json`；状态目录未设置、为空或相对路径时，
-使用 `$HOME/.local/state/suzaku-ime/preferences-v1.json`。若显式设置绝对的 `SUZAKU_IME_CONFIG`，
-则改用该配置父目录下的 `candidate-preferences/preferences-v1.json`；无效隔离路径会报告错误，
-不会回落到个人状态目录。换路径不会自动迁移旧文件，原位置的数据仍保留。
+Linux/IBus restores and saves preferences by default from 0.8.8 onward. Earlier memory-only
+learning cannot be recovered. The default is
+`$XDG_STATE_HOME/suzaku-ime/preferences-v1.json`, falling back to
+`$HOME/.local/state/suzaku-ime/preferences-v1.json` when the state directory is unset,
+empty or relative. An explicitly absolute `SUZAKU_IME_CONFIG` instead selects
+`candidate-preferences/preferences-v1.json` beside that configuration. Invalid isolation
+paths report an error instead of falling back to personal state. Path changes do not
+migrate or delete old files.
 
-该文件最多 2,048 项、512 KiB，只用于本机已有候选排序，不依赖模型。它包含稳定指纹、
-衰减频率、保存时间和指纹密钥；**密钥就在文件中，不是加密或匿名数据**，能读取文件的人
-仍可猜测常见输入。新建目录 0700、文件 0600；拒绝非本人私有目录/文件、符号链接和硬链接。
-写入使用独占锁和后台原子替换，不在输入线程读写磁盘；损坏文件、权限或外部修改冲突不会被
-静默覆盖。错误会显示在托盘，基本输入可继续使用内存学习。普通退出有有限保存时间，
-强杀、OOM 或文件系统挂起仍可能丢失末尾的偏好，不能把进程退出等同于全部保存。
+The file allows **2,048 entries and 512 KiB** and ranks existing local candidates without
+a model. It contains stable fingerprints, decayed frequencies, timestamps and the fingerprint
+key. The key is in the file: this is neither encrypted nor anonymous, and a reader can
+guess common input. New directories/files use 0700/0600. Ownership/private-permission
+checks reject unsafe directories/files, symlinks and hard links.
 
-托盘提供偏好数量、状态、刷新和“清除候选偏好（内存和本地文件）”，也可查询或清除运行中的宿主：
+An exclusive lock and background atomic replacement keep disk work off the input thread.
+Corruption, permissions and external-change conflicts are reported in the tray rather than
+silently overwritten; memory learning remains available. Normal Quit gives saving a bounded
+time. Forced termination, OOM or a stalled filesystem can lose recent preferences.
 
-```bash
+The tray shows count/status and offers refresh and Clear candidate preferences (memory and
+local file). The CLI addresses the running host:
+
+```sh
 suzaku-tool preferences status
 suzaku-tool preferences clear
 ```
 
-清除先清空内存；只有文件删除并同步父目录成功才报告完成。“已接受”不是“已清除”，
-超时/断线表示未确认，应刷新状态检查同一宿主、同一清除任务的结果，不自动重发。
-坏文档可通过显式清除重置，但权限错误、外部冲突或另一写者仍会导致失败；失败或未确认
-不能当作磁盘已清空。旧排队保存不会复活已清除的数据，新确认的选择仍可重新学习。
-专用临时摘要 `.suzaku-preferences-<进程号>-<序号>.tmp` 可能在异常退出后遗留，
-下次文件模式启动或清除时会校验并有界回收；清除不是安全擦除，也不删除外部备份或快照。
+Clear empties memory first and reports completion only after file deletion and parent-directory
+synchronization succeed. Accepted does not mean complete. After a timeout/disconnection,
+refresh the same host/task status rather than automatically sending another clear. Explicit
+clear can reset corrupt data, but permission errors, external conflicts or another writer
+can still fail. Failure or an unconfirmed response does not establish disk deletion. Old
+queued saves cannot resurrect cleared entries; new confirmed selections can learn again.
+Validated, bounded cleanup handles abandoned `.suzaku-preferences-PID-SEQUENCE.tmp` files
+on later disk-mode startup or clear. This is not secure erasure and excludes external
+backups/snapshots.
 
-不需要跨重启学习时，在**宿主启动环境**设置 `SUZAKU_PREFERENCE_MODE=memory`，重启宿主后生效；
-只给已打开的面板或查询命令设置变量不会改变运行中宿主。此模式不读写偏好文件，
-不会删除已有文件，托盘清除也仅限内存；需要删除旧文件时先在默认/`disk` 模式确认清除完成。
-当前不是设置面板中的开关。配置备份/恢复、`data status`/目录入口不包含候选偏好，
-请使用上述专用状态与清除入口。程序升级、宿主注销及包卸载均保留此目录；
-不自动迁移、备份或清除用户偏好，第三方备份工具仍可能复制它。更多边界见[隐私说明](privacy.md)。
+To avoid learning across restarts, set `SUZAKU_PREFERENCE_MODE=memory` in the **host startup
+environment**, then restart the host. Setting it on an already running panel or status CLI
+does not change the host. Memory mode neither reads/writes nor deletes the old file, and
+Clear affects memory only. To delete persisted preferences, first confirm a completed clear
+in default/`disk` mode. This is currently an environment choice, not a Settings switch.
 
-## 恢复：先预览，再应用
+Configuration backup/restore, `data status` and folder actions exclude preferences. Upgrades,
+unregistration and uninstall retain them; Suzaku does not automatically migrate, back up or
+clear them, although external backup software may copy them. See [privacy](privacy.md).
 
-```bash
+## Preview and apply a restore
+
+```sh
+# Preview both configuration changes without writing.
 suzaku-tool data restore ./my-settings.json
-# 以上只预览，没有写入；检查两项变化后：
-# 1. 从托盘完整退出 Suzaku（恢复原输入法并停止受管宿主）
-#    若另行手动启动过宿主，也需先通过对应启动器将其停止。
-# 2. 明确应用：
+# Finish input and fully Quit from the tray; also stop independently launched hosts normally.
+# Apply only after the panel and hosts have stopped.
 suzaku-tool data restore ./my-settings.json --apply
-# 3. 重新打开面板，服务会同步启动：
+# Reopen the panel; managed startup also starts the host.
 suzaku-panel
 ```
 
-应用恢复目前仅支持 Linux。新版面板/宿主持有共享运行锁，恢复需要独占锁，
-因此运行中的进程或并发启动不会覆盖恢复结果；旧版遗留运行时端点存在时也会拒绝恢复。
-程序不会自动停止服务、删除运行时端点、夺走活动输入法或强制退出桌面程序。
-若异常退出留下旧端点，请先确认旧进程已退出，正常重启再退出，或重新登录桌面会话。
+Applying a restore is Linux-only. Panel/host processes hold shared runtime locks; restore
+requires an exclusive lock, preventing running or concurrently starting processes from
+overwriting it. Old runtime endpoints also block restore. The tool does not stop services,
+remove endpoints, take the active engine or force desktop programs to exit. After abnormal
+termination, confirm the old process is gone, restart and quit normally, or log in again.
 
-恢复前先完整校验，预写新旧配置临时文件，创建 `before-restore-*.json`，再逐文件原子替换。
-发生普通 I/O 错误会尝试回退，并报告恢复前备份的位置。两个配置文件不构成跨文件的
-断电原子事务；崩溃后可对恢复前备份重新执行预览/恢复。
-备份中 `null` 对应的项会删除那个设置文件并恢复默认值，预览会明确显示，其他文件不受影响。
-原配置损坏、不可读取时会安全拒绝应用，避免丢掉唯一副本。
-模型配置只备份密钥环境变量名、不备份密钥值；恢复会关闭云端发送授权，需重新明确授权。
+Restore validates first, stages old/new settings, creates `before-restore-*.json`, then
+atomically replaces each configuration file. Ordinary I/O failures attempt rollback and
+report the backup path. The two files are not a cross-file power-loss transaction; after
+a crash, preview/restore the pre-restore backup. A `null` component explicitly deletes its
+settings file to restore defaults; the preview shows this and other files are unaffected.
+Corrupt/unreadable original settings block application to preserve the only copy.
+Backups store secret environment-variable names, not secret values. Restore disables cloud
+send authorization, which must be explicitly granted again.
 
-## 离线词库包与制包 SDK
+<a id="离线词库包与制包-sdk"></a>
+## Choose and manage offline packs
 
-### 先选语言和主题，再查看与安装
+The [source catalog](../data/offline-packs/README.md) provides 25 optional collections:
+8 English, 8 Simplified Chinese and 9 Japanese. In a tar package, its guide and JSON are
+in `share/suzaku/offline-packs/`; `.deb` installs them in `/usr/share/suzaku/offline-packs/`.
+Choose a language/topic there. The catalog can exceed the **16 installed-pack quota**;
+disabled packs still occupy a slot, and nothing automatically evicts an old pack.
 
-当前源码提供 **25 个可选包：英文 8、简体中文 8、日文 9**。完整文件名、包 ID、
-版本和主题导航在源码 `data/offline-packs/README.md`；二进制 tar 包的对应位置为
-`share/suzaku/offline-packs/README.md`，`.deb` 安装后为
-`/usr/share/suzaku/offline-packs/README.md`，说明和 JSON 放在同一个目录中。
-英文、中文和日文均有观星、学习写作、烹饪备餐、旅行住宿、工作协作、家庭生活、购物和互联网日用表达；
-日文另有独立铁路包。主题齐备不代表三语词汇量或输入能力相同。
-`outdoors` 仅指观星相关示例，不是通用户外词典；`travel` 覆盖中英住宿出行及日文铁路、住宿两包，
-日文只找住宿时使用 `lodging`；`home` 同时覆盖家庭与烹饪，只找烹饪用 `cooking`。
-**25 是可选目录数量，不是安装配额**。
-同一注册表仍最多安装 16 包，禁用也占名额；
-达到上限后须保留分发 JSON，再明确移除不需要的包才能安装新 ID，不会自动淘汰旧包。
+Packs are data-only plugins. They execute no third-party scripts, load no dynamic libraries,
+access no model and download nothing. Management is through the CLI, with no Settings
+import/enable list or runtime hot reload. Older binaries can have smaller bundled catalogs;
+the source catalog does not prove a package has been rebuilt or published.
 
-**目录、未安装文件、个人安装状态是三回事**：`pack catalog` 查看工具内置的目录；
-当前开发版新增 `pack catalog --details` 显示每包的 `manifest` 和 `stats`，可与
-`--language`/`--topic` 任意组合，默认目录输出仍是原来的 manifest 数组。
-`pack inspect FILE` 只读查看尚未安装的 JSON，返回 `format_version`、`manifest`、
-`stats`、`validation`，沿用现有格式/语言规则校验；不读取注册表、不写入文件、不安装。
-查看已安装包仍用 `pack list`。旧版工具尚无这两个查看入口时可用 `pack validate`。
-
-`stats` 按包内声明记录计数，不去重：`word_layers`、`word_forms`、`word_readings`、
-`sentence_readings`、`next_word_contexts`、`next_word_choices`、`standalone_sentences`、
-`continuation_contexts`、`continuation_sentences`、`phrase_contexts`、`phrase_endings`。
-`indexing_units` 直接复用已有资源预算，**不是唯一词数、净新增词数或质量评分**。
-inspect/validate 成功不证明与当前启用组合兼容，也不是签名、来源或许可审核。
-包与已启用组合的冲突仍在明确安装/启用时检查，未增加自动安装或自动修复行为。
-
-### 格式与集合沿革
-
-0.8.0 新增数据型插件包，不执行第三方脚本或加载动态库，不访问模型或自动下载。
-第一版提供命令行管理，**尚无设置面板中的导入/启停列表，也不是热更新**。
-推荐集合随程序提供：英文、中文的 `outdoors` / `astronomy` 观星集合，以及日文
-`travel` / `rail` 铁路出行集合；它们是可选小型示例，不是完整专业词典。
-按“一个语言 + 一组相关主题”制包，避免把无关领域塞进同一包；相同主题可发布不同语言包。
-
-0.8.1 目录扩展至十一包，新增中英文各一组 `study` / `writing` 学习写作、
-`cooking` / `home` 烹饪备餐、`travel` / `lodging` 旅行住宿和 `work` / `collaboration`
-工作协作集合。包 ID 使用 `org.suzaku.en.<主题>` / `org.suzaku.zh-hans.<主题>`，主题分别
-为 `study`、`cooking`、`travel`、`work`，版本均为 `1.0.0`；新增八包共 240 个显式英文
-词形、144 条中文读音、256 条预设句子（合并前），未改内置数据/排序。
-开发版可用 `pack catalog --language zh-Hans --topic study` 筛选，再按下方流程导出安装。
-**已发布 0.8.0 的目录仍只有原三包**，但其安装器兼容这些新 JSON：从源码的
-`data/offline-packs/zh-Hans-study.json` 取得文件后可直接
-`suzaku-tool pack install ./zh-Hans-study.json`，不必升级语言算法。
-
-家庭生活扩充后目录达到 **十四包**：增加中英日 `family` / `home` 家庭生活集合，
-ID 为 `org.suzaku.en.family`、`org.suzaku.zh-hans.family`、`org.suzaku.ja.family`，
-包版本均为 `1.0.0`。英文 60 个显式词形/16 组语境/32 句，中文 36 条读音/16 组语境/32 句，
-日文 24 条读音/12 组语境/24 句，共 88 条短句；包内数量不等于去重新增索引数量。
-可用 `pack catalog --language ja --topic family` 筛选；三个 JSON 沿用 v1 数据接口，
-不绑定模型、不改内置数据或原十一包，也不自动启用。原来的单包/语言/安装数量预算不变。
-打包清单与包内容检查清单均已加入这三个文件；静态一致性回归不是本快照已生成或
-发布十四包安装产物的声明，发布仍须下方实际产物和容器门禁。
-
-购物试穿扩充后开发目录达到 **十六包**，追加中英 `shopping` / `errands` 集合。
-ID 为 `org.suzaku.en.shopping`、`org.suzaku.zh-hans.shopping`，均为 `1.0.0`；
-英文 48 个显式词形、12 组搭配、24 句，中文 32 条读音、12 组语境、24 句。
-覆盖找货、尺码、试穿、收据与换货询问，不执行交易或承诺库存/退换政策。
-用 `pack catalog --topic shopping --details` 查看；旧十四包、内置词库与优先级不变。
-这两个包分别占 342 / 68 单元，当时十六包目录各语言为 2,424 / 514 / 76 单元（英/中/日），
-低于每语言 4,096 上限。最多安装 16 包的上限不变；禁用包仍占安装名额，
-如已装自制包请按需选择，目录展示不代表自动安装全部集合。
-新增包的引擎/私有注册表回归不代表 GTK、原生 IBus 或已发布安装包验收；
-现有 GTK/native 包专项仍固定在历史十四包子集，且保留原来的损坏记录隔离检查。
-
-中英 `internet` / `digital` 互联网日用集合加入后，开发目录达到 **十八包**。
-ID 为 `org.suzaku.en.internet`、`org.suzaku.zh-hans.internet`，均为 `1.0.0`；
-英文 64 个显式词形、20 组搭配、40 句，中文 48 条读音、20 组语境、40 句。
-这些是有限的浏览、搜索、收藏、下载/上传、登录状态和社交分享表达，不执行网络或账号
-操作，不访问浏览历史或个人内容，也不绑定具体模型、网站、浏览器或输入宿主。
-可用 `pack catalog --topic internet --details` 或 `--topic digital` 查看。
-旧十六包文件与目录优先级保留，单包、语言、注册表和最多安装 16 包的限制均不变。
-
-购物和互联网新增包的 Rust 回归使用明确的有界组合：历史十六包一组；原十四包加
-互联网两包另成十六包一组，二者联合覆盖十八包，**从不把十八包同时安装**。
-中英互联网专项各使用同语言八包、另一语言互联网一包和历史日文铁路/家庭两包，共十一包，包含
-对应语言的购物包；组合覆盖不代表任意第三方包兼容。目录回归另检查第十七个安装
-请求被拒绝且注册表字节不变。这些引擎/私有注册表检查不替代实际打包安装、GTK 或
-原生 IBus 验收；后两者仍是上述历史十四包范围。
-
-日文互联网集合补齐时，未发布开发目录由十八包达到 **十九包**；新增
-`org.suzaku.ja.internet`（`1.0.0`），与中英两包共用 `internet` / `digital` 标签。
-包内声明 **48 条读音、20 组语境、40 句**，包括 `ブラウザー`、`ダウンロード`、
-`ログイン` 等外来词，以及搜索、保存位置和公开范围等日常表达；数量不等于去重新增词数。
-用 `pack catalog --language ja --topic internet --details` 查看；仍是独立的 v1 数据包，
-不改模型接口、语言实现或旧十八包文件，不自动安装到个人环境。它补充日常网络表达，
-沿用现有罗马音、平假名和片假名输入路径，不表示提供完整形态分析或任意日语长句转换。
-新的组合回归在前述两组十六包之外，另以“原十四包加上英文、日文互联网两包”
-组成第三组十六包；三组联合覆盖十九包，不增加单个注册表的安装上限。
-日语互联网专项使用日文三包和中英互联网两包，共五包；中英专项仍固定在原十一包组合，
-保留它们此前的候选预期。打包和非安装 smoke 清单已加入日文 JSON，但这些源码检查
-不表示已重新构建、安装或验收发行产物，GTK/native 包专项仍保持历史十四包范围。
-
-随后补入日文购物、旅行住宿和工作协作，当时开发目录达到 **二十二包**。
-新增 `org.suzaku.ja.shopping`、`org.suzaku.ja.travel`、`org.suzaku.ja.work`，版本均为 `1.0.0`；
-每包 32 条读音、12 组语境、24 句，合计 96 条读音和 72 句，日文六包共 388 索引单元。
-三包均是独立原始数据，沿用现有罗马音/假名能力，不改模型或输入算法，不执行购买、预订或工作操作。
-旧十九包字节与顺序保持不变。原三组十六包之外，再分别以“原十四包＋日文互联网＋一个新主题”
-组成三组，共六组十六包，联合覆盖二十二包；各组执行同一套旧质量断言。
-新增三个日语专项还分别检查日文六包共同加载后的词句候选、续写、原文及提交撤回。
-最多安装十六包、单包/语言预算和候选上限均不变。新增包已进入源码打包清单，
-但源码回归不代替实际产物构建、原生键盘、安装或远端 CI 验收。
-
-再补入日文学习写作、烹饪和观星，当前开发目录为 **二十五包**。
-新增 `org.suzaku.ja.study`、`org.suzaku.ja.cooking`、`org.suzaku.ja.outdoors`，均为 `1.0.0`，
-每包 32 条读音、12 组语境和 24 句，合计新增 96 条读音、72 句；日文九包共 592 索引单元。
-旧二十二包和内置词库内容不变，不新增转写规则，不增加任何容量，也不自动安装到个人环境。
-组合回归再增加三组“原十四包＋日文互联网＋一个新主题”，九组各十六包，联合覆盖二十五包；
-新的三个日语专项分别检查九个日语包同时加载，旧六包/五包和中英组合仍保持原断言。
-原生 GTK/IBus 包检查范围仍为历史十四包；源数据与纯逻辑测试不是实际安装验收。
-
-`.deb` 使用 `suzaku-tool`，源码/压缩包使用 `suzaku_tool` / `./bin/suzaku_tool`：
-
-```bash
+```sh
 suzaku-tool pack catalog --language en --topic outdoors
 suzaku-tool pack catalog --language en --topic outdoors --details
 suzaku-tool pack export org.suzaku.en.outdoors ./en-outdoors.json
@@ -447,547 +371,197 @@ suzaku-tool pack list
 suzaku-tool pack preview en "please bring your bino"
 suzaku-tool pack disable org.suzaku.en.outdoors
 suzaku-tool pack enable org.suzaku.en.outdoors
-# 显式更新；保留包原有位置和启用状态，不允许更换语言：
+# Replace the same ID, keeping its position and enabled state; language cannot change.
 suzaku-tool pack install ./en-outdoors.json --replace
 suzaku-tool pack remove org.suzaku.en.outdoors
 ```
 
-`export` 不覆盖已有文件，导出不等于安装；安装新包默认启用，ID 重复需要 `--replace`。
-包版本采用三段非负数字，版本替换由使用者明确选择，不自动升级、降级或联网检查。
-`list` 和 `preview` 显示**新进程将使用的**磁盘状态，不表示个人桌面已经加载新包。
-包变更保存后，需要正常退出并重新启动面板及宿主。CLI 不擅自停止输入服务；只重启面板
-不会让旧宿主的词表同步更新。安装、禁用和移除不改当前进程，`remove` 的包可从原文件重装。
+The `.deb` uses `suzaku-tool`; source/tar builds use `suzaku_tool`/`./bin/suzaku_tool`.
+Run as the desktop user without sudo. `catalog` lists tool-bundled manifests; `--details`
+adds `manifest` and `stats`, combinable with language/topic filters. `inspect FILE` reads
+an uninstalled local JSON and returns `format_version`, `manifest`, `stats` and `validation`
+without accessing the registry or writing/installing/uploading anything. Older tools can
+use `validate`. `list` lists installed packs.
 
-注册表遵循 `XDG_DATA_HOME`；可用绝对路径 `SUZAKU_LEXICON_DIR` 覆盖，空/相对值报错。
-面板、宿主和管理命令必须使用相同目录；自定义 systemd 环境需由使用者自行配置。
-每次修改使用独立写锁和单文件原子替换；失败不覆盖已有注册表，不承诺跨文件或断电事务。
-损坏记录在启动时隔离并写日志，其他独立包仍加载；整体 JSON/格式损坏则保留内置兜底。
-管理写入遇损坏注册表拒绝修改，应先保存副本再人工修复，不会自动删除唯一的坏数据副本。
-个人包及其注册表不进 `data backup`；保留原始分发 JSON 以便恢复，也不会随卸载被清除。
+Statistics count declared layers, forms, word/sentence readings, next-word contexts/choices,
+standalone sentences, continuation contexts/sentences and phrase contexts/endings without
+deduplication. `indexing_units` is the existing conservative work budget, not unique words,
+net additions or a quality score. Inspect/validate does not verify signatures, provenance,
+licensing or compatibility with enabled packs; install/enable checks combination conflicts.
 
-### 包格式与边界
+`export` does not overwrite and does not install. New packs are enabled by default; a
+duplicate ID requires `--replace`. Versions use three nonnegative numeric components;
+replacement is explicit, with no automatic upgrade, downgrade or network version check.
+`list` and `preview` describe disk state for new processes. Finish/cancel the draft, fully
+Quit and restart both panel and host to load changes. Restart independently launched hosts
+through their launcher. The CLI does not stop services, and restarting only the panel
+does not update a running host. Removed packs can be reinstalled from their original JSON.
 
-一个 UTF-8 JSON 文件，顶层为 `format_version: 1`、`manifest`、`lexicon`。
-`manifest` 必填 `id/version/name/description/language/topics/license/authors`。
-ID 为最长 64 字节的小写字母开头 slug，只含小写字母、数字、点、连字符，不是文件路径。
-语言与内部 `lexicon.language` 必须相同，当前只支持 `en`、`zh-Hans`、`ja`；增加语言数据
-不会自动增加转换算法。主题是 1–8 个短 slug，作者 1–8 个，必须说明来源和许可。
-署名和许可字段只是作者声明，**格式校验不等于签名验证、来源可信或许可审计**。
+The registry follows `XDG_DATA_HOME`. `SUZAKU_LEXICON_DIR` must be absolute; empty/relative
+overrides fail. Host, panel and CLI must use the same path, including any custom systemd
+environment. Changes use an independent write lock and single-file atomic replacement;
+failure preserves the registry, without promising cross-file or power-loss transactions.
+Startup isolates damaged individual records and logs them; an invalid whole JSON/format
+falls back to built-in vocabulary. Management refuses to modify a corrupt registry: save a
+copy and repair it explicitly. Packs/registry are outside `data backup` and survive uninstall;
+retain original distribution JSON for recovery.
 
-`lexicon` 复用内置资源 v1：
+### Pack format and budgets
 
-- 英文：`word_layers`，层内为 `id`、`words`、`next_words: [[语境,[下一词]]]`、
-  `sentences`；可用 `phrase_endings: [[语境,[句尾]]]`。单词显式列出字母/撇号词形。
-- 中文：`readings: [{reading,text,kind,require_separators}]`，读音用小写无调拼音，
-  音节以 ASCII 撇号分隔，`v` 表示 ü；`kind` 为 `word` 或 `sentence`，分隔标记默认 false。
-- 日文：同一 `readings` 结构，读音为平假名，不支持中文的强制分隔标记。
-- 中日续句：`continuations: [[语境,[完整句子]]]`，每句必须以该语境开头。
+A UTF-8 JSON pack has `format_version: 1`, `manifest` and `lexicon`. The manifest requires
+`id`, `version`, `name`, `description`, `language`, `topics`, `license` and `authors`.
+The ID is a slug of at most 64 bytes, starting with a lowercase letter and containing only
+lowercase letters, digits, dots and hyphens, ending in a letter or digit and containing
+no `..`; it is not a path. Version components have
+1–6 digits and no leading zeroes except `0`. Name/license allow 128 characters each,
+description 512, authors 1–8 values of up to 80 characters, and topics 1–8 distinct slugs
+of up to 32 bytes. Metadata rejects surrounding whitespace and control characters.
+The manifest language must match `lexicon.language`: `en`, `zh-Hans` or `ja`.
+Attribution and licensing are author declarations, not a trust or license audit.
 
-只追加扩展层/读音，旧词库不被替换。已有语境如果值完全相同则跳过，不同则拒绝并提示
-使用更具体的语境；同读音/文本的类型或分隔标记不能冲突。词序、同音顺序由数组顺序决定。
-未知字段、版本及当前解码器不支持的字段拒绝；不静默忽略可能无效的数据。
-单包上限 **256 KiB、8 层、2,048 索引单元**，每语言启用扩展上限 **4,096 单元**，
-最多安装 **16 包**，注册表最多 **4 MiB**，合并后每语言最多 **64 层**。
-单元按词、读音、语境/续句及英文句子的词投影保守计数，不是唯一词数；`validate` 显示单元。
-只有安装/启用时才检查和其他活动包的组合冲突；候选窗口、混排数量和模型预算不变。
+`lexicon` uses the [built-in v1 resource format](development/lexicons.md):
 
-### 小型 SDK
+- English uses `word_layers` with `id`, explicit letter/apostrophe `words`, `next_words: [[context, [choices]]]` and full `sentences`, plus optional `phrase_endings: [[context, [suffixes]]]`.
+- Chinese uses `readings` with lowercase untoned Pinyin, ASCII-apostrophe syllable separators and `v` for ü. Each record has `text`, required `kind` (`word` or `sentence`) and optional `require_separators` defaulting to false.
+- Japanese uses Hiragana readings and does not support the Chinese separator flag.
+- Chinese/Japanese `continuations: [[context, [full sentences]]]` requires every sentence to begin with that context.
 
-Python 3.10+ 标准库即可；权威校验复用当前 Suzaku 的 `pack validate`，不另造一份易漂移的
-Python 词典算法。源码位置 `sdk/offline-packs/`；打包脚本把 SDK 放在
-`share/suzaku/offline-pack-sdk/`，推荐集合 JSON 放在 `share/suzaku/offline-packs/`
-（0.8.0 为三个，0.8.1 为十一个，0.8.9 为二十五个；最多安装仍为十六个）。
-`.deb` 安装后相应位置为 `/usr/share/suzaku/…`，无网络依赖或额外 pip 依赖。
-两个目录现在都附带 `README.md`；SDK 指南说明三种运行路径、方法及校验/无覆盖发布边界。
-Python 仅供制包使用，不随 SDK 打包；消费生成的 JSON 不需要 Python。
+Extensions append rather than replace built-in vocabulary. Identical context values are
+skipped; differing values fail with a request for a more specific context. The same
+reading/text cannot conflict in kind or separator flag. Array order defines word/homophone
+priority. Unknown fields, versions and decoder-incompatible fields fail explicitly.
 
-```bash
-# 源码：制出园艺示例包；不会安装，也不允许覆盖已存在的输出。
+| Object | Limit |
+| --- | --- |
+| One pack | 256 KiB, 8 layers, 1–2,048 indexing units |
+| Enabled extensions per language | 4,096 indexing units |
+| Installed packs | 16, including disabled packs |
+| Registry | 4 MiB |
+| Runtime aggregate per language | At most 192 layers: 64 source layers plus 16 packs of at most 8 layers |
+
+Units conservatively count words, readings, contexts/continuations and English sentence
+word projections; `validate` reports them. These budgets do not increase candidate windows,
+mixed candidate counts or model budgets. Native GTK/IBus pack checks currently cover the
+historical 14-pack subset; source/logic coverage of all 25 is not installation acceptance.
+
+### Author packs with the SDK
+
+The [SDK guide](../sdk/offline-packs/README.md) explains Python 3.10+ standard-library
+authoring and the `PackBuilder` methods. Source tools are in `sdk/offline-packs/`; tar
+packages use `share/suzaku/offline-pack-sdk/`, and `.deb` uses
+`/usr/share/suzaku/offline-pack-sdk/`. Python is not bundled and is unnecessary for consuming
+the JSON. Choose one command for your environment and a new output in a writable directory:
+
+```sh
+# Source checkout; the tool must already be built.
 python3 sdk/offline-packs/example.py ./garden.json ./target/debug/suzaku_tool
-# 或校验、规范化自己编写的 JSON：
-python3 sdk/offline-packs/suzaku_pack.py ./authored.json ./distribution.json --tool ./target/debug/suzaku_tool
-# 二进制 tar 包：从解压后的包根目录运行。
+# Extracted binary tar root.
 python3 share/suzaku/offline-pack-sdk/example.py ./garden.json ./bin/suzaku_tool
-# 安装版示例：
+# Installed .deb, from a writable working directory.
 python3 /usr/share/suzaku/offline-pack-sdk/example.py ./garden.json /usr/bin/suzaku-tool
 ```
 
-这些是不同环境的可选入口，不应连续写入同一个输出文件；请在可写目录使用新的文件名。
-SDK 默认校验器名为 `suzaku_tool`，`.deb` 则为 `suzaku-tool`；显式传入路径可避免
-误用 PATH 中旧工具。未明确 `pack install` 前，制出的 JSON 不会进入个人安装状态。
-
-Python API 提供 `PackBuilder(...)`、`words(...)`、`reading(...)`、`continuation(...)`、
-`phrase_ending(...)`、`build(path, tool=...)`，见随附 `example.py`。
-输出先在同目录私有临时文件校验，再原子无覆盖发布；校验/工具失败不发布半成品。
-分发的 JSON 只有数据，消费者无需 Python SDK；不要在包中附带个人输入记录或复制无权分发的语料。
-
-### 开发阶段验证范围（2026-10-02）
-
-源码全量回归 992 项通过、27 项 opt-in 跳过；其后新增三个负向边界用例，离线包专项
-合计 15 项通过，严格全目标 Clippy 无警告。包专项原生 IBus 在默认/行内两种模式通过：
-中英日词句、标签、数字采用、空格不断流、精确提交，以及启动后损坏注册表仍使用冻结快照。
-未安装包的完整默认 IBus 流程也通过。首次包测试错误地假设日文转换候选保留读音分隔空格，
-诊断确认其既有转换会合并分隔符；改为显式采用原文字面候选后验证精确空白提交，并另测
-三语句子提交，没有放宽超时、断言或改动日文转换规则。
-
-日志保留在本轮任务目录 `/tmp/szpacks.VFlaRa/`，包括原始失败和诊断。
-本机是 Ubuntu 26.04，发布基线仍为 Ubuntu 24.04 amd64；打包脚本和 smoke 检查已纳入
-SDK/示例，ShellCheck、语法、图源和文档审计链接检查通过。该开发阶段**没有重建 release 包、
-运行容器安装、更新个人安装或验证 GUI 包管理**，不能据此宣称这些路径已经验收。
-后续 0.8.0 发版必须另通过同提交的 Ubuntu 24.04 CI、包校验和容器安装门禁；
-见 [0.8.0 发布说明](releases/0.8.0.md)。源码升版仍不会改动个人安装。
-
-### 开发版词包补充验收（2026-10-03）
-
-学习写作与烹饪备餐四包加入后，全量 Rust 回归 **997 项通过、0 失败、27 项 opt-in 跳过**，
-严格全目标 Clippy、格式及脚本检查通过。七包共存与目录/源文件/导出一致性检查通过；
-词句质量门禁检查全部新增词形/读音、中文四种拼写、长草稿、字面空白、旧候选和类型化
-模型错误。原生包专项在默认/行内 IBus 各通过七组词句流程，包含数字采用、撤回、
-Space 续写、精确提交和注册表受损后的冻结快照。
-
-另使用已发布 0.8.0 的 Ubuntu 24.04 二进制，在自有临时目录实际安装这四个新 JSON，
-确认四组中英文词句预览可用。当前源码也在本机 Ubuntu 26.04 构建 `.deb` / `.tar.gz`，
-通过七包目录、资源、校验和、启动器和 SDK 的非安装 smoke 检查。日志保留在
-`/tmp/szvocab.Rv3sH9/`；本机构建记录为 `source_dirty: true`、glibc 2.43，且
-`dpkg-shlibdeps` 保留宿主 libc 路径 diversion 警告，**不是发布用 Ubuntu 24.04 安装包**。
-本轮未运行新提交的远端 CI/干净容器安装，也未更新个人安装或发布新版本。
-
-### 旅行住宿与工作协作补充验收（2026-10-03）
-
-第二批四包加入后，全量 Rust 回归 **998 项通过、0 失败、27 项 opt-in 跳过**；
-严格 Clippy、格式和脚本检查通过。词句门禁扩至 32 / 32 个中英场景（中文四种拼写），
-覆盖八个扩展包全部 240 个英文词形、144 条中文读音，并另测四个新包的独立启停。
-最初组合校验发现“会议纪要”“验收标准”已有不同的内置续句；改用“纪要复核”
-“验收清单”独立语境，保留旧条目，并新增原句仍在第一页的回归。未放宽冲突校验。
-
-默认/行内 IBus 包专项各通过 **11 组**流程；已发布 0.8.0 的二进制在私有目录实际
-加载全部十一包，并通过旅行/协作中英文词句预览。本机 `.deb` / `.tar.gz` 的十一包目录、
-JSON、校验和、启动器和 SDK smoke 检查通过。日志和最初失败保留在 `/tmp/szvocab.QcJ4bc/`。
-本地包仍为 `source_dirty: true`、glibc 2.43 的开发验收产物，保留宿主 libc diversion
-警告，不替代 Ubuntu 24.04 的发布验收；没有运行新提交的远端 CI/容器安装，未改个人安装。
-
-### 0.8.6 本机用户级升级 2026 10 11
-
-0.8.6 已按用户授权完成本机独立安装测试后，从 0.8.1 原路径升级四个日常程序，
-保留个人配置、八个已安装词包、Rime、输入源/MRU、自启和启动器。
-只读注册及实际运行宿主核验通过。首次手动停服触发输入源预检查失败并恢复旧安装；
-后续使用同目录原子替换，由官方注册工具先记录输入源再正常重启服务。
-不能以原位覆盖运行中的可执行文件替代原子替换，也不应在丢失输入源状态时跳过预检查。
-测试结果及两次安装记录见 [0.8.6 安装审计](install-audit-0.8.6-2026-10-11.md)。
-此本机 glibc 2.43 包不是 Ubuntu 24.04 发布包；远端 Linux CI 首次超时仍待后续验收，
-没有发布新 Release 资产。
-
-### 本机用户级安装验收（2026-10-03）
-
-按用户要求，将仍在使用的 **0.7.2** 用户级安装更新为 **0.8.0 加未发布的词包扩充和
-注册恢复修复**。保留 `~/.local/libexec/suzaku`、原启动链接、桌面入口、注册路径和
-自启偏好，没有叠加一套 `.deb` 安装。四个已安装程序与本轮 release 构建逐字节一致。
-学习、厨房、旅行、协作四类主题各安装中英文一包，共八包；宿主和面板启动日志均确认
-加载。完整推荐目录和小型 SDK 同步安装，但户外/日文示例没有自动启用。
-
-初次升级因停服后查询失败中止；调整为原子替换、由注册程序执行重启后，进一步复现了
-上文所述“无全局引擎”恢复错误。两次都自动回退旧程序并保留日志。隔离回归先复现相同
-错误，再补齐有界 stderr 读取和严格缺失状态识别；最终安装、恢复 Rime 和只读注册验证
-通过。没有把连接错误当成空状态，或扩大原 2 秒恢复预算。
-
-安装目录中的程序通过四套私有 Xvfb/D-Bus/IBus 应用检查：
-
-- 可选词包：八组中英词句工作流、两组内置连续组句，共 **10 组**。检查 CLI 导出安装、
-  词句标签、数字采用、精确撤回、空格续写、编辑器缓冲区/保存完成/文件一致，以及
-  实际伴随面板的系统字体预览和编辑器焦点。
-- GTK 基础输入：**13 组汇总检查**，包含长稿、语境边界、符号、光标/选区、密码保护和
-  伴随面板；这不是 13 条独立语料的覆盖率评估。
-- 物理键盘：**49 组**；应用生命周期：**21 组**。包括语言快捷切换、提前释放修饰键、
-  锁定键、Compose、跨窗口松键，以及面板/宿主重启后重连、不重放旧草稿。
-
-新增词包应用测试首次把中文面板预览误当成原始拼音而失败；依据现有 snapshot 契约改为
-分别断言“宿主仍保留精确拼音”和“面板显示选中的中文词”，原期限和精确文本要求不变。
-修正后整套通过；最初日志也保留。源码侧 **19 项注册回归、6 项有界命令测试**、
-严格全目标 Clippy、Rustfmt、Python 语法和差异格式检查通过。
-
-当前个人会话是 **GNOME/Wayland**。正常中文托盘退出并完成恢复后，宿主停止、Rime
-保持稳定；重新启动安装入口，宿主自动启动，原输入源不变。测试必须等待面板退出完成，
-不能把“宿主刚变为 inactive”这一中间状态当作恢复已经完成；最初缺少这个屏障的失败
-记录没有删除。实际桌面 XWayland GTK 输入试验先修正了旧脚本的英文托盘标签，随后
-在首组输入时触发失焦保护，立即停止并恢复原设置/Rime；**该桌面输入试验未通过**，
-失焦原因待用户确认，不能由上述隔离结果替代，也不代表原生 Wayland 输入已验收。
-
-同日用户补充说明曾点击/切换窗口。后续重测不再中途提问，并保留逐键焦点与按键占用
-保护；最新一轮未触发失焦保护，但首组英文输入出现 `Exact synthetic draft` 校验超时。
-此轮仍不算桌面输入通过，现有日志不足以区分输入链路与测试脚本的问题，未据此修改
-产品逻辑或归因于用户操作。测试已停止、恢复 Rime，两份个人配置、输入源/MRU、IBus
-进程和本轮前后的完整 `xset q` 输出均一致。原始失败记录分别保留，不用新记录覆盖。
-
-后续补充私有 `gtk3` 逐键门禁，复用上述 TextView、按下期间 15 ms 泵送、逐键 4 秒
-精确断言，但在首键前验证稳定的真实 IBus 上下文与控件焦点，不通过重发按键预热。
-旧脚本只有空 seed/宿主 focused 和固定等待，缺少目标上下文验证；这是已确认的测试
-覆盖缺口，**还不能认定是桌面失败根因**。新失败诊断会保留请求键/实际 GTK 事件、
-期望和实际 seed、正文、上下文与控件/X11 焦点以及 IM 模式，不再只记录通用超时标签。
-使用同一套已安装程序，在私有显示和临时配置下，IBus 默认模式（不设同步覆盖）及
-强制同步模式各 **9 组通过**，包括首键/重复字母、Space、中英数字采用/撤回/精确一次
-提交、保草稿切语言、两个 TextView 的 raw/adopted 草稿隔离与伴随面板不抢焦点。
-两模式门禁已加入 CI 配置，尚未执行新的远端 CI；这些结果不替代当前 GNOME/Wayland
-桌面验收，也没有更换个人已安装程序、切换桌面输入源或修改输入逻辑。
-同轮复跑已安装程序的八包词句链与两组内置连续组句，**10 组通过**；输入前后仍核对
-真实编辑器正文、保存完成和文件内容。辅助隔离/观察器 **23 项通过**，ShellCheck、
-Python 静态编译及差异格式检查通过。日志保留于 `/tmp/suzaku-gtk3-review.dwPLWK/`；
-首次沙箱内执行因无法创建私有 D-Bus 套接字而中止，保留该日志，不计为产品失败或通过。
-
-继续追查时，补测“面板已运行 → 从其他真实引擎通过托盘激活 → 中文切英文 → 立即
-输入原英文串”。第一次失败确认是隔离环境没有 `StatusNotifierWatcher`，真实面板未能
-注册托盘，不是输入事件失败。修正 fixture 后，私有 watcher 仅承接注册，菜单和引擎
-仍来自实际安装程序；按面板 PID 定位菜单，只发送一次 AboutToShow 和一次点击事件。
-默认/强制同步模式现在各 **10 组通过**。菜单等待失败也会记录最后布局与注册信息；
-没有改长期限、循环发送激活/按键、直接替代菜单激活或修改产品输入语义。
-本机只读检查同时确认 GTK 的有效模块设置为 IBus、Caps 关闭，与旧锁定快照相符。
-这些仍不足以追溯旧的通用草稿超时，**真实 GNOME/XWayland 原失败尚未定位或修复**。
-此轮未在个人桌面注入按键或切换输入源。原始失败和通过日志都保留在
-`/tmp/suzaku-input-fix.njwAVq/`，未更换个人程序、提交或推送。
-
-收尾还观察到 XWayland 的实时按键重复参数由 500 ms / 33 Hz 变成 660 ms / 25 Hz；
-Caps/Num Lock 和其余已检查的锁定状态一致。该差异尚未归因，完整键盘状态对照仍记为
-未通过；没有擅自回写 `xset` 或修改 GNOME 持久键盘设置来消除差异。
-上述后续重测开始前，实时重复参数已经回到 500 ms / 33 Hz，重测结束后仍一致；
-这只是新的观察，不足以解释前一轮变化的来源，也不改写前一轮的未通过记录。
-
-随后经用户确认，再做一次受控真实桌面复测：专用 GTK3 TextView 稳定后通过真实托盘
-激活 Suzaku、中切英，逐键检查自有窗口/IBus 上下文；测试阶段有 55 秒上限，清理各步
-独立执行。首个 `p` 按下期间即检测到 TextView 失焦，GTK 按键观察为空、正文为空、
-最后一个已确认自有的宿主 seed 为空，因此立即中止；**不能归因于用户切换窗口，也
-不算产品通过**。清理恢复 Rime 和原语言设置，未完成计划中的两组输入流程。
-
-进一步的单键对照保持 Rime、不激活 Suzaku，TextView 使用内置
-`gtk-im-context-simple`。第一次因脚本错误要求焦点 XID 等于顶层、没有接受 GTK 自有
-子窗口，在发送任何键前退出；修正后发送一次 `p`，窗口/控件焦点保持正常，但仍无 GTK
-按键事件或正文。该对照说明缺键并非只在 Suzaku 激活时出现，**不证明原因相同或已经
-排除所有系统 IBus/桌面路径**。真实 XWayland 启动参数含 `-enable-ei-portal`；11:52:41
-的 `xdg-desktop-portal-gnome` 日志恰有 `Failed to associate portal window with parent window`。
-这只是输入授权通道相关线索，尚无权限拒绝或具体根因证据；没有绕过授权、重启桌面
-服务、修改 XKB 或重发失败键。真实键盘输入仍须另行验收。
-
-将已确认的测试缺陷修正到私有门禁：仅接受确切目标或经有界祖先查询证明的子窗口，
-不接受同根兄弟窗口、0/1 或实际 root；仍要求目标 TextView 有焦点。增加定长、带时间
-的焦点转换和按下/释放日志，保留原始焦点诊断。无显示焦点单测 **13 项通过**，观察器
-与诊断隔离旧单测 **23 项通过**；本次修正后默认/强制同步 GTK3 各 **10 组通过**。
-共用焦点助手的两个独立编辑器、返回焦点与精确保存回归也通过，Python 语法及差异格式
-检查通过。CI 已加入焦点单测，但尚未运行远端 CI。未改产品输入逻辑或替换个人已安装二进制。
-
-本次真实桌面及对照结束后，Rime、两份配置 SHA-256、输入源/MRU、IBus PID 和完整
-`xset q` 均与本轮开始前一致。独立失败/对照/隔离日志保留在
-`/tmp/suzaku-desktop-retry.nUVPgO/`；没有用新通过记录覆盖旧失败记录。
-
-后续源码排查确认另一项独立产品问题：托盘激活完成后发送通用 `HidePanel`，如果首个
-原生草稿已经到达，就会把该输入上下文误记为用户手动隐藏；之后同框继续输入也不能
-自动唤出候选。回归先保留旧隐藏处理，在「首帧先到」时明确失败，再修正为切换前发送
-独立准备事件。自动显隐不写手动隐藏标记；已有公开草稿立即保留可见，提交后仍自动
-收起；成功回调不再追加隐藏。用户已隐藏的同框草稿、正在编辑的面板/设置，以及隐私、
-失焦、空草稿和需激活窗口的后端均保留相应保护。
-
-修复后完整私有 UI 运行器 **17 项通过**，含激活准备与首帧两种顺序、准备前后手动
-显隐和六类保护。面板普通单测 **208 项通过、20 项 opt-in 忽略**；首次沙箱执行有
-4 项因临时 Unix 套接字被拒绝而失败，保留日志，在移除个人显示/D-Bus 环境、允许测试
-套接字的环境复跑通过。新构建程序的默认/同步 GTK3 各 **10 组通过**，全目标
-`cargo clippy --locked --all-features --all-targets -- -D warnings`、格式及差异检查通过。
-失败/通过日志位于 `/tmp/suzaku-activation-fix.s8waaD/`。这修复的是
-候选面板显隐竞态，不等于定位了此前真实桌面的自动注入故障；按用户要求，本轮不做
-手动桌面实测，不替换个人已安装程序或改变输入源。
-
-继续排查确认两处剩余竞态，并在隔离 UI 中修复：
-
-- 自动唤出的候选面板通过齿轮打开设置、或点入本地文本编辑后，仍保留自动收起标记；
-  随后的失焦/空快照会关闭设置或结束编辑。现在这些显式交互接管窗口显隐，即使之后
-  关闭设置或完成编辑，也不会被后续空快照误收起。SeedInput 已进入编辑、窗口焦点通知
-  尚未到达时，迟到的非空候选也不能覆盖本地草稿或光标。保持窗口不等于保留镜像：
-  私密/失焦/断连仍清空外部文字和候选；原生工具页的逻辑输入焦点不误判为本地编辑。
-- Prepare 原先由托盘 worker 发出，排在慢状态刷新后，可能晚于更新的 Show/Hide。
-  现在仅在激活成功入队的菜单回调中发布；同一托盘锁保证后续显隐回调不会被它越过。
-  worker 不再补发，busy、队列断链和非激活动作均不准备窗口显隐。
-
-本轮完整私有 UI 运行器 **17 项通过**，包含真实命中测试的齿轮/SeedInput、私有 X11
-焦点核对、焦点通知前迟到草稿、四类空/私密/断连更新，以及未触碰候选和原生工具页
-继续自动收起的对照。普通面板单测 **212 项通过、20 项 opt-in 忽略**，新增四项托盘
-请求测试覆盖刷新排队、Prepare/Show/Hide 顺序、busy、断链和非激活请求。
-首次完整 UI 在旧翻译夹具失败：默认 chrome 标记文本框正在编辑，而夹具仅把窗口设成
-无焦，导致新保护正确拒绝镜像。修正相关原生夹具的初始焦点，并增加进入原生视图/准确
-草稿断言后复跑通过；没有放松旧翻译、候选、语音/手写的安全断言。
-全目标 Clippy（`-D warnings`）、格式和差异检查通过。新构建的 `target/debug` 程序在
-私有显示/总线中的 GTK3 默认、强制同步 IBus 模式各 **10 组通过**，包含真实托盘激活、
-中英切换、连续输入及精确提交。原始失败及复跑日志保留于
-`/tmp/suzaku-interaction-fix.NILMgH/`，没有覆盖之前的失败记录。未安装、提交、推送，
-未向个人桌面注入按键或切换输入源；此前 GNOME/XWayland 自动注入问题仍未验收。
-
-随后按用户要求重新安装上述修复，版本仍为 **0.8.0 加当前未发布改动**，没有升版或
-生成新的公开发行包。单任务、离线 release 构建完成后，原子替换现有用户目录中的
-四个程序，并用新版工具重新注册；注册验证通过。两个配置、词包注册表、服务、组件和
-桌面入口的 SHA-256 均保持一致，自启偏好仍为 enabled。
-
-首次进程盘点只匹配 `panel`，遗漏了以启动链接名 `suzaku-panel` 运行的旧进程；因此
-替换后的两次启动被正常单实例机制转交给旧面板，并非新版启动崩溃。核实旧托盘总线
-属于确切 PID 后，通过菜单正常退出，等待面板退出、宿主停止及 Rime 稳定，再启动新版。
-当前真实桌面的面板和自动启动的宿主均以 `/proc/PID/exe` 与 release 构建逐字节核对，
-真实托盘也核验了 PID 归属。面板通过不启用自启的临时用户任务保持运行。
-
-使用**实际安装目录**，在独立显示/总线运行 GTK3 默认、强制同步模式各 **10 组**，
-应用生命周期 **21 组**，合计 **41 组通过**。真实桌面仅检查退出/重开、服务与托盘，
-没有模拟键盘输入；真实人工输入及此前 GNOME/XWayland 自动注入问题不计为已通过。
-收尾时 Rime、GNOME sources/MRU、完整 `xset q` 和个人 IBus PID 与重装前一致。
-私有回滚材料保存在用户备份目录 `install-visibility-20261003.xXCPsy`，本次构建及测试
-日志保留在 `/tmp/suzaku-reinstall-20261003.asgtHC/`；未提交、推送或更改个人模型设置。
-
-旧程序、两份配置、注册材料及日志保留于用户备份目录
-`install-packs-20261003.*`。个人配置、GNOME 输入源/MRU、锁定键和桌面 IBus 进程做
-收尾对照；没有下载模型、启用 LLM、修改个人键盘映射、提交、推送或更新公开发行包。
-
-### 原生候选默认显示与基础中文兜底验收（2026-10-03）
-
-当前未发布源码默认由 Suzaku 自绘候选面板接管可见的公开草稿；成功绘制后才申请
-短期显示租约，同时隐藏 IBus lookup 和 auxiliary，普通快照订阅不会接管显示。
-隐藏、收成球、设置/本地编辑接管、窗口不可用或面板退出后恢复系统候选；面板崩溃
-由宿主的 1.2 秒租约超时回退，不依赖再输入一个键。显示握手不修改草稿、版本、
-候选选择、应用 preedit 或模型状态。宿主和面板需一同更新。
-
-本地中文 JSON 追加 `qiang`、`li'hai`、`hen'qiang`、`hen'li'hai` 及对应续写，
-共 **2047 个读音、371 组上下文、740 条句子**；旧记录顺序和权重保持不变。
-`henqiang` / `henlihai` 在关闭模型时也有“很强”/“很厉害”的首屏词候选和句子候选。
-
-全功能 Rust 测试 **1011 项通过、27 项 opt-in 忽略**，私有 UI 运行器 **17 项通过**，
-显示租约专项通过。新构建程序在私有显示/总线中，GTK3 默认与强制同步模式各
-**17 组通过**：包括上述中文逐键输入、数字采用及一次提交；实际面板绘制后隐藏系统
-两种候选表面；真实托盘 Hide/Show；只终止测试自建面板后自动恢复系统候选。
-所有显示切换同时核对草稿/版本/候选选择、应用正文与输入焦点不变。
-全目标严格 Clippy、格式和差异检查通过。
-
-首轮词库回归有一项测试把单字母 `d` 当成允许的末音节补全，违背既有至少两个字母
-的消歧边界；修正为字面保留的负向用例后全量通过，没有改动解码规则或放松正向断言。
-原始失败与复跑日志保留在 `/tmp/suzaku-native-default.hOeAak/`。
-全量 IBus 首次运行还暴露测试夹具的过期 PID：新增宿主重启场景后，后续 FD 检查
-仍引用进程数组中的旧宿主。夹具改为严格解析唯一存活的已登记宿主，保留 FD 上限与
-回收断言，默认及可选行内预编辑模式全量复跑均通过；未吞掉进程退出或 `/proc` 读取错误。
-本轮**未重新安装、提交或推送**，个人桌面仍运行上一轮安装版本；没有向个人桌面
-注入按键、切换输入源或更改模型设置，不将私有 Xvfb 验收等同于 GNOME/Wayland 人工验收。
-
-### 日常聊天兜底词库补充（2026-10-03）
-
-当前开发源码继续补默认内置数据：中文 64 条读音、24 组语境与 48 条续句；英文
-`daily_chat` 24 组搭配、48 条短句，仅新增 6 项去重索引词形。覆盖评价/感受/回应、
-约见进度与休息饮食，例如“真不错”“有点累”“好呀”“到家了”“吃饭了吗”，以及
-`that's really impressive.` / `i'm almost there.`。词库仍与模型、平台及解码实现解耦，
-不是额外安装的主题包；旧十一层英文权重和前 2,047 条中文读音新增指纹锁定。
-
-词库专项 **86 项通过**，包括独立固定预期的新中文/英文测试各四项，以及五类类型化
-模型异常/空结果下的本地候选不变检查；并非真实模型质量评测。新编译 debug 程序在
-隔离 GTK 编辑器 `daily` 专项 **8 组通过**：六组新日常词句和两组既有中文逐词续写，
-实际按键检查词句首屏、数字采用/撤回、Space 不提交、精确保存正文和完整句子提交。
-默认 `all` 入口保留旧用例并纳入这六组，共 60 组，未放宽 240 秒期限；本轮运行的是
-8 组专项，不将其计为完整编辑器门禁通过。
-
-初测修正了测试预期边界：新增 `don't worry` 后 `don't` 不再是未知语境，改用未知
-后缀负控并增加正向续句断言；短拼写有旧候选时不要求两条新句都挤进首屏，仍严格要求
-词与首句首屏、第二句可达，明确拼写后继续检验词句首屏。另修复旧显示租约测试把
-取消产生的空连接/同目标续租误计为释放的夹具竞态；实际最终释放、身份和时限断言保留，
-生产显示线程未改。编辑器夹具仅接受小写实键，因此一条用例改为小写，大写保真仍由
-Rust 回归独立覆盖。首次受限沙箱不能绑定测试套接字，相关传输检查改在许可环境运行。
-失败与复跑日志均保留于 `/tmp/suzaku-daily-vocab.J6ACT5/`。
-
-收尾全功能 Rust 回归 **1021 项通过、27 项 opt-in 忽略**，修正的显示租约夹具另连续
-**10 次通过**；严格全目标 Clippy、格式与差异检查通过。Clippy 指出的新英文测试中
-一次多余借用已移除，该文件四项回归随后再次通过；没有关闭 lint 或缩减验证范围。
-
-本轮未重新安装、提交、推送或升版，也未切换个人输入源/注入桌面按键；内置资源需
-重新编译安装后才会出现在当前桌面进程中。
-
-### 点餐、出门与临时安排词库补充（2026-10-03）
-
-再次追加默认内置 `daily_needs` 数据：中文 64 条读音，中英各 24 组语境和 48 条短句。
-中文包括“少糖”“不放辣”“小份”“结账”“带伞”“雨停了”“临时有事”“我到了”等；
-英文复用旧词表，仅追加 tastes/dessert/road 三个索引词形。总量为英文 **6111 项索引、
-425 组搭配、814 句**，中文 **2175 条读音、419 组语境、836 句**。这只是输入表达数据，
-不联网查询菜单/天气/行程，不读取位置，也不增加模型、拼音规则或候选容量分支。
-前十二层英文排名和前 2111 条中文读音的新增历史指纹均保持；全部旧指纹仍保留。
-
-新固定测试各四项，独立覆盖完整词表和句子预期、拼写形式、半词、词句首屏、采用后
-空白续写及精确一次提交。既有模型不可用测试追加六组新词句，仍比较全部本地候选而非
-只检查非空。全功能 Rust **1030 项通过、27 项 opt-in 忽略**；全目标严格 Clippy 通过。
-
-完整 GTK 词库测试增至 64 条词句及两条逐词续写控制。首轮在完成 61 条词句后触及
-原 240 秒总时限（退出 124），不能计为全量通过。随后将 shell 默认 `all` 按交错索引
-分成两批，每批均含中英文、各有独立显示/总线/临时配置，保留每会话的 240 秒期限；
-首批 32 条词句＋2 条续写，第二批 32 条词句，总计仍为 66 条。
-全用例表与两批的完整元组多重集必须一致；任一子流程失败，整轮立即失败，只有两批
-都通过才输出完整 `all` 成功。`home`/`daily`/`packs` 的专项选择语义保持；`daily`
-现含两轮日常补充共十二条词句和两条旧续写。没有放宽输入、候选或正文断言。
-分批后从默认入口完整复跑，**34＋32＝66 组全部通过**，实际保存正文、词句首屏、
-数字采用/撤回、Space 续写与精确提交均通过；不是仅运行新例的专项结果。
-shell 语法、Python AST/分区完整性和非法 scope 检查、格式与差异检查也通过。
-
-日志保留于 `/tmp/suzaku-daily-needs.rKIIRm/`，首轮超时记录不覆盖。本轮未重装、
-提交、推送或升版，未向个人桌面输入或切换输入源；当前个人安装不会自动加载本轮
-新增的内置数据，需后续更新安装。
-
-### 未发布的日常沟通词库补充（2026-10-03）
-
-0.8.1 之后的开发源码追加 `daily_coordination`，覆盖听懂/澄清、确认、礼貌请求、
-消息回应和协调帮忙。中文新增 64 条读音，中英各新增 24 语境和 48 句；英文只引入
-hand / middle 两项新索引。当前总量为英文 **6113 项索引、449 语境、862 句**，中文
-**2239 读音、443 语境、884 句**。数据仍通过统一词库接口提供，不读取真实消息、
-不依赖模型，不改变算法、日文数据、候选容量、解码预算或个人偏好。
-前十三层英文排名和前 2175 条中文读音另加历史指纹锁定，旧指纹继续保留。
-
-新增独立固定预期测试：中文五项、英文四项，覆盖完整/未完成拼写、词句首屏、
-大小写与字面空白、超过 256 字符的草稿、采用后继续输入、精确一次提交和撤销。
-既有模型异常检查追加六组词句，仍检验五类不可用/空结果下全部本地候选保持不变。
-GTK 默认门禁增加相同六组场景，共 70 组词句加两组旧逐词续写；交错两批仍为
-37＋35 组，240 秒/会话、首屏/数字采用/撤回/Space/保存正文断言均未放宽。
-
-首轮资源校验拦截新批次与旧词库重复的“不用着急”，仅将新增项替换为“有空再回”。
-长草稿测试随后发现“有没有”虽然存在于句候选，却没有独立拼音读音，采用“帮我看看”
-后输入 `you mei you` 只能保留字面拼音。保留续写断言，以“没 / 没有 / 有没有”替换
-本轮三条非语境词，保持新增总量并补齐高频输入缺口。全量初测另发现中文单测仍断言
-旧总数 2175，已同步为 2239，没有删除唯一性、全部词条可达性或历史顺序检查。
-原始失败与后续验证日志保留于 `/tmp/suzaku-daily-coordination.xLZKmR/`。
-
-修正后四个定向测试目标 **27 项通过**；完整全功能 Rust 回归 **1040 项通过、
-27 项 opt-in 忽略**，全目标严格 Clippy 通过。直接比对 HEAD 确认原十三层英文及
-全部旧中文读音/语境结构与顺序未变；本轮仍未修改词库加载、模型接口或输入算法。
-新编译 debug 面板/宿主随后通过默认完整 GTK 词库入口，**37＋35＝72 组全部通过**，
-不是只跑新增场景。两组私有显示、总线与配置的工件分别保留于
-`/tmp/suzaku-app-qa.Yxd2ZA/` 和 `/tmp/suzaku-app-qa.ZINgUP/`；隔离会话仍有 desktop
-portal 后备实现/缺少 PipeWire 等环境警告，原日志完整保留。格式与差异检查通过。
-
-本轮未重装、提交、推送或升版，未向个人桌面输入或切换输入源；内置资源需要重新
-编译安装后才会出现在个人桌面输入法中，不代表 GNOME/Wayland 或真实模型质量验收。
-
-### 日常沟通开发版重装与扩大验收（2026-10-03）
-
-按用户要求，将上一节的未发布补充编入 release 程序，更新原用户级安装
-`~/.local/libexec/suzaku` 的面板、宿主、探针和工具，版本仍为 **0.8.1 开发快照**，
-不是新 GitHub Release，也没有叠加 `.deb`。四个安装文件与本次构建逐字节一致；
-实际运行的宿主和恢复启动的面板也核对了 `/proc/PID/exe`。
-旧程序、配置、词包及注册入口备份于
-`~/.local/share/suzaku/backups/install-coordination-20261003.TdfNIN/`。
-
-重装前只读确认当前为 Rime，再通过原面板的真实托盘“退出 Suzaku”完成正常退出；
-等待面板消失且服务停止后原子替换程序，由注册工具重启服务并执行只读 verify。
-配置、词包文件、桌面入口校验和、输入源/MRU 列表及自启偏好前后相同，Rime 保持。
-恢复的个人面板确认加载原八个学习/厨房/旅行/协作包；没有新增或清除个人词包。
-
-本次补齐三个验证缺口：
-
-- “帮我看看 → 有没有 → 漏掉什么”从 Rust 静态草稿测试扩展为真实拼音连续按键，
-  检查连续数字采用、撤回到精确拼音、Space 不提交、句子采用撤回及最终精确保存。
-  默认词库入口变为 **38＋35＝73 组**，词包共存入口为 **8＋3＝11 组**。
-- 新增英文消息确认和中文请求帮助的真实 HTTP 503/超时场景，每种完整 IBus 模式
-  **16 例 × 2 故障＝32 组**，不再只依赖类型化模拟错误的 Rust 覆盖。
-- 原生入口原先固定使用 `target/debug`。现在 `SUZAKU_NATIVE_QA_BIN_DIR` 可同时
-  选择安装目录的宿主/探针/工具，拒绝缺失或不可执行的文件；不跳过任何既有门禁。
-  面板激活/恢复单测仍从匹配源码构建，安装面板另由应用门禁实际启动，二者不混称。
-
-已安装程序通过完整词库 **73 组**、八包共存/原生面板 **11 组**、GTK3 默认/同步
-各 **17 组**、GTK **13 项汇总检查**、物理键盘 **49 组**、生命周期 **21 组**、
-总线重连 **13 组**，以及两种完整 IBus 模式（各含上述 **32 组 HTTP 故障**）。
-仍保留 240 秒应用会话期限和 120 秒原生会话期限，不重发失败按键或重试直到通过。
-
-首次 `cross` 在启动应用前因系统 Python 3.14 缺少 PyQt5 绑定失败。找到了已有的
-私有解包绑定，它的 SIP 对应 Python 3.12；本机 3.12 可导入两版 Qt，XCB/IBus 插件
-的共享库依赖也齐全。因此增加 `SUZAKU_QT_QA_PYTHON`：只让 Qt 预检和 Qt fixture
-共用显式解释器，系统 Python、GI 主控制器和个人环境不变。没有下载或安装系统依赖，
-原失败保留在 `cross.log`，后续结果单独记入 `cross-python312.log`。
-指定匹配解释器后，完整 `cross` **115 组通过**：Chrome、Qt5 及 Qt6，其中两版 Qt
-分别运行同步/异步两种输入模式，保持焦点、字面数字、选区替换、撤销和密码字段断言。
-最终个人注册再次 verify 通过，配置/词包校验和与 Rime 均未变；没有发现新增产品输入
-故障。脚本语法及差异检查通过；本机未安装 ShellCheck，该静态检查未执行，不计为通过。
-
-本轮日志在 `/tmp/suzaku-installed-qa.DERXNi/`。所有输入都发生在自有 Xvfb、D-Bus、
-临时配置与编辑器/浏览器测试窗口中；个人桌面只进行上述正常退出、安装和启动，
-没有注入按键。不能据此宣称真实 GNOME/Wayland、硬件键盘指示灯或真实 LLM 语义质量
-已经验收。没有提交、推送或升版。
-
-### 原生候选分页与光标定位（2026-10-03）
-
-原生面板按 IBus 宿主的每页六项显示全部候选，保留词/句元信息及绝对候选索引。
-页内数字 1–6 与物理键盘一致；数字采用后仍可编辑和撤销，点击候选才提交。
-页码两侧按钮、候选区滚轮及应用内 PageUp/PageDown 使用同一宿主选择状态；首尾页不循环。
-等待动作确认时不能重复翻页，输入发生变化后旧鼠标/触屏释放不能选中另一条候选。
-
-宿主向面板传递公开输入框的绝对光标矩形；优先在下方展示，底部不足时上翻，左右按光标
-所在屏幕的物理边界留边约束。短末页保持能容纳的原侧，避免翻页上下跳动。手动拖动后
-暂时固定位置，光标移动或进入新输入会话再恢复跟随。位置更新不改变输入版本、候选、采用撤销或
-显示租约；Reset 保留同字段坐标，失焦、停用及隐私边界清除坐标。
-
-没有有效坐标时保留已有位置，不猜测其他窗口或读取屏幕。IBus 对部分原生 Wayland
-客户端只向系统候选条转发相对坐标，未转发到 engine，因此此类应用仍不能保证原生面板
-自动跟随。当前边界是 monitor 边界，不代表已适配所有桌面 dock 的工作区或多屏合成器策略。
-此外，首轮 GTK3 实测发现只平移顶层窗口、相对光标矩形不变时客户端不发送坐标；
-[IBus GTK 客户端的去重逻辑](https://github.com/ibus/ibus/blob/main/client/gtk2/ibusimcontext.c)
-与此一致。此时要等应用实际上报新位置，不能宣称已支持所有窗口拖动的即时跟随。
-应用门禁通过真实 TextView 重新布局改变相对光标，同时核对绝对坐标；不伪造宿主位置消息。
-
-独立门禁 `bash scripts/test-linux-apps.sh candidates` 使用私有 1024×768 Xvfb、GTK3
-TextView 和真实 XTest 鼠标/键盘事件，检查六张可点击卡片、末页、翻页、采用撤销、逐卡
-精确一次插入、中文、几何更新及旧点击失效；不使用候选 API 代替真实点击。负坐标屏幕、
-物理缩放坐标与极端尺寸另有纯计算回归，不能据此宣称真实 GNOME/Wayland、多屏实测完成。
-
-源码验证：1051 项常规 Rust 回归通过（27 项 opt-in 保持忽略），17 组私有面板/程序入口
-门禁通过；原生候选应用门禁在 GTK3 默认及显式同步模式各 23 项通过，包含全部 10 张英文
-候选的真实点击提交。完整 IBus 默认/行内预编辑两种模式与全目标严格 Clippy 均通过。
-新增光标专项另核对位置变化不失效候选动作、不破坏采用撤销，Reset 不丢位置，隐私与
-焦点边界不泄漏位置。IBus 全局模式会立即聚焦空上下文，重新聚焦也可能回放该公开字段的
-缓存坐标，因此检查字段退役和坐标来源，不错误要求持久的全局失焦或空坐标。
-
-初次门禁暴露了夹具把选中候选预览当原始拼写、对不改变原文的采用要求撤销，以及上述
-焦点/坐标缓存假设；已改为分别验证输入与预览、采用真正补全词、核对字段身份与公开坐标，
-未延长期限或跳过失败断言。只平移 GTK3 窗口不上报新坐标的限制仍保留为未覆盖兼容能力。
-原始失败和后续通过日志保留于 `/tmp/suzaku-native-candidates.kHzHDq/`。
-
-随后构建 release 并实装到当前用户目录，程序版本仍为 0.8.1 的未发布开发快照，没有提交或
-推送。release 的候选 23 项和原 GTK3 17 项通过；安装目录程序再次通过默认/同步候选各
-23 项及同步 GTK3 17 项。保留了六卡与右下角上翻的私有屏截图，目视检查无裁切。
-原程序备份在 `~/.local/share/suzaku/backups/install-native-pages-20261003.RGf1pe/`；
-只替换四个可执行文件，不重写注册配置，Rime、输入源顺序、服务启用状态、设置与离线包
-逐字节/原值核验不变。安装前因托盘为英文而退出标签校验失败时尚未停服务或替换文件，
-读取真实菜单后改用 `Quit Suzaku` 正常退出；没有强杀或向个人窗口注入输入。
-
-## 卸载与数据保留
-
-需要完整移除输入法时，先退出面板，再在各自桌面用户会话中取消注册：
-
-```bash
+Pass the tool path explicitly; the SDK default is `suzaku_tool`, whereas `.deb` uses
+`suzaku-tool`. It validates a private same-directory temporary file through `pack validate`,
+then publishes atomically without overwriting. Missing/failed validators or timeouts do not
+publish partial output. Parent directories must already exist. Creation does not install,
+enable, sign or distribute a pack. Exclude personal history and unlicensed corpora.
+
+<a id="原生候选分页与光标定位2026-10-03"></a>
+## Understand native candidate paging and positioning
+
+The native panel follows the IBus host's six-candidate page, preserving word/sentence
+metadata and absolute candidate indices. Digits 1–6 adopt the corresponding page entry
+without committing; adoption remains editable/undoable. Clicking commits. Page buttons,
+wheel and application PageUp/PageDown share the host selection; pages do not wrap. Pending
+acknowledgements prevent repeated paging, and a stale pointer release cannot select a
+different candidate after the input changes.
+
+The host supplies the public field's absolute caret rectangle. The panel prefers below,
+flips above near the bottom and stays within the caret monitor's physical bounds. A short
+last page keeps its side when it fits. Dragging temporarily pins position until caret
+movement or a new input session. Position changes preserve draft version, candidates,
+adoption/undo and display leases; Reset retains same-field coordinates, while focus,
+deactivation and privacy boundaries clear them.
+
+With no valid coordinates the panel keeps its position without reading the screen or
+guessing another window. Some native Wayland clients send relative coordinates only to
+the system candidate UI, so automatic following is not guaranteed. Monitor bounds do not
+establish every dock/work-area or compositor behavior. Some GTK clients deduplicate an
+unchanged relative caret after a top-level window move; follow waits for another reported
+position. See [IBus GTK handling](https://github.com/ibus/ibus/blob/main/client/gtk2/ibusimcontext.c).
+
+After drawing a public draft, the panel obtains a short display lease and hides IBus lookup
+and auxiliary surfaces. A plain snapshot subscription does not take display ownership.
+Hiding, folding, Settings/local editing, an unusable window or exit restores system
+candidates; a crash falls back after the host's **1.2-second** lease timeout without a
+new key. The handshake preserves draft/version/selection, application preedit and model
+state. Update host and panel together.
+
+The private `bash scripts/test-linux-apps.sh candidates` gate uses real GTK3/XTest events
+to test cards, pages, clicks, adoption/undo, geometry and stale actions. Default and explicit
+synchronous transport are separate checks. Calculation tests for negative coordinates,
+physical scaling and extreme dimensions do not establish real multi-monitor or native
+Wayland acceptance. Historical candidate and installation investigations remain in the
+[complete Chinese migration reference](zh-CN/linux-packaging-data.md#原生候选分页与光标定位2026-10-03).
+
+## Unregister and uninstall
+
+To remove the input method, finish input and fully Quit the panel, then unregister from
+each desktop user's session before removing the package:
+
+```sh
 suzaku-tool linux-register uninstall
 sudo apt remove suzaku
 ```
 
-宿主注销不删除配置、备份、离线词包或候选偏好；`.deb` 不拥有任何用户数据目录，因此
-`remove`/`purge` 也不会清理它们。多用户机器每个注册过的用户都需注销自己的服务。
-压缩包注销时用 `./bin/suzaku_tool`；完成后再移走解压目录。
-若要忘记候选偏好，卸载前在默认/`disk` 模式按上节清除并确认完成，再完整退出。
-目前不提供一键清空全部个人数据、通用缓存清理、词库编辑或模型删除功能。
+Unregistration preserves configuration, backups, packs and candidate preferences. The
+`.deb` owns no user-data directories, so `remove` and `purge` retain them too. Every user
+who registered on a shared machine must unregister their own service. Tar users run
+`./bin/suzaku_tool` before moving the extracted directory away. To forget preferences,
+confirm a completed clear in default/`disk` mode before quitting and uninstalling.
+There is no one-click deletion of all personal data, general cache cleaner, lexicon editor
+or model-deletion command.
 
-## 验证
+## Verify a package you built
 
-```bash
+Use a fresh task-owned output directory:
+
+```sh
 cargo test --locked --all-features -- --test-threads=1
-bash scripts/package-linux.sh --output dist-check
-bash scripts/test-linux-package.sh dist-check
-# 需要 Docker；联网仅用于测试容器安装 Ubuntu 软件源依赖：
-bash scripts/test-linux-install.sh dist-check
+suzaku_package_output=$(mktemp -d /tmp/suzaku-package-check.XXXXXX)
+bash scripts/package-linux.sh --output "$suzaku_package_output"
+bash scripts/test-linux-package.sh "$suzaku_package_output"
+# Requires Docker; network access retrieves Ubuntu container dependencies.
+bash scripts/test-linux-install.sh "$suzaku_package_output"
 timeout --kill-after=3s 25s dbus-run-session -- env SUZAKU_DATA_QA=1 /usr/bin/python3 scripts/test-data-folders.py
 ```
 
-包装检查逐个要求包与校验文件配对，随后检查解压内容；不能只凭一个孤立校验文件通过。
-打包包含功能网络引用的审计报告，验收同时检查这些报告，以及安装、模型、输入、翻译和
-界面语言说明的所有扁平副本中的审计链接；这些副本的相对文档链接统一定位到包内静态文档树。
-文档验收还逐字节核对完整静态树、归档和导航，并检查兼容副本的链接重定位结果。
-安装验收在全新的 Ubuntu 24.04 容器中进行：无 Recommends 安装、运行库/字体检查、
-从合成旧包升级、启动已安装的面板、remove/purge，并逐字节检查用户设置和备份保留。
-合成旧包用于验证包管理器的升级行为，不等于覆盖所有历史版本的数据迁移。
-容器不挂载 HOME、会话总线、GPU 设备或 Docker socket；X11 显示与 D-Bus 会话都是私有的。
-另有 CLI 隔离测试覆盖用户注册、重复安装、原输入源和自启保留、特殊路径与拒绝危险操作。
-这些检查不在本机安装包，不连接真实桌面，也不强行重启用户服务；完整 GNOME 用户会话的
-开机/注销行为仍需桌面验收，不能由容器中的服务命令替身证明。
+Content checks pair each package with its checksum, inspect the extracted payload and
+execute non-installing diagnostics. They require functional-network audit reports, verify
+audit links in every compatibility copy, and compare the static documentation tree,
+archives, navigation and relocated links. A checksum file without its package cannot pass.
 
-默认测试网络为 Docker bridge。如本机代理只监听 localhost，可明确设置
-`SUZAKU_PACKAGE_QA_NETWORK=host`，同时传入 `http_proxy` / `https_proxy`；只改变测试容器
-网络，不修改宿主网络设置。`SUZAKU_PACKAGE_QA_CACHE` 可指定一个已有的 `.deb` 下载缓存目录，
-以只读方式预填容器缓存；APT 仍会校验包。单轮安装验收上限 15 分钟，结束删除测试容器。
-桌面文件按 [Desktop Entry Specification](https://specifications.freedesktop.org/desktop-entry/latest/)
-验证；Debian 依赖遵循 [dpkg-shlibdeps](https://manpages.debian.org/bookworm/dpkg-dev/dpkg-shlibdeps.1.en.html)。
+Installation acceptance uses a clean Ubuntu 24.04 container: install without Recommends,
+check libraries/fonts, upgrade from a synthetic older package, start the installed panel,
+remove/purge and compare user settings/backups byte-for-byte. Synthetic upgrade coverage
+does not establish all historical migrations. The container mounts no personal HOME,
+session bus, GPU device or Docker socket and uses private X11/D-Bus. CLI isolation checks
+cover registration, repeat installation, engine/autostart preservation, special paths and
+dangerous-operation rejection. These checks do not install on the host or prove real
+GNOME login/logout behavior through service-command substitutes.
+
+Docker bridge is the default network. For a localhost-only proxy, explicitly select
+`SUZAKU_PACKAGE_QA_NETWORK=host` and pass `http_proxy`/`https_proxy`; this changes the test
+container network only. `SUZAKU_PACKAGE_QA_CACHE` can name an existing `.deb` download cache
+mounted read-only to seed container downloads; APT still verifies packages. Each installation
+run has a 15-minute limit and removes its test container afterward. Launchers follow the
+[Desktop Entry specification](https://specifications.freedesktop.org/desktop-entry/latest/);
+ELF dependency derivation follows [dpkg-shlibdeps](https://manpages.debian.org/bookworm/dpkg-dev/dpkg-shlibdeps.1.en.html).
+
+See [build and test](development/testing.md) for the complete development workflow. Older
+batch counts, local installation receipts and unresolved desktop-injection investigations
+remain in the [complete Chinese migration reference](zh-CN/linux-packaging-data.md),
+[installation audit](install-audit-0.8.6-2026-10-11.md) and [release records](releases/README.md).
+Historical private-session results do not establish a new commit's CI, a physical-keyboard
+trial, a native Wayland session or real-model quality.

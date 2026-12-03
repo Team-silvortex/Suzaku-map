@@ -12,4 +12,5 @@ pub mod platform;
 pub mod prediction;
 pub mod preferences;
 pub mod shared_services;
+mod strict_json;
 pub mod ui;

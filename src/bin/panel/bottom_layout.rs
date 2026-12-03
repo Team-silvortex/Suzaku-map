@@ -69,28 +69,82 @@ fn dock_position(
     )
 }
 
+#[cfg(test)]
 fn dock_size(
     screen: PhysicalSize<u32>,
     dpi: f64,
     scale: f32,
     chrome: &PanelChromeState,
 ) -> PhysicalSize<u32> {
+    dock_size_with_reserve(screen, dpi, scale, chrome, 0)
+}
+
+fn dock_size_with_reserve(
+    screen: PhysicalSize<u32>,
+    dpi: f64,
+    scale: f32,
+    chrome: &PanelChromeState,
+    reserve: u32,
+) -> PhysicalSize<u32> {
     let maximum_height = screen.height.saturating_sub(MARGIN * 2).max(1);
     let mut width = dock_width(screen.width, dpi, scale);
     let minimum_width = ((320.0 * dpi.max(1.0)).round() as u32).min(width).max(1);
+    let mut best_width = width;
+    let mut best_natural_height = u32::MAX;
     // Responsive key heights grow with width. Prefer a narrower complete
     // keyboard over clipping candidates on short landscape screens. Column
     // transitions can increase the height, so a binary search is not valid.
-    while width > minimum_width {
+    let final_natural_height = loop {
         let natural_height = WgpuCandidateRenderer::new(width as f32, 1.0)
             .preferred_input_panel_height(chrome)
             .ceil() as u32;
-        if natural_height <= maximum_height {
-            break;
+        if natural_height < best_natural_height {
+            best_width = width;
+            best_natural_height = natural_height;
+        }
+        if natural_height.saturating_add(reserve) <= maximum_height || width <= minimum_width {
+            break natural_height;
         }
         width = ((f64::from(width) * 0.9).floor() as u32).max(minimum_width);
+    };
+    if reserve > 0 && final_natural_height.saturating_add(reserve) > maximum_height {
+        // If the extra strip physically cannot fit, narrowing through a
+        // candidate-column transition can make clipping much worse. Keep the
+        // least-tall sampled layout, without changing the legacy zero-reserve
+        // fallback. The caller can instead suppress the optional strip.
+        width = best_width;
     }
-    super::windowing::content_fitted_size(width, dpi, maximum_height, chrome)
+    // The strip is outside the input scene: reserve its pixels before fitting
+    // the keyboard, not as an overlay over its last row. Tiny screens still
+    // obey the existing outer-height cap instead of overflowing the monitor.
+    let content = super::windowing::content_fitted_size(
+        width,
+        dpi,
+        maximum_height.saturating_sub(reserve).max(1),
+        chrome,
+    );
+    PhysicalSize::new(
+        content.width,
+        content.height.saturating_add(reserve).min(maximum_height),
+    )
+}
+
+/// Whether the dock can reserve these physical pixels without natural input
+/// content clipping. Independent of PanelState/assistant sizing, so callers
+/// may use it from assistant_strip_height without creating a sizing recursion.
+/// Call under the same font-metrics scope used for actual panel layout.
+pub(super) fn dock_reserve_fits(
+    screen: PhysicalSize<u32>,
+    dpi: f64,
+    scale: f32,
+    chrome: &PanelChromeState,
+    reserve: u32,
+) -> bool {
+    let size = dock_size_with_reserve(screen, dpi, scale, chrome, reserve);
+    let natural = WgpuCandidateRenderer::new(size.width as f32, 1.0)
+        .preferred_input_panel_height(chrome)
+        .ceil() as u32;
+    natural.saturating_add(reserve) <= screen.height.saturating_sub(MARGIN * 2).max(1)
 }
 
 impl PanelState {
@@ -241,9 +295,10 @@ impl PanelState {
             self.bottom_layout.limits = Some(bounds);
         }
         let dpi = monitor.scale_factor();
+        let reserve = self.assistant_strip_height().ceil() as u32;
         let target =
             suzaku_map::ime::gpu::with_font_metrics(self.font_atlas.layout_metrics.clone(), || {
-                dock_size(bounds, dpi, self.window_scale, &self.chrome)
+                dock_size_with_reserve(bounds, dpi, self.window_scale, &self.chrome, reserve)
             });
         self.request_panel_size(target);
         let outer = self.window.outer_size();
@@ -324,6 +379,147 @@ mod tests {
                 .ceil() as u32;
             assert_eq!(size.height, natural, "clipped at {size:?}");
             assert!(size.height <= 456 && size.width < 1000);
+        }
+    }
+
+    #[test]
+    fn zero_strip_reserve_preserves_existing_dock_geometry() {
+        // Independent reference for the pre-strip algorithm. Do not call the
+        // production dock-size helper here: a zero-reserve wrapper comparison
+        // would only compare the new implementation with itself.
+        fn legacy_dock_size_reference(
+            screen: PhysicalSize<u32>,
+            dpi: f64,
+            scale: f32,
+            chrome: &PanelChromeState,
+        ) -> PhysicalSize<u32> {
+            let maximum_height = screen.height.saturating_sub(MARGIN * 2).max(1);
+            let mut width = dock_width(screen.width, dpi, scale);
+            let minimum_width = ((320.0 * dpi.max(1.0)).round() as u32).min(width).max(1);
+            while width > minimum_width {
+                let natural_height = WgpuCandidateRenderer::new(width as f32, 1.0)
+                    .preferred_input_panel_height(chrome)
+                    .ceil() as u32;
+                if natural_height <= maximum_height {
+                    break;
+                }
+                width = ((f64::from(width) * 0.9).floor() as u32).max(minimum_width);
+            }
+            super::super::windowing::content_fitted_size(width, dpi, maximum_height, chrome)
+        }
+
+        let native_profile = |expanded| PanelChromeState {
+            panel_layout_mode: PanelLayoutMode::BottomDock,
+            input_modes_expanded: expanded,
+            native_candidate_page: Some(suzaku_map::ime::gpu::NativeCandidatePage::new(
+                0, 12, false,
+            )),
+            sentence_candidates: (0..6).map(|index| format!("candidate {index}")).collect(),
+            ..Default::default()
+        };
+        let mut cases = 0;
+        for (profile, chrome) in [
+            ("default", PanelChromeState::default()),
+            ("folded_native6", native_profile(false)),
+            ("expanded_native6", native_profile(true)),
+        ] {
+            for screen in [
+                PhysicalSize::new(1920, 1080),
+                PhysicalSize::new(1024, 480),
+                PhysicalSize::new(1024, 64),
+            ] {
+                for dpi in [1.0, 1.25, 2.0] {
+                    for scale in [0.8, 1.5] {
+                        assert_eq!(
+                            dock_size_with_reserve(screen, dpi, scale, &chrome, 0),
+                            legacy_dock_size_reference(screen, dpi, scale, &chrome),
+                            "profile={profile}, screen={screen:?}, dpi={dpi}, scale={scale}"
+                        );
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 54);
+    }
+
+    #[test]
+    fn assistant_strip_adds_height_without_covering_the_keyboard() {
+        let chrome = PanelChromeState {
+            panel_layout_mode: PanelLayoutMode::BottomDock,
+            input_modes_expanded: true,
+            ..Default::default()
+        };
+        let screen = PhysicalSize::new(1920, 1080);
+        let plain = dock_size(screen, 1.0, 1.0, &chrome);
+        let reserved = dock_size_with_reserve(screen, 1.0, 1.0, &chrome, 42);
+        assert_eq!(reserved.width, plain.width);
+        assert_eq!(reserved.height, plain.height + 42);
+        assert!(dock_reserve_fits(screen, 1.0, 1.0, &chrome, 42));
+    }
+
+    #[test]
+    fn short_screen_fits_keyboard_and_strip_together_before_clamping() {
+        let chrome = PanelChromeState {
+            panel_layout_mode: PanelLayoutMode::BottomDock,
+            input_modes_expanded: true,
+            native_candidate_page: Some(suzaku_map::ime::gpu::NativeCandidatePage::new(
+                0, 12, false,
+            )),
+            sentence_candidates: (0..6).map(|index| format!("candidate {index}")).collect(),
+            ..Default::default()
+        };
+        let screen = PhysicalSize::new(1024, 540);
+        for scale in [0.8, 1.0, 1.5] {
+            let plain = dock_size(screen, 1.0, scale, &chrome);
+            let reserved = dock_size_with_reserve(screen, 1.0, scale, &chrome, 42);
+            let natural = WgpuCandidateRenderer::new(reserved.width as f32, 1.0)
+                .preferred_input_panel_height(&chrome)
+                .ceil() as u32;
+            assert!(reserved.width <= plain.width);
+            assert_eq!(reserved.height, natural + 42, "clipped at {reserved:?}");
+            assert!(reserved.height <= 516);
+            assert!(dock_reserve_fits(screen, 1.0, scale, &chrome, 42));
+        }
+        for screen in [
+            PhysicalSize::new(1, 1),
+            PhysicalSize::new(32, 12),
+            PhysicalSize::new(1024, 64),
+        ] {
+            for reserve in [42, u32::MAX] {
+                let size = dock_size_with_reserve(screen, 1.0, 1.0, &chrome, reserve);
+                assert!(size.width <= screen.width);
+                assert!(
+                    (1..=screen.height.saturating_sub(MARGIN * 2).max(1)).contains(&size.height)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn infeasible_strip_does_not_force_a_taller_single_column_dock() {
+        let chrome = PanelChromeState {
+            panel_layout_mode: PanelLayoutMode::BottomDock,
+            input_modes_expanded: true,
+            native_candidate_page: Some(suzaku_map::ime::gpu::NativeCandidatePage::new(
+                0, 12, false,
+            )),
+            sentence_candidates: (0..6).map(|index| format!("candidate {index}")).collect(),
+            ..Default::default()
+        };
+        let screen = PhysicalSize::new(1024, 480);
+        for scale in [0.8, 1.0, 1.5] {
+            let reserved = dock_size_with_reserve(screen, 1.0, scale, &chrome, 42);
+            let natural = WgpuCandidateRenderer::new(reserved.width as f32, 1.0)
+                .preferred_input_panel_height(&chrome)
+                .ceil() as u32;
+            assert!(reserved.width > 320);
+            assert_eq!(reserved.height, 456);
+            assert!(
+                natural + 42 > 456,
+                "fixture must remain genuinely infeasible"
+            );
+            assert!(!dock_reserve_fits(screen, 1.0, scale, &chrome, 42));
         }
     }
 }

@@ -1,50 +1,96 @@
-# 文档维护
+# Documentation policy
 
-文档按读者任务组织，每项事实保留一个正文来源，其他入口链接它。
+English source · [简体中文参考](../zh-CN/development/documentation.md)
 
-## 内容归属
+English is the maintained source language for current documentation.
+Write an English original first; translations are separate pages, not a second
+source of behavioral truth. This changes documentation defaults, not the
+application's interface-language selection.
 
-| 内容 | 位置 |
+## Content ownership
+
+| Content | Location |
 | --- | --- |
-| 简介、当前下载和最短上手路径 | 根 README |
-| 按任务查找全部文档 | docs/README.md |
-| 当前输入、设置和模型使用方式 | docs/users/ 与现有用户指南 |
-| 架构、构建、测试、数据格式和维护契约 | docs/development/ |
-| 当前功能关系与成熟度 | functional-network.md 与 functional-tensor.json |
-| 某版变化、迁移和发布回执 | docs/releases/对应版本.md |
-| 原始调查、失败、批次数据和逐轮验收 | docs/history/按年月/ |
+| Overview, representative download and shortest start path | Root README |
+| Task-oriented navigation | docs/README.md |
+| Current user workflows | docs/users/ and the existing user guides |
+| Architecture, testing, formats and integration contracts | docs/development/ |
+| Functional relationships and maturity evidence | functional-network.md and functional-tensor.json |
+| Version changes, migration and exact publication receipt | docs/releases/version.md |
+| Dated investigations, failures and acceptance runs | docs/history/year-month/ |
 
-现有平铺指南和审计文件保留兼容地址，不为目录整齐而制造一批失效链接。
-有明确迁移需要时，应一起更新链接、打包副本和张量 evidence 路径。
+Each fact has one owning page. Other entry points link to it.
+Keep the README and navigation pages below 120 lines; put detailed commands and
+evidence in the relevant guide. Do not append vocabulary batches or release hashes
+to overview pages.
 
-## 每次改动
+## English sources and translations
 
-1. 先判断是当前行为变化、源码版本变化，还是一次实验记录。
-2. 只改所属正文；其他入口只更新必要链接，不复制整段日志。
-3. 历史记录保留日期、准确来源、真实失败和限制，不把局部结果拼成完整验收。
-4. 发布说明和当前下载只在发布真实完成后更新；源码版本不自动代表已发布安装包。
-5. 更新功能证据时用链接定位完整记录，简短说明证据支持的范围；不因整理文档提高评分。
+[The documentation manifest](../documentation.json) declares the English sources
+and their Chinese counterparts. Default paths such as `docs/ibus-candidates.md`
+stay stable; Chinese references live under `docs/zh-CN/`, with a root
+`README.zh-CN.md` entry.
 
-README 和开发导航应短于 120 行；长命令列表、逐批数量和发布哈希表不回填首页。
-词库 README 只保留当前资源概览与维护导航，原始批次数据留在历史记录。
+- Use English headings and explanatory prose in canonical pages. Keep original
+  command names, API fields and language examples; do not translate protocol identifiers.
+- Link each language pair in both directions. The two portable catalog/SDK README
+  files use the [language index](../languages.md) instead, keeping runtime copies
+  self-contained. Label Chinese migration references
+  as references rather than claiming line-for-line parity or current acceptance.
+- Update English when behavior changes, then update or flag affected translations.
+  Translation work must not silently alter commands, limits, consent or failure semantics.
+- Add new current guides to the manifest and the appropriate task index.
+  A language label alone is not evidence of a correct translation.
+- Existing release notes, audits and immutable snapshots retain their original
+  language. New release notes and investigations should be authored in English.
+  Preserve exact source identities, failures and verification boundaries.
+- Functional tensor identifiers, evidence and legacy human labels remain stable.
+  The English functional-network guide explains them; language cleanup does not raise scores.
 
-## 链接和归档
+The first migration preserves complete Chinese source references, including older
+batch records, while English guides separate current behavior from historical evidence.
+Existing Chinese heading fragments remain compatibility aliases where linked.
 
-使用相对路径链接仓库内文档。源码文件链接可在仓库中阅读，但不意味着二进制包附带源码。
-用户操作说明与历史实验分开；代码块中的临时命令不当成活动导航。
+## Editing and review
 
-2026-10 的整理保留了完整旧入口。归档清单记录来源 Git 提交、原始与归档字节的哈希，
-以及逐个链接的可逆重定位；可从归档恢复原始字节核验，不靠重新抄写历史。
-这份清单是只读来源记录，后续批次应建立新文件，不修改已归档的记录。
+1. Decide whether the change is current behavior, a version change or a dated investigation.
+2. Edit its owning page; update navigation only where necessary.
+3. Verify commands, paths, limits and platform scope against the implementation.
+4. Keep source preparation, local checks, exact remote CI and package acceptance distinct.
+5. Publish download changes only after publication is actually verified.
+6. Check English/Chinese links, old fragments, package copies and evidence paths.
+
+Use repository-relative Markdown links. Source-code links are useful in the
+repository but do not imply that a binary package includes the source tree.
+Packages preserve language navigation. The English and Chinese portable pack/SDK
+guide mirrors rebase only their payload links onto existing runtime resources;
+the raw runtime README copies and historical document bytes remain separate.
+Do not move existing pages just for a neater directory; preserve redirects or aliases
+and update incoming links and package layouts together.
+
+## Checks
+
+Run from the repository root:
 
 ```sh
 python3 -B scripts/check-documentation.py
 python3 -B scripts/test-documentation.py
 python3 -B scripts/test-package-docs.py
+python3 -B scripts/test-offline-pack-shipping.py
 python3 -B scripts/check-package-audit-links.py .
 python3 -B scripts/functional-tensor.py --check
 python3 -B scripts/test-functional-tensor.py
 ```
 
-链接与归档检查不替代安装包验收。未来包需要包含目录页和子目录资料，
-平铺的旧指南副本也必须重定位相对链接；布局和复制的测试由打包工具负责。
+The documentation check validates the language manifest, current navigation,
+translation links and legacy fragments as well as the original reversible archive.
+Package-documentation tests exercise nested language trees and relocated portable
+guides without installing or executing the application. These checks do not
+replace real package installation or runtime acceptance.
+
+## Historical records
+
+The [2026-10 archive](../history/2026-10/pre-reorganization/manifest.json)
+records source commits, original/archive hashes and reversible link relocation.
+It is immutable provenance. Add a new record for later reorganizations rather
+than rewriting that manifest or turning historical results into current claims.

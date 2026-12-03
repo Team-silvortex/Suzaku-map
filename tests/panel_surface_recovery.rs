@@ -114,6 +114,7 @@ mod panel {
         device: (), renderer: suzaku_map::ime::gpu::WgpuCandidateRenderer,
         window: Window, kind: PanelWindowKind, chrome: Chrome, native: Native,
         last_scene: Option<()>, presented_pointer_scene: Option<()>, report_view: Option<()>,
+        assistant_view: Option<()>, expect_resize: bool,
     }
     impl PanelState {
         fn new() -> Self {
@@ -125,6 +126,7 @@ mod panel {
                 window: Window { events }, kind: PanelWindowKind::Settings,
                 chrome: Chrome { compact_mode: false }, native: Native { presented: Some(()) },
                 last_scene: Some(()), presented_pointer_scene: Some(()), report_view: None,
+                assistant_view: None, expect_resize: false,
             }
         }
         fn invalidate_pointer_scene(&mut self) {
@@ -135,8 +137,14 @@ mod panel {
         fn is_external_window_resize(&mut self, _: PhysicalSize<u32>) -> bool { true }
         fn record_scaled_expanded_size(&mut self, _: PhysicalSize<u32>) { panic!("recovery changed the scale base"); }
         fn note_expanded_window_position(&mut self) { panic!("recovery changed window placement"); }
-        fn constrain_expanded_window_position(&mut self) { panic!("recovery constrained window placement"); }
-        fn reveal_settings_focus(&mut self) { panic!("recovery changed settings focus"); }
+        fn constrain_expanded_window_position(&mut self) {
+            assert!(self.expect_resize, "recovery constrained window placement");
+            self.window.events.borrow_mut().push("constrain");
+        }
+        fn reveal_settings_focus(&mut self) {
+            assert!(self.expect_resize, "recovery changed settings focus");
+            self.window.events.borrow_mut().push("settings-focus");
+        }
         // PRODUCTION_METHODS
     }
     #[derive(Clone, Copy, Debug)]
@@ -171,6 +179,24 @@ mod panel {
         assert!(state.window.events.borrow().is_empty());
         assert!(state.last_scene.is_some());
         assert!(state.presented_pointer_scene.is_some());
+    }
+    #[test]
+    fn only_ordinary_settings_resize_reveals_settings_focus() {
+        for (report_view, assistant_view, reveal_focus) in [
+            (None, None, true), (Some(()), None, false), (None, Some(()), false),
+        ] {
+            let mut state = PanelState::new();
+            state.report_view = report_view;
+            state.assistant_view = assistant_view;
+            state.expect_resize = true;
+            state.resize(800, 450);
+            assert_eq!(state.size, PhysicalSize::new(800, 450));
+            assert_eq!(state.config, state.size);
+            assert_eq!(state.surface.configured.borrow().as_slice(), &[(800, 450)]);
+            let mut expected = vec!["invalidate", "configure", "constrain"];
+            if reveal_focus { expected.push("settings-focus"); }
+            assert_eq!(*state.window.events.borrow(), expected);
+        }
     }
     #[test]
     fn unrelated_errors_do_not_reconfigure_the_surface_or_change_exit_policy() {

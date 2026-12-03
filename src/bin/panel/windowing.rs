@@ -381,7 +381,15 @@ impl PanelState {
             )
         });
         suzaku_map::ime::gpu::with_font_metrics(self.font_atlas.layout_metrics.clone(), || {
-            content_fitted_size(width, dpi, max_height, &self.chrome)
+            let reserve = self.assistant_strip_height().ceil() as u32;
+            let mut size = content_fitted_size(
+                width,
+                dpi,
+                max_height.saturating_sub(reserve).max(1),
+                &self.chrome,
+            );
+            size.height = size.height.saturating_add(reserve).min(max_height);
+            size
         })
     }
 
@@ -418,6 +426,9 @@ impl PanelState {
     }
 
     pub(super) fn fit_window_to_content(&mut self) {
+        if self.assistant_view.is_some() {
+            return;
+        }
         if self.bottom_layout_enabled() {
             self.update_bottom_layout();
             return;

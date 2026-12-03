@@ -1,33 +1,36 @@
-# Suzaku 的 LeseLang 离线接入
+# LeseLang application operations
 
-`suzaku_tool leselang` 通过同组织 LeseLang 的官方 `lese.operations` 协议执行有界脚本。
-每次运行创建独立内存草稿，复用 Suzaku 的英中日候选与语言选择，不连接日常 IBus、
-面板、模型服务、云账号或个人配置。当前运行传输仅支持 Linux。
+English source · [简体中文参考](../zh-CN/development/leselang-integration.md)
 
-这不是模型 API。LeseLang 负责编译、类型检查、Fuel 和 Effect 调度，Suzaku 负责操作目录、
-显式权限、草稿 revision、原生操作和实际结果。脚本不能增加权限，也没有系统提交、
-按键、shell、文件读写或网络操作。
+`suzaku_tool leselang` runs bounded scripts through LeseLang's official `lese.operations` protocol. Each CLI run creates an isolated in-memory draft and reuses Suzaku's English, Chinese, and Japanese candidates and language selection. It does not connect to the everyday IBus session, panel, model services, cloud accounts, or personal configuration. The execution transport currently supports Linux.
 
-## 构建与运行
+One typed catalog defines 21 operations. Isolated drafts can execute 18; the native bridge supports a different subset of 18. Linux also provides an explicit native session queue and same-connection IBus edit receipts, used by the panel's local operation assistant. CLI scripts remain isolated. `describe --target native` only lists bridge declarations; it does not attach to a running input method.
 
-离线工具不需要 `gpu` 特性，不创建窗口或初始化 GPU，也没有新增 Cargo 依赖：
+`coverage` reports compiled capabilities separately: `assistant_ui` requires the GPU
+feature, and `native_assistant_attachment` requires Linux and GPU. Neither grants
+authority or attaches a target. `assistant_model` and `native_cli_scripts` remain false.
+
+LeseLang owns compilation, type checking, Fuel, and Effect scheduling. Suzaku owns the catalog, explicit grants, draft revisions, native operations, and observed results. Scripts cannot grant themselves capabilities. The catalog exposes no system commits, keys, shell, file I/O, or network operations.
+
+## Build and run
+
+The offline tool needs no `gpu` feature, windows, GPU initialization, or additional Cargo dependencies:
 
 ```sh
 cargo build --locked --no-default-features --bin suzaku_tool
 target/debug/suzaku_tool leselang describe
+target/debug/suzaku_tool leselang coverage
+target/debug/suzaku_tool leselang describe --target native
 ```
 
-evaluator 使用官方源码的固定提交
-[`1122a926b1aa80973dc526dc17180d39ff1fa577`](https://github.com/Team-silvortex/leselang/tree/1122a926b1aa80973dc526dc17180d39ff1fa577)。
-在独立 LeseLang checkout 核对提交，再按其工具链说明构建 worker：
+The evaluator uses the pinned upstream commit [`1122a926b1aa80973dc526dc17180d39ff1fa577`](https://github.com/Team-silvortex/leselang/tree/1122a926b1aa80973dc526dc17180d39ff1fa577). Verify that commit in a separate LeseLang checkout, then follow its toolchain instructions to build the worker:
 
 ```sh
 git rev-parse HEAD
 cargo build --locked --manifest-path hosts/registered/Cargo.toml --profile lean --bin leselang-agent-worker
 ```
 
-官方工作区固定 Rust 1.98.0；此提交没有声明 MSRV。本机额外用 1.95.0 编译验证了该独立
-worker，但不据此改变上游工具链政策。示例中的路径需要替换为自己构建产物的绝对路径：
+The upstream workspace pins Rust 1.98.0 and declares no MSRV at this commit. A local check also built this standalone worker with 1.95.0; that result does not change upstream toolchain policy. Replace the example worker path with the absolute path of your build:
 
 ```sh
 target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
@@ -37,85 +40,146 @@ target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
 target/debug/suzaku_tool leselang run examples/leselang/compose.lese \
   --worker /absolute/path/to/leselang-agent-worker \
   --allow suzaku.read --allow suzaku.edit --allow suzaku.language
+
+target/debug/suzaku_tool leselang run examples/leselang/controls.lese \
+  --worker /absolute/path/to/leselang-agent-worker \
+  --allow suzaku.read --allow suzaku.edit
 ```
 
-首个例子返回本地候选；第二个切到简体中文、输入 `nihao`、选择第 0 项，再读取草稿。
-成功报告同时包含 evaluator 返回值和 Suzaku 实际观察的 `seed`、`draft`、`language`、
-`revision`、候选正文及已执行操作数。选择只改变本次草稿，不向其他应用提交。
+The first example returns local candidates. The second switches to Simplified Chinese, enters `nihao`, selects index 0, and reads the draft. A successful report includes the evaluator's return value and Suzaku's observed `seed`, `draft`, `language`, `revision`, candidate text, and operation count. Selection changes only this run's draft. The third example demonstrates replacement, append, Unicode scalar deletion, and candidate navigation, ending with the raw seed `hell`.
 
-默认没有授权，`--allow` 可重复指定不同权限。文本也可通过 `--text-file FILE` 注入，
-不能与 `--text` 并用。以 `--` 开头的字面文本使用 `--text=--help` 这样的附着形式，
-空草稿可写成 `--text=`；这些内容不是命令行选项或权限。文本作为宿主数据，不拼进 Lese 源代码。不要把私人正文放到可能
-被记录的命令行参数里。脚本和文本文件都必须是有界 UTF-8 普通文件，不接受最终路径符号链接。
+No capabilities are granted by default; repeat `--allow` for each grant. `--text-file FILE` supplies input instead of `--text`. Attach literal text that starts with `--`, as in `--text=--help`; use `--text=` for an empty draft. These values are host data, never options, grants, or source code interpolation. Keep private text out of command-line arguments that may be logged. Source and text files must be bounded UTF-8 regular files; final-path symlinks are rejected.
 
-## 应用操作目录
+## Operation catalog and targets
 
-| 操作 | 结果 | 所需权限 |
+The [shared registry](../../src/leselang/registry.rs) defines parameters, results, capabilities, mutation status, and target availability for both discovery and dispatch. Declarations sent to the official worker contain exactly the protocol's four allowed fields. `coverage` reports target support separately. The original seven declarations retain their names, signatures, and order.
+
+These 15 operations work with both isolated drafts and the native bridge:
+
+| Operation | Result | Required capability |
 | --- | --- | --- |
-| `suzaku.revision()` | 当前草稿 revision，integer | `suzaku.read` |
-| `suzaku.draft.read()` | 当前选中候选渲染的草稿，string | `suzaku.read` |
-| `suzaku.candidates.list()` | 当前候选正文，string_list | `suzaku.read` |
-| `suzaku.language.read()` | 当前语言 ID，string | `suzaku.read` |
-| `suzaku.draft.replace(text, revision)` | 编辑后的 revision，integer | `suzaku.edit` |
-| `suzaku.candidates.select(index, revision)` | 选择后的 revision，integer | `suzaku.edit` |
-| `suzaku.language.set(language, revision)` | 切换后的 revision，integer | `suzaku.language` |
+| `suzaku.revision()` | Current draft revision, integer | `suzaku.read` |
+| `suzaku.draft.read()` | Draft rendered by the selected candidate, string | `suzaku.read` |
+| `suzaku.seed.read()` | Raw input seed, string | `suzaku.read` |
+| `suzaku.candidates.list()` | Current candidate text, string_list | `suzaku.read` |
+| `suzaku.candidates.count()` | Candidate count, integer | `suzaku.read` |
+| `suzaku.candidates.selected()` | Selected zero-based index, integer | `suzaku.read` |
+| `suzaku.language.read()` | Current language ID, string | `suzaku.read` |
+| `suzaku.composition.mode()` | `idle` or `composing`, string | `suzaku.read` |
+| `suzaku.draft.replace(text, revision)` | Revision after replacement, integer | `suzaku.edit` |
+| `suzaku.draft.append(text, revision)` | Revision after append, integer | `suzaku.edit` |
+| `suzaku.draft.clear(revision)` | Revision after clearing the draft, integer | `suzaku.edit` |
+| `suzaku.draft.delete_last(revision)` | Revision after deleting one final Unicode scalar, integer | `suzaku.edit` |
+| `suzaku.candidates.select(index, revision)` | Revision after selection, integer | `suzaku.edit` |
+| `suzaku.candidates.next(revision)` | Revision after selecting the next candidate, integer | `suzaku.edit` |
+| `suzaku.candidates.previous(revision)` | Revision after selecting the previous candidate, integer | `suzaku.edit` |
 
-命名参数 `text`、`language` 为 string，`index`、`revision` 为 integer。
-源程序使用命名参数和整数表达式。
-wire 的 integer 是规范十进制字符串，不使用可能丢失精度的浮点 JSON 数字。
+These three operations are available only for isolated drafts:
 
-写操作必须携带当前 revision，每次成功写入递增，重复写相同值也会使旧 revision 失效。
-非法语言、越界索引、旧 revision 或多余参数显式失败，不沿用引擎底层的静默 no-op。
-草稿替换复用语言引擎的 seed 归一化，不能视为保留全部空白的通用文本编辑器。
-候选取 `Candidate.text`，不采用包含装饰的显示标签。
+| Operation | Result | Required capability |
+| --- | --- | --- |
+| `suzaku.language.set(language, revision)` | Revision after switching language, integer | `suzaku.language` |
+| `suzaku.languages.list()` | Available language IDs, string_list | `suzaku.read` |
+| `suzaku.prediction.status()` | Prediction status, string | `suzaku.read` |
 
-## 执行与失败边界
+The native bridge adds three operations with host semantics. Each requires `suzaku.edit` and returns the confirmed revision:
+
+| Operation | Host behavior |
+| --- | --- |
+| `suzaku.candidates.adopt(index, revision)` | Adopt a candidate as an editable draft without committing to the application |
+| `suzaku.draft.backspace(revision)` | Let the host cancel Compose, undo adoption, or backspace |
+| `suzaku.composition.continue(revision)` | Continue input using the host's explicit-selection and space semantics |
+
+Named parameters `text` and `language` are strings; `index` and `revision` are integers. Source programs use named arguments and integer expressions. Wire integers are canonical decimal strings, avoiding precision loss from JSON floating-point numbers.
+
+Isolated writes require the current revision. Every successful write advances it, even when writing the same value. Invalid languages, out-of-range indices, stale revisions, and extra arguments fail explicitly instead of inheriting silent engine no-ops. Replacement uses the language engine's seed normalization, so this is not a general text editor that preserves all whitespace. Candidate results use `Candidate.text`, not decorated display labels.
+
+`seed.read` and `draft.read` are deliberately different. After entering `hel` and previewing `hello`, append still starts from `hel`, joining the literal fragment without inserting spaces. `delete_last` removes one Unicode scalar, not a grapheme cluster or native backspace action. Deleting an empty seed returns `empty_draft`; selection reads and navigation without candidates return `no_candidates`; invalid indices return `invalid_candidate_index`; navigation past either end returns `selection_boundary`. Failure preserves the revision. Clearing affects the current draft, not session history. Isolated prediction status is `disabled` because it connects to no model.
+
+## Native bridge and host ownership
+
+The [native bridge](../../src/leselang/native.rs) binds to a public, focused `NativeComposition`. Every operation rechecks its explicit grant, host, context, and host revision. Edits map to existing `NativeOperation` variants. Native backspace and continuation retain host semantics rather than becoming guessed text replacements. The bridge allows one unconfirmed edit and sends no IPC itself.
+
+A trusted owner follows `dispatch → queue and execute once → accept`. `dispatch` returns a read scalar or a non-cloneable `PreparedNativeEdit`. Preparation is not execution success. The owner must associate that object with the authoritative receipt for that same operation; an asynchronous subscription snapshot is not a receipt. `accept` validates the target, advanced revision, and determinable edit result, returning the actual host revision rather than assuming an increment of one.
+
+Loss of focus, privacy or context changes, revocation, timeout, cancellation, or missing trusted receipts make the binding `uncertain`. The owner must resolve the in-flight effect and explicitly `rebind`. There is no automatic resend or rollback. New grants and bindings cannot revive old preparation objects, and a late receipt cannot move an observed revision backwards. Explicit native writes retain draft budgets. Because public frames do not include the explicit-selection lock, continuation conservatively checks every possible adopted text plus a space against the budget.
+
+### Linux native session queue
+
+The application owner creates [`NativeSession`](../../src/leselang/native_session.rs) with an explicit absolute socket path, current public frame, and grants. It does not discover or attach to the everyday input method automatically. `dispatch` immediately returns a read scalar or `Queued`; nonblocking `poll` returns a validated `NativeEditReceipt` containing the result and authoritative frame. Each session has one worker thread, one queue slot, and one unconfirmed operation. UI and IBus call threads do not wait for socket I/O.
+
+A fixed 350 ms absolute deadline covers preparation, queueing, connection, writing, reading, and owner acceptance. Dequeueing cannot restart it. This queue is separate from CLI worker request budgets; `leselang run` still executes isolated drafts only.
+
+The owner must call `observe_frame` for every subscription, focus, privacy, and context update, and `cancel` on disconnect. Preparation and background execution share a revocable lease. Revocation, cancellation, rebinding, and destruction invalidate old jobs. A session cannot rebind while a task remains in flight: even after cancellation, drain its completion, resolve possible effects, and recover explicitly. Dropping the session cancels work, closes the queue, and joins its sole thread.
+
+The [`J` edit transport](../../src/platform/linux_ime_sync/owned_edit.rs) accepts typed non-Commit operations bound to host, context, and revision. The C host rechecks them in the IBus main context, applies existing semantics, and immediately freezes `1 + one JSON frame + newline` for the existing nonblocking IPC writer. The client requires EOF on the same connection, an advanced revision, the same public context, and no duplicate JSON fields. Subscription frames cannot fill in missing success bytes. An older host that does not recognize `J` fails; there is no fallback to `A`, `E`, or system text commits. Existing panel `A`/`E` behavior is unchanged.
+
+`J` rejects continuation during an unfinished Compose sequence without cancelling Compose. This prevents hidden state from producing multiple scalars and bypassing the budget. The bridge also rejects over-budget Continue receipts. Cancellation, timeout, and lost receipts mean execution was unconfirmed, not that no edit happened. Late success is not adopted automatically; there is no retry or rollback.
+
+Native language switching, prediction status, pagination geometry, settings, packs, translation, and cloud login are not wired into this catalog. Future operations should be added by their module owners as executable typed operations with bounded catalogs per target. System commits, shell, file access, and computer control remain outside the current catalog.
+
+## Panel local operation assistant
+
+Open the separate Assistant window from the tray. It is a deterministic local command interface displaying that no model is connected. It sends no cloud requests. Its input and up to 16 history entries live only in memory and are discarded on close; they are not copied into the main draft, settings search, or persisted preferences.
+
+The assistant window prepares one proposal and cannot grant execution authority. Its input field takes focus away from the original application. Prepare a proposal, return to a public field in the target application, then click the one-time grant in the native candidate panel without taking focus. Each grant provides only the required `suzaku.read` or `suzaku.edit`, bound to the displayed host, context, revision, and proposal generation. Press and release must use the same pointer and the same successfully rendered button. A proposal is consumed once, including on failure, with no automatic retry.
+
+| Command | Prepared operation |
+| --- | --- |
+| `/draft`, `/seed`, `/candidates`, `/language` | Read the rendered draft, raw seed, candidates, or language |
+| `/next`, `/previous`, `/select N` | Navigate or select candidates; `N` is a canonical decimal UI index from 1 to 32 and must identify an available candidate |
+| `/adopt N` | Adopt a candidate as an editable draft without committing to the application |
+| `/append TEXT`, `/replace TEXT` | Append or replace with literal text |
+| `/clear`, `/backspace`, `/continue` | Clear, invoke host backspace, or continue input |
+
+Commands do not trim text implicitly, chain execution, or parse shell, JSON, or Lese. `TEXT` preserves all whitespace after the first separating space and is limited to 1024 UTF-8 bytes and 256 Unicode scalars, with no control characters. The input field currently supports typing and backspace at the end. IME preedit is a preview; Enter that confirms preedit does not prepare an operation.
+
+Entering any application editing window, privacy changes, focus loss, disconnects, draft updates, scaling, or closing the window invalidates old targets or gestures. Disconnect boundaries survive mailbox coalescing. The assistant's known input contexts cannot become native targets. Native session sends and the old panel `A`/`E` path are mutually exclusive; assistant actions do not clear existing typing queues. The 350 ms confirmation deadline continues while the main panel is hidden. Cancellation and timeout establish only missing confirmation.
+
+The assistant uses the current theme, font, and UI language. Bottom layout reserves space for the grant strip and hides it on short screens rather than covering the keyboard. Native grants are available only through the Linux path that supports a main panel without taking focus. Model planning, multistep Lese scripts, cloud account control, and automatic commits are outside this interface.
+
+## Execution and failure boundaries
 
 ```text
-脚本与调用者授权 → evaluator 编译及类型检查
-                        ↓ request
-Suzaku 校验版本、scope、序号、challenge、权限和 revision
-                        ↓ reply
-evaluator 接受并继续 → 最终报告 → EOF 和实际 exit 0 → 输出本次结果
+Source and caller grants → Evaluator compilation and type checking
+                                      ↓ request
+Suzaku checks version, scope, sequence, challenge, capability, and revision
+                                      ↓ reply
+Evaluator continues → Final report → EOF and actual exit 0 → Publish this run's result
 ```
 
-使用 worker v4、`lese.operations` profile 和 transport v1；每次运行生成新随机 scope，
-拒绝重复 challenge、旧/跨 scope 请求、非连续 ID、重复 JSON 字段、额外字段和错误类型。
-报告必须匹配实际成功操作数、profile、标量边界及 Fuel 范围，后续多余输出或非零退出都失败。
+The transport uses worker v4, the `lese.operations` profile, and transport v1. Each run receives a fresh random scope. Repeated challenges, stale or cross-scope requests, nonconsecutive IDs, duplicate JSON fields, extra fields, and wrong types are rejected. The report must match the actual successful operation count, profile, scalar limits, and Fuel range. Extra output after it or a nonzero exit fails the run.
 
-| 预算 | 当前值 |
+| Budget | Current limit |
 | --- | --- |
-| 源代码 | 16 KiB，不含 NUL |
-| 输入草稿 | 1024 UTF-8 字节且最多 256 个 Unicode 标量，无控制字符 |
-| 本地候选列表 | 不截断；最多 64 项、总计 4096 UTF-8 字节，超限拒绝 |
-| 整次时限 | 默认 5 秒，允许 100–10000 ms；不因收到一帧而重置 |
-| 宿主操作 | 最多 64 次；每个 request 的预算为 1–5000 ms，并受总时限约束 |
-| Fuel | 官方 worker 初始 10000，由 evaluator 计量 |
-| wire | start 128 KiB、request 64 KiB、规范序列化 request 内部 32 KiB、report 文本 128 KiB、外层接收 512 KiB |
-| stderr | 分开排空、总量 64 KiB；不回显正文，超限失败 |
+| Source | 16 KiB, no NUL |
+| Input draft | 1024 UTF-8 bytes and 256 Unicode scalars, no control characters |
+| Local candidate list | No truncation; at most 64 entries and 4096 UTF-8 bytes in total; excess fails |
+| Whole run | Default 5 seconds; allowed 100–10000 ms; receiving a frame does not restart it |
+| Host operations | At most 64; each request has a 1–5000 ms budget within the whole-run deadline |
+| Fuel | Official worker starts at 10000; evaluator meters it |
+| Wire | Start 128 KiB; request 64 KiB; canonical inner request serialization 32 KiB; report text 128 KiB; outer receive 512 KiB |
+| stderr | Drained separately, 64 KiB total; no text echo; excess fails |
 
-传输固定执行用户显式指定的绝对路径和 `--serve`，清空继承环境，不经 shell、不搜 PATH、
-不自动下载或重试。Linux 管线非阻塞，总时限覆盖发送、接收和实际退出；失败时关闭管线、
-终止本次独立进程组并回收子进程。状态中的失败文本使用脱敏代码，不回显 evaluator 的源码诊断。
+The transport executes only the caller's explicit absolute worker path with `--serve`. It clears the inherited environment and uses no shell, PATH search, automatic download, or retry. Linux pipes are nonblocking. The total deadline includes sending, receiving, and actual process exit. Failure closes pipes, terminates this isolated process group, and reaps the child. Status errors use redacted codes rather than echoing evaluator source diagnostics.
 
-worker 是用户选择的可信本机可执行程序，`env_clear`、Fuel 和权限目录都不是操作系统沙箱。
-原生候选计算有输入和返回预算，但 Fuel 不能抢占任意 Rust 回调。脚本后续失败不会回滚
-已经发生的进程内编辑；失败运行不输出成功结果，整个临时草稿随运行丢弃。
+The worker is a trusted executable chosen by the user. `env_clear`, Fuel, and the capability catalog do not form an operating-system sandbox. Native candidate calculation has input and output budgets, but Fuel cannot preempt arbitrary Rust callbacks. A later script failure does not roll back in-process edits; failed runs publish no successful result, and their temporary drafts are discarded.
 
-## 验证入口
+## Verification entry points
 
-常规测试不需要下载 LeseLang，使用纯内存操作测试和本机受控 worker 夹具验证失败路径：
+Routine checks use in-memory operation tests and controlled local worker fixtures without downloading LeseLang:
 
 ```sh
 cargo test --locked --all-features --lib leselang:: -- --test-threads=1
 cargo test --locked --all-features --bin suzaku_tool leselang:: -- --test-threads=1
 cargo test --locked --all-features --test leselang_worker -- --test-threads=1
+cargo test --locked --all-features --lib platform::linux_ime_sync:: -- --test-threads=1
+cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 ```
 
-CI 另行执行 `--no-default-features` 的严格 Clippy、库与工具回归及工具构建，
-保留完整特性的原有门禁；共享主题、字体和语音状态类型不要求 GPU，旧 GPU 类型路径继续兼容。
+CI also runs strict Clippy, library and tool regressions, and the tool build with `--no-default-features`, retaining the existing full-feature gates. Shared theme, font, and speech state need no GPU; existing GPU type paths remain compatible.
 
-真实 evaluator 互操作需显式指定两个已构建的程序，不在缺失依赖时跳过或下载：
+Real evaluator interoperability requires two explicitly supplied built programs. Missing dependencies cause failure rather than a skip or download:
 
 ```sh
 python3 -B scripts/test-leselang-integration.py \
@@ -123,10 +187,22 @@ python3 -B scripts/test-leselang-integration.py \
   --worker /absolute/path/to/leselang-agent-worker
 ```
 
-源码级参考：[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/1122a926b1aa80973dc526dc17180d39ff1fa577/docs/operations-host-protocol.md)、
-[应用接线](../../src/leselang.rs)、[CLI](../../src/bin/suzaku_tool/leselang.rs)。
+The 2026-12-02 input-operation checks recorded library tests 62/62 and CLI tests 13/13 in both default and GPU-free builds, controlled worker fixtures 7/7, and pinned official-worker interoperability 26/26. Strict all-target/all-feature and GPU-free Clippy, formatting, functional tensor, and documentation checks passed. Native bridge tests used in-memory frames and simulated receipts; they did not establish personal IBus, assistant UI, or real-model acceptance.
 
-直接 Rust 嵌入目前被两项目的 Serde 约束冲突阻断：Suzaku 为 `^1.0.229`，该 LeseLang
-提交固定 `=1.0.228`。本轮保留各自依赖与锁文件，使用官方跨进程协议，不复制或修改语言运行时。
-未来接实际面板/宿主还需绑定接收者、焦点、隐私、授权撤销和展示 revision；本次离线测试
-不代表这些桌面输入链路已经完成，也不会自动开放提交权限。
+The native protocol also has a [private IBus test](../../scripts/test-leselang-native.py). Build a new host before running it:
+
+```sh
+cargo build --locked --features linux-ibus --bin linux_ime_host
+/usr/bin/python3 -B -u scripts/test-leselang-native.py \
+  --host /absolute/path/to/new/linux_ime_host
+```
+
+It creates isolated HOME/XDG, D-Bus, IBus, and synthetic Factory engine instances. It connects to no desktop input context, sends no keys, and reads no personal Compose or configuration. It tests the real C host protocol and engine, not assistant UI, physical keyboards, desktop focus, or a complete Lese-worker-to-application workflow.
+
+The 2026-12-03 native-queue checks recorded full-feature Lese library 72/72, native synchronization 17/17, CLI 13/13, controlled worker fixtures 7/7, official-worker offline interoperability 26/26, and private real-IBus protocol 7/7 groups. Strict all-target/all-feature and GPU-free Clippy passed. Regressions cover single-flight execution, revocation, disconnect, cancellation, Drop cleanup, absolute deadlines, and older hosts returning only ACK. Duplicate fields and over-budget Compose receipts have frozen vectors. These were complete runs of each focused group, not full-project regression or release acceptance.
+
+Panel integration checks on the same day recorded 367 ordinary panel tests passed and 29 environment-specific tests explicitly ignored. A separate complete UI gate passed 24 private Xvfb panel tests and one startup/single-instance test. Lese library 72/72 and strict all-target/all-feature and GPU-free Clippy passed independently. Assistant cases used real GPU windows and production event routing with synthetic IME/window events and native frames. They covered preparation only, rejected late text after focus loss, IME Enter handling, AltGr, stale gestures, one-time read grants, and discarding memory on close. They injected no desktop keys, sent no `J` edits, and called no model. The preceding private IBus tests cover the real C edit protocol. The first UI run found unnecessary cleanup and resize without assistant state; after making that path a no-op, the original complete gate passed independently without relaxed rendering assertions or deadlines.
+
+Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/1122a926b1aa80973dc526dc17180d39ff1fa577/docs/operations-host-protocol.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
+
+Direct Rust embedding is currently blocked by incompatible Serde requirements: Suzaku uses `^1.0.229`; this LeseLang commit pins `=1.0.228`. Each project retains its own dependencies and lockfile, communicating through the official process protocol without copying or modifying the language runtime. Panel integration preserves CLI isolation and does not establish model planning or complete native script execution.

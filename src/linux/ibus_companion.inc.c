@@ -144,3 +144,101 @@ static gboolean suzaku_companion_keyboard_action(const char *request) {
     g_strfreev(parts);
     return applied;
 }
+
+/* A distinct opcode is mandatory: an older host must reject J, never apply an
+ * A/E edit for which it cannot return this connection's authoritative result.
+ * The new envelope explicitly binds both input-field context and revision. */
+#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1105
+#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 1024
+#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 256
+
+static gboolean suzaku_companion_owned_u64(const gchar *text, guint64 *value) {
+    if (text == NULL || text[0] == '\0' ||
+        (text[0] == '0' && text[1] != '\0')) { return FALSE; }
+    for (const gchar *p = text; *p != '\0'; p++) {
+        if (*p < '0' || *p > '9') { return FALSE; }
+    }
+    return g_ascii_string_to_unsigned(text, 10, 0, G_MAXUINT64, value, NULL);
+}
+
+static gboolean suzaku_companion_owned_host(const gchar *host) {
+    if (host == NULL || strlen(host) != 36) { return FALSE; }
+    for (gsize i = 0; i < 36; i++) {
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (host[i] != '-') { return FALSE; }
+        } else if (!((host[i] >= '0' && host[i] <= '9') ||
+                     (host[i] >= 'a' && host[i] <= 'f'))) { return FALSE; }
+    }
+    return TRUE;
+}
+
+/* Called only from the same main-context IPC dispatch as physical input.
+ * Validation happens before selection/Compose/adoption state can be touched.
+ * Reuse owning-engine semantics; do not synthesize keys or output a commit. */
+static gboolean suzaku_companion_owned_action(const char *request) {
+    gchar **parts = g_strsplit(request, " ", 4);
+    guint64 context = 0;
+    guint64 revision = 0;
+    gboolean valid = g_strv_length(parts) == 4 &&
+        suzaku_companion_owned_host(parts[0]) &&
+        g_strcmp0(parts[0], suzaku_companion_host_id) == 0 &&
+        suzaku_companion_owned_u64(parts[1], &context) &&
+        context == suzaku_companion_context &&
+        suzaku_companion_owned_u64(parts[2], &revision) &&
+        revision == suzaku_companion_revision && revision < G_MAXUINT64;
+    GObject *focused = g_weak_ref_get(&suzaku_last_focused_engine);
+    SuzakuIBusEngine *engine = (SuzakuIBusEngine *)focused;
+    valid = valid && engine != NULL && !engine->private_input &&
+        !engine->bypass_input && suzaku_ibus_engine_is_focused(IBUS_ENGINE(engine));
+    gboolean applied = FALSE;
+    if (valid) {
+        const gchar *action = parts[3];
+        guint64 index = 0;
+        gboolean keyboard = strcmp(action, "B") == 0 || strcmp(action, "S") == 0;
+        gboolean allowed = keyboard || strcmp(action, "X") == 0;
+        if (action[0] == 'N' || action[0] == 'D') {
+            allowed = engine->input->len > 0 &&
+                suzaku_companion_owned_u64(action + 1, &index) &&
+                index < suzaku_host_ime_candidate_count();
+        } else if (action[0] == 'T') {
+            const gchar *text = action + 1;
+            allowed = strlen(text) <= SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES &&
+                g_utf8_validate(text, -1, NULL) &&
+                g_utf8_strlen(text, -1) <= SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS;
+            for (const gchar *p = text; allowed && *p != '\0'; p = g_utf8_next_char(p)) {
+                if (g_unichar_iscntrl(g_utf8_get_char(p))) { allowed = FALSE; }
+            }
+        }
+        if (allowed && strcmp(action, "S") == 0) {
+            /* A pending Compose sequence can emit several scalars on Space,
+             * but its private state is not present in the public frame. Do
+             * not let an automation request complete that unknown result.
+             * Reject without cancelling it; physical/E input stays unchanged. */
+            allowed = !suzaku_ibus_engine_is_composing(engine);
+            if (allowed) {
+                char *completion = suzaku_host_ime_completion_text_utf8(TRUE);
+                const gchar *text = completion != NULL ? completion : engine->input->str;
+                allowed = strlen(text) < SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES &&
+                    g_utf8_strlen(text, -1) < SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS;
+                suzaku_host_ime_free_utf8(completion);
+            }
+        }
+        if (allowed) {
+            gchar *legacy = g_strdup_printf("%s %s %s", parts[0], parts[2], action);
+            applied = keyboard ? suzaku_companion_keyboard_action(legacy) :
+                suzaku_companion_action(legacy);
+            g_free(legacy);
+            /* Do not claim a receipt if the target retired while executing.
+             * Failure is uncertain, not a promise that no edit occurred. */
+            GObject *current = g_weak_ref_get(&suzaku_last_focused_engine);
+            applied = applied && current == focused &&
+                context == suzaku_companion_context &&
+                suzaku_companion_revision > revision && !engine->private_input &&
+                !engine->bypass_input && suzaku_ibus_engine_is_focused(IBUS_ENGINE(engine));
+            g_clear_object(&current);
+        }
+    }
+    g_clear_object(&focused);
+    g_strfreev(parts);
+    return applied;
+}

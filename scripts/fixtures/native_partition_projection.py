@@ -96,6 +96,9 @@ CANDIDATE_ENV_AFTER = (
     '    if [[ "$suzaku_ci_test" == candidates_native_test::* ||\n'
     '          "$suzaku_ci_test" == candidate_keyboard_native_test::* ]]; then\n'
 )
+ASSISTANT_UI_GATE_NAME = "assistant_native_test::native_assistant_isolated_composer_and_single_use_proposals"
+ASSISTANT_UI_GATE = f"    {ASSISTANT_UI_GATE_NAME} \\\n"
+ASSISTANT_UI_GATE_ANCHOR = "    report_native_test::native_report_details_are_read_only_and_require_presented_gestures \\\n"
 
 
 def replace_once(source, before, after):
@@ -113,7 +116,22 @@ def project_native(source):
     return replace_once(source, RECOVERY_ROUTED, RECOVERY)
 
 
+def project_assistant_ui_gate(source):
+    """Reverse exactly one required assistant gate between its original neighbours."""
+    if source.count(ASSISTANT_UI_GATE_NAME) != 1:
+        raise AssertionError("Native partition projection requires one exact assistant UI gate")
+    return replace_once(
+        source, ASSISTANT_UI_GATE_ANCHOR + ASSISTANT_UI_GATE + UI_GATE_SUCCESSOR,
+        ASSISTANT_UI_GATE_ANCHOR + UI_GATE_SUCCESSOR)
+
+
 def project_runner(source):
+    # Actual runners must retain the new gate. Historical synthetic inputs use
+    # the explicit prior projection below, never a missing-gate fallback here.
+    return project_historical_runner(project_assistant_ui_gate(source))
+
+
+def project_historical_runner(source):
     # The three presented-candidate/feedback gates and their one environment
     # extension are one exact additive change. No arbitrary name filtering or
     # environment/body changes can disappear into the historical fingerprint.
@@ -151,6 +169,11 @@ def project_guard(source, name):
     source = replace_once(source, IMPORT, "")
     if name == "test-native-model-fixture.py":
         source = replace_once(source, MODEL_DISPATCH_GUARD, "")
+    if name == "test-held-language-coverage.py":
+        bridge_read = 'historical_source(ROOT / "src/linux/ibus_engine_bridge.c")'
+        if source.count(bridge_read) != 2:
+            raise AssertionError("Held-language projection requires two exact bridge reads")
+        source = source.replace(bridge_read, '(ROOT / "src/linux/ibus_engine_bridge.c").read_text()')
     # These substitutions reverse source reads only. Existing hash assertions,
     # mutation tests, AST projections and physical workflow bodies stay intact.
     for before, after in (
@@ -175,6 +198,9 @@ def project_guard(source, name):
 def historical_source(path):
     path = Path(path)
     source = path.read_text()
+    if path.name == "ibus_engine_bridge.c":
+        from fixtures.native_owned_edit_projection import historical_bridge
+        return historical_bridge(path, source)
     if path.name == "test-native-sync.py":
         return project_native(source)
     if path.name == "test-linux-ci.sh":

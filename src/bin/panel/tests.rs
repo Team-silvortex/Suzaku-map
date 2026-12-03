@@ -313,6 +313,110 @@ fn periodic_frame_schedule_recovers_from_a_late_wakeup_without_bursting() {
 }
 
 #[test]
+fn wake_deadline_native_presentation_cannot_delay_an_assistant_receipt() {
+    let now = Instant::now();
+    assert_eq!(
+        panel_wake_deadline(now, true, true, &[]),
+        Some(now + Duration::from_millis(20))
+    );
+}
+
+#[test]
+fn wake_deadline_window_polling_cannot_replace_an_earlier_wakeup() {
+    let now = Instant::now();
+    let translation = PanelPollState {
+        translation_pending: true,
+        ..Default::default()
+    };
+    let prediction = PanelPollState {
+        prediction_pending: true,
+        ..Default::default()
+    };
+    for states in [
+        [translation, PanelPollState::default()],
+        [prediction, PanelPollState::default()],
+        [translation, prediction],
+        [prediction, translation],
+    ] {
+        assert_eq!(
+            panel_wake_deadline(now, true, false, &states),
+            Some(now + Duration::from_millis(20))
+        );
+    }
+    assert_eq!(
+        panel_wake_deadline(now, false, false, &[prediction, translation]),
+        Some(now + Duration::from_millis(30))
+    );
+    let tooltip = PanelPollState {
+        tooltip_deadline: Some(now + Duration::from_millis(5)),
+        ..Default::default()
+    };
+    for state in [translation, prediction] {
+        assert_eq!(
+            panel_wake_deadline(now, false, false, &[tooltip, state]),
+            tooltip.tooltip_deadline
+        );
+    }
+}
+
+#[test]
+fn wake_deadline_hidden_panel_keeps_assistant_polling_and_tooltip_precedence() {
+    let now = Instant::now();
+    // about_to_wait omits a hidden main panel from the state collection. Its
+    // assistant worker remains independently pending and still needs polling.
+    assert_eq!(
+        panel_wake_deadline(now, true, false, &[]),
+        Some(now + Duration::from_millis(20))
+    );
+    for milliseconds in [5, 20, 50] {
+        let requested = now + Duration::from_millis(milliseconds);
+        assert_eq!(
+            panel_wake_deadline(
+                now,
+                true,
+                true,
+                &[PanelPollState {
+                    tooltip_deadline: Some(requested),
+                    ..Default::default()
+                }]
+            ),
+            Some(requested.min(now + Duration::from_millis(20)))
+        );
+    }
+}
+
+#[test]
+fn wake_deadline_preserves_individual_poll_intervals_and_idle_wait() {
+    let now = Instant::now();
+    assert_eq!(panel_wake_deadline(now, false, false, &[]), None);
+    assert_eq!(
+        panel_wake_deadline(now, false, true, &[]),
+        Some(now + Duration::from_millis(200))
+    );
+    for (state, milliseconds) in [
+        (
+            PanelPollState {
+                translation_pending: true,
+                ..Default::default()
+            },
+            40,
+        ),
+        (
+            PanelPollState {
+                prediction_pending: true,
+                ..Default::default()
+            },
+            30,
+        ),
+    ] {
+        assert_eq!(
+            panel_wake_deadline(now, false, false, &[state]),
+            Some(now + Duration::from_millis(milliseconds))
+        );
+    }
+}
+
+#[test]
 fn streaming_vertex_capacity_only_grows_and_uses_power_of_two_buckets() {
     assert_eq!(next_vertex_buffer_capacity(256, 128), 256);
     assert_eq!(next_vertex_buffer_capacity(256, 256), 256);

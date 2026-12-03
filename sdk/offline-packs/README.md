@@ -1,83 +1,97 @@
-# 离线词库包制作小型 SDK
+# Author offline lexicon packs with the SDK
 
-Python **3.10+**、标准库即可，不需要 pip、模型或网络。Python 不随 SDK 打包，
-只在制作包时需要；消费生成的 JSON 不需要 Python。SDK 不实现另一套输入转换算法，
-权威格式、语言与预算校验仍由你明确指定的 Suzaku 工具完成。
+The SDK needs Python **3.10+** and its standard library, with no pip packages, model or
+network access. Python is not bundled and is needed only for authoring; consuming the
+generated JSON does not require it. The selected Suzaku tool performs authoritative
+format, language and budget validation. The SDK does not implement another input converter.
 
-- [suzaku_pack.py](suzaku_pack.py)：`PackBuilder` API，以及已有 JSON 的校验/重新序列化入口。
-- [example.py](example.py)：项目编写的中文园艺示例，不是园艺专业词典。
+- [suzaku_pack.py](suzaku_pack.py) provides `PackBuilder` and validates/reserializes existing JSON.
+- [example.py](example.py) builds an original Chinese gardening example, not a professional gardening dictionary.
 
-输出只有数据，不附带脚本或动态库，也不要加入个人输入记录或无权分发的第三方语料。
+Distribute data only. Do not include scripts, dynamic libraries, personal input records
+or third-party material you cannot redistribute.
 
-## 选择当前工具和 SDK 路径
+## Choose the tool and SDK paths
 
-以下命令分别在源码根目录、解压的二进制 tar 包根目录和已安装 `.deb` 的环境执行。
-`./garden.json` 必须不存在，父目录必须已经存在；不要在只读系统目录中生成文件。
+Choose the command for your environment: source root, extracted binary tar root or an
+installed `.deb`. The destination must not exist and its parent must already exist.
+Write in a directory you own, rather than a read-only system directory.
 
 ```sh
-# 源码：先按项目构建说明取得工具；此命令本身不构建程序。
+# Source checkout: obtain the tool using the project build instructions first.
 python3 sdk/offline-packs/example.py ./garden.json ./target/debug/suzaku_tool
 
-# 二进制 tar 包：从解压后的包根目录运行。
+# Binary tar package: run from the extracted package root.
 python3 share/suzaku/offline-pack-sdk/example.py ./garden.json ./bin/suzaku_tool
 
-# .deb：在你有写权限的工作目录运行，不要 sudo。
+# Installed .deb: run in a writable working directory without sudo.
 python3 /usr/share/suzaku/offline-pack-sdk/example.py ./garden.json /usr/bin/suzaku-tool
 ```
 
-这是三选一的入口示例，不要对同一个输出文件连续执行三条命令。
-API/命令行默认校验器名为 `suzaku_tool`；`.deb` 的可执行名是 `suzaku-tool`，
-因此建议始终像上面一样传入确切路径，避免误用 PATH 中的旧工具。
+These are alternatives; do not run all three against the same output. The API and CLI
+default to `suzaku_tool`, while the `.deb` installs `suzaku-tool`. Pass an exact path to
+avoid selecting an old tool from `PATH`.
 
-将自己编写的 UTF-8 JSON 校验并序列化成新文件：
+To validate authored UTF-8 JSON and serialize it into a new distribution file:
 
 ```sh
 python3 /usr/share/suzaku/offline-pack-sdk/suzaku_pack.py ./authored.json ./distribution.json --tool /usr/bin/suzaku-tool
 /usr/bin/suzaku-tool pack inspect ./distribution.json
 ```
 
-当前开发版 `pack inspect` 只读显示 manifest、原始声明记录统计及格式校验结果；
-旧版工具可使用 `pack validate`。统计不代表去重后的新词数，`indexing_units` 仅对应
-既有资源预算。校验通过不代表来源可信、许可或签名已验证，也不检查与已启用包的兼容性。
+`pack inspect` reads the manifest, declared-record statistics and validation result;
+older tools can use `pack validate`. Counts are not deduplicated additions and
+`indexing_units` only measures the resource budget. Validation does not establish trust,
+licensing, signatures or compatibility with the enabled pack combination.
 
-## Python API
+## Use the Python API
 
-从同目录导入 `PackBuilder`；若在自己的脚本目录编写，可将 SDK 模块复制到该目录。
-方法按调用顺序追加数组，**顺序影响候选优先级，不要排序历史条目**。
+Import `PackBuilder` from the sibling module, or copy that module into your own script
+directory. Calls append arrays in order. Order affects candidate priority; do not sort
+historical entries.
 
-| 方法 | 内容 |
+| Method | Purpose |
 | --- | --- |
-| `PackBuilder(...)` | 指定 ID、语言、名称、说明、主题、作者、许可；版本默认 `1.0.0` |
-| `words(layer, words, next_words=..., sentences=...)` | 英文显式词形、下一词搭配及完整句子 |
-| `reading(reading, text, kind="word", require_separators=False)` | 中文分音节拼音或日文平假名读音，以及目标文字 |
-| `continuation(context, *sentences)` | 中日语境续句，每条完整句子必须以语境开头 |
-| `phrase_ending(context, *endings)` | 英文句尾；填写补尾而非完整句子 |
-| `build(destination, tool=...)` | 校验并写到不存在的新文件；不会安装或启用 |
+| `PackBuilder(...)` | Set ID, language, name, description, topics, authors and license; version defaults to `1.0.0` |
+| `words(layer, words, next_words=..., sentences=...)` | Add English forms, next-word choices and full sentences |
+| `reading(reading, text, kind="word", require_separators=False)` | Add Chinese syllable-delimited Pinyin or Japanese Hiragana and target text |
+| `continuation(context, *sentences)` | Add Chinese/Japanese full sentences, each beginning with the context |
+| `phrase_ending(context, *endings)` | Add English suffixes rather than full sentences |
+| `build(destination, tool=...)` | Validate and write a new file; does not install or enable it |
 
-`topics`、`authors`、`words`、`sentences` 要传列表、元组或生成器，即使只有一项也不能
-直接传单个字符串。`next_words` 是 `(context, [choices])` 的集合，例如
-`[("good", ["morning", "evening"])]`；每组的候选也必须是集合。相对地，
-`continuation(context, "完整句一", "完整句二")` 和
-`phrase_ending(context, "补尾一", "补尾二")` 接受逐个文本参数；已有列表可用 `*列表` 展开。
+Pass a list, tuple or generator for `topics`, `authors`, `words` and `sentences`, even for
+one item; a bare string is rejected. `next_words` takes a collection of
+`(context, [choices])` pairs, for example `[("good", ["morning", "evening"])]`, with a
+collection for each choices value. In contrast, `continuation(context, "sentence one",
+"sentence two")` and `phrase_ending(context, "ending one", "ending two")` take individual
+text arguments; expand an existing list with `*values`.
 
-一个包只对应 `en`、`zh-Hans` 或 `ja` 中一种语言。语言支持由既有转换器决定，
-增加别的语言标签不会自动得到新的输入法。主题按相关内容组织，可分别发布不同语言版本。
+A pack targets exactly one of `en`, `zh-Hans` or `ja`. New language tags do not supply new
+converters. Organize related topics together and distribute language variants separately.
+Chinese uses lowercase syllable-delimited Pinyin such as `yu'miao'pan`, with an ASCII
+apostrophe and `v` for ü. Japanese readings are Hiragana, such as `しおり`, not Romaji.
+`require_separators` is Chinese-only. English forms are explicit and sentences are complete;
+Chinese/Japanese continuations contain the full sentence rather than just its ending.
+Methods incompatible with the chosen language fail validation during `build`.
 
-中文读音示例为 `yu'miao'pan`（用 ASCII 撇号分音节，`v` 表示 ü）；日文读音使用
-平假名，如 `しおり`，不直接填写罗马音。`require_separators` 只适用于中文。
-英文词形显式填写，句子使用完整文本；中日 `continuation` 不是只填写句尾。
-API 不代替语言规则校验，调用不适用于所选语言的方法会在 `build` 校验时被拒绝。
+## Publish a file and install it separately
 
-## 发布与安装是两件事
+The SDK creates a private temporary file beside the destination and invokes the selected
+tool's `pack validate` with a 30-second timeout. Successful validation publishes atomically
+without overwriting. Existing output, a missing/failed validator or a timeout leaves the
+destination unchanged and does not publish a partial file. Prepare the parent directory
+first. This is not a cross-file transaction; it does not sign, distribute online or register
+a personal pack.
 
-SDK 先在输出同目录创建私有临时文件，调用指定工具的 `pack validate`；成功后原子
-无覆盖发布。已有输出、校验器缺失/失败或超时都不会覆盖目的文件，不发布半成品。
-目录须由你预先准备；不承诺跨文件事务，也不会自动签名、联网分发或注册个人词包。
+To try the result, explicitly run `pack install FILE`. New packs are enabled by default;
+the same ID requires `--replace`. Installation/enabling checks enabled-pack conflicts.
+`pack list`/`pack preview` describe the next process startup; exit and restart both the
+host and panel normally to load changes.
 
-需要试用生成的 JSON 时，另行明确执行 `pack install FILE`。新包默认启用，更新同 ID
-需 `--replace`；安装/启用才检查与当前活动包的冲突。`pack list`/`pack preview` 表示
-下次进程启动状态，已运行宿主与面板要正常退出后重新启动，不是热更新。
-单包上限为 256 KiB、8 层和 2,048 索引单元；每语言启用扩展最多 4,096 单元、
-最多安装 16 包，包括已禁用的包。可选目录数量可以更多，不能把整个目录当成可同时
-安装的组合；制包或独立格式校验成功也不会预留安装名额。以当前工具的实际校验结果
-为准，不以文件大小推断候选覆盖或质量。
+One pack allows **256 KiB, 8 layers and 1–2,048 indexing units**. Enabled extensions allow
+4,096 units per language. The registry allows 16 installed packs including disabled ones
+and uses at most 4 MiB. The runtime aggregate allows at most 192 layers per language
+(64 source layers plus 16 packs of at most 8 layers). A larger optional catalog
+does not increase installation capacity. Authoring or isolated validation does not reserve
+an installation slot. Use the current tool's validation result; file size does not establish
+candidate coverage or quality.

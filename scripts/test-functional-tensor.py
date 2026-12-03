@@ -295,12 +295,14 @@ class RepositoryArchitectureTests(unittest.TestCase):
 
     def test_current_architecture_counts_match_the_inventory(self):
         match = re.search(
-            r"\*\*(\d+) 个架构域、(\d+) 个功能、(\d+) 个实现切片、(\d+) 条有效关联\*\*",
+            r"The tensor contains (\d+) architecture domains,\s+(\d+) features,\s+"
+            r"(\d+) implementation slices, and (\d+) populated associations\.",
             self.document)
         self.assertIsNotNone(match, "missing current architecture summary")
         self.assertEqual(tuple(map(int, match.groups())), tuple(
             len(self.data[key]) for key in ("architectures", "functions", "implementations", "cells")))
-        coo = re.search(r"展开为 \*\*(\d+) 条 COO 记录\*\*", self.document)
+        coo = re.search(r"Each association has four maturity slots, producing (\d+) COO records,\s+"
+                        r"not \1 separate features\.", self.document)
         self.assertIsNotNone(coo, "missing current coordinate summary")
         self.assertEqual(int(coo.group(1)), len(list(TENSOR.coo(self.data))))
 
@@ -326,14 +328,19 @@ class RepositoryArchitectureTests(unittest.TestCase):
         self.assertIn("tests/offline_pack_boundaries.rs", packs["tests"])
 
     def test_current_optional_pack_count_matches_data_not_installed_slots(self):
-        match = re.search(r"当前可选目录为 \*\*(\d+) 包（EN (\d+) / ZH (\d+) / JA (\d+)）\*\*",
+        match = re.search(r"The optional catalog has (\d+) packs: EN (\d+), ZH (\d+), JA (\d+)\.\s+"
+                          r"At most (\d+) may be installed, including disabled packs\.",
                           self.document)
         self.assertIsNotNone(match, "missing current optional pack summary")
         manifests = [json.loads(path.read_text(encoding="utf-8"))["manifest"]
                      for path in (self.root / "data/offline-packs").glob("*.json")]
-        self.assertEqual(tuple(map(int, match.groups())), (
+        self.assertEqual(tuple(map(int, match.groups()[:4])), (
             len(manifests), *(sum(row["language"] == language for row in manifests)
                               for language in ("en", "zh-Hans", "ja"))))
+        facade = (self.root / "src/lexicon/packs.rs").read_text(encoding="utf-8")
+        slots = re.search(r"^pub const MAX_PACKS: usize = (\d+);$", facade, re.M)
+        self.assertIsNotNone(slots, "missing installed-pack slot limit")
+        self.assertEqual(int(match.group(5)), int(slots.group(1)))
 
     def test_model_compatibility_facade_does_not_compile_a_second_implementation(self):
         facade = (self.root / "src/languages/model.rs").read_text(encoding="utf-8")
@@ -465,6 +472,70 @@ class RepositoryArchitectureTests(unittest.TestCase):
             with self.subTest(implementation=identifier):
                 self.assertIn(path, implementation["paths"])
                 self.assertIn(path, implementation["tests"])
+
+
+class RepositorySummaryFixtures(unittest.TestCase):
+    def test_architecture_summary_rejects_changed_counts_and_coordinate_units(self):
+        data = {key: [{}, {}] for key in ("architectures", "functions", "implementations")}
+        data["cells"] = [
+            {"a": "A01", "f": "F01", "i": "core", "m": [2, 2, None, 0]},
+            {"a": "A02", "f": "F02", "i": "host", "m": [2, 2, None, 0]},
+        ]
+        document = (
+            "The tensor contains 2 architecture domains, 2 features, 2 implementation slices, "
+            "and 2 populated associations. Each association has four maturity slots, "
+            "producing 8 COO records, not 8 separate features.\n"
+        )
+
+        def check(text):
+            probe = RepositoryArchitectureTests("test_current_architecture_counts_match_the_inventory")
+            probe.data, probe.document = data, text
+            probe.test_current_architecture_counts_match_the_inventory()
+
+        check(document)
+        for original, replacement in (
+                ("2 architecture domains", "3 architecture domains"),
+                ("2 features", "3 features"),
+                ("2 implementation slices", "3 implementation slices"),
+                ("2 populated associations", "3 populated associations"),
+                ("producing 8 COO records", "producing 9 COO records"),
+                ("not 8 separate features", "not 9 separate features"),
+                ("COO records", "features")):
+            with self.subTest(mutation=replacement), self.assertRaises(AssertionError):
+                check(document.replace(original, replacement))
+
+    def test_optional_catalog_counts_cannot_be_replaced_with_installed_slot_counts(self):
+        document = ("The optional catalog has 3 packs: EN 1, ZH 1, JA 1. "
+                    "At most 16 may be installed, including disabled packs.\n")
+        with tempfile.TemporaryDirectory(prefix="suzaku-pack-summary-") as temporary:
+            root = Path(temporary)
+            packs = root / "data/offline-packs"
+            packs.mkdir(parents=True)
+            for language in ("en", "zh-Hans", "ja"):
+                (packs / f"{language}.json").write_text(
+                    json.dumps({"manifest": {"language": language}}), encoding="utf-8")
+            facade = root / "src/lexicon/packs.rs"
+            facade.parent.mkdir(parents=True)
+            facade.write_text("pub const MAX_PACKS: usize = 16;\n", encoding="utf-8")
+
+            def check(text):
+                probe = RepositoryArchitectureTests(
+                    "test_current_optional_pack_count_matches_data_not_installed_slots")
+                probe.root, probe.document = root, text
+                probe.test_current_optional_pack_count_matches_data_not_installed_slots()
+
+            check(document)
+            for original, replacement in (
+                    ("catalog has 3 packs", "catalog has 16 packs"),
+                    ("EN 1", "EN 2"), ("ZH 1", "ZH 2"), ("JA 1", "JA 2"),
+                    ("At most 16", "At most 3"),
+                    ("including disabled packs", "excluding disabled packs"),
+                    ("The optional catalog", "The installed registry")):
+                with self.subTest(mutation=replacement), self.assertRaises(AssertionError):
+                    check(document.replace(original, replacement))
+            facade.write_text("pub const MAX_PACKS: usize = 17;\n", encoding="utf-8")
+            with self.assertRaises(AssertionError):
+                check(document)
 
 
 class PanelSettingsBoundaryFixtures(unittest.TestCase):

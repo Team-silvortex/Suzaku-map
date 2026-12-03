@@ -1,0 +1,171 @@
+"""Exact source-only projection of the additive owned J edit protocol.
+
+The real J entry and helper must both be present, unchanged and in place. Only
+their fixed added bytes may be removed before checking legacy physical-input
+sources. This does not run C, open IBus or establish native/UI acceptance.
+"""
+import hashlib
+from pathlib import Path
+
+
+# Captured from the committed sources before the J-only additions. Existing
+# legacy guards keep their own older hashes and additional exact projections.
+BRIDGE_BEFORE_SHA256 = "61b117525190f43b8999a2e4b3ee9408777aa603d9bb7b22d05b288dfa9daedb"
+COMPANION_BEFORE_SHA256 = "478c8f80c0bddbe7dc5c0da7693ab419a0f83f0b395279b1dc4c34bb83c49851"
+BRIDGE_ANCHOR = """    if (bytes_read > 0 && request[0] == 'V') {
+        delivered = suzaku_presentation_request(request, bytes_read);
+"""
+BRIDGE_SUCCESSOR = """    } else if (bytes_read > 1 && bytes_read < 128 && request[0] == 'E' &&
+        client->context == suzaku_companion_context &&
+        g_utf8_validate(request, (gssize)bytes_read, NULL)) {
+"""
+OWNED_DISPATCH = """    } else if (bytes_read > 1 && bytes_read <= SUZAKU_COMPANION_OWNED_MAX_REQUEST &&
+        request[0] == 'J' && client->context == suzaku_companion_context &&
+        g_utf8_validate(request, (gssize)bytes_read, NULL)) {
+        delivered = suzaku_companion_owned_action(request + 1);
+        /* Freeze the resulting frame synchronously on the owning IBus thread.
+         * Its bounded output is written asynchronously by the existing IPC
+         * writer, never assembled from a later subscription notification. */
+        char *frame = delivered ? suzaku_companion_snapshot() : NULL;
+        if (frame != NULL) {
+            gchar *response = g_strconcat("1", frame, NULL);
+            suzaku_ipc_reply(client, response);
+            g_free(response);
+            suzaku_host_ime_free_utf8(frame);
+        } else {
+            suzaku_ipc_reply(client, "0");
+        }
+        return;
+"""
+COMPANION_ADDITION = r'''
+/* A distinct opcode is mandatory: an older host must reject J, never apply an
+ * A/E edit for which it cannot return this connection's authoritative result.
+ * The new envelope explicitly binds both input-field context and revision. */
+#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1105
+#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 1024
+#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 256
+
+static gboolean suzaku_companion_owned_u64(const gchar *text, guint64 *value) {
+    if (text == NULL || text[0] == '\0' ||
+        (text[0] == '0' && text[1] != '\0')) { return FALSE; }
+    for (const gchar *p = text; *p != '\0'; p++) {
+        if (*p < '0' || *p > '9') { return FALSE; }
+    }
+    return g_ascii_string_to_unsigned(text, 10, 0, G_MAXUINT64, value, NULL);
+}
+
+static gboolean suzaku_companion_owned_host(const gchar *host) {
+    if (host == NULL || strlen(host) != 36) { return FALSE; }
+    for (gsize i = 0; i < 36; i++) {
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (host[i] != '-') { return FALSE; }
+        } else if (!((host[i] >= '0' && host[i] <= '9') ||
+                     (host[i] >= 'a' && host[i] <= 'f'))) { return FALSE; }
+    }
+    return TRUE;
+}
+
+/* Called only from the same main-context IPC dispatch as physical input.
+ * Validation happens before selection/Compose/adoption state can be touched.
+ * Reuse owning-engine semantics; do not synthesize keys or output a commit. */
+static gboolean suzaku_companion_owned_action(const char *request) {
+    gchar **parts = g_strsplit(request, " ", 4);
+    guint64 context = 0;
+    guint64 revision = 0;
+    gboolean valid = g_strv_length(parts) == 4 &&
+        suzaku_companion_owned_host(parts[0]) &&
+        g_strcmp0(parts[0], suzaku_companion_host_id) == 0 &&
+        suzaku_companion_owned_u64(parts[1], &context) &&
+        context == suzaku_companion_context &&
+        suzaku_companion_owned_u64(parts[2], &revision) &&
+        revision == suzaku_companion_revision && revision < G_MAXUINT64;
+    GObject *focused = g_weak_ref_get(&suzaku_last_focused_engine);
+    SuzakuIBusEngine *engine = (SuzakuIBusEngine *)focused;
+    valid = valid && engine != NULL && !engine->private_input &&
+        !engine->bypass_input && suzaku_ibus_engine_is_focused(IBUS_ENGINE(engine));
+    gboolean applied = FALSE;
+    if (valid) {
+        const gchar *action = parts[3];
+        guint64 index = 0;
+        gboolean keyboard = strcmp(action, "B") == 0 || strcmp(action, "S") == 0;
+        gboolean allowed = keyboard || strcmp(action, "X") == 0;
+        if (action[0] == 'N' || action[0] == 'D') {
+            allowed = engine->input->len > 0 &&
+                suzaku_companion_owned_u64(action + 1, &index) &&
+                index < suzaku_host_ime_candidate_count();
+        } else if (action[0] == 'T') {
+            const gchar *text = action + 1;
+            allowed = strlen(text) <= SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES &&
+                g_utf8_validate(text, -1, NULL) &&
+                g_utf8_strlen(text, -1) <= SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS;
+            for (const gchar *p = text; allowed && *p != '\0'; p = g_utf8_next_char(p)) {
+                if (g_unichar_iscntrl(g_utf8_get_char(p))) { allowed = FALSE; }
+            }
+        }
+        if (allowed && strcmp(action, "S") == 0) {
+            /* A pending Compose sequence can emit several scalars on Space,
+             * but its private state is not present in the public frame. Do
+             * not let an automation request complete that unknown result.
+             * Reject without cancelling it; physical/E input stays unchanged. */
+            allowed = !suzaku_ibus_engine_is_composing(engine);
+            if (allowed) {
+                char *completion = suzaku_host_ime_completion_text_utf8(TRUE);
+                const gchar *text = completion != NULL ? completion : engine->input->str;
+                allowed = strlen(text) < SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES &&
+                    g_utf8_strlen(text, -1) < SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS;
+                suzaku_host_ime_free_utf8(completion);
+            }
+        }
+        if (allowed) {
+            gchar *legacy = g_strdup_printf("%s %s %s", parts[0], parts[2], action);
+            applied = keyboard ? suzaku_companion_keyboard_action(legacy) :
+                suzaku_companion_action(legacy);
+            g_free(legacy);
+            /* Do not claim a receipt if the target retired while executing.
+             * Failure is uncertain, not a promise that no edit occurred. */
+            GObject *current = g_weak_ref_get(&suzaku_last_focused_engine);
+            applied = applied && current == focused &&
+                context == suzaku_companion_context &&
+                suzaku_companion_revision > revision && !engine->private_input &&
+                !engine->bypass_input && suzaku_ibus_engine_is_focused(IBUS_ENGINE(engine));
+            g_clear_object(&current);
+        }
+    }
+    g_clear_object(&focused);
+    g_strfreev(parts);
+    return applied;
+}
+'''
+
+
+def project_bridge(source):
+    """Remove the sole exact J branch between its unchanged V/E neighbours."""
+    framed = BRIDGE_ANCHOR + OWNED_DISPATCH + BRIDGE_SUCCESSOR
+    if source.count(OWNED_DISPATCH) != 1 or source.count(framed) != 1:
+        raise AssertionError("Owned edit projection requires the exact unique J dispatch")
+    return source.replace(framed, BRIDGE_ANCHOR + BRIDGE_SUCCESSOR, 1)
+
+
+def project_companion(source):
+    """Remove only the exact appended validators/action, including its bounds."""
+    if source.count(COMPANION_ADDITION) != 1 or not source.endswith(COMPANION_ADDITION):
+        raise AssertionError("Owned edit projection requires the exact appended J helper")
+    return source[:-len(COMPANION_ADDITION)]
+
+
+def checked_projection(bridge, companion):
+    """Require the actual J contract and preserve all pre-existing C bytes."""
+    projected = project_bridge(bridge), project_companion(companion)
+    for source, expected in zip(projected, (BRIDGE_BEFORE_SHA256, COMPANION_BEFORE_SHA256)):
+        if hashlib.sha256(source.encode()).hexdigest() != expected:
+            raise AssertionError("Owned edit projection changed legacy native source")
+    return projected
+
+
+def historical_bridge(path, source):
+    """Read the paired real helper without importing or executing native code."""
+    path = Path(path)
+    if path.name != "ibus_engine_bridge.c":
+        raise AssertionError("Owned edit projection only supports the native bridge")
+    companion = path.with_name("ibus_companion.inc.c").read_text()
+    return checked_projection(source, companion)[0]

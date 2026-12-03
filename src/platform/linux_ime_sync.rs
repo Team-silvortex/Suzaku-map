@@ -1,4 +1,7 @@
 //! Dedicated push connection and revision-checked actions, separate from settings.
+mod owned_edit;
+pub use owned_edit::{send_native_edit_before, send_native_edit_cancellable};
+
 use super::linux_ipc::Deadline;
 pub use crate::ime::companion::NativeOperation;
 use crate::ime::companion::{MAX_FRAME_BYTES, MAX_TEXT_BYTES, NativeComposition};

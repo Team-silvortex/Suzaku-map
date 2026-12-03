@@ -6,6 +6,17 @@ use std::time::{Duration, Instant};
 
 #[path = "panel/app_state.rs"]
 mod app_state;
+#[path = "panel/assistant.rs"]
+mod assistant;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "panel/assistant_native_test.rs"]
+mod assistant_native_test;
+#[path = "panel/assistant_plan.rs"]
+mod assistant_plan;
+#[path = "panel/assistant_view.rs"]
+mod assistant_view;
+#[path = "panel/assistant_window.rs"]
+mod assistant_window;
 #[path = "panel/bottom_layout.rs"]
 mod bottom_layout;
 #[cfg(all(test, target_os = "linux"))]
@@ -144,6 +155,41 @@ fn periodic_frame_schedule(now: Instant, scheduled: Option<Instant>) -> (bool, I
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct PanelPollState {
+    translation_pending: bool,
+    prediction_pending: bool,
+    tooltip_deadline: Option<Instant>,
+}
+
+fn panel_wake_deadline(
+    now: Instant,
+    assistant_pending: bool,
+    presentation_active: bool,
+    states: &[PanelPollState],
+) -> Option<Instant> {
+    // Every active owner keeps its own cadence. A later window or lease must
+    // not postpone an earlier receipt poll or tooltip transition.
+    [
+        assistant_pending.then_some(now + Duration::from_millis(20)),
+        presentation_active.then_some(now + Duration::from_millis(200)),
+    ]
+    .into_iter()
+    .chain(states.iter().flat_map(|state| {
+        [
+            state
+                .translation_pending
+                .then_some(now + Duration::from_millis(40)),
+            state
+                .prediction_pending
+                .then_some(now + Duration::from_millis(30)),
+            state.tooltip_deadline,
+        ]
+    }))
+    .flatten()
+    .min()
+}
+
 fn next_vertex_buffer_capacity(current: usize, required: usize) -> usize {
     if required <= current {
         current
@@ -168,6 +214,7 @@ enum PanelUserEvent {
     HidePanel,
     PrepareInputMethodActivation,
     OpenSettings,
+    OpenAssistant,
     ResetPanelPosition,
     InputMethodSettingsChanged(suzaku_map::ime::settings::ImeSettings),
     InputMethodError(String),
@@ -350,6 +397,7 @@ struct CommitAttempt {
 struct PanelApp {
     panel: Option<PanelState>,
     settings: Option<PanelState>,
+    assistant: Option<PanelState>,
     next_frame_at: Option<Instant>,
     event_proxy: EventLoopProxy<PanelUserEvent>,
     instance: Option<SingleInstanceGuard>,
@@ -377,6 +425,7 @@ impl PanelApp {
         Self {
             panel: None,
             settings: None,
+            assistant: None,
             next_frame_at: None,
             event_proxy,
             instance,
@@ -396,6 +445,7 @@ impl PanelApp {
             // Explicit Hide closes auxiliary windows; native auto-hide below
             // may hide candidates without interrupting a read-only report.
             self.settings = None;
+            self.close_assistant();
         }
         // Only an explicit user hide suppresses future updates from this field.
         if !visible
@@ -857,141 +907,204 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
         window_id: WindowId,
         event: WindowEvent,
     ) {
-        let Some(panel) = self.panel.as_mut() else {
-            return;
-        };
+        (|| {
+            let known = self
+                .panel
+                .as_ref()
+                .is_some_and(|state| state.window.id() == window_id)
+                || self
+                    .settings
+                    .as_ref()
+                    .is_some_and(|state| state.window.id() == window_id)
+                || self
+                    .assistant
+                    .as_ref()
+                    .is_some_and(|state| state.window.id() == window_id);
+            if !known {
+                return;
+            }
+            if matches!(event, WindowEvent::Focused(true))
+                && let Some(panel) = self.panel.as_mut()
+            {
+                // Revoke on the window event, before a possibly coalesced IBus frame.
+                panel
+                    .assistant_control
+                    .own_input(true, panel.native.frame.as_ref());
+            }
+            if let Some(state) = self.assistant.as_mut()
+                && state.window.id() == window_id
+            {
+                state.handle_assistant_window_event(event_loop, event);
+                self.refresh_assistant_input_owner();
+                self.handle_assistant_request();
+                return;
+            }
+            if self
+                .panel
+                .as_ref()
+                .is_some_and(|state| state.window.id() == window_id)
+            {
+                let panel = self.panel.as_mut().unwrap();
+                let (consumed, action) = panel.handle_assistant_strip_event(&event);
+                if consumed {
+                    match action {
+                        Some(assistant::StripAction::Open) => self.open_assistant(event_loop),
+                        Some(assistant::StripAction::Execute) => {
+                            self.panel.as_mut().unwrap().execute_assistant_proposal()
+                        }
+                        Some(assistant::StripAction::Cancel) => self
+                            .panel
+                            .as_mut()
+                            .unwrap()
+                            .assistant_control
+                            .cancel_proposal(),
+                        None => {}
+                    }
+                    self.sync_assistant_view();
+                    if let Some(state) = &self.assistant {
+                        state.window.request_redraw();
+                    }
+                    return;
+                }
+            }
+            let Some(panel) = self.panel.as_mut() else {
+                return;
+            };
 
-        // A release queued before the focus handoff can still reach the source
-        // window. Retire its inherited hold too, but never treat backend focus
-        // synthesis, stale window ids or rejected reentrant input as a release.
-        if let WindowEvent::KeyboardInput {
-            event,
-            is_synthetic: false,
-            ..
-        } = &event
-            && event.state == winit::event::ElementState::Released
-        {
-            if panel.window.id() == window_id && !panel.input_dispatch_guard {
-                if let Some(settings) = self.settings.as_mut() {
-                    settings
+            // A release queued before the focus handoff can still reach the source
+            // window. Retire its inherited hold too, but never treat backend focus
+            // synthesis, stale window ids or rejected reentrant input as a release.
+            if let WindowEvent::KeyboardInput {
+                event,
+                is_synthetic: false,
+                ..
+            } = &event
+                && event.state == winit::event::ElementState::Released
+            {
+                if panel.window.id() == window_id && !panel.input_dispatch_guard {
+                    if let Some(settings) = self.settings.as_mut() {
+                        settings
+                            .text_input
+                            .consume_recorded_hold(event.physical_key, false);
+                    }
+                } else if self.settings.as_ref().is_some_and(|settings| {
+                    settings.window.id() == window_id && !settings.input_dispatch_guard
+                }) {
+                    panel
                         .text_input
                         .consume_recorded_hold(event.physical_key, false);
                 }
-            } else if self.settings.as_ref().is_some_and(|settings| {
-                settings.window.id() == window_id && !settings.input_dispatch_guard
-            }) {
-                panel
-                    .text_input
-                    .consume_recorded_hold(event.physical_key, false);
             }
-        }
 
-        if let Some(settings) = self.settings.as_mut()
-            && settings.window.id() == window_id
-        {
-            if settings.report_view.is_some() {
-                if matches!(event, WindowEvent::CloseRequested) {
-                    panel.chrome.settings_open = false;
-                    self.settings = None;
-                    panel.sync_text_input_permission();
-                    panel.window.request_redraw();
-                } else if settings.handle_report_window_event(event_loop, event) {
-                    self.close_report_details();
-                }
-                return;
-            }
-            self.native_auto_shown = false;
-            match event {
-                WindowEvent::CloseRequested => {
-                    panel.chrome.settings_open = false;
-                    self.settings = None;
-                    panel.sync_text_input_permission();
-                    panel.window.request_redraw();
-                }
-                _ => {
-                    handle_panel_window_event(settings, event_loop, event, false);
-                    panel.chrome.settings_open = settings.chrome.settings_open;
-                    if panel.adopt_settings_from(&settings.chrome) {
+            if let Some(settings) = self.settings.as_mut()
+                && settings.window.id() == window_id
+            {
+                if settings.report_view.is_some() {
+                    if matches!(event, WindowEvent::CloseRequested) {
+                        panel.chrome.settings_open = false;
+                        self.settings = None;
+                        panel.sync_text_input_permission();
                         panel.window.request_redraw();
+                    } else if settings.handle_report_window_event(event_loop, event) {
+                        self.close_report_details();
                     }
-                    if std::mem::take(&mut settings.settings_save_requested) {
-                        panel.persist_display_settings();
-                        panel.window.request_redraw();
-                    }
-                    if panel.chrome.settings_open {
-                        if mirror_settings_chrome(&mut settings.chrome, &panel.chrome) {
-                            settings.apply_window_decorations();
-                            settings.window.request_redraw();
-                        }
-                    } else {
+                    return;
+                }
+                self.native_auto_shown = false;
+                match event {
+                    WindowEvent::CloseRequested => {
+                        panel.chrome.settings_open = false;
                         self.settings = None;
                         panel.sync_text_input_permission();
                         panel.window.request_redraw();
                     }
+                    _ => {
+                        handle_panel_window_event(settings, event_loop, event, false);
+                        panel.chrome.settings_open = settings.chrome.settings_open;
+                        if panel.adopt_settings_from(&settings.chrome) {
+                            panel.window.request_redraw();
+                        }
+                        if std::mem::take(&mut settings.settings_save_requested) {
+                            panel.persist_display_settings();
+                            panel.window.request_redraw();
+                        }
+                        if panel.chrome.settings_open {
+                            if mirror_settings_chrome(&mut settings.chrome, &panel.chrome) {
+                                settings.apply_window_decorations();
+                                settings.window.request_redraw();
+                            }
+                        } else {
+                            self.settings = None;
+                            panel.sync_text_input_permission();
+                            panel.window.request_redraw();
+                        }
+                    }
                 }
+                return;
             }
-            return;
-        }
 
-        if panel.window.id() != window_id {
-            return;
-        }
+            if panel.window.id() != window_id {
+                return;
+            }
 
-        if !handle_panel_window_event(panel, event_loop, event, true) {
-            return;
-        }
-        let settings_window_request = panel.settings_window_request.take();
-        // Opening settings or taking over the seed is an explicit interaction,
-        // not a transient candidate popup. Retain that ownership after editing
-        // ends as well, until the user explicitly hides the panel again.
-        if panel.has_local_panel_interaction() {
-            self.native_auto_shown = false;
-        }
-        if panel.quit_requested {
-            panel.quit_requested = false;
-            self.request_quit(event_loop);
-            return;
-        }
-        if panel.close_requested {
-            panel.close_requested = false;
-            if self.tray.as_ref().is_some_and(SystemTray::has_icon) {
+            if !handle_panel_window_event(panel, event_loop, event, true) {
+                return;
+            }
+            let settings_window_request = panel.settings_window_request.take();
+            // Opening settings or taking over the seed is an explicit interaction,
+            // not a transient candidate popup. Retain that ownership after editing
+            // ends as well, until the user explicitly hides the panel again.
+            if panel.has_local_panel_interaction() {
                 self.native_auto_shown = false;
-                if let Some(frame) = panel
-                    .native
-                    .frame
-                    .as_ref()
-                    .filter(|f| f.visible() || panel.native_composition_visible())
-                {
-                    self.native_hidden_context = Some((frame.host.clone(), frame.context));
-                }
-                panel.cancel_translation();
-                panel.finish_text_editing();
-                panel.clear_pointer_hover();
-                panel.chrome.settings_open = false;
-                panel.window.set_visible(false);
-                self.settings = None;
-                self.next_frame_at = None;
-                self.panel_visible = false;
-                if let Some(tray) = self.tray.as_ref() {
-                    tray.set_panel_visible(false);
-                }
-            } else {
+            }
+            if panel.quit_requested {
+                panel.quit_requested = false;
                 self.request_quit(event_loop);
+                return;
             }
-            return;
-        }
-
-        match settings_window_request {
-            Some(true) => self.open_settings(event_loop),
-            Some(false) => {
-                self.settings = None;
-                if let Some(panel) = self.panel.as_mut() {
-                    panel.sync_text_input_permission();
-                    panel.window.request_redraw();
+            if panel.close_requested {
+                panel.close_requested = false;
+                if self.tray.as_ref().is_some_and(SystemTray::has_icon) {
+                    self.native_auto_shown = false;
+                    if let Some(frame) = panel
+                        .native
+                        .frame
+                        .as_ref()
+                        .filter(|f| f.visible() || panel.native_composition_visible())
+                    {
+                        self.native_hidden_context = Some((frame.host.clone(), frame.context));
+                    }
+                    panel.cancel_translation();
+                    panel.finish_text_editing();
+                    panel.clear_pointer_hover();
+                    panel.chrome.settings_open = false;
+                    panel.window.set_visible(false);
+                    self.settings = None;
+                    self.next_frame_at = None;
+                    self.panel_visible = false;
+                    if let Some(tray) = self.tray.as_ref() {
+                        tray.set_panel_visible(false);
+                    }
+                } else {
+                    self.request_quit(event_loop);
                 }
+                self.close_assistant();
+                return;
             }
-            None => self.sync_settings_window(event_loop),
-        }
+
+            match settings_window_request {
+                Some(true) => self.open_settings(event_loop),
+                Some(false) => {
+                    self.settings = None;
+                    if let Some(panel) = self.panel.as_mut() {
+                        panel.sync_text_input_permission();
+                        panel.window.request_redraw();
+                    }
+                }
+                None => self.sync_settings_window(event_loop),
+            }
+        })();
+        self.refresh_assistant_input_owner();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: PanelUserEvent) {
@@ -1000,6 +1113,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             PanelUserEvent::HidePanel => self.set_panel_visible(false),
             PanelUserEvent::PrepareInputMethodActivation => self.prepare_input_method_activation(),
             PanelUserEvent::OpenSettings => self.open_settings(event_loop),
+            PanelUserEvent::OpenAssistant => self.open_assistant(event_loop),
             PanelUserEvent::ResetPanelPosition => self.reset_panel_position(event_loop),
             PanelUserEvent::InputMethodSettingsChanged(ime_settings) => {
                 self.apply_native_settings(ime_settings, false);
@@ -1014,16 +1128,24 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 self.finish_panel_ime_settings(settings)
             }
             PanelUserEvent::NativeCompositionReady => {
-                if let Some(update) = self
+                self.refresh_assistant_input_owner();
+                let assistant_owns_input = self
+                    .assistant
+                    .as_ref()
+                    .is_some_and(|state| state.is_focused || state.assistant_composer_focused);
+                if let Some((disconnected, update)) = self
                     .native_sync
                     .as_ref()
-                    .and_then(|sync| sync.take_update())
+                    .and_then(|sync| sync.take_update_with_boundary())
                     && let Some(panel) = self.panel.as_mut()
                 {
                     // Capture local ownership before the snapshot updates view
                     // state, including the gap before Focused(true) is delivered.
                     if panel.has_local_panel_interaction() {
                         self.native_auto_shown = false;
+                    }
+                    if disconnected {
+                        panel.assistant_cancel_native();
                     }
                     panel.receive_native_frame(update);
                     panel.update_native_position();
@@ -1036,6 +1158,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                             == Some(&(frame.host.clone(), frame.context))
                     });
                     let can_show = !manually_hidden
+                        && !assistant_owns_input
                         && panel.runs_without_window_focus
                         && !panel.has_local_panel_interaction();
                     // The mailbox can coalesce an empty transition between two
@@ -1063,6 +1186,10 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 revision,
                 result,
             } => {
+                let assistant_owns_input = self
+                    .assistant
+                    .as_ref()
+                    .is_some_and(|state| state.is_focused || state.assistant_composer_focused);
                 if let Some(panel) = self.panel.as_mut() {
                     panel.native_keyboard_finished(host, revision, result);
                     panel.update_native_position();
@@ -1072,6 +1199,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                             == Some(&(frame.host.clone(), frame.context))
                     });
                     let can_show = !manually_hidden
+                        && !assistant_owns_input
                         && panel.runs_without_window_focus
                         && !panel.has_local_panel_interaction();
                     if visible && !self.panel_visible && can_show {
@@ -1087,6 +1215,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.close_assistant();
         self.native_presentation = None;
         self.native_sync = None;
         if let Some(panel) = self.panel.as_mut() {
@@ -1103,6 +1232,8 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
+        self.refresh_assistant_input_owner();
+        let assistant_pending = self.poll_assistant();
         self.push_panel_ime_settings();
         if let (Some(tray), Some(panel)) = (self.tray.as_mut(), self.panel.as_ref()) {
             tray.set_theme(panel.chrome.theme_preset);
@@ -1112,28 +1243,26 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
         // popup. The worker needs UI-thread heartbeats, so a stalled UI cannot
         // keep renewing the lease just because its process/socket is alive.
         let presentation_target = self.native_presentation_target();
-        let mut tooltip_deadline = None;
+        let presentation_active =
+            self.native_presentation.is_some() && presentation_target.is_some();
         if let Some(presentation) = &self.native_presentation {
-            if presentation_target.is_some() {
-                tooltip_deadline = Some(now + Duration::from_millis(200));
-            }
             presentation.update(presentation_target);
         }
-        for state in self
-            .panel
-            .iter_mut()
-            .filter(|_| self.panel_visible)
-            .chain(self.settings.iter_mut())
-        {
+        let mut poll_states = [PanelPollState::default(); 2];
+        for (poll_state, state) in poll_states.iter_mut().zip(
+            self.panel
+                .iter_mut()
+                .filter(|_| self.panel_visible)
+                .chain(self.settings.iter_mut()),
+        ) {
             if state.report_view.is_some() {
                 continue;
             }
             if state.poll_translation() {
                 state.window.request_redraw();
             }
-            if state.chrome.translation.phase == suzaku_map::ime::gpu::TranslationPhase::Pending {
-                tooltip_deadline = Some(now + Duration::from_millis(40));
-            }
+            poll_state.translation_pending =
+                state.chrome.translation.phase == suzaku_map::ime::gpu::TranslationPhase::Pending;
             if !state.native.showing {
                 let update = prediction_feedback::poll(&mut state.engine);
                 if update.candidates_changed {
@@ -1143,20 +1272,17 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                     state.window.request_redraw();
                 }
             }
-            if !state.native.showing && state.engine.prediction_pending() {
-                tooltip_deadline = Some(now + Duration::from_millis(30));
-            }
+            poll_state.prediction_pending =
+                !state.native.showing && state.engine.prediction_pending();
             state.fit_window_to_content();
             state.update_native_position();
             if state.interaction.tooltip.advance(now) {
                 state.window.request_redraw();
             }
-            if let Some(deadline) = state.interaction.tooltip.deadline() {
-                tooltip_deadline = Some(
-                    tooltip_deadline.map_or(deadline, |earlier: Instant| earlier.min(deadline)),
-                );
-            }
+            poll_state.tooltip_deadline = state.interaction.tooltip.deadline();
         }
+        let tooltip_deadline =
+            panel_wake_deadline(now, assistant_pending, presentation_active, &poll_states);
         let panel_needs_frame = self.panel_visible
             && self
                 .panel
@@ -1231,6 +1357,12 @@ struct PanelState {
     report_view: Option<report_view::ReportView>,
     report_return_to_settings: bool,
     report_close_key: Option<winit::keyboard::PhysicalKey>,
+    assistant_control: assistant::AssistantControl,
+    assistant_view: Option<assistant_view::AssistantView>,
+    assistant_composer_focused: bool,
+    assistant_request: Option<assistant_window::AssistantRequest>,
+    assistant_close_key: Option<winit::keyboard::PhysicalKey>,
+    assistant_pointer_capture: Option<assistant_view::PointerSource>,
     commit_feedback_ticks: u8,
     completion_history: suzaku_map::panel_support::CompletionHistory,
     next_token_completions: Vec<suzaku_map::panel_support::NextTokenCompletion>,
@@ -1690,6 +1822,12 @@ impl PanelState {
             report_view: None,
             report_return_to_settings: false,
             report_close_key: None,
+            assistant_control: Default::default(),
+            assistant_view: None,
+            assistant_composer_focused: false,
+            assistant_request: None,
+            assistant_close_key: None,
+            assistant_pointer_capture: None,
             commit_feedback_ticks: 0,
             completion_history: Default::default(),
             next_token_completions: Vec::new(),

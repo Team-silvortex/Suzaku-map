@@ -98,6 +98,29 @@ pub(super) struct ActionRequest {
 #[derive(Default)]
 struct Mailbox {
     update: Option<Option<NativeComposition>>,
+    // A reconnect may overwrite the latest None with the same public frame.
+    // Keep the authority boundary independently sticky until the UI consumes it.
+    disconnect_generation: u64,
+    disconnect_since_take: bool,
+}
+
+impl Mailbox {
+    fn publish(&mut self, frame: Option<NativeComposition>) -> bool {
+        let wake = self.update.is_none();
+        if frame.is_none() {
+            self.disconnect_generation = self.disconnect_generation.saturating_add(1);
+            self.disconnect_since_take = true;
+        }
+        self.update = Some(frame);
+        wake
+    }
+
+    fn take_update_with_boundary(&mut self) -> Option<(bool, Option<NativeComposition>)> {
+        self.update.take().map(|frame| {
+            let disconnected = std::mem::take(&mut self.disconnect_since_take);
+            (disconnected, frame)
+        })
+    }
 }
 
 pub(super) struct NativeSync {
@@ -108,9 +131,20 @@ pub(super) struct NativeSync {
 }
 
 impl NativeSync {
+    #[cfg(test)]
     pub fn take_update(&self) -> Option<Option<NativeComposition>> {
-        self.mailbox.lock().unwrap().update.take()
+        self.take_update_with_boundary().map(|(_, frame)| frame)
     }
+
+    /// The first value revokes an assistant's native target even when the
+    /// latest frame already belongs to a successfully reconnected socket.
+    pub fn take_update_with_boundary(&self) -> Option<(bool, Option<NativeComposition>)> {
+        self.mailbox.lock().unwrap().take_update_with_boundary()
+    }
+}
+
+fn legacy_native_edit_ready(assistant_pending: bool) -> bool {
+    !assistant_pending
 }
 
 impl Drop for NativeSync {
@@ -143,8 +177,7 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
             .spawn(move || {
                 let publish = |frame| {
                     let mut slot = reader_mailbox.lock().unwrap();
-                    let wake = slot.update.is_none();
-                    slot.update = Some(frame);
+                    let wake = slot.publish(frame);
                     drop(slot);
                     if wake {
                         let _ = reader_proxy.send_event(PanelUserEvent::NativeCompositionReady);
@@ -289,6 +322,9 @@ impl PanelState {
         if !self.native.showing {
             return false;
         }
+        if self.assistant_blocks_native_edit() {
+            return true;
+        }
         if self.native.keyboard.is_some()
             || text == Some(" ")
             || (text.is_none() && self.native.typing.is_none())
@@ -401,6 +437,9 @@ impl PanelState {
     }
 
     fn flush_native_keyboard(&mut self) {
+        if !legacy_native_edit_ready(self.assistant_edit_pending()) {
+            return;
+        }
         if self.native.pending.is_some()
             || self.native.typing.is_some()
             || self.native.confirmed_action.is_some()
@@ -521,6 +560,18 @@ impl PanelState {
         self.commit_feedback_ticks = 180;
     }
 
+    fn assistant_blocks_native_edit(&mut self) -> bool {
+        if legacy_native_edit_ready(self.assistant_edit_pending()) {
+            return false;
+        }
+        self.last_commit_feedback = Some(
+            "Assistant operation is pending; wait for its confirmed result before editing.".into(),
+        );
+        self.commit_feedback_ticks = 180;
+        self.window.request_redraw();
+        true
+    }
+
     pub(super) fn take_native_typing_draft(&mut self) -> Option<String> {
         let draft = self
             .native
@@ -570,6 +621,9 @@ impl PanelState {
     }
 
     fn flush_native_typing(&mut self) {
+        if !legacy_native_edit_ready(self.assistant_edit_pending()) {
+            return;
+        }
         if self
             .native
             .typing
@@ -679,6 +733,10 @@ impl PanelState {
     }
 
     pub(super) fn receive_native_frame(&mut self, frame: Option<NativeComposition>) {
+        // Authority observes disconnect, privacy, focus and unchanged-revision
+        // frames before any UI geometry/local-ownership early return can hide
+        // the transition. Subscription updates never act as edit receipts.
+        self.assistant_observe_native(frame.as_ref());
         if let (Some(previous), Some(next)) = (&self.native.frame, &frame)
             && previous.host == next.host
             && previous.revision >= next.revision
@@ -857,7 +915,8 @@ impl PanelState {
     }
 
     pub(super) fn native_candidates_busy(&self) -> bool {
-        self.native.pending.is_some()
+        self.assistant_edit_pending()
+            || self.native.pending.is_some()
             || self.native.typing.is_some()
             || self.native.confirmed_action.is_some()
             || self.native.keyboard.is_some()
@@ -922,6 +981,9 @@ impl PanelState {
     }
 
     pub(super) fn leave_native_view(&mut self) {
+        // This is an explicit local takeover (focus/input-field interaction),
+        // not permission to keep an old external composition target alive.
+        self.assistant_cancel_native();
         self.native.retained_keyboard_context = None;
         if !self.native.showing {
             return;
@@ -975,6 +1037,9 @@ impl PanelState {
         if !self.native.showing {
             return false;
         }
+        if self.assistant_blocks_native_edit() {
+            return true;
+        }
         if self.native.typing.is_some()
             || self.native.confirmed_action.is_some()
             || self.native.keyboard.is_some()
@@ -993,6 +1058,9 @@ impl PanelState {
         operation: NativeOperation,
         insertion: Option<NativeInsertion>,
     ) -> bool {
+        if self.assistant_blocks_native_edit() {
+            return false;
+        }
         if matches!(
             operation,
             NativeOperation::Backspace | NativeOperation::Continue
@@ -1592,4 +1660,76 @@ fn assert_native_paging(state: &mut PanelState) {
     state.leave_native_view();
     assert!(state.chrome.native_candidate_page.is_none());
     state.native = Default::default();
+}
+
+#[cfg(test)]
+mod assistant_boundary_tests {
+    use super::*;
+
+    fn public_frame() -> NativeComposition {
+        NativeComposition {
+            host: "b59c20b6-82a7-44a7-87c9-7254f9cfc5de".into(),
+            context: 12,
+            revision: 41,
+            focused: true,
+            private: false,
+            cursor: None,
+            language: "en".into(),
+            seed: "hello".into(),
+            selected: 0,
+            candidates: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn disconnect_cannot_be_coalesced_away_by_same_target_reconnection() {
+        let mut mailbox = Mailbox::default();
+        let frame = public_frame();
+        assert!(mailbox.publish(Some(frame.clone())));
+        assert!(!mailbox.publish(None));
+        assert!(!mailbox.publish(Some(frame.clone())));
+        let (boundary, latest) = mailbox.take_update_with_boundary().unwrap();
+        assert!(boundary);
+        assert_eq!(latest, Some(frame.clone()));
+        assert_eq!(mailbox.disconnect_generation, 1);
+        assert!(mailbox.take_update_with_boundary().is_none());
+        assert!(mailbox.publish(Some(frame.clone())));
+        assert_eq!(
+            mailbox.take_update_with_boundary(),
+            Some((false, Some(frame)))
+        );
+    }
+
+    #[test]
+    fn disconnect_boundary_is_sticky_even_if_generation_counter_saturates() {
+        let mut mailbox = Mailbox {
+            disconnect_generation: u64::MAX,
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            mailbox.publish(None);
+            mailbox.publish(Some(public_frame()));
+            assert!(mailbox.take_update_with_boundary().unwrap().0);
+            assert_eq!(mailbox.disconnect_generation, u64::MAX);
+        }
+        mailbox.publish(None);
+        assert_eq!(mailbox.take_update_with_boundary(), Some((true, None)));
+    }
+
+    #[test]
+    fn assistant_admission_barrier_preserves_existing_semantic_keyboard_queue() {
+        let frame = public_frame();
+        let mut queue = NativeKeyboardQueue::new(&frame);
+        assert!(queue.push(KeyboardEdit::Text(" retained".into())));
+        assert!(queue.push(KeyboardEdit::Backspace));
+        assert!(!legacy_native_edit_ready(true));
+        if legacy_native_edit_ready(true) {
+            queue.pop();
+            panic!("an assistant-owned flight must not consume a legacy edit");
+        }
+        assert_eq!(queue.front(), Some(&KeyboardEdit::Text(" retained".into())));
+        assert!(legacy_native_edit_ready(false));
+        assert_eq!(queue.pop(), Some(KeyboardEdit::Text(" retained".into())));
+        assert_eq!(queue.front(), Some(&KeyboardEdit::Backspace));
+    }
 }

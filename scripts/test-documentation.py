@@ -5,9 +5,11 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import posixpath
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 sys.dont_write_bytecode = True
@@ -187,6 +189,20 @@ class DocumentationTests(unittest.TestCase):
         self.write("docs/older.md", "[x](../DEVELOPMENT.md#new-entry)\n")
         self.assertEqual(DOCS.check_moved_backlinks(self.root), 2)
 
+    def test_older_audits_require_aliases_in_all_current_english_guides(self):
+        source = "docs/model-providers.md"
+        self.assertIn(source, DOCS.CURRENT_DOCUMENTS)
+        self.assertNotIn(source, DOCS.MAPPING)
+        self.write("docs/history/audit.md", "[model](../model-providers.md#legacy-model-profile)\n")
+        self.write(source, "# Model providers\n")
+        for path in ("data/lexicons/README.md", "data/offline-packs/README.md",
+                     "sdk/offline-packs/README.md", "src/00-Map.md"):
+            self.write(path, "# Fixture\n")
+        with self.assertRaisesRegex(ValueError, "Missing heading"):
+            DOCS.check_moved_backlinks(self.root)
+        self.write(source, '# Model providers\n\n<a id="legacy-model-profile"></a>\n')
+        self.assertEqual(DOCS.check_moved_backlinks(self.root), 2)
+
     def test_real_manifest_cannot_replace_frozen_source_hash(self):
         manifest = json.loads((ROOT / DOCS.ARCHIVE / "manifest.json").read_bytes())
         manifest["documents"][0]["source_sha256"] = "0" * 64
@@ -196,6 +212,304 @@ class DocumentationTests(unittest.TestCase):
 
     def test_actual_entry_navigation_and_archive(self):
         self.assertTrue(DOCS.check(ROOT).startswith("PASS:"))
+
+
+class LanguageManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="suzaku-doc-language-test-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.portable = {
+            "data/offline-packs/README.md": "docs/zh-CN/data/offline-packs/README.md",
+            "sdk/offline-packs/README.md": "docs/zh-CN/sdk/offline-packs/README.md",
+        }
+        self.sources = frozenset({"README.md", "docs/languages.md", *self.portable})
+        for name, value in (
+                ("CURRENT_DOCUMENTS", self.sources),
+                ("LEGACY_FRAGMENTS", {"README.md": ("legacy-entry",)}),
+                ("PORTABLE_CATALOGS", frozenset(self.portable))):
+            patcher = mock.patch.object(DOCS, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.manifest = {
+            "format": 1,
+            "default_language": "en",
+            "historical_language_policy": "preserve-original",
+            "translations": {"zh-CN": {"label": "简体中文", "status": "reference"}},
+            "pages": [
+                {"source": "README.md", "translations": {"zh-CN": "README.zh-CN.md"}},
+                {"source": "docs/languages.md", "translations": {}},
+                *({"source": source, "translations": {"zh-CN": target}, "navigation": "catalog"}
+                  for source, target in self.portable.items()),
+            ],
+            "legacy_fragments": {"README.md": ["legacy-entry"]},
+        }
+        self.source_text = '# English entry\n\n[简体中文](README.zh-CN.md)\n\n<a id="legacy-entry"></a>\n'
+        self.write("README.md", self.source_text)
+        self.write("README.zh-CN.md", "# 中文参考\n\n[English](README.md)\n")
+        catalog = "# Documentation languages\n\n"
+        for source, target in {"README.md": "README.zh-CN.md", **self.portable}.items():
+            for path in (source, target):
+                relative = posixpath.relpath(path, "docs")
+                catalog += f"[Page]({relative})\n"
+        self.write("docs/languages.md", catalog)
+        for source, target in self.portable.items():
+            self.write(source, "# Portable pack guide\n\nData-only portable documentation.\n")
+            relative = posixpath.relpath(source, posixpath.dirname(target))
+            self.write(target, f"# 中文参考\n\n[English]({relative})\n")
+
+    def write(self, path, text):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def check_manifest(self, manifest=None):
+        value = self.manifest if manifest is None else manifest
+        self.write("docs/documentation.json", json.dumps(value, ensure_ascii=False) + "\n")
+        return DOCS.check_language_manifest(self.root)
+
+    def test_language_manifest_accepts_direct_pairs_and_portable_catalogs(self):
+        sources, pairs, links = self.check_manifest()
+        self.assertEqual((sources, pairs), (4, 3))
+        self.assertGreater(links, 0)
+
+    def test_language_manifest_rejects_missing_and_unknown_top_fields(self):
+        for field in self.manifest:
+            with self.subTest(missing=field):
+                manifest = copy.deepcopy(self.manifest)
+                del manifest[field]
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+        manifest = dict(self.manifest, unexpected=True)
+        with self.assertRaises(ValueError):
+            self.check_manifest(manifest)
+
+    def test_language_manifest_rejects_wrong_versions_policies_and_shapes(self):
+        for field, value in (
+                ("format", True), ("format", "1"), ("format", 2),
+                ("default_language", "zh-CN"),
+                ("historical_language_policy", "translate-originals"),
+                ("translations", []), ("pages", {}), ("legacy_fragments", [])):
+            with self.subTest(field=field, value=value):
+                manifest = copy.deepcopy(self.manifest)
+                manifest[field] = value
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+    def test_language_manifest_rejects_duplicate_json_keys_at_each_level(self):
+        raw = json.dumps(self.manifest, ensure_ascii=False)
+        for old, new in (
+                ('"format": 1', '"format": 1, "format": 1'),
+                ('"zh-CN": {', '"zh-CN": {}, "zh-CN": {'),
+                ('"source": "README.md"', '"source": "README.md", "source": "README.md"')):
+            with self.subTest(key=old):
+                self.write("docs/documentation.json", raw.replace(old, new, 1))
+                with self.assertRaises(ValueError):
+                    DOCS.check_language_manifest(self.root)
+
+    def test_language_manifest_rejects_malformed_json_and_nonobject_roots(self):
+        for raw in ('{"format":', '[]', 'null', 'true'):
+            with self.subTest(raw=raw):
+                self.write("docs/documentation.json", raw)
+                with self.assertRaises(ValueError):
+                    DOCS.check_language_manifest(self.root)
+
+    def test_language_manifest_rejects_invalid_locale_metadata(self):
+        for metadata in (
+                {"label": "简体中文", "status": "current"},
+                {"label": None, "status": "reference"},
+                {"label": "简体中文", "status": "reference", "unknown": True}):
+            with self.subTest(metadata=metadata):
+                manifest = copy.deepcopy(self.manifest)
+                manifest["translations"]["zh-CN"] = metadata
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+    def test_language_manifest_rejects_unknown_missing_and_invalid_row_fields(self):
+        for row in (
+                {"source": "README.md"},
+                {"translations": {"zh-CN": "README.zh-CN.md"}},
+                {"source": "README.md", "translations": []},
+                {"source": "README.md", "translations": [], "extra": True},
+                {"source": "README.md", "translations": {"zh-CN": "README.zh-CN.md"}, "extra": True},
+                {"source": "README.md", "translations": {"zh-CN": "README.zh-CN.md"}, "navigation": "catalog"},
+                {"source": "README.md", "translations": {"zh-CN": "README.zh-CN.md"}, "navigation": "other"}):
+            with self.subTest(row=row):
+                manifest = copy.deepcopy(self.manifest)
+                manifest["pages"][0] = row
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+    def test_language_manifest_rejects_undeclared_translation_locale(self):
+        self.manifest["pages"][0]["translations"]["fr"] = "docs/zh-CN/french.md"
+        self.write("docs/zh-CN/french.md", "# Reference\n\n[English](../../README.md)\n")
+        with self.assertRaises(ValueError):
+            self.check_manifest()
+
+    def test_language_manifest_rejects_duplicate_sources_and_references(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["pages"].append(copy.deepcopy(manifest["pages"][0]))
+        with self.assertRaises(ValueError):
+            self.check_manifest(manifest)
+        manifest = copy.deepcopy(self.manifest)
+        manifest["pages"][1]["translations"] = {"zh-CN": "README.zh-CN.md"}
+        with self.assertRaises(ValueError):
+            self.check_manifest(manifest)
+
+    def test_language_manifest_rejects_source_reference_overlap(self):
+        self.manifest["pages"].append({"source": "README.zh-CN.md", "translations": {}})
+        with self.assertRaises(ValueError):
+            self.check_manifest()
+
+    def test_language_manifest_rejects_missing_required_source(self):
+        self.manifest["pages"] = [row for row in self.manifest["pages"]
+                                  if row["source"] != "docs/languages.md"]
+        with self.assertRaises(ValueError):
+            self.check_manifest()
+
+    def test_language_manifest_rejects_unregistered_reference_files(self):
+        self.write("docs/zh-CN/unregistered.md", "# 未登记参考\n")
+        with self.assertRaises(ValueError):
+            self.check_manifest()
+
+    def test_language_manifest_rejects_unsafe_or_noncanonical_source_paths(self):
+        for path in ("/README.md", "../outside.md", "docs/../README.md", "docs//guide.md",
+                     "docs/./guide.md", "docs\\guide.md", "docs/guide.txt", "file:guide.md",
+                     "docs/guide.md?view=1.md", "docs/guide.md#entry.md", "docs/%67uide.md", None):
+            with self.subTest(path=path):
+                manifest = copy.deepcopy(self.manifest)
+                manifest["pages"].append({"source": path, "translations": {}})
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+    def test_language_manifest_rejects_unsafe_or_misplaced_reference_paths(self):
+        for path in ("docs/reference.md", "README.es.md", "docs/zh-CN/../reference.md",
+                     "docs/zh-CN//reference.md", "docs/zh-CN/reference.txt", "/reference.md",
+                     "file:reference.md", "docs/zh-CN/reference.md?view=1.md",
+                     "docs/zh-CN/reference.md#entry.md", "docs/zh-CN/%72eference.md", None):
+            with self.subTest(path=path):
+                manifest = copy.deepcopy(self.manifest)
+                manifest["pages"][0]["translations"]["zh-CN"] = path
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+    def test_document_path_rejects_url_syntax_even_when_literal_files_exist(self):
+        for path in ("file:guide.md", "docs/guide.md?view=1.md", "docs/guide.md#entry.md",
+                     "docs/%67uide.md"):
+            with self.subTest(path=path):
+                self.write(path, "# Literal filename fixture\n")
+                with self.assertRaises(ValueError):
+                    DOCS.document_path(self.root, path)
+
+    def test_language_manifest_rejects_missing_or_symlinked_documents(self):
+        for path in ("README.md", "README.zh-CN.md"):
+            with self.subTest(path=path):
+                target = self.root / path
+                original = target.read_text(encoding="utf-8")
+                target.unlink()
+                with self.assertRaises(ValueError):
+                    self.check_manifest()
+                self.write("docs/symlink-target.md", original)
+                target.symlink_to(self.root / "docs/symlink-target.md")
+                with self.assertRaises(ValueError):
+                    self.check_manifest()
+                target.unlink()
+                self.write(path, original)
+
+    def test_language_manifest_rejects_symlinked_parent_directories(self):
+        original = self.root / "data"
+        stored = self.root / "stored-data"
+        original.rename(stored)
+        original.symlink_to(stored, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.check_manifest()
+
+    def test_language_manifest_requires_an_english_ascii_h1(self):
+        for title in ("# 中文入口", "# 12345", "## English entry", "```md\n# English entry\n```"):
+            with self.subTest(title=title):
+                self.write("README.md", self.source_text.replace("# English entry", title, 1))
+                with self.assertRaises(ValueError):
+                    self.check_manifest()
+
+    def test_language_manifest_requires_direct_pair_links_in_both_directions(self):
+        for path, text in (
+                ("README.md", '# English entry\n\n<a id="legacy-entry"></a>\n'),
+                ("README.zh-CN.md", "# 中文参考\n"),
+                (next(iter(self.portable.values())), "# 中文参考\n")):
+            with self.subTest(path=path):
+                target = self.root / path
+                original = target.read_text(encoding="utf-8")
+                self.write(path, text)
+                with self.assertRaises(ValueError):
+                    self.check_manifest()
+                self.write(path, original)
+
+    def test_language_manifest_requires_catalog_links_to_both_portable_pages(self):
+        original = (self.root / "docs/languages.md").read_text(encoding="utf-8")
+        for source, reference in self.portable.items():
+            for target in (source, reference):
+                with self.subTest(target=target):
+                    relative = posixpath.relpath(target, "docs")
+                    self.write("docs/languages.md", original.replace(f"[Page]({relative})\n", ""))
+                    with self.assertRaises(ValueError):
+                        self.check_manifest()
+        self.write("docs/languages.md", original)
+
+    def test_language_manifest_requires_explicit_portable_navigation_exception(self):
+        for value in (None, "other"):
+            with self.subTest(value=value):
+                manifest = copy.deepcopy(self.manifest)
+                if value is None:
+                    del manifest["pages"][2]["navigation"]
+                else:
+                    manifest["pages"][2]["navigation"] = value
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+    def test_language_manifest_validates_all_source_and_reference_links(self):
+        for path, suffix in (("README.md", "[bad](docs/missing.md)\n"),
+                             ("README.zh-CN.md", "[bad](README.md#missing)\n")):
+            with self.subTest(path=path):
+                target = self.root / path
+                original = target.read_text(encoding="utf-8")
+                self.write(path, original + suffix)
+                with self.assertRaises(ValueError):
+                    self.check_manifest()
+                self.write(path, original)
+
+    def test_language_manifest_preserves_required_legacy_alias_declarations(self):
+        for value in ({}, {"README.md": []}, {"unknown.md": ["legacy-entry"]}):
+            with self.subTest(value=value):
+                manifest = copy.deepcopy(self.manifest)
+                manifest["legacy_fragments"] = value
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+    def test_language_manifest_checks_declared_aliases_against_real_headings(self):
+        self.manifest["legacy_fragments"]["README.md"].append("missing-entry")
+        with self.assertRaises(ValueError):
+            self.check_manifest()
+        self.manifest["legacy_fragments"]["README.md"] = ["legacy-entry"]
+        self.write("README.md", self.source_text.replace('<a id="legacy-entry"></a>', ""))
+        with self.assertRaises(ValueError):
+            self.check_manifest()
+
+    def test_language_manifest_rejects_invalid_or_duplicate_alias_declarations(self):
+        for aliases in ("legacy-entry", ["legacy-entry", "legacy-entry"], ["legacy-entry", ""],
+                        ["legacy-entry", None]):
+            with self.subTest(aliases=aliases):
+                manifest = copy.deepcopy(self.manifest)
+                manifest["legacy_fragments"]["README.md"] = aliases
+                with self.assertRaises(ValueError):
+                    self.check_manifest(manifest)
+
+
+class ActualLanguageManifestTests(unittest.TestCase):
+    def test_actual_language_manifest_and_navigation(self):
+        sources, pairs, links = DOCS.check_language_manifest(ROOT)
+        self.assertGreaterEqual(sources, len(DOCS.CURRENT_DOCUMENTS))
+        self.assertEqual(pairs, 26)
+        self.assertGreater(links, 0)
 
 
 if __name__ == "__main__":

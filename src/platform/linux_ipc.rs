@@ -31,6 +31,15 @@ impl<'a> Deadline<'a> {
         }
     }
 
+    /// Preserve an owner's original queue-inclusive monotonic deadline.
+    /// A past deadline fails before connecting or sending any bytes.
+    pub fn cancellable_until(until: Instant, cancelled: &'a AtomicBool) -> Self {
+        Self {
+            until,
+            cancelled: Some(cancelled),
+        }
+    }
+
     fn remaining(&self) -> io::Result<Duration> {
         if self
             .cancelled

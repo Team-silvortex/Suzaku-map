@@ -319,6 +319,18 @@ impl PanelState {
     /// Permission changes must not measure a hidden/restored settings scene:
     /// measuring can clamp navigation before its ordinary frame is requested.
     pub(super) fn sync_text_input_permission(&mut self) -> bool {
+        if let Some(view) = self.assistant_view.as_mut() {
+            let allowed = self.is_focused && self.assistant_composer_focused;
+            if self.text_input.allowed != allowed {
+                self.text_input.allowed = allowed;
+                self.text_input.cursor_area = None;
+                self.window.set_ime_allowed(allowed);
+            }
+            if !allowed {
+                view.clear_preedit();
+            }
+            return allowed;
+        }
         let settings = self.kind == PanelWindowKind::Settings;
         let allowed = self.is_focused
             && self.report_view.is_none()
