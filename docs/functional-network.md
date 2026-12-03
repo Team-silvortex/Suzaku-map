@@ -61,7 +61,7 @@ The application is one Rust crate, with an explicit LeseLang entry point that ca
 | [panel](../src/bin/panel.rs) / [GPU](../src/ime/gpu/mod.rs) | Native mirror, standalone editing, tools, presentation | Panel and host have separate engine instances |
 | [preferences](../src/preferences.rs) / [data](../src/data.rs) | Frequency, file worker, configuration backup, safe file operations | Preferences, personal packs, and backups are distinct data sets |
 | [shared_services](../src/shared_services.rs) | In-memory cloud session gate and task wrappers | [Preparation](development/silvortex-service-interface.md), with no production login or task-provider wiring |
-| [leselang](../src/leselang.rs) | Official worker v4 scalar host, isolated drafts, typed native bridge | [Explicit integration](development/leselang-integration.md); CLI scripts stay isolated, and panel commands require a one-time native grant |
+| [leselang](../src/leselang.rs) | Official worker v4 scalar host, parameterized isolated tasks, typed native bridge and revision-fenced candidate reads | [Explicit integration](development/leselang-integration.md); CLI scripts stay isolated, and panel commands require a one-time native grant |
 
 `suzaku_map::model` is the canonical model API. `languages::model` is a compatibility re-export; private [model/legacy.rs](../src/model/legacy.rs) supports the old association interface and English factory. `model/translation.rs` implements HTTP translation. Shared deployment does not merge the prediction and translation task contracts.
 
@@ -248,7 +248,7 @@ The table covers F01–F70. Groups are navigation aids, not a one-to-one mapping
 | | F67 Lexicon and algorithm separation | [lexicon](../src/lexicon.rs); finite fallback, not model-quality evidence |
 | | F68 Ergonomic shortcuts and chords | [shortcuts](shortcuts.md); focused context, not global monitoring |
 | | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
-| LeseLang | F70 Controlled isolated-draft workflow | [integration](development/leselang-integration.md); CLI worker scripts are isolated; the separate local panel assistant prepares one operation for an explicit native grant, without model planning or commits |
+| LeseLang | F70 Controlled isolated-draft workflow | [integration](development/leselang-integration.md); CLI worker scripts are isolated; the separate local panel assistant prepares one operation, including candidate kind/source/weight reads, for an explicit native grant, without model planning or commits |
 
 ## Shared risks and verification boundaries
 

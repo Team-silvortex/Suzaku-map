@@ -154,13 +154,13 @@ impl NativeOperationBridge {
             return Err("capability_denied");
         }
         super::checked_operation_arguments(specification, arguments)?;
-        if specification.mutates {
-            if super::integer(&arguments["revision"])? != frame.revision {
-                return Err("stale_revision");
-            }
-            if frame.revision == u64::MAX {
-                return Err("revision_exhausted");
-            }
+        if specification.requires_revision()
+            && super::integer(&arguments["revision"])? != frame.revision
+        {
+            return Err("stale_revision");
+        }
+        if specification.mutates && frame.revision == u64::MAX {
+            return Err("revision_exhausted");
         }
 
         let operation = match specification.id {
@@ -174,7 +174,7 @@ impl NativeOperationBridge {
             }
             OperationId::SeedRead => return read_string(&frame.seed),
             OperationId::LanguageRead => return read_string(&frame.language),
-            OperationId::CandidatesList => {
+            OperationId::CandidatesList | OperationId::CandidatesListAt => {
                 return Ok(NativeOutcome::Read(json!(
                     frame
                         .candidates
@@ -191,6 +191,31 @@ impl NativeOperationBridge {
                     return Err("no_candidates");
                 }
                 return read_integer(frame.selected as u64);
+            }
+            OperationId::CandidatesKind
+            | OperationId::CandidatesSource
+            | OperationId::CandidatesWeight
+            | OperationId::CandidatesKindAt
+            | OperationId::CandidatesSourceAt
+            | OperationId::CandidatesWeightAt => {
+                let index = usize::try_from(super::integer(&arguments["index"])?)
+                    .map_err(|_| "invalid_candidate_index")?;
+                let candidate = frame
+                    .candidates
+                    .get(index)
+                    .ok_or("invalid_candidate_index")?;
+                return match specification.id {
+                    OperationId::CandidatesKind | OperationId::CandidatesKindAt => {
+                        read_string(candidate.kind.id())
+                    }
+                    OperationId::CandidatesSource | OperationId::CandidatesSourceAt => {
+                        read_string(candidate.source.id())
+                    }
+                    OperationId::CandidatesWeight | OperationId::CandidatesWeightAt => {
+                        read_integer(u64::from(candidate.weight))
+                    }
+                    _ => unreachable!("metadata branch admits only metadata operations"),
+                };
             }
             OperationId::CompositionMode => {
                 return read_string(if frame.visible() { "composing" } else { "idle" });
@@ -511,6 +536,7 @@ fn read_string(text: &str) -> Result<NativeOutcome, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ime::candidate_mix::{CandidateKind, CandidateSource};
     use crate::ime::companion::{NativeCandidate, NativeCursorRect};
 
     fn frame() -> NativeComposition {
@@ -606,6 +632,530 @@ mod tests {
             error(bridge.dispatch("suzaku.commit", &json!({}), &frame)),
             "unknown_operation"
         );
+    }
+
+    #[test]
+    fn native_candidate_metadata_reads_typed_rows_without_mutation_or_decoration() {
+        let mut frame = frame();
+        frame.candidates = [
+            (CandidateKind::Unspecified, CandidateSource::Local, 0),
+            (CandidateKind::Literal, CandidateSource::Local, 100),
+            (CandidateKind::Word, CandidateSource::Model, 42),
+            (CandidateKind::Sentence, CandidateSource::Model, 99),
+        ]
+        .map(|(kind, source, weight)| NativeCandidate {
+            text: "same opaque text".into(),
+            label: "not a kind, source, or weight".into(),
+            kind,
+            source,
+            weight,
+        })
+        .into();
+        let before = frame.clone();
+        let mut bridge = NativeOperationBridge::new(&frame, &["suzaku.read".into()]).unwrap();
+        for (index, candidate) in frame.candidates.iter().enumerate() {
+            for (operation, expected) in [
+                ("suzaku.candidates.kind", candidate.kind.id().to_owned()),
+                ("suzaku.candidates.source", candidate.source.id().to_owned()),
+                ("suzaku.candidates.weight", candidate.weight.to_string()),
+            ] {
+                assert_eq!(
+                    read(
+                        bridge
+                            .dispatch(operation, &json!({"index":index.to_string()}), &frame)
+                            .unwrap()
+                    ),
+                    json!(expected),
+                    "{operation} row {index}"
+                );
+                assert!(!bridge.has_pending_edit());
+                assert!(!bridge.is_uncertain());
+            }
+        }
+        assert_eq!(frame, before);
+        assert_eq!(bridge.observed, before);
+    }
+
+    #[test]
+    fn native_candidate_metadata_requires_read_grants_exact_fields_and_canonical_indices() {
+        let frame = frame();
+        for operation in [
+            "suzaku.candidates.kind",
+            "suzaku.candidates.source",
+            "suzaku.candidates.weight",
+        ] {
+            for grants in [
+                vec![],
+                vec!["suzaku.edit".into()],
+                vec!["suzaku.language".into()],
+            ] {
+                let mut denied = NativeOperationBridge::new(&frame, &grants).unwrap();
+                assert_eq!(
+                    error(denied.dispatch(operation, &json!({"index":"0"}), &frame)),
+                    "capability_denied"
+                );
+                assert!(!denied.has_pending_edit());
+                assert!(!denied.is_uncertain());
+            }
+            let mut bridge = bridge(&frame);
+            for index in [
+                json!(0),
+                json!("00"),
+                json!("-1"),
+                json!("+1"),
+                json!("1.0"),
+                json!("18446744073709551616"),
+            ] {
+                assert_eq!(
+                    error(bridge.dispatch(operation, &json!({"index":index}), &frame)),
+                    "invalid_integer"
+                );
+            }
+            for arguments in [
+                json!({}),
+                json!({"index":"0","revision":"41"}),
+                json!({"index":"0","grants":["suzaku.read"]}),
+                json!({"index":"0","unexpected":true}),
+            ] {
+                assert_eq!(
+                    error(bridge.dispatch(operation, &arguments, &frame)),
+                    "invalid_fields"
+                );
+            }
+            for index in ["2", "18446744073709551615"] {
+                assert_eq!(
+                    error(bridge.dispatch(operation, &json!({"index":index}), &frame)),
+                    "invalid_candidate_index"
+                );
+            }
+            let mut empty = frame.clone();
+            empty.revision += 1;
+            empty.seed.clear();
+            empty.candidates.clear();
+            assert_eq!(
+                error(bridge.dispatch(operation, &json!({"index":"0"}), &empty)),
+                "invalid_candidate_index"
+            );
+            assert!(!bridge.has_pending_edit());
+            assert!(!bridge.is_uncertain());
+        }
+    }
+
+    #[test]
+    fn native_candidate_metadata_respects_public_target_and_revision_boundaries() {
+        let frame = frame();
+        for operation in [
+            "suzaku.candidates.kind",
+            "suzaku.candidates.source",
+            "suzaku.candidates.weight",
+        ] {
+            for boundary in ["focus", "privacy", "context", "host"] {
+                let mut bridge = bridge(&frame);
+                let mut changed = frame.clone();
+                match boundary {
+                    "focus" => changed.focused = false,
+                    "privacy" => changed.private = true,
+                    "context" => changed.context += 1,
+                    _ => changed.host = "798c2c9f-c508-428a-baa9-be39b0721b2c".into(),
+                }
+                assert_eq!(
+                    error(bridge.dispatch(operation, &json!({"index":"0"}), &changed)),
+                    if matches!(boundary, "focus" | "privacy") {
+                        "native_target_not_public"
+                    } else {
+                        "native_target_changed"
+                    },
+                    "{operation}: {boundary}"
+                );
+                assert!(bridge.is_uncertain());
+                assert_eq!(
+                    error(bridge.dispatch(operation, &json!({"index":"0"}), &frame)),
+                    "native_execution_uncertain"
+                );
+            }
+            let mut bridge = bridge(&frame);
+            let mut newer = frame.clone();
+            newer.revision += 1;
+            bridge.observe_frame(&newer).unwrap();
+            assert_eq!(
+                error(bridge.dispatch(operation, &json!({"index":"0"}), &frame)),
+                "stale_native_frame"
+            );
+            assert!(!bridge.is_uncertain());
+        }
+    }
+
+    #[test]
+    fn native_candidate_metadata_changes_without_a_revision_retire_the_binding() {
+        let frame = frame();
+        for metadata in ["kind", "source", "weight"] {
+            let mut bridge = bridge(&frame);
+            let mut changed = frame.clone();
+            match metadata {
+                "kind" => changed.candidates[0].kind = CandidateKind::Sentence,
+                "source" => changed.candidates[0].source = CandidateSource::Model,
+                _ => changed.candidates[0].weight = 100,
+            }
+            assert_eq!(
+                error(bridge.dispatch(
+                    &format!("suzaku.candidates.{metadata}"),
+                    &json!({"index":"0"}),
+                    &changed
+                )),
+                "native_frame_changed_without_revision"
+            );
+            assert!(bridge.is_uncertain());
+            assert_eq!(
+                error(bridge.dispatch("suzaku.seed.read", &json!({}), &frame)),
+                "native_execution_uncertain"
+            );
+        }
+    }
+
+    #[test]
+    fn native_candidate_metadata_cannot_bypass_an_unconfirmed_edit_or_cancellation() {
+        let frame = frame();
+        let mut bridge = bridge(&frame);
+        let _prepared = edit(
+            bridge
+                .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &frame)
+                .unwrap(),
+        );
+        for operation in [
+            "suzaku.candidates.kind",
+            "suzaku.candidates.source",
+            "suzaku.candidates.weight",
+        ] {
+            assert_eq!(
+                error(bridge.dispatch(operation, &json!({"index":"0"}), &frame)),
+                "native_operation_pending"
+            );
+        }
+        bridge.mark_uncertain();
+        for operation in [
+            "suzaku.candidates.kind",
+            "suzaku.candidates.source",
+            "suzaku.candidates.weight",
+        ] {
+            assert_eq!(
+                error(bridge.dispatch(operation, &json!({"index":"0"}), &frame)),
+                "native_execution_uncertain"
+            );
+        }
+    }
+
+    fn fenced_candidate_arguments(operation: &str, revision: &str) -> Value {
+        if operation == "suzaku.candidates.list_at" {
+            json!({"revision":revision})
+        } else {
+            json!({"index":"0","revision":revision})
+        }
+    }
+
+    const FENCED_CANDIDATE_READS: [&str; 4] = [
+        "suzaku.candidates.list_at",
+        "suzaku.candidates.kind_at",
+        "suzaku.candidates.source_at",
+        "suzaku.candidates.weight_at",
+    ];
+
+    #[test]
+    fn native_fenced_candidate_reads_match_existing_values_without_mutation() {
+        let mut frame = frame();
+        frame.candidates[0].kind = CandidateKind::Word;
+        frame.candidates[0].source = CandidateSource::Local;
+        frame.candidates[0].weight = 0;
+        frame.candidates[1].kind = CandidateKind::Sentence;
+        frame.candidates[1].source = CandidateSource::Model;
+        frame.candidates[1].weight = 100;
+        frame.candidates[1].label = "opaque decoration, not candidate text".into();
+        let before = frame.clone();
+        let mut bridge = NativeOperationBridge::new(&frame, &["suzaku.read".into()]).unwrap();
+        for operation in FENCED_CANDIDATE_READS {
+            let indexed = operation != "suzaku.candidates.list_at";
+            for index in 0..if indexed { frame.candidates.len() } else { 1 } {
+                let mut arguments = fenced_candidate_arguments(operation, "41");
+                if indexed {
+                    arguments["index"] = json!(index.to_string());
+                }
+                let actual = read(bridge.dispatch(operation, &arguments, &frame).unwrap());
+                arguments.as_object_mut().unwrap().remove("revision");
+                let expected = read(
+                    bridge
+                        .dispatch(operation.trim_end_matches("_at"), &arguments, &frame)
+                        .unwrap(),
+                );
+                assert_eq!(actual, expected, "{operation} row {index}");
+                if !indexed {
+                    assert_eq!(actual, json!(["hello", "help"]));
+                }
+                assert!(!bridge.has_pending_edit());
+                assert!(!bridge.is_uncertain());
+            }
+        }
+        assert_eq!(frame, before);
+        assert_eq!(bridge.observed, before);
+        assert_eq!(bridge.latest_seen, before);
+    }
+
+    #[test]
+    fn native_fenced_candidate_reads_require_grants_exact_fields_and_canonical_revision() {
+        let frame = frame();
+        for operation in FENCED_CANDIDATE_READS {
+            let arguments = fenced_candidate_arguments(operation, "41");
+            for grants in [
+                vec![],
+                vec!["suzaku.edit".into()],
+                vec!["suzaku.language".into()],
+            ] {
+                let mut denied = NativeOperationBridge::new(&frame, &grants).unwrap();
+                assert_eq!(
+                    error(denied.dispatch(operation, &arguments, &frame)),
+                    "capability_denied"
+                );
+                assert!(!denied.has_pending_edit());
+                assert!(!denied.is_uncertain());
+            }
+            let mut bridge = bridge(&frame);
+            for revision in ["40", "42"] {
+                assert_eq!(
+                    error(bridge.dispatch(
+                        operation,
+                        &fenced_candidate_arguments(operation, revision),
+                        &frame,
+                    )),
+                    "stale_revision",
+                    "{operation}: {revision}"
+                );
+            }
+            for revision in [
+                json!(41),
+                json!("041"),
+                json!("-1"),
+                json!("+41"),
+                json!("41.0"),
+                json!("18446744073709551616"),
+                Value::Null,
+            ] {
+                let mut invalid = arguments.clone();
+                invalid["revision"] = revision;
+                assert_eq!(
+                    error(bridge.dispatch(operation, &invalid, &frame)),
+                    "invalid_integer"
+                );
+            }
+            let mut missing = arguments.clone();
+            missing.as_object_mut().unwrap().remove("revision");
+            let mut extra = arguments.clone();
+            extra["force"] = json!(true);
+            for invalid in [json!({}), missing, extra] {
+                assert_eq!(
+                    error(bridge.dispatch(operation, &invalid, &frame)),
+                    "invalid_fields"
+                );
+            }
+            if operation == "suzaku.candidates.list_at" {
+                let mut invalid = arguments.clone();
+                invalid["index"] = json!("0");
+                assert_eq!(
+                    error(bridge.dispatch(operation, &invalid, &frame)),
+                    "invalid_fields"
+                );
+            } else {
+                for index in [json!(0), json!("00"), json!("-1"), json!("+1")] {
+                    let mut invalid = arguments.clone();
+                    invalid["index"] = index;
+                    assert_eq!(
+                        error(bridge.dispatch(operation, &invalid, &frame)),
+                        "invalid_integer"
+                    );
+                }
+                for index in ["2", "18446744073709551615"] {
+                    assert_eq!(
+                        error(bridge.dispatch(
+                            operation,
+                            &json!({"index":index,"revision":"41"}),
+                            &frame,
+                        )),
+                        "invalid_candidate_index"
+                    );
+                }
+                assert_eq!(
+                    error(bridge.dispatch(
+                        operation,
+                        &json!({"index":"2","revision":"40"}),
+                        &frame,
+                    )),
+                    "stale_revision",
+                    "the revision fence precedes row lookup"
+                );
+            }
+            assert_eq!(bridge.observed, frame);
+            assert!(!bridge.has_pending_edit());
+            assert!(!bridge.is_uncertain());
+        }
+    }
+
+    #[test]
+    fn native_fenced_candidate_reads_allow_max_revision_and_explicit_empty_results() {
+        for revision in [41, u64::MAX] {
+            let mut frame = frame();
+            frame.revision = revision;
+            let revision = revision.to_string();
+            let mut bridge = bridge(&frame);
+            for operation in FENCED_CANDIDATE_READS {
+                let mut arguments = fenced_candidate_arguments(operation, &revision);
+                let actual = read(bridge.dispatch(operation, &arguments, &frame).unwrap());
+                arguments.as_object_mut().unwrap().remove("revision");
+                assert_eq!(
+                    actual,
+                    read(
+                        bridge
+                            .dispatch(operation.trim_end_matches("_at"), &arguments, &frame)
+                            .unwrap()
+                    )
+                );
+            }
+            frame.seed.clear();
+            frame.candidates.clear();
+            let mut empty = NativeOperationBridge::new(&frame, &["suzaku.read".into()]).unwrap();
+            for operation in FENCED_CANDIDATE_READS {
+                let result = empty.dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, &revision),
+                    &frame,
+                );
+                if operation == "suzaku.candidates.list_at" {
+                    assert_eq!(read(result.unwrap()), json!([]));
+                } else {
+                    assert_eq!(error(result), "invalid_candidate_index");
+                }
+                assert!(!empty.has_pending_edit());
+                assert!(!empty.is_uncertain());
+            }
+        }
+    }
+
+    #[test]
+    fn native_fenced_candidate_reads_reject_owner_updates_between_calls() {
+        let frame = frame();
+        for operation in FENCED_CANDIDATE_READS {
+            let mut bridge = bridge(&frame);
+            read(
+                bridge
+                    .dispatch(
+                        operation,
+                        &fenced_candidate_arguments(operation, "41"),
+                        &frame,
+                    )
+                    .unwrap(),
+            );
+            let mut updated = frame.clone();
+            updated.revision += 1;
+            updated.candidates[0].text = "new candidate at the same index".into();
+            updated.candidates[0].kind = CandidateKind::Sentence;
+            updated.candidates[0].source = CandidateSource::Model;
+            updated.candidates[0].weight = 99;
+            bridge.observe_frame(&updated).unwrap();
+            assert_eq!(
+                error(bridge.dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, "41"),
+                    &updated,
+                )),
+                "stale_revision"
+            );
+            let mut arguments = fenced_candidate_arguments(operation, "42");
+            let actual = read(bridge.dispatch(operation, &arguments, &updated).unwrap());
+            arguments.as_object_mut().unwrap().remove("revision");
+            assert_eq!(
+                actual,
+                read(
+                    bridge
+                        .dispatch(operation.trim_end_matches("_at"), &arguments, &updated)
+                        .unwrap()
+                )
+            );
+            assert_eq!(
+                error(bridge.dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, "41"),
+                    &frame,
+                )),
+                "stale_native_frame"
+            );
+            assert!(!bridge.has_pending_edit());
+            assert!(!bridge.is_uncertain());
+        }
+    }
+
+    #[test]
+    fn native_fenced_candidate_reads_preserve_target_metadata_and_pending_barriers() {
+        let frame = frame();
+        for operation in FENCED_CANDIDATE_READS {
+            let arguments = fenced_candidate_arguments(operation, "41");
+            for boundary in [
+                "focus", "privacy", "context", "host", "kind", "source", "weight",
+            ] {
+                let mut bridge = bridge(&frame);
+                let mut changed = frame.clone();
+                match boundary {
+                    "focus" => changed.focused = false,
+                    "privacy" => changed.private = true,
+                    "context" => changed.context += 1,
+                    "host" => changed.host = "798c2c9f-c508-428a-baa9-be39b0721b2c".into(),
+                    "kind" => changed.candidates[0].kind = CandidateKind::Sentence,
+                    "source" => changed.candidates[0].source = CandidateSource::Model,
+                    _ => changed.candidates[0].weight = 100,
+                }
+                let expected = match boundary {
+                    "focus" | "privacy" => "native_target_not_public",
+                    "context" | "host" => "native_target_changed",
+                    _ => "native_frame_changed_without_revision",
+                };
+                assert_eq!(
+                    error(bridge.dispatch(operation, &arguments, &changed)),
+                    expected,
+                    "{operation}: {boundary}"
+                );
+                assert!(bridge.is_uncertain());
+                assert_eq!(
+                    error(bridge.dispatch(operation, &arguments, &frame)),
+                    "native_execution_uncertain"
+                );
+            }
+        }
+        let mut bridge = bridge(&frame);
+        let _prepared = edit(
+            bridge
+                .dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &frame)
+                .unwrap(),
+        );
+        for operation in FENCED_CANDIDATE_READS {
+            assert_eq!(
+                error(bridge.dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, "41"),
+                    &frame
+                )),
+                "native_operation_pending"
+            );
+            assert!(bridge.has_pending_edit());
+            assert!(!bridge.is_uncertain());
+        }
+        bridge.mark_uncertain();
+        for operation in FENCED_CANDIDATE_READS {
+            assert_eq!(
+                error(bridge.dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, "41"),
+                    &frame
+                )),
+                "native_execution_uncertain"
+            );
+            assert!(!bridge.has_pending_edit());
+            assert!(bridge.is_uncertain());
+        }
     }
 
     #[test]

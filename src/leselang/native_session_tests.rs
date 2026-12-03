@@ -160,6 +160,266 @@ fn reads_and_rejections_never_connect_or_infer_grants() {
 }
 
 #[test]
+fn indexed_candidate_metadata_reads_and_rejections_never_open_the_native_socket() {
+    use crate::ime::candidate_mix::{CandidateKind, CandidateSource};
+
+    let endpoint = Endpoint::new();
+    let mut initial = frame();
+    initial.candidates[0].kind = CandidateKind::Word;
+    initial.candidates[0].source = CandidateSource::Local;
+    initial.candidates[0].weight = 0;
+    initial.candidates[1].kind = CandidateKind::Sentence;
+    initial.candidates[1].source = CandidateSource::Model;
+    initial.candidates[1].weight = 100;
+    let before = initial.clone();
+    let mut session =
+        NativeSession::new_at(&endpoint.path, &initial, &["suzaku.read".into()]).unwrap();
+    let mut denied =
+        NativeSession::new_at(&endpoint.path, &initial, &["suzaku.edit".into()]).unwrap();
+    for (operation, expected) in [
+        ("suzaku.candidates.kind", ["word", "sentence"]),
+        ("suzaku.candidates.source", ["local", "model"]),
+        ("suzaku.candidates.weight", ["0", "100"]),
+    ] {
+        for (index, value) in expected.into_iter().enumerate() {
+            match session
+                .dispatch(operation, &json!({"index":index.to_string()}), &initial)
+                .unwrap()
+            {
+                NativeDispatch::Read(result) => assert_eq!(result, json!(value)),
+                NativeDispatch::Queued => panic!("metadata reads do not queue"),
+            }
+            assert!(!session.is_pending());
+        }
+        assert_eq!(
+            error(denied.dispatch(operation, &json!({"index":"0"}), &initial)),
+            "capability_denied"
+        );
+        for (arguments, expected) in [
+            (json!({"index":"2"}), "invalid_candidate_index"),
+            (json!({"index":0}), "invalid_integer"),
+            (json!({"index":"0","revision":"41"}), "invalid_fields"),
+        ] {
+            assert_eq!(
+                error(session.dispatch(operation, &arguments, &initial)),
+                expected
+            );
+        }
+    }
+    assert_eq!(initial, before);
+    assert!(session.poll().unwrap().is_none());
+    assert!(!session.is_uncertain());
+    drop(session);
+    drop(denied);
+    endpoint.assert_no_connection();
+}
+
+const FENCED_CANDIDATE_READS: [&str; 4] = [
+    "suzaku.candidates.list_at",
+    "suzaku.candidates.kind_at",
+    "suzaku.candidates.source_at",
+    "suzaku.candidates.weight_at",
+];
+
+fn fenced_candidate_arguments(operation: &str, revision: &str) -> Value {
+    if operation == "suzaku.candidates.list_at" {
+        json!({"revision":revision})
+    } else {
+        json!({"index":"0","revision":revision})
+    }
+}
+
+fn read_scalar(outcome: NativeDispatch) -> Value {
+    match outcome {
+        NativeDispatch::Read(value) => value,
+        NativeDispatch::Queued => panic!("candidate reads never queue edits"),
+    }
+}
+
+#[test]
+fn fenced_candidate_session_reads_and_rejections_never_open_the_native_socket() {
+    use crate::ime::candidate_mix::{CandidateKind, CandidateSource};
+
+    let endpoint = Endpoint::new();
+    let mut initial = frame();
+    initial.candidates[0].kind = CandidateKind::Word;
+    initial.candidates[0].source = CandidateSource::Model;
+    initial.candidates[0].weight = 100;
+    let before = initial.clone();
+    let mut session =
+        NativeSession::new_at(&endpoint.path, &initial, &["suzaku.read".into()]).unwrap();
+    let mut denied =
+        NativeSession::new_at(&endpoint.path, &initial, &["suzaku.edit".into()]).unwrap();
+    for operation in FENCED_CANDIDATE_READS {
+        let arguments = fenced_candidate_arguments(operation, "41");
+        let actual = read_scalar(session.dispatch(operation, &arguments, &initial).unwrap());
+        let mut unfenced = arguments.clone();
+        unfenced.as_object_mut().unwrap().remove("revision");
+        assert_eq!(
+            actual,
+            read_scalar(
+                session
+                    .dispatch(operation.trim_end_matches("_at"), &unfenced, &initial)
+                    .unwrap()
+            )
+        );
+        assert_eq!(
+            error(denied.dispatch(operation, &arguments, &initial)),
+            "capability_denied"
+        );
+        for revision in ["40", "42"] {
+            assert_eq!(
+                error(session.dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, revision),
+                    &initial,
+                )),
+                "stale_revision"
+            );
+        }
+        let mut wrong_type = arguments.clone();
+        wrong_type["revision"] = json!(41);
+        let mut noncanonical = arguments.clone();
+        noncanonical["revision"] = json!("041");
+        for invalid in [wrong_type, noncanonical] {
+            assert_eq!(
+                error(session.dispatch(operation, &invalid, &initial)),
+                "invalid_integer"
+            );
+        }
+        let mut extra = arguments.clone();
+        extra["force"] = json!(true);
+        for invalid in [unfenced, extra] {
+            assert_eq!(
+                error(session.dispatch(operation, &invalid, &initial)),
+                "invalid_fields"
+            );
+        }
+        if operation != "suzaku.candidates.list_at" {
+            assert_eq!(
+                error(
+                    session.dispatch(operation, &json!({"index":"2","revision":"41"}), &initial,)
+                ),
+                "invalid_candidate_index"
+            );
+        }
+        assert!(!session.is_pending());
+        assert!(!denied.is_pending());
+        assert!(!session.is_uncertain());
+        assert!(session.poll().unwrap().is_none());
+    }
+    assert_eq!(initial, before);
+    drop(session);
+    drop(denied);
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn fenced_candidate_session_empty_and_max_revision_reads_never_connect() {
+    let endpoint = Endpoint::new();
+    for empty in [false, true] {
+        let mut initial = frame();
+        initial.revision = u64::MAX;
+        if empty {
+            initial.seed.clear();
+            initial.candidates.clear();
+        }
+        let before = initial.clone();
+        let mut session =
+            NativeSession::new_at(&endpoint.path, &initial, &["suzaku.read".into()]).unwrap();
+        for operation in FENCED_CANDIDATE_READS {
+            let mut arguments = fenced_candidate_arguments(operation, &u64::MAX.to_string());
+            let result = session.dispatch(operation, &arguments, &initial);
+            if empty && operation != "suzaku.candidates.list_at" {
+                assert_eq!(error(result), "invalid_candidate_index");
+            } else {
+                let actual = read_scalar(result.unwrap());
+                arguments.as_object_mut().unwrap().remove("revision");
+                assert_eq!(
+                    actual,
+                    read_scalar(
+                        session
+                            .dispatch(operation.trim_end_matches("_at"), &arguments, &initial)
+                            .unwrap()
+                    )
+                );
+            }
+            assert!(!session.is_pending());
+            assert!(!session.is_uncertain());
+        }
+        assert_eq!(initial, before);
+        assert!(session.poll().unwrap().is_none());
+        drop(session);
+    }
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn fenced_candidate_session_owner_updates_and_cancellation_never_connect() {
+    use crate::ime::candidate_mix::CandidateSource;
+
+    let endpoint = Endpoint::new();
+    let initial = frame();
+    for operation in FENCED_CANDIDATE_READS {
+        let mut session =
+            NativeSession::new_at(&endpoint.path, &initial, &["suzaku.read".into()]).unwrap();
+        read_scalar(
+            session
+                .dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, "41"),
+                    &initial,
+                )
+                .unwrap(),
+        );
+        let mut updated = initial.clone();
+        updated.revision += 1;
+        updated.candidates[0].text = "another candidate at this index".into();
+        updated.candidates[0].source = CandidateSource::Model;
+        session.observe_frame(&updated).unwrap();
+        assert_eq!(
+            error(session.dispatch(
+                operation,
+                &fenced_candidate_arguments(operation, "41"),
+                &updated,
+            )),
+            "stale_revision"
+        );
+        let arguments = fenced_candidate_arguments(operation, "42");
+        read_scalar(session.dispatch(operation, &arguments, &updated).unwrap());
+        updated.candidates[0].weight = 99;
+        assert_eq!(
+            error(session.dispatch(operation, &arguments, &updated)),
+            "native_frame_changed_without_revision"
+        );
+        assert!(session.is_uncertain());
+        assert!(!session.is_pending());
+        assert_eq!(
+            error(session.dispatch(operation, &arguments, &updated)),
+            "native_execution_uncertain"
+        );
+        assert!(session.poll().unwrap().is_none());
+        drop(session);
+    }
+    let mut cancelled =
+        NativeSession::new_at(&endpoint.path, &initial, &["suzaku.read".into()]).unwrap();
+    cancelled.cancel();
+    for operation in FENCED_CANDIDATE_READS {
+        assert_eq!(
+            error(cancelled.dispatch(
+                operation,
+                &fenced_candidate_arguments(operation, "41"),
+                &initial,
+            )),
+            "native_execution_uncertain"
+        );
+    }
+    assert!(!cancelled.is_pending());
+    drop(cancelled);
+    endpoint.assert_no_connection();
+}
+
+#[test]
 fn native_lese_edit_runs_once_in_background_and_accepts_the_same_connection_receipt() {
     let endpoint = Endpoint::new();
     let initial = frame();
@@ -208,6 +468,26 @@ fn native_lese_edit_runs_once_in_background_and_accepts_the_same_connection_rece
             error(session.dispatch("suzaku.draft.clear", &json!({"revision":"41"}), &initial)),
             "native_operation_pending"
         );
+        for operation in [
+            "suzaku.candidates.kind",
+            "suzaku.candidates.source",
+            "suzaku.candidates.weight",
+        ] {
+            assert_eq!(
+                error(session.dispatch(operation, &json!({"index":"0"}), &initial)),
+                "native_operation_pending"
+            );
+        }
+        for operation in FENCED_CANDIDATE_READS {
+            assert_eq!(
+                error(session.dispatch(
+                    operation,
+                    &fenced_candidate_arguments(operation, "41"),
+                    &initial,
+                )),
+                "native_operation_pending"
+            );
+        }
         release.send(()).unwrap();
         let receipt = finish(&mut session).unwrap();
         assert_eq!(receipt.result, "42");

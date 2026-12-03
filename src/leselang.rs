@@ -22,6 +22,9 @@ use std::time::{Duration, Instant};
 
 pub const MAX_SOURCE_BYTES: usize = 16 * 1024;
 pub const MAX_DRAFT_BYTES: usize = 1024;
+pub const MAX_TASK_ARGUMENTS: usize = 8;
+pub const MAX_TASK_ARGUMENT_BYTES: usize = 4096;
+pub const MAX_TASK_ARGUMENT_TOTAL_BYTES: usize = 16 * 1024;
 const MAX_EFFECTS: u64 = 64;
 const PROFILE: &str = "lese.operations";
 const GRANTS: [&str; 3] = ["suzaku.read", "suzaku.edit", "suzaku.language"];
@@ -75,6 +78,17 @@ pub fn coverage() -> Value {
 /// Only a successful worker exit, EOF and a validated report publish the result.
 /// On failure all local state is discarded; no external effects are registered.
 pub fn run(worker: &Path, source: &str, options: RunOptions) -> Result<Value, String> {
+    run_with_arguments(worker, source, options, vec![])
+}
+
+/// Run an isolated task with named string data, separate from source and grants.
+/// The original `run` entry point and `RunOptions` remain compatible.
+pub fn run_with_arguments(
+    worker: &Path,
+    source: &str,
+    options: RunOptions,
+    arguments: Vec<(String, String)>,
+) -> Result<Value, String> {
     let deadline = Instant::now()
         .checked_add(options.timeout)
         .ok_or("invalid_timeout")?;
@@ -84,6 +98,7 @@ pub fn run(worker: &Path, source: &str, options: RunOptions) -> Result<Value, St
     if source.len() > MAX_SOURCE_BYTES || source.contains('\0') {
         return Err("invalid_source".into());
     }
+    let arguments = task_arguments(arguments)?;
     let mut host = LocalHost::new(&options)?;
     let mut random = [0_u8; 32];
     SystemRandom::new()
@@ -93,7 +108,7 @@ pub fn run(worker: &Path, source: &str, options: RunOptions) -> Result<Value, St
     let scope = json!({"window":"suzaku_local","epoch":scope_id,"session":scope_id});
     let start = json!({
         "agent_worker_version":4,"kind":"start","profile":PROFILE,
-        "scope":scope,"source":source,"arguments":{},
+        "scope":scope,"source":source,"arguments":arguments,
         "operations":catalog()["operations"],"grants":options.grants
     });
     let remaining = deadline
@@ -190,6 +205,35 @@ pub fn run(worker: &Path, source: &str, options: RunOptions) -> Result<Value, St
 fn send(worker: &mut transport::Worker, value: &Value) -> Result<(), String> {
     let frame = serde_json::to_vec(value).map_err(|_| "frame_encoding_failed")?;
     worker.send(&frame)
+}
+
+fn task_arguments(arguments: Vec<(String, String)>) -> Result<Value, String> {
+    if arguments.len() > MAX_TASK_ARGUMENTS {
+        return Err("invalid_task_arguments".into());
+    }
+    let mut values = serde_json::Map::new();
+    let mut total_bytes = 0;
+    for (name, value) in arguments {
+        let valid_name = (1..=64).contains(&name.len())
+            && name.bytes().enumerate().all(|(index, byte)| {
+                byte == b'_' || byte.is_ascii_alphabetic() || (index > 0 && byte.is_ascii_digit())
+            })
+            && !matches!(name.as_str(), "fn" | "true" | "false" | "none" | "body")
+            && !name.starts_with("_lese_");
+        if !valid_name
+            || value.len() > MAX_TASK_ARGUMENT_BYTES
+            || value.contains('\0')
+            || values.contains_key(&name)
+        {
+            return Err("invalid_task_arguments".into());
+        }
+        total_bytes += value.len();
+        if total_bytes > MAX_TASK_ARGUMENT_TOTAL_BYTES {
+            return Err("invalid_task_arguments".into());
+        }
+        values.insert(name, json!(value));
+    }
+    Ok(Value::Object(values))
 }
 
 fn before_deadline(deadline: Instant) -> Result<(), String> {
@@ -404,10 +448,10 @@ impl LocalHost {
         }
         let arguments = &request["arguments"];
         checked_operation_arguments(declaration, arguments)?;
+        if declaration.requires_revision() && integer(&arguments["revision"])? != self.revision {
+            return Err("stale_revision");
+        }
         let next_revision = if declaration.mutates {
-            if integer(&arguments["revision"])? != self.revision {
-                return Err("stale_revision");
-            }
             self.revision.checked_add(1).ok_or("revision_exhausted")?
         } else {
             self.revision
@@ -430,8 +474,36 @@ impl LocalHost {
                 crate::ime::PredictionStatus::Ready => "ready",
                 crate::ime::PredictionStatus::Unavailable => "unavailable",
             }),
-            OperationId::CandidatesList => self.candidates()?,
+            OperationId::CandidatesList | OperationId::CandidatesListAt => self.candidates()?,
             OperationId::CandidatesCount => json!(self.engine.candidates().len().to_string()),
+            OperationId::CandidatesKind
+            | OperationId::CandidatesSource
+            | OperationId::CandidatesWeight
+            | OperationId::CandidatesKindAt
+            | OperationId::CandidatesSourceAt
+            | OperationId::CandidatesWeightAt => {
+                let index = usize::try_from(integer(&arguments["index"])?)
+                    .map_err(|_| "invalid_candidate_index")?;
+                let candidate = self
+                    .engine
+                    .candidates()
+                    .get(index)
+                    .ok_or("invalid_candidate_index")?;
+                match declaration.id {
+                    OperationId::CandidatesKind | OperationId::CandidatesKindAt => {
+                        json!(candidate.kind.id())
+                    }
+                    OperationId::CandidatesSource | OperationId::CandidatesSourceAt => {
+                        json!(candidate.source.id())
+                    }
+                    // Match the existing native host's presentation weight.
+                    // This is a bounded ranking weight, not a probability.
+                    OperationId::CandidatesWeight | OperationId::CandidatesWeightAt => {
+                        json!((candidate.score.clamp(0.0, 100.0).round() as u8).to_string())
+                    }
+                    _ => unreachable!(),
+                }
+            }
             OperationId::CandidatesSelected => {
                 if self.engine.candidates().is_empty() {
                     return Err("no_candidates");

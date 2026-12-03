@@ -1,0 +1,6 @@
+fn main() = bind(before: suzaku.revision(), body:
+    bind(listed: suzaku.candidates.list_at(revision: before), body:
+        bind(kind: suzaku.candidates.kind_at(index: 0, revision: before), body:
+            bind(source: suzaku.candidates.source_at(index: 0, revision: before), body:
+                bind(weight: suzaku.candidates.weight_at(index: 0, revision: before), body:
+                    listed)))))

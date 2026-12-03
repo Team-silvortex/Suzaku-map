@@ -1,0 +1,3 @@
+fn main(fragment: string) = bind(before: suzaku.revision(), body:
+    bind(appended: suzaku.draft.append(text: fragment, revision: before), body:
+        suzaku.seed.read()))

@@ -29,6 +29,13 @@ pub enum OperationId {
     CandidatesAdopt,
     DraftBackspace,
     CompositionContinue,
+    CandidatesKind,
+    CandidatesSource,
+    CandidatesWeight,
+    CandidatesListAt,
+    CandidatesKindAt,
+    CandidatesSourceAt,
+    CandidatesWeightAt,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +79,10 @@ impl OperationSpec {
             Target::Local => self.local,
             Target::Native => self.native,
         }
+    }
+
+    pub fn requires_revision(&self) -> bool {
+        self.parameters.contains(&("revision", "integer"))
     }
 
     fn declaration(&self) -> Value {
@@ -302,6 +313,76 @@ pub const OPERATIONS: &[OperationSpec] = &[
         local: false,
         native: true,
     },
+    OperationSpec {
+        id: OperationId::CandidatesKind,
+        name: "suzaku.candidates.kind",
+        parameters: &[("index", "integer")],
+        result: "string",
+        capability: Capability::Read,
+        mutates: false,
+        local: true,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesSource,
+        name: "suzaku.candidates.source",
+        parameters: &[("index", "integer")],
+        result: "string",
+        capability: Capability::Read,
+        mutates: false,
+        local: true,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesWeight,
+        name: "suzaku.candidates.weight",
+        parameters: &[("index", "integer")],
+        result: "integer",
+        capability: Capability::Read,
+        mutates: false,
+        local: true,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesListAt,
+        name: "suzaku.candidates.list_at",
+        parameters: &[("revision", "integer")],
+        result: "string_list",
+        capability: Capability::Read,
+        mutates: false,
+        local: true,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesKindAt,
+        name: "suzaku.candidates.kind_at",
+        parameters: &[("index", "integer"), ("revision", "integer")],
+        result: "string",
+        capability: Capability::Read,
+        mutates: false,
+        local: true,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesSourceAt,
+        name: "suzaku.candidates.source_at",
+        parameters: &[("index", "integer"), ("revision", "integer")],
+        result: "string",
+        capability: Capability::Read,
+        mutates: false,
+        local: true,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesWeightAt,
+        name: "suzaku.candidates.weight_at",
+        parameters: &[("index", "integer"), ("revision", "integer")],
+        result: "integer",
+        capability: Capability::Read,
+        mutates: false,
+        local: true,
+        native: true,
+    },
 ];
 
 pub fn find(name: &str) -> Option<&'static OperationSpec> {
@@ -331,6 +412,7 @@ pub fn coverage() -> Value {
                 "name": operation.name,
                 "capability": operation.capability.as_str(),
                 "mutates": operation.mutates,
+                "requires_revision": operation.requires_revision(),
                 "local": operation.local,
                 "native": operation.native,
             })
@@ -378,8 +460,122 @@ mod tests {
     }
 
     #[test]
+    fn original_eighteen_target_declarations_keep_their_exact_types_and_order() {
+        for (target, expected) in [
+            (
+                Target::Local,
+                "41c407714d2a629a5f1dbd37aa1c301c3709f3c64f911fe0fb443e5bb4a61e37",
+            ),
+            (
+                Target::Native,
+                "487abbd5e9c7d83e3308c36cdec6f469152b286cf147a2df21890b9f16197f08",
+            ),
+        ] {
+            let catalog = catalog_for(target);
+            let original = &catalog["operations"].as_array().unwrap()[..18];
+            let bytes = serde_json::to_vec(original).unwrap();
+            let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
+            let actual: String = digest
+                .as_ref()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            assert_eq!(actual, expected, "legacy {target:?} declarations changed");
+        }
+    }
+
+    #[test]
+    fn candidate_metadata_declarations_are_indexed_reads_for_both_targets() {
+        let expected = json!([
+            {"name":"suzaku.candidates.kind","parameters":{"index":"integer"},"result":"string","capability":"suzaku.read"},
+            {"name":"suzaku.candidates.source","parameters":{"index":"integer"},"result":"string","capability":"suzaku.read"},
+            {"name":"suzaku.candidates.weight","parameters":{"index":"integer"},"result":"integer","capability":"suzaku.read"}
+        ]);
+        for target in [Target::Local, Target::Native] {
+            let catalog = catalog_for(target);
+            let operations = catalog["operations"].as_array().unwrap();
+            assert_eq!(operations.len(), 25);
+            assert_eq!(&operations[18..21], expected.as_array().unwrap());
+            for name in [
+                "suzaku.candidates.kind",
+                "suzaku.candidates.source",
+                "suzaku.candidates.weight",
+            ] {
+                let operation = find(name).unwrap();
+                assert!(operation.available_for(target));
+                assert!(!operation.mutates);
+                assert_eq!(operation.capability, Capability::Read);
+            }
+        }
+    }
+
+    #[test]
+    fn fenced_additions_preserve_all_twenty_one_existing_target_declarations() {
+        for (target, expected) in [
+            (
+                Target::Local,
+                "25318b0b35b8b7b875854178322d8a90555023b9b67b8782707a474f69c9541a",
+            ),
+            (
+                Target::Native,
+                "af6db182cdcebba7038a21494bba194c44d648ce59b65f9ee7f936b840a66dd9",
+            ),
+        ] {
+            let catalog = catalog_for(target);
+            let original = &catalog["operations"].as_array().unwrap()[..21];
+            let bytes = serde_json::to_vec(original).unwrap();
+            let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
+            let actual = digest
+                .as_ref()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            assert_eq!(actual, expected, "legacy {target:?} declarations changed");
+        }
+    }
+
+    #[test]
+    fn fenced_candidate_reads_append_exact_read_only_declarations_for_both_targets() {
+        let expected = json!([
+            {"name":"suzaku.candidates.list_at","parameters":{"revision":"integer"},"result":"string_list","capability":"suzaku.read"},
+            {"name":"suzaku.candidates.kind_at","parameters":{"index":"integer","revision":"integer"},"result":"string","capability":"suzaku.read"},
+            {"name":"suzaku.candidates.source_at","parameters":{"index":"integer","revision":"integer"},"result":"string","capability":"suzaku.read"},
+            {"name":"suzaku.candidates.weight_at","parameters":{"index":"integer","revision":"integer"},"result":"integer","capability":"suzaku.read"}
+        ]);
+        for target in [Target::Local, Target::Native] {
+            let catalog = catalog_for(target);
+            let operations = catalog["operations"].as_array().unwrap();
+            assert_eq!(operations.len(), 25);
+            assert_eq!(&operations[21..], expected.as_array().unwrap());
+            for declaration in expected.as_array().unwrap() {
+                let spec = find(declaration["name"].as_str().unwrap()).unwrap();
+                assert!(!spec.mutates);
+                assert_eq!(spec.capability, Capability::Read);
+            }
+        }
+    }
+
+    #[test]
+    fn fenced_coverage_distinguishes_revision_checks_from_mutation() {
+        let description = coverage();
+        for operation in OPERATIONS {
+            let entry = description["operations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["name"] == operation.name)
+                .unwrap();
+            assert_eq!(
+                entry["requires_revision"],
+                operation.parameters.contains(&("revision", "integer"))
+            );
+            assert_eq!(entry["mutates"], operation.mutates);
+        }
+    }
+
+    #[test]
     fn registry_is_unique_bounded_and_mutations_are_revision_fenced() {
-        assert_eq!(OPERATIONS.len(), 21);
+        assert_eq!(OPERATIONS.len(), 28);
         let mut names = HashSet::new();
         let mut ids = HashSet::new();
         let scalar_types = [
@@ -400,10 +596,24 @@ mod tests {
             for (name, value_type) in operation.parameters {
                 assert!(parameters.insert(*name));
                 assert!(scalar_types.contains(value_type));
+                if *name == "revision" {
+                    assert_eq!(*value_type, "integer");
+                }
             }
+            assert!(!operation.mutates || operation.requires_revision());
             assert_eq!(
-                operation.mutates,
+                operation.requires_revision(),
                 operation.parameters.contains(&("revision", "integer"))
+            );
+            assert_eq!(
+                operation.requires_revision() && !operation.mutates,
+                matches!(
+                    operation.id,
+                    OperationId::CandidatesListAt
+                        | OperationId::CandidatesKindAt
+                        | OperationId::CandidatesSourceAt
+                        | OperationId::CandidatesWeightAt
+                )
             );
             assert_eq!(operation.mutates, operation.capability != Capability::Read);
             assert_eq!(find(operation.name).unwrap().id, operation.id);
@@ -420,7 +630,7 @@ mod tests {
             assert_eq!(catalog["schema_version"], 1);
             assert_eq!(catalog["profile"], "lese.operations");
             let operations = catalog["operations"].as_array().unwrap();
-            assert_eq!(operations.len(), 18);
+            assert_eq!(operations.len(), 25);
             assert!(operations.len() <= 32);
             for declaration in operations {
                 let object = declaration.as_object().unwrap();
@@ -459,13 +669,17 @@ mod tests {
     fn coverage_is_separate_and_derived_from_the_same_specs() {
         let description = coverage();
         assert_eq!(description["kind"], "suzaku_leselang_coverage");
-        assert_eq!(description["targets"]["local"]["operation_count"], 18);
-        assert_eq!(description["targets"]["native"]["operation_count"], 18);
+        assert_eq!(description["targets"]["local"]["operation_count"], 25);
+        assert_eq!(description["targets"]["native"]["operation_count"], 25);
         let operations = description["operations"].as_array().unwrap();
         assert_eq!(operations.len(), OPERATIONS.len());
         for (description, operation) in operations.iter().zip(OPERATIONS) {
             assert_eq!(description["name"], operation.name);
             assert_eq!(description["mutates"], operation.mutates);
+            assert_eq!(
+                description["requires_revision"],
+                operation.requires_revision()
+            );
             assert_eq!(description["local"], operation.local);
             assert_eq!(description["native"], operation.native);
         }

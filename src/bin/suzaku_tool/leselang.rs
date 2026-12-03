@@ -9,7 +9,10 @@ use std::{
 
 use serde_json::{Value, json};
 use suzaku_map::leselang::registry::Target;
-use suzaku_map::leselang::{self, MAX_DRAFT_BYTES, MAX_SOURCE_BYTES, RunOptions};
+use suzaku_map::leselang::{
+    self, MAX_DRAFT_BYTES, MAX_SOURCE_BYTES, MAX_TASK_ARGUMENT_BYTES, MAX_TASK_ARGUMENTS,
+    RunOptions,
+};
 
 const MIN_TIMEOUT_MS: u64 = 100;
 const MAX_TIMEOUT_MS: u64 = 10_000;
@@ -17,6 +20,11 @@ const CAPABILITIES: [&str; 3] = ["suzaku.read", "suzaku.edit", "suzaku.language"
 
 enum DraftInput {
     Empty,
+    Text(String),
+    File(PathBuf),
+}
+
+enum TaskArgumentInput {
     Text(String),
     File(PathBuf),
 }
@@ -30,6 +38,7 @@ enum Command {
         worker: PathBuf,
         language: String,
         draft: DraftInput,
+        arguments: Vec<(String, TaskArgumentInput)>,
         grants: Vec<String>,
         timeout: Duration,
     },
@@ -55,13 +64,14 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                 "suzaku_tool leselang describe",
                 "suzaku_tool leselang describe --target native (owner-bridge declarations only)",
                 "suzaku_tool leselang coverage",
-                "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--allow CAPABILITY]... [--timeout-ms N]"
+                "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]"
             ],
             "default_grants": [],
             "capabilities": CAPABILITIES,
             "timeout_ms": {"default": 5000, "minimum": MIN_TIMEOUT_MS, "maximum": MAX_TIMEOUT_MS},
             "source_limit_bytes": MAX_SOURCE_BYTES,
             "draft_limit_bytes": MAX_DRAFT_BYTES,
+            "task_arguments": {"maximum": MAX_TASK_ARGUMENTS, "value_limit_bytes": MAX_TASK_ARGUMENT_BYTES},
             "scope": "Explicit offline worker and isolated in-memory draft; no desktop input, model service, personal settings or automatic downloads."
         })),
         Command::Describe(target) => Ok(leselang::registry::catalog_for(target)),
@@ -71,6 +81,7 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
             worker,
             language,
             draft,
+            arguments,
             grants,
             timeout,
         } => {
@@ -80,7 +91,19 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                 DraftInput::Text(text) => text,
                 DraftInput::File(path) => read_text(&path, MAX_DRAFT_BYTES, "draft")?,
             };
-            leselang::run(
+            let arguments = arguments
+                .into_iter()
+                .map(|(name, input)| {
+                    let value = match input {
+                        TaskArgumentInput::Text(value) => value,
+                        TaskArgumentInput::File(path) => {
+                            read_text(&path, MAX_TASK_ARGUMENT_BYTES, "argument")?
+                        }
+                    };
+                    Ok((name, value))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            leselang::run_with_arguments(
                 &worker,
                 &source,
                 RunOptions {
@@ -89,6 +112,7 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                     grants,
                     timeout,
                 },
+                arguments,
             )
         }
     }
@@ -118,6 +142,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     let mut language = None;
     let mut draft = None;
     let mut timeout = None;
+    let mut arguments: Vec<(String, TaskArgumentInput)> = Vec::new();
     let mut grants: Vec<String> = Vec::new();
     let mut remaining = &args[2..];
     while !remaining.is_empty() {
@@ -160,6 +185,29 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 }
                 draft = Some(DraftInput::File(PathBuf::from(value)));
             }
+            "--arg" | "--arg-file" => {
+                let (name, value) = value
+                    .split_once('=')
+                    .ok_or("Task arguments require NAME=VALUE or NAME=FILE")?;
+                if arguments.len() >= MAX_TASK_ARGUMENTS {
+                    return Err("Too many task arguments".into());
+                }
+                if arguments.iter().any(|(previous, _)| previous == name) {
+                    return Err("Duplicate task argument name".into());
+                }
+                let input = if option == "--arg" {
+                    if value.len() > MAX_TASK_ARGUMENT_BYTES {
+                        return Err("Task argument exceeds the byte limit".into());
+                    }
+                    TaskArgumentInput::Text(value.to_owned())
+                } else {
+                    if value.is_empty() {
+                        return Err("--arg-file requires an explicit file".into());
+                    }
+                    TaskArgumentInput::File(PathBuf::from(value))
+                };
+                arguments.push((name.to_owned(), input));
+            }
             "--allow" => {
                 if !CAPABILITIES.contains(&value) {
                     return Err("Unsupported capability; see leselang --help".into());
@@ -191,6 +239,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             .ok_or("run requires --worker ABSOLUTE_PATH; no worker is auto-discovered")?,
         language: language.unwrap_or(defaults.language),
         draft: draft.unwrap_or(DraftInput::Empty),
+        arguments,
         grants,
         timeout: timeout.unwrap_or(defaults.timeout),
     })
@@ -306,7 +355,7 @@ mod tests {
             Command::Describe(Target::Native)
         ));
         let coverage = dispatch(&args(&["coverage"])).unwrap();
-        assert_eq!(coverage["operations"].as_array().unwrap().len(), 21);
+        assert_eq!(coverage["operations"].as_array().unwrap().len(), 28);
         assert_eq!(coverage["local_execution"], "isolated_local");
         assert_eq!(coverage["assistant_ui"], cfg!(feature = "gpu"));
         assert_eq!(
@@ -326,7 +375,7 @@ mod tests {
             }
         );
         let native = dispatch(&args(&["describe", "--target", "native"])).unwrap();
-        assert_eq!(native["operations"].as_array().unwrap().len(), 18);
+        assert_eq!(native["operations"].as_array().unwrap().len(), 25);
         assert!(
             !native["operations"]
                 .as_array()
@@ -351,6 +400,7 @@ mod tests {
             worker,
             language,
             draft,
+            arguments,
             grants,
             timeout,
         } = parsed(&["run", "example.lese", "--worker", worker_path()])
@@ -361,6 +411,7 @@ mod tests {
         assert_eq!(worker, Path::new(worker_path()));
         assert_eq!(language, "en");
         assert!(matches!(draft, DraftInput::Empty));
+        assert!(arguments.is_empty());
         assert!(grants.is_empty());
         assert_eq!(timeout, Duration::from_secs(5));
         for values in [
@@ -551,6 +602,162 @@ mod tests {
             .concat();
             assert!(parse_args(&args(&values)).is_err());
         }
+    }
+
+    #[test]
+    fn named_task_arguments_accept_literal_data_and_mixed_file_sources() {
+        for literal in ["", "lo", "a=b=c", "  こんにちは  ", "--allow=suzaku.edit"] {
+            let argument = format!("fragment={literal}");
+            assert!(
+                parse_args(&args(&[
+                    "run",
+                    "example.lese",
+                    "--worker",
+                    worker_path(),
+                    "--arg",
+                    &argument,
+                ]))
+                .is_ok(),
+                "named literal argument was rejected"
+            );
+        }
+        // Parsing must preserve source selection without opening either file.
+        assert!(
+            parse_args(&args(&[
+                "run",
+                "example.lese",
+                "--arg",
+                "fragment=lo",
+                "--arg-file",
+                "message=synthetic-missing-input.txt",
+                "--arg",
+                "empty=",
+                "--arg-file",
+                "other=path=with=equals.txt",
+                "--worker",
+                worker_path(),
+            ]))
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn named_task_arguments_count_all_sources_toward_the_eight_input_limit() {
+        let mut values = args(&["run", "example.lese", "--worker", worker_path()]);
+        for index in 0..8 {
+            values.push(
+                if index % 2 == 0 {
+                    "--arg"
+                } else {
+                    "--arg-file"
+                }
+                .into(),
+            );
+            values.push(format!("input{index}=synthetic-value"));
+        }
+        assert!(parse_args(&values).is_ok(), "eight task arguments must fit");
+        values.extend(args(&["--arg", "ninth=value"]));
+        assert!(
+            parse_args(&values).is_err(),
+            "a ninth task argument must fail"
+        );
+    }
+
+    #[test]
+    fn named_literal_argument_limit_counts_utf8_bytes_not_characters() {
+        let exact = "界".repeat(4096 / 3) + "a";
+        for (value, accepted) in [(exact.clone(), true), (format!("{exact}a"), false)] {
+            let argument = format!("fragment={value}");
+            assert_eq!(
+                parse_args(&args(&[
+                    "run",
+                    "example.lese",
+                    "--worker",
+                    worker_path(),
+                    "--arg",
+                    &argument,
+                ]))
+                .is_ok(),
+                accepted
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_and_malformed_named_inputs_are_rejected_without_echo() {
+        let marker = "SYNTHETIC_PRIVATE_ARGUMENT";
+        let literal = format!("fragment={marker}");
+        let file = format!("fragment={marker}.txt");
+        for suffix in [
+            vec!["--arg", literal.as_str(), "--arg", "fragment=other"],
+            vec!["--arg", literal.as_str(), "--arg-file", file.as_str()],
+            vec!["--arg-file", file.as_str(), "--arg", literal.as_str()],
+            vec![
+                "--arg-file",
+                file.as_str(),
+                "--arg-file",
+                "fragment=other.txt",
+            ],
+            vec!["--arg", marker],
+            vec!["--arg-file", marker],
+            vec!["--arg-file", "fragment="],
+            vec!["--arg"],
+            vec!["--arg-file"],
+            vec!["--arg", "--allow", "suzaku.edit"],
+        ] {
+            let values = [
+                ["run", "example.lese", "--worker", worker_path()].as_slice(),
+                suffix.as_slice(),
+            ]
+            .concat();
+            let error = parse_args(&args(&values))
+                .err()
+                .expect("invalid named input");
+            assert!(!error.contains(marker));
+            assert!(!error.contains("example.lese"));
+        }
+    }
+
+    #[test]
+    fn named_argument_files_are_bounded_regular_utf8_files_before_worker_start() {
+        let fixture = Fixture::new();
+        let source = fixture.0.join("program.lese");
+        fs::write(&source, "fn main(fragment: string) = fragment").unwrap();
+        let path = fixture.0.join("SYNTHETIC_PRIVATE_ARGUMENT.txt");
+        let source = source.to_str().unwrap();
+        let argument = format!("fragment={}", path.display());
+        let values = args(&[
+            "run",
+            source,
+            "--worker",
+            worker_path(),
+            "--arg-file",
+            &argument,
+        ]);
+        for contents in [vec![b'x'; 4097], vec![0xf0, 0x28, 0x8c, 0x28]] {
+            fs::write(&path, contents).unwrap();
+            let error = dispatch(&values).unwrap_err();
+            assert_eq!(
+                error,
+                "argument must be a readable regular non-symlink UTF-8 file within its byte limit"
+            );
+            assert!(!error.contains("SYNTHETIC_PRIVATE_ARGUMENT"));
+            assert!(!error.contains(source));
+        }
+        let directory_argument = format!("fragment={}", fixture.0.display());
+        let error = dispatch(&args(&[
+            "run",
+            source,
+            "--worker",
+            worker_path(),
+            "--arg-file",
+            &directory_argument,
+        ]))
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "argument must be a readable regular non-symlink UTF-8 file within its byte limit"
+        );
     }
 
     #[test]

@@ -24,6 +24,13 @@ Replace draft	替换草稿	下書きを置換	초안 바꾸기	Reemplazar borrad
 Clear draft	清空草稿	下書きを消去	초안 지우기	Borrar borrador	Effacer le brouillon	Entwurf leeren	Limpar rascunho
 Continue input	继续输入	入力を続ける	입력 계속	Continuar la entrada	Continuer la saisie	Eingabe fortsetzen	Continuar a entrada
 Read language	读取输入语言	入力言語を読む	입력 언어 읽기	Leer idioma de entrada	Lire la langue de saisie	Eingabesprache lesen	Ler idioma de entrada
+Read revision	读取草稿修订号	下書きのリビジョンを読む	초안 리비전 읽기	Leer revisión del borrador	Lire la révision du brouillon	Entwurfsrevision lesen	Ler revisão do rascunho
+Count candidates	统计候选数量	候補数を数える	후보 수 세기	Contar candidatos	Compter les candidats	Kandidaten zählen	Contar candidatos
+Read selected candidate index	读取所选候选的零基索引	選択中の候補のゼロ始まりインデックスを読む	선택한 후보의 0부터 시작하는 인덱스 읽기	Leer índice del candidato seleccionado desde cero	Lire l’indice à base zéro du candidat sélectionné	Nullbasierten Index des ausgewählten Kandidaten lesen	Ler índice do candidato selecionado a partir de zero
+Read composition mode	读取输入状态	入力状態を読む	입력 상태 읽기	Leer estado de composición	Lire l’état de composition	Eingabestatus lesen	Ler estado de composição
+Read candidate kind	读取候选类型	候補の種類を読む	후보 유형 읽기	Leer tipo de candidato	Lire le type de candidat	Kandidatentyp lesen	Ler tipo de candidato
+Read candidate source	读取候选来源	候補の出所を読む	후보 출처 읽기	Leer origen del candidato	Lire la source du candidat	Kandidatenquelle lesen	Ler origem do candidato
+Read candidate ranking weight	读取候选排序权重	候補の順位重みを読む	후보 순위 가중치 읽기	Leer peso de clasificación del candidato	Lire le poids de classement du candidat	Sortiergewicht des Kandidaten lesen	Ler peso de classificação do candidato
 Local operation assistant	本地操作助手	ローカル操作アシスタント	로컬 작업 어시스턴트	Asistente de operaciones locales	Assistant d’opérations locales	Assistent für lokale Aktionen	Assistente de operações locais
 Model not connected	尚未连接模型	モデル未接続	모델 연결 안 됨	Modelo no conectado	Modèle non connecté	Kein Modell verbunden	Modelo não conectado
 Return to target field and authorize once in candidate panel	请返回目标输入框，在候选面板中单次授权	入力先に戻り、候補パネルで一度だけ許可してください	대상 입력란으로 돌아가 후보 패널에서 한 번만 허용하세요	Vuelve al campo de destino y autoriza una vez en el panel de candidatos	Revenez au champ cible et autorisez une fois dans le panneau des candidats	Zum Zielfeld zurückkehren und im Kandidatenpanel einmal erlauben	Volte ao campo de destino e autorize uma vez no painel de candidatos

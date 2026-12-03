@@ -67,6 +67,67 @@ fn preparing_a_local_proposal_never_enables_authority_or_starts_a_session() {
 }
 
 #[test]
+fn introspection_and_metadata_proposals_do_not_grant_or_connect_and_old_gestures_expire() {
+    let initial = frame();
+    for command in [
+        "/revision",
+        "/count",
+        "/selected",
+        "/mode",
+        "/kind 1",
+        "/source 1",
+        "/weight 1",
+    ] {
+        let mut control = AssistantControl::default();
+        control.prepare(command).unwrap();
+        let plan = control.plan.as_ref().unwrap();
+        assert_eq!(plan.capability(), "suzaku.read");
+        assert!(plan.arguments(initial.revision).get("revision").is_none());
+        assert!(!control.enabled);
+        assert!(!control.eligible(&initial));
+        assert!(!control.pending());
+        assert!(control.output.is_none());
+        #[cfg(target_os = "linux")]
+        assert!(control.session.is_none());
+
+        control.enabled = true;
+        assert_eq!(control.eligible(&initial), cfg!(target_os = "linux"));
+        assert!(control.strip.release(POINT, PointerSource::Mouse).is_none());
+        presented(&mut control, &initial);
+        assert!(control.strip.press(POINT, PointerSource::Mouse));
+        control.prepare(command).unwrap();
+        assert!(control.strip.release(POINT, PointerSource::Mouse).is_none());
+
+        for boundary in ["disconnect", "owned_input", "cancel"] {
+            control.prepare(command).unwrap();
+            presented(&mut control, &initial);
+            assert!(control.strip.press(POINT, PointerSource::Mouse));
+            match boundary {
+                "disconnect" => control.observe(None),
+                "owned_input" => control.own_input(true, Some(&initial)),
+                _ => control.cancel_proposal(),
+            }
+            assert!(control.strip.release(POINT, PointerSource::Mouse).is_none());
+            assert!(!control.pending());
+            assert!(control.output.is_none());
+            #[cfg(target_os = "linux")]
+            assert!(control.session.is_none());
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn canonical_integer_read_results_preserve_zero_and_maximum_ranking_weight_as_text() {
+    for value in ["0", "1", "31", "32", "100", "18446744073709551615"] {
+        assert_eq!(display_result(serde_json::json!(value)), value);
+    }
+    for value in ["unknown", "literal", "word", "sentence", "local", "model"] {
+        assert_eq!(display_result(serde_json::json!(value)), value);
+    }
+}
+
+#[test]
 fn preparing_changes_plan_identity_and_retires_a_previously_pressed_authorization() {
     let initial = frame();
     let mut control = control();

@@ -15,12 +15,229 @@ fn request(operation: &str, arguments: Value) -> Value {
 }
 
 #[test]
+fn fenced_candidate_reads_match_legacy_values_and_preserve_the_draft() {
+    for (language, seed) in [("en", "hel"), ("zh-Hans", "nihao"), ("ja", "nihongo")] {
+        let mut state = host(&["suzaku.read"], language, seed);
+        let before = state.engine.snapshot();
+        for (legacy, fenced, arguments, fenced_arguments) in [
+            (
+                "suzaku.candidates.list",
+                "suzaku.candidates.list_at",
+                json!({}),
+                json!({"revision":"0"}),
+            ),
+            (
+                "suzaku.candidates.kind",
+                "suzaku.candidates.kind_at",
+                json!({"index":"0"}),
+                json!({"index":"0","revision":"0"}),
+            ),
+            (
+                "suzaku.candidates.source",
+                "suzaku.candidates.source_at",
+                json!({"index":"0"}),
+                json!({"index":"0","revision":"0"}),
+            ),
+            (
+                "suzaku.candidates.weight",
+                "suzaku.candidates.weight_at",
+                json!({"index":"0"}),
+                json!({"index":"0","revision":"0"}),
+            ),
+        ] {
+            let expected = state.dispatch(&request(legacy, arguments)).unwrap();
+            assert_eq!(
+                state.dispatch(&request(fenced, fenced_arguments)),
+                Ok(expected)
+            );
+            assert_eq!(state.revision, 0);
+            assert_eq!(state.engine.snapshot(), before);
+        }
+        assert_eq!(state.effects, 8);
+    }
+}
+
+#[test]
+fn fenced_candidate_reads_require_exact_read_grants_fields_and_canonical_revisions() {
+    for (operation, arguments) in [
+        ("suzaku.candidates.list_at", json!({"revision":"0"})),
+        (
+            "suzaku.candidates.kind_at",
+            json!({"index":"0","revision":"0"}),
+        ),
+        (
+            "suzaku.candidates.source_at",
+            json!({"index":"0","revision":"0"}),
+        ),
+        (
+            "suzaku.candidates.weight_at",
+            json!({"index":"0","revision":"0"}),
+        ),
+    ] {
+        for grants in [&[][..], &["suzaku.edit"][..], &["suzaku.language"][..]] {
+            let mut denied = host(grants, "en", "hel");
+            assert_eq!(
+                denied.dispatch(&request(operation, arguments.clone())),
+                Err("capability_denied")
+            );
+            assert_eq!((denied.effects, denied.revision), (0, 0));
+        }
+        let mut state = host(&["suzaku.read"], "en", "hel");
+        let before = state.engine.snapshot();
+        for revision in [
+            json!(0),
+            json!("00"),
+            json!("+0"),
+            json!("-1"),
+            json!("1.0"),
+            json!("18446744073709551616"),
+        ] {
+            let mut invalid = arguments.clone();
+            invalid["revision"] = revision;
+            assert_eq!(
+                state.dispatch(&request(operation, invalid)),
+                Err("invalid_integer")
+            );
+        }
+        let mut missing = arguments.clone();
+        missing.as_object_mut().unwrap().remove("revision");
+        assert_eq!(
+            state.dispatch(&request(operation, missing)),
+            Err("invalid_fields")
+        );
+        let mut extra = arguments.clone();
+        extra["grants"] = json!(["suzaku.read"]);
+        assert_eq!(
+            state.dispatch(&request(operation, extra)),
+            Err("invalid_fields")
+        );
+        for revision in ["1", "18446744073709551615"] {
+            let mut stale = arguments.clone();
+            stale["revision"] = json!(revision);
+            assert_eq!(
+                state.dispatch(&request(operation, stale)),
+                Err("stale_revision")
+            );
+        }
+        assert_eq!(state.engine.snapshot(), before);
+        assert_eq!((state.effects, state.revision), (0, 0));
+    }
+}
+
+#[test]
+fn fenced_candidate_reads_reject_old_revisions_after_an_edit_and_accept_fresh_ones() {
+    let mut state = host(&["suzaku.read", "suzaku.edit"], "en", "hel");
+    assert_eq!(
+        state.dispatch(&request(
+            "suzaku.candidates.list_at",
+            json!({"revision":"0"})
+        )),
+        state.candidates()
+    );
+    state
+        .dispatch(&request(
+            "suzaku.draft.append",
+            json!({"text":"lo","revision":"0"}),
+        ))
+        .unwrap();
+    let before = state.engine.snapshot();
+    for (fenced, legacy) in [
+        ("suzaku.candidates.list_at", "suzaku.candidates.list"),
+        ("suzaku.candidates.kind_at", "suzaku.candidates.kind"),
+        ("suzaku.candidates.source_at", "suzaku.candidates.source"),
+        ("suzaku.candidates.weight_at", "suzaku.candidates.weight"),
+    ] {
+        let mut arguments = if fenced.ends_with("list_at") {
+            json!({})
+        } else {
+            json!({"index":"0"})
+        };
+        let expected = state.dispatch(&request(legacy, arguments.clone())).unwrap();
+        arguments["revision"] = json!("0");
+        let effects = state.effects;
+        assert_eq!(
+            state.dispatch(&request(fenced, arguments.clone())),
+            Err("stale_revision")
+        );
+        assert_eq!(state.effects, effects);
+        arguments["revision"] = json!("1");
+        assert_eq!(state.dispatch(&request(fenced, arguments)), Ok(expected));
+        assert_eq!(state.revision, 1);
+        assert_eq!(state.engine.snapshot(), before);
+    }
+}
+
+#[test]
+fn fenced_candidate_reads_at_max_revision_and_empty_pool_never_become_writes() {
+    let mut state = host(&["suzaku.read", "suzaku.edit"], "en", "hel");
+    state.revision = u64::MAX;
+    let before = state.engine.snapshot();
+    assert_eq!(
+        state.dispatch(&request(
+            "suzaku.candidates.list_at",
+            json!({"revision":u64::MAX.to_string()})
+        )),
+        state.candidates()
+    );
+    for (fenced, legacy) in [
+        ("suzaku.candidates.kind_at", "suzaku.candidates.kind"),
+        ("suzaku.candidates.source_at", "suzaku.candidates.source"),
+        ("suzaku.candidates.weight_at", "suzaku.candidates.weight"),
+    ] {
+        let expected = state
+            .dispatch(&request(legacy, json!({"index":"0"})))
+            .unwrap();
+        assert_eq!(
+            state.dispatch(&request(
+                fenced,
+                json!({"index":"0","revision":u64::MAX.to_string()})
+            )),
+            Ok(expected)
+        );
+        assert_eq!(
+            state.dispatch(&request(
+                fenced,
+                json!({"index":"18446744073709551615","revision":u64::MAX.to_string()})
+            )),
+            Err("invalid_candidate_index")
+        );
+        assert_eq!(state.revision, u64::MAX);
+    }
+    assert_eq!(
+        state.dispatch(&request(
+            "suzaku.draft.clear",
+            json!({"revision":u64::MAX.to_string()})
+        )),
+        Err("revision_exhausted")
+    );
+    assert_eq!(state.engine.snapshot(), before);
+    let mut empty = host(&["suzaku.read"], "en", "");
+    assert_eq!(
+        empty.dispatch(&request(
+            "suzaku.candidates.list_at",
+            json!({"revision":"0"})
+        )),
+        Ok(json!([]))
+    );
+    for operation in [
+        "suzaku.candidates.kind_at",
+        "suzaku.candidates.source_at",
+        "suzaku.candidates.weight_at",
+    ] {
+        assert_eq!(
+            empty.dispatch(&request(operation, json!({"index":"0","revision":"0"}))),
+            Err("invalid_candidate_index")
+        );
+    }
+}
+
+#[test]
 fn discovery_preserves_the_original_seven_and_adds_only_local_scalar_operations() {
     let description = catalog();
     assert_eq!(description["schema_version"], 1);
     assert_eq!(description["profile"], PROFILE);
     let operations = description["operations"].as_array().unwrap();
-    assert_eq!(operations.len(), 18);
+    assert_eq!(operations.len(), 25);
     assert_eq!(
         operations[..7]
             .iter()
@@ -395,6 +612,104 @@ fn invalid_public_options_fail_before_even_looking_up_a_worker() {
 }
 
 #[test]
+fn named_task_arguments_fail_admission_before_worker_lookup_without_echoing_data() {
+    let nonexistent = Path::new("/not/a/leselang/worker");
+    let marker = "SYNTHETIC_TASK_INPUT_NEVER_IN_ERRORS";
+    let mut invalid = Vec::new();
+    for name in [
+        "",
+        "1name",
+        "hy-phen",
+        "with.dot",
+        "with space",
+        "日本語",
+        "fn",
+        "true",
+        "false",
+        "none",
+        "body",
+        "_lese_internal",
+        "line\nname",
+        "nul\0name",
+    ] {
+        invalid.push(vec![(name.to_owned(), marker.to_owned())]);
+    }
+    invalid.push(vec![("x".repeat(65), marker.into())]);
+    invalid.push(vec![
+        ("same".into(), "first".into()),
+        ("same".into(), marker.into()),
+    ]);
+    invalid.push(vec![("content".into(), format!("{marker}\0"))]);
+    invalid.push(vec![("content".into(), "x".repeat(4097))]);
+    invalid.push(vec![("content".into(), "文".repeat(1366))]);
+    invalid.push(
+        (0..9)
+            .map(|index| (format!("p{index}"), marker.into()))
+            .collect(),
+    );
+    invalid.push(
+        (0..5)
+            .map(|index| (format!("p{index}"), "x".repeat(4096)))
+            .collect(),
+    );
+    let mut over_total = (0..4)
+        .map(|index| (format!("p{index}"), "x".repeat(4096)))
+        .collect::<Vec<_>>();
+    over_total.push(("extra".into(), "x".into()));
+    invalid.push(over_total);
+    for arguments in invalid {
+        let error = run_with_arguments(
+            nonexistent,
+            "fn main() = 42",
+            RunOptions::default(),
+            arguments,
+        )
+        .unwrap_err();
+        assert_eq!(error, "invalid_task_arguments");
+        assert!(!error.contains(marker));
+    }
+}
+
+#[test]
+fn named_task_argument_exact_bounds_and_literal_values_pass_local_admission() {
+    let nonexistent = Path::new("/not/a/leselang/worker");
+    let cases = [
+        vec![],
+        vec![("_".into(), String::new())],
+        vec![(
+            "_lese".into(),
+            "prefix without reserved underscore is valid".into(),
+        )],
+        vec![(
+            "Name_1".into(),
+            "--allow=suzaku.edit\nfn main() = 42\t=😀".into(),
+        )],
+        vec![("x".repeat(64), "文".repeat(1365) + "x")],
+        (0..8)
+            .map(|index| (format!("p{index}"), String::new()))
+            .collect(),
+        (0..4)
+            .map(|index| (format!("p{index}"), "x".repeat(4096)))
+            .collect(),
+    ];
+    for arguments in cases {
+        assert_eq!(
+            run_with_arguments(
+                nonexistent,
+                "fn main() = 42",
+                RunOptions::default(),
+                arguments
+            ),
+            Err(if cfg!(target_os = "linux") {
+                "LeseLang worker executable is unavailable".into()
+            } else {
+                "LeseLang worker transport is unsupported on this platform".into()
+            })
+        );
+    }
+}
+
+#[test]
 fn seed_read_and_raw_append_do_not_use_the_selected_preview_as_input() {
     let mut state = host(&GRANTS, "en", "hel");
     let index = state
@@ -561,4 +876,131 @@ fn candidate_navigation_has_explicit_boundaries_without_hidden_commits() {
         empty.dispatch(&request("suzaku.candidates.selected", json!({}))),
         Err("no_candidates")
     );
+}
+
+#[test]
+fn candidate_metadata_reads_match_the_engine_and_never_edit_or_reorder() {
+    for (language, seed) in [("en", "hel"), ("zh-Hans", "nihao"), ("ja", "nihongo")] {
+        let mut state = host(&["suzaku.read"], language, seed);
+        let before = state.engine.snapshot();
+        let candidates = state.engine.candidates().to_vec();
+        assert!(!candidates.is_empty());
+        for (index, candidate) in candidates.iter().enumerate() {
+            for (name, expected) in [
+                ("suzaku.candidates.kind", json!(candidate.kind.id())),
+                ("suzaku.candidates.source", json!(candidate.source.id())),
+                (
+                    "suzaku.candidates.weight",
+                    json!((candidate.score.clamp(0.0, 100.0).round() as u8).to_string()),
+                ),
+            ] {
+                assert_eq!(
+                    state.dispatch(&request(name, json!({"index": index.to_string()}))),
+                    Ok(expected),
+                    "{language}: {name}[{index}]"
+                );
+            }
+        }
+        assert_eq!(state.engine.snapshot(), before);
+        assert_eq!(state.engine.candidates(), candidates.as_slice());
+        assert_eq!(state.revision, 0);
+        assert_eq!(state.effects, 3 * candidates.len() as u64);
+        assert!(state.engine.snapshot().committed_text.is_empty());
+    }
+}
+
+#[test]
+fn candidate_metadata_indices_and_grants_fail_without_editing() {
+    for name in [
+        "suzaku.candidates.kind",
+        "suzaku.candidates.source",
+        "suzaku.candidates.weight",
+    ] {
+        for grants in [&[][..], &["suzaku.edit"][..], &["suzaku.language"][..]] {
+            let mut denied = host(grants, "en", "hel");
+            assert_eq!(
+                denied.dispatch(&request(name, json!({"index": "0"}))),
+                Err("capability_denied")
+            );
+            assert_eq!((denied.effects, denied.revision), (0, 0));
+        }
+        let mut state = host(&["suzaku.read"], "en", "hel");
+        let before = state.engine.snapshot();
+        for arguments in [
+            json!({}),
+            json!({"index": "0", "revision": "0"}),
+            json!({"index": "0", "grants": ["suzaku.edit"]}),
+            json!({"index": "00"}),
+            json!({"index": "-1"}),
+            json!({"index": -1}),
+            json!({"index": 0}),
+            json!({"index": "18446744073709551616"}),
+        ] {
+            assert!(state.dispatch(&request(name, arguments)).is_err());
+            assert_eq!(state.engine.snapshot(), before);
+            assert_eq!((state.effects, state.revision), (0, 0));
+        }
+        for index in [state.engine.candidates().len() as u64, u64::MAX] {
+            assert_eq!(
+                state.dispatch(&request(name, json!({"index": index.to_string()}))),
+                Err("invalid_candidate_index")
+            );
+            assert_eq!((state.effects, state.revision), (0, 0));
+        }
+        let mut empty = host(&["suzaku.read"], "en", "");
+        assert_eq!(
+            empty.dispatch(&request(name, json!({"index": "0"}))),
+            Err("invalid_candidate_index")
+        );
+        assert_eq!((empty.effects, empty.revision), (0, 0));
+    }
+}
+
+#[test]
+fn candidate_metadata_remains_bound_to_the_current_candidates_after_edits() {
+    let mut state = host(&GRANTS, "en", "hel");
+    state
+        .dispatch(&request(
+            "suzaku.candidates.select",
+            json!({"index": "1", "revision": "0"}),
+        ))
+        .unwrap();
+    for (language, seed) in [("en", "world"), ("zh-Hans", "henqiang"), ("ja", "arigatou")] {
+        let revision = state.revision;
+        state
+            .dispatch(&request(
+                "suzaku.language.set",
+                json!({"language": language, "revision": revision.to_string()}),
+            ))
+            .unwrap();
+        let revision = state.revision;
+        state
+            .dispatch(&request(
+                "suzaku.draft.replace",
+                json!({"text": seed, "revision": revision.to_string()}),
+            ))
+            .unwrap();
+        let before = state.engine.snapshot();
+        let candidates = state.engine.candidates().to_vec();
+        let revision = state.revision;
+        for (index, candidate) in candidates.iter().enumerate() {
+            let arguments = json!({"index": index.to_string()});
+            assert_eq!(
+                state.dispatch(&request("suzaku.candidates.kind", arguments.clone())),
+                Ok(json!(candidate.kind.id()))
+            );
+            assert_eq!(
+                state.dispatch(&request("suzaku.candidates.source", arguments.clone())),
+                Ok(json!(candidate.source.id()))
+            );
+            assert_eq!(
+                state.dispatch(&request("suzaku.candidates.weight", arguments)),
+                Ok(json!(
+                    (candidate.score.clamp(0.0, 100.0).round() as u8).to_string()
+                ))
+            );
+        }
+        assert_eq!(state.engine.snapshot(), before);
+        assert_eq!(state.revision, revision);
+    }
 }

@@ -43,9 +43,10 @@ impl AssistantPlan {
     pub(super) fn arguments(&self, revision: u64) -> Value {
         match &self.argument {
             Argument::Text(text) => json!({"text": text, "revision": revision.to_string()}),
-            Argument::Index(index) => {
+            Argument::Index(index) if self.specification().mutates => {
                 json!({"index": index.to_string(), "revision": revision.to_string()})
             }
+            Argument::Index(index) => json!({"index": index.to_string()}),
             Argument::None if self.specification().mutates => {
                 json!({"revision": revision.to_string()})
             }
@@ -73,6 +74,13 @@ impl AssistantPlan {
             OperationId::DraftBackspace => "Backspace",
             OperationId::CompositionContinue => "Continue input",
             OperationId::LanguageRead => "Read language",
+            OperationId::Revision => "Read revision",
+            OperationId::CandidatesCount => "Count candidates",
+            OperationId::CandidatesSelected => "Read selected candidate index",
+            OperationId::CompositionMode => "Read composition mode",
+            OperationId::CandidatesKind => "Read candidate kind",
+            OperationId::CandidatesSource => "Read candidate source",
+            OperationId::CandidatesWeight => "Read candidate ranking weight",
             // The parser is the only constructor; expansion requires an
             // explicit command mapping and a separately reviewed label.
             _ => unreachable!("operation is not an assistant command"),
@@ -136,6 +144,10 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
         "/backspace" => Some(OperationId::DraftBackspace),
         "/continue" => Some(OperationId::CompositionContinue),
         "/language" => Some(OperationId::LanguageRead),
+        "/revision" => Some(OperationId::Revision),
+        "/count" => Some(OperationId::CandidatesCount),
+        "/selected" => Some(OperationId::CandidatesSelected),
+        "/mode" => Some(OperationId::CompositionMode),
         _ => None,
     };
     if let Some(operation) = operation {
@@ -153,9 +165,18 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
     if let Some(index) = input.strip_prefix("/adopt ") {
         return indexed(OperationId::CandidatesAdopt, index);
     }
+    if let Some(index) = input.strip_prefix("/kind ") {
+        return indexed(OperationId::CandidatesKind, index);
+    }
+    if let Some(index) = input.strip_prefix("/source ") {
+        return indexed(OperationId::CandidatesSource, index);
+    }
+    if let Some(index) = input.strip_prefix("/weight ") {
+        return indexed(OperationId::CandidatesWeight, index);
+    }
     match input {
         "/append" | "/replace" => Err("assistant_text_required"),
-        "/select" | "/adopt" => Err("assistant_invalid_index"),
+        "/select" | "/adopt" | "/kind" | "/source" | "/weight" => Err("assistant_invalid_index"),
         _ => Err("assistant_unknown_command"),
     }
 }
@@ -183,6 +204,97 @@ mod tests {
             assert_eq!(plan.operation(), operation);
             assert_eq!(plan.capability(), "suzaku.read");
             assert_eq!(plan.arguments(41), json!({}));
+        }
+    }
+
+    #[test]
+    fn introspection_commands_are_existing_reads_without_revision_arguments() {
+        for (command, operation, label) in [
+            ("/revision", "suzaku.revision", "Read revision"),
+            ("/count", "suzaku.candidates.count", "Count candidates"),
+            (
+                "/selected",
+                "suzaku.candidates.selected",
+                "Read selected candidate index",
+            ),
+            ("/mode", "suzaku.composition.mode", "Read composition mode"),
+        ] {
+            let plan = parse(command).unwrap();
+            let specification = registry::find(plan.operation()).unwrap();
+            assert_eq!(plan.operation(), operation);
+            assert_eq!(plan.label(), label);
+            assert_eq!(plan.capability(), "suzaku.read");
+            assert!(!specification.mutates);
+            assert_eq!(plan.arguments(0), json!({}));
+            assert_eq!(plan.arguments(u64::MAX), json!({}));
+            for malformed in [
+                format!(" {command}"),
+                format!("{command} "),
+                format!("{command} 1"),
+                format!("{command} revision=41"),
+            ] {
+                assert_eq!(rejected(&malformed), "assistant_unknown_command");
+            }
+        }
+    }
+
+    #[test]
+    fn candidate_metadata_commands_are_one_based_reads_without_revision_arguments() {
+        for (command, operation, label) in [
+            ("/kind", "suzaku.candidates.kind", "Read candidate kind"),
+            (
+                "/source",
+                "suzaku.candidates.source",
+                "Read candidate source",
+            ),
+            (
+                "/weight",
+                "suzaku.candidates.weight",
+                "Read candidate ranking weight",
+            ),
+        ] {
+            for (displayed, wire) in [(1, "0"), (32, "31")] {
+                let plan = parse(&format!("{command} {displayed}")).unwrap();
+                let specification = registry::find(plan.operation()).unwrap();
+                assert_eq!(plan.operation(), operation);
+                assert_eq!(plan.label(), label);
+                assert_eq!(plan.capability(), "suzaku.read");
+                assert!(!specification.mutates);
+                assert_eq!(specification.parameters, &[("index", "integer")]);
+                assert_eq!(plan.arguments(0), json!({"index": wire}));
+                assert_eq!(plan.arguments(u64::MAX), json!({"index": wire}));
+            }
+            assert_eq!(rejected(command), "assistant_invalid_index");
+            for index in [
+                "",
+                "0",
+                "33",
+                "-1",
+                "+1",
+                "01",
+                "1.0",
+                "1e0",
+                "١",
+                "１",
+                "1 2",
+                " 1",
+                "1 ",
+                "18446744073709551616",
+                "1; /clear",
+                "1 revision=41",
+                "{\"index\":1}",
+            ] {
+                assert_eq!(
+                    rejected(&format!("{command} {index}")),
+                    "assistant_invalid_index"
+                );
+            }
+            for index in ["1\n/clear", "1\t", "1\0", "1\u{7f}"] {
+                assert_eq!(
+                    rejected(&format!("{command} {index}")),
+                    "assistant_invalid_command"
+                );
+            }
         }
     }
 

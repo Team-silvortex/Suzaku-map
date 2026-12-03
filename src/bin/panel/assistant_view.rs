@@ -234,6 +234,13 @@ impl AssistantView {
         self.visible.as_ref()?.composer
     }
 
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn test_last_message(&self) -> Option<(&str, &str)> {
+        self.messages
+            .last()
+            .map(|message| (message.role, message.text.as_str()))
+    }
+
     #[cfg(test)]
     pub(super) fn test_action_rect(&self, action: AssistantUiAction) -> Option<[f32; 4]> {
         self.visible
@@ -1090,6 +1097,13 @@ mod tests {
             "Backspace",
             "Continue input",
             "Read language",
+            "Read revision",
+            "Count candidates",
+            "Read selected candidate index",
+            "Read composition mode",
+            "Read candidate kind",
+            "Read candidate source",
+            "Read candidate ranking weight",
         ] {
             let rows = catalog
                 .lines()

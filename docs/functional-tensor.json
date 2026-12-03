@@ -2,10 +2,10 @@
   "schema_version": 1,
   "snapshot": {
     "date": "2026-12-03",
-    "head": "2b927fe4b8709524d4af3e01f110e0cab1b36167",
+    "head": "6877427c7fe3a9d2da3b95fb874817efddba0fe7",
     "dirty": true,
-    "source_sha256": "9979c52fcf7d0cd81a098bd6aa4bb9a70dc848bf9d67fc9da3822bd88f62693e",
-    "note": "2026-12-03在0.10.7/build57准确基线2b927fe后准备Silvortex局域网预览与Lese面板接线。平台已登记svx_client_suzaku_map_desktop，仅绑定明确LAN issuer，保持openid/public none/no refresh；登录交换调度、绝对事务期限和callback取消仍未接云UI/IBus，无真实登录、令牌交换、模型调用或跨进程云输入验收；测试账号待受控领取。公开CA与临时解析下的HTTPS成功不等于系统DNS/CA/Chrome就绪，管理员配置待完成，详见docs/development/silvortex-lan-handoff.md。LeseLang统一21项类型目录，隔离草稿与原生桥各18项；Linux单任务后台队列、共享撤销凭据、350ms绝对期限和IBus J同连接回执拒绝重复JSON字段及过量续写。面板新增独立RAM本地操作助手，仅准备单项提案，由非焦点候选面板单次授权；不抢用自己的已知输入上下文、不重试，旧A/E队列互斥，断线边界不被邮箱合并吞掉。助手明确模型未连接，未开放模型规划、CLI原生脚本、系统提交或电脑控制。原生协议使用私有DBus/IBus Factory engine，助手窗口使用私有Xvfb与合成事件/帧，不代表日常应用或真实模型验收；范围见docs/development/leselang-integration.md。旧评分、历史evidence与发布回执保持，专项测试不替代完整项目或发布验收。不读取个人凭据、不改日常输入法服务/系统配置、不提交推送或恢复定时任务。"
+    "source_sha256": "2fe39c7947bacf6244eb71c67942eb2cf2ff8c4042d268e8f1577d7db74f0483",
+    "note": "2026-12-03 working tree on 0.10.8/build58 at 6877427. LeseLang has 28 typed operations, with 25 each for isolated drafts and the native bridge. Four appended candidate text/metadata reads require the current revision without mutating it; previous declarations retain their signatures and order. These are revision fences, not frozen multi-call snapshots. Candidate metadata reads and seven additional assistant commands retain explicit presented grants. Isolated tasks accept bounded named strings separately from source, draft and grants through worker-v4; run and RunOptions remain compatible. Native ownership barriers, the single-flight queue, 350 ms deadline and IBus J receipts are unchanged. No native language switching, CLI native scripts, new assistant commands, model planning, automatic commits or computer control are added. The registered Silvortex preview remains separate from production cloud GUI/IBus wiring or real-login/model acceptance. See the English integration guide and dated development records. Historical evidence, maturity scores and publication receipts are retained; selected checks do not replace whole-project or release acceptance. No personal credentials, everyday services/system configuration, commits/pushes or recurring tasks are changed."
   },
   "architectures": [
     {
@@ -1480,7 +1480,7 @@
       "id": "leselang",
       "a": "A06",
       "title": "LeseLang离线标量宿主",
-      "scope": "Linux显式worker v4与独立内存草稿18操作；统一目录21项，原生桥18项经后台队列与IBus J同连接回执；本地助手准备单项提案、非焦点候选面板单次授权；未接CLI原生脚本/模型规划/云账号控制，旧评分保持历史范围",
+      "scope": "Linux explicit worker-v4 isolated drafts: 25 operations and bounded named string task inputs; shared catalog: 28; native bridge: 25. Four appended read-only candidate operations check the current revision without advancing it or freezing a snapshot. Task data stays separate from source and grants through compatible run_with_arguments and explicit CLI literal/file inputs. Indexed metadata and existing assistant read commands retain presented single-use grants. Native edits retain the background queue and same-connection IBus J receipt. No CLI native scripts, model planning or cloud account control; maturity scores retain their historical scope.",
       "paths": [
         "src/ime.rs",
         "src/platform/mod.rs",
@@ -1513,7 +1513,9 @@
         "src/lib.rs",
         "examples/leselang/preview.lese",
         "examples/leselang/compose.lese",
-        "examples/leselang/controls.lese"
+        "examples/leselang/controls.lese",
+        "examples/leselang/task-inputs.lese",
+        "examples/leselang/candidate-observation.lese"
       ],
       "tests": [
         "src/leselang/tests.rs",
@@ -4955,6 +4957,54 @@
       ],
       "scope": "官方LeseLang标量协议consumer的构建/使用/测试入口；不是已交付安装包或真实面板/IBus/模型验收。",
       "note": "固定上游1122a926b1aa80973dc526dc17180d39ff1fa577；官方worker v4/lese.operations/transport1，显式绝对worker和env_clear，不复制运行时或改变Serde/锁文件。七操作仅revision、读/替换草稿、读/选候选、读/切语言；read/edit/language三能力默认全关。每次随机scope与独立引擎、版本/序号/challenge/重复字段/标量及预算校验，成功需精确报告、两管线EOF和实际exit0；期限/错误终止专属进程组并reap，已reap不再signal。worker是可信本机代码而非OS沙箱，不授权外部提交/按键/文件/网络。源码测试与显式真实evaluator脚本分别维护，不把fake-worker覆盖冒充编译器/真实输入验收；不声明性能提升、个人安装或跨平台运行。"
+    },
+    {
+      "id": "E-leselang-candidate-metadata",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/leselang-candidate-metadata.md",
+        "src/leselang/registry.rs",
+        "src/leselang/tests.rs",
+        "src/leselang/native.rs",
+        "src/leselang/native_session_tests.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/assistant_test.rs",
+        "src/bin/panel/assistant_native_test.rs",
+        "scripts/test-leselang-integration.py"
+      ],
+      "scope": "2026-12-03 indexed candidate kind/source/weight reads and seven deterministic assistant read commands; focused development checks, not whole-project or release acceptance.",
+      "note": "Original eighteen declarations per target retain frozen types/order. Reads require explicit suzaku.read, use canonical zero-based indices, preserve metadata without label inference, and do not edit or send native IPC. Assistant indices are one-based and still need a presented single-use grant. The dated record distinguishes RED failures, complete selected-target regression and pinned official-worker interoperability. In-memory native frames, private synthetic GUI events and controlled fixtures do not establish personal input, real-model, cloud or installed-package acceptance. Existing maturity scores and the original isolated delivery contract remain unchanged."
+    },
+    {
+      "id": "E-leselang-task-inputs",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/leselang-consumer-feedback.md",
+        "examples/leselang/task-inputs.lese",
+        "src/leselang.rs",
+        "src/leselang/tests.rs",
+        "src/bin/suzaku_tool/leselang.rs",
+        "tests/leselang_worker.rs",
+        "scripts/test-leselang-integration.py"
+      ],
+      "scope": "2026-12-03 reusable isolated tasks with worker-v4 named string inputs and evidence-based LeseLang consumer feedback; no new operation or native script attachment.",
+      "note": "The compatible run_with_arguments API validates names, duplicates, eight-input/4096-byte/16-KiB budgets and NUL before worker lookup. CLI literal/file data, source, initial draft and grants remain separate; files use the existing bounded UTF-8 regular-file reader. The same script exercises English, Chinese and Japanese append tasks through the pinned official evaluator. The dated record keeps RED, selected-target and real-worker results separate, and distinguishes existing embedding capabilities from stdio limitations and future requests. No upstream code, dependency pins, permissions or maturity scores are changed; no new personal input, GUI, real-model, installation or release acceptance is claimed."
+    },
+    {
+      "id": "E-leselang-revision-fenced-reads",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/leselang-revision-fenced-reads.md",
+        "examples/leselang/candidate-observation.lese",
+        "src/leselang.rs",
+        "src/leselang/registry.rs",
+        "src/leselang/tests.rs",
+        "src/leselang/native.rs",
+        "src/leselang/native_session_tests.rs",
+        "scripts/test-leselang-integration.py"
+      ],
+      "scope": "2026-12-03 four appended read-only candidate revision fences for isolated/native owners; selected development checks, not frozen snapshots or native CLI execution.",
+      "note": "The original twenty-one declarations per target retain frozen hashes, types and order. list_at/kind_at/source_at/weight_at require explicit Read authority and canonical current revisions but do not mutate, exhaust the revision, start predictions or send edit IPC. Native focus/privacy/context, pending and same-revision metadata-change barriers remain authoritative; owners must discard a failed aggregate. The dated record retains RED and separate complete selected-target, official-worker and GPU-free checks. Existing assistant commands, worker-v4 fields, dependencies, historical evidence and maturity vectors/limits remain unchanged. This does not establish new GUI, personal IBus, real-model, cloud, installation or release acceptance."
     }
   ],
   "cells": [
@@ -6805,7 +6855,10 @@
         1
       ],
       "evidence": [
-        "E-leselang-offline"
+        "E-leselang-offline",
+        "E-leselang-candidate-metadata",
+        "E-leselang-task-inputs",
+        "E-leselang-revision-fenced-reads"
       ],
       "limit": "仅显式可信Linux evaluator与独立草稿，依赖外部固定版本worker；不接真实面板/IBus/账号/模型，不开放系统提交，Fuel不抢占原生回调。"
     }

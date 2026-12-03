@@ -55,6 +55,24 @@ EXTENDED_OPERATIONS = [
     {"name": "suzaku.composition.mode", "parameters": {}, "result": "string", "capability": READ},
     {"name": "suzaku.prediction.status", "parameters": {}, "result": "string", "capability": READ},
 ]
+METADATA_OPERATIONS = [
+    {"name": "suzaku.candidates.kind", "parameters": {"index": "integer"},
+     "result": "string", "capability": READ},
+    {"name": "suzaku.candidates.source", "parameters": {"index": "integer"},
+     "result": "string", "capability": READ},
+    {"name": "suzaku.candidates.weight", "parameters": {"index": "integer"},
+     "result": "integer", "capability": READ},
+]
+OBSERVATION_OPERATIONS = [
+    {"name": "suzaku.candidates.list_at", "parameters": {"revision": "integer"},
+     "result": "string_list", "capability": READ},
+    {"name": "suzaku.candidates.kind_at", "parameters": {"index": "integer", "revision": "integer"},
+     "result": "string", "capability": READ},
+    {"name": "suzaku.candidates.source_at", "parameters": {"index": "integer", "revision": "integer"},
+     "result": "string", "capability": READ},
+    {"name": "suzaku.candidates.weight_at", "parameters": {"index": "integer", "revision": "integer"},
+     "result": "integer", "capability": READ},
+]
 TOOL = None
 WORKER = None
 
@@ -169,19 +187,59 @@ class LeselangIntegrationTests(unittest.TestCase):
         self.assertTrue(result.get("type") == result_type, "unexpected scalar type")
         self.assertTrue(result.get("value") == expected, "unexpected scalar result")
 
-    def test_00_describe_preserves_legacy_seven_and_discovers_eighteen_without_commit(self):
+    def test_00_describe_preserves_legacy_eighteen_and_discovers_twenty_one_without_commit(self):
         process = self.invoke(["describe"])
         self.assertTrue(process.returncode == 0 and not process.stderr, "discovery failed")
         catalog = self.object_json(process.stdout)
         self.assertTrue(catalog.get("schema_version") == 1, "unexpected catalog schema")
         self.assertTrue(catalog.get("profile") == "lese.operations", "unexpected catalog profile")
         operations = catalog.get("operations", [])
-        self.assertTrue(len(operations) == 18, "expected exactly eighteen local operations")
+        self.assertTrue(len(operations) == 25, "expected exactly twenty-five local operations")
         self.assertEqual(operations[:7], LEGACY_OPERATIONS, "original declarations changed")
+        self.assertEqual(operations[:18], [*LEGACY_OPERATIONS, *EXTENDED_OPERATIONS],
+                         "original eighteen declarations changed")
+        self.assertEqual(operations[:21], [
+            *LEGACY_OPERATIONS, *EXTENDED_OPERATIONS, *METADATA_OPERATIONS,
+        ], "original twenty-one local declarations changed")
+        self.assertEqual(operations[21:], OBSERVATION_OPERATIONS,
+                         "fenced reads were not appended after the existing declarations")
         declarations = {item.get("name"): item for item in operations}
-        expected = {item["name"]: item for item in (*LEGACY_OPERATIONS, *EXTENDED_OPERATIONS)}
+        expected = {item["name"]: item for item in (
+            *LEGACY_OPERATIONS, *EXTENDED_OPERATIONS, *METADATA_OPERATIONS, *OBSERVATION_OPERATIONS,
+        )}
         self.assertEqual(declarations, expected, "operation signatures or grants differ")
         self.assertTrue(all("commit" not in name for name in declarations), "commit was exposed")
+        native_process = self.invoke(["describe", "--target", "native"])
+        self.assertEqual(native_process.returncode, 0, "native discovery failed")
+        self.assertEqual(native_process.stderr, b"", "native discovery emitted diagnostics")
+        native = self.object_json(native_process.stdout).get("operations", [])
+        native_original = [
+            *LEGACY_OPERATIONS[:6], *EXTENDED_OPERATIONS[:8], EXTENDED_OPERATIONS[9],
+            {"name": "suzaku.candidates.adopt", "parameters": {"index": "integer", "revision": "integer"},
+             "result": "integer", "capability": EDIT},
+            {"name": "suzaku.draft.backspace", "parameters": {"revision": "integer"},
+             "result": "integer", "capability": EDIT},
+            {"name": "suzaku.composition.continue", "parameters": {"revision": "integer"},
+             "result": "integer", "capability": EDIT},
+            *METADATA_OPERATIONS,
+        ]
+        self.assertEqual(len(native), 25, "expected exactly twenty-five native operations")
+        self.assertEqual(native[:21], native_original, "original native declarations changed")
+        self.assertEqual(native[21:], OBSERVATION_OPERATIONS, "native fenced reads were not appended")
+        coverage_process = self.invoke(["coverage"])
+        self.assertEqual(coverage_process.returncode, 0, "coverage discovery failed")
+        self.assertEqual(coverage_process.stderr, b"", "coverage discovery emitted diagnostics")
+        coverage = self.object_json(coverage_process.stdout)
+        self.assertEqual(len(coverage.get("operations", [])), 28, "expected twenty-eight shared operations")
+        for target in ("local", "native"):
+            self.assertEqual(coverage["targets"][target]["operation_count"], 25)
+        support = {operation["name"]: operation for operation in coverage["operations"]}
+        published = {operation["name"]: operation for operation in (*operations, *native)}
+        self.assertEqual(set(support), set(published), "coverage and executable catalogs differ")
+        for name, operation in published.items():
+            self.assertIs(support[name]["requires_revision"],
+                          operation["parameters"].get("revision") == "integer",
+                          f"incorrect revision requirement for {name}")
 
     def test_pure_integer_program_needs_no_capability(self):
         report = self.success(self.execute("fn main() = 42"), effects=0, revision=0)
@@ -217,6 +275,147 @@ class LeselangIntegrationTests(unittest.TestCase):
                 self.assertTrue(report.get("language") == language, "wrong language")
                 self.assertTrue(expected in report.get("candidates", []), "missing builtin candidate")
                 self.result(report, "string_list", report["candidates"])
+
+    def test_metadata_declarations_have_exact_indexed_types_and_read_authority(self):
+        process = self.invoke(["describe"])
+        self.assertEqual(process.returncode, 0, "discovery failed")
+        self.assertEqual(process.stderr, b"", "discovery emitted diagnostics")
+        operations = self.object_json(process.stdout).get("operations", [])
+        names = {operation["name"] for operation in METADATA_OPERATIONS}
+        actual = [operation for operation in operations if operation.get("name") in names]
+        self.assertEqual(len(actual), 3, "metadata declarations are missing or duplicated")
+        self.assertEqual(actual, METADATA_OPERATIONS,
+                         "metadata signatures, order or authority differ")
+        self.assertTrue(all(set(operation) == {"name", "parameters", "result", "capability"}
+                            for operation in actual), "metadata declaration has extra fields")
+
+    def test_metadata_three_languages_return_owner_types_not_invented_classifications(self):
+        # The isolated owner does not enable the IBus mixed pool. English and
+        # Japanese providers currently leave these legacy candidates untyped;
+        # do not manufacture a UI classification or rescale their raw scores.
+        for language, text, candidate, kind in (
+            ("en", "hel", "hello", "unknown"),
+            ("zh-Hans", "nihao", "你好", "word"),
+            ("ja", "nihongo", "日本語", "unknown"),
+        ):
+            preview = self.success(self.execute(
+                "fn main() = suzaku.candidates.list()",
+                text=text, language=language, grants=(READ,),
+            ), effects=1, revision=0)
+            index = preview["candidates"].index(candidate)
+            for operation, result_type, expected in (
+                ("kind", "string", kind),
+                ("source", "string", "local"),
+                ("weight", "integer", "2"),
+            ):
+                with self.subTest(language=language, operation=operation):
+                    report = self.success(self.execute(
+                        f"fn main() = suzaku.candidates.{operation}(index: {index})",
+                        text=text, language=language, grants=(READ,),
+                    ), effects=1, revision=0)
+                    self.assertEqual(report["candidates"], preview["candidates"])
+                    self.assertEqual(report["draft"], preview["draft"])
+                    self.assertEqual(report["seed"], text)
+                    self.assertEqual(report["selected_index"], preview["selected_index"])
+                    self.result(report, result_type, expected)
+
+    def test_metadata_read_sequence_does_not_advance_revision_or_selection(self):
+        report = self.success(self.execute('''fn main() = bind(
+            kind: suzaku.candidates.kind(index: 0),
+            body: bind(
+                source: suzaku.candidates.source(index: 0),
+                body: bind(
+                    weight: suzaku.candidates.weight(index: 0),
+                    body: suzaku.revision()
+                )
+            )
+        )''', text="hel", grants=(READ,)), effects=4, revision=0)
+        self.assertEqual(report["seed"], "hel")
+        self.assertEqual(report["draft"], "hel")
+        self.assertEqual(report["selected_index"], 0)
+        self.result(report, "integer", "0")
+
+    def test_metadata_invalid_indexes_and_extra_revision_publish_no_partial_result(self):
+        preview = self.success(self.execute(
+            "fn main() = suzaku.candidates.list()", text="hel", grants=(READ,),
+        ), effects=1, revision=0)
+        for operation in METADATA_OPERATIONS:
+            name = operation["name"]
+            for index in (len(preview["candidates"]), 999999):
+                with self.subTest(operation=name, index=index):
+                    self.rejected(self.execute(f'''fn main() = bind(
+                        listed: suzaku.candidates.list(),
+                        body: {name}(index: {index})
+                    )''', text="hel", grants=(READ,)), code="invalid_candidate_index")
+            with self.subTest(operation=name, index="negative"):
+                self.rejected(self.execute(
+                    f"fn main() = {name}(index: -1)", text="hel", grants=(READ,),
+                ))
+            with self.subTest(operation=name, arguments="extra revision"):
+                self.rejected(self.execute(
+                    f"fn main() = {name}(index: 0, revision: 0)",
+                    text="hel", grants=(READ,),
+                ), code="leselang_worker_rejected")
+            with self.subTest(operation=name, candidates="empty"):
+                self.rejected(self.execute(
+                    f"fn main() = {name}(index: 0)", grants=(READ,),
+                ), code="invalid_candidate_index")
+
+    def test_metadata_requires_read_even_in_cold_or_preceded_by_edit_branches(self):
+        marker = "SYNTHETIC_METADATA_NO_PARTIAL_RESULT"
+        for operation in METADATA_OPERATIONS:
+            name = operation["name"]
+            result_type = operation["result"]
+            fallback = '"METADATA_NOT_EXECUTED"' if result_type == "string" else "42"
+            cold = f'''fn main() = choose(
+                when: false, then: {name}(index: 0), otherwise: {fallback}
+            )'''
+            for source in (
+                f"fn main() = {name}(index: 0)",
+                f'''fn main() = bind(
+                    edited: suzaku.draft.replace(text: "{marker}", revision: 0),
+                    body: {name}(index: 0)
+                )''',
+                cold,
+            ):
+                with self.subTest(operation=name, source=source):
+                    self.rejected(self.execute(source, text="hel", grants=(EDIT,)),
+                                  code="leselang_worker_rejected", markers=(marker,))
+            report = self.success(self.execute(cold, text="hel", grants=(READ,)),
+                                  effects=0, revision=0)
+            self.result(report, result_type,
+                        "METADATA_NOT_EXECUTED" if result_type == "string" else "42")
+
+    def test_metadata_stays_index_aligned_after_selection_without_regenerating_candidates(self):
+        for language, text, candidate, kind in (
+            ("en", "hel", "hello", "unknown"),
+            ("zh-Hans", "nihao", "你好", "word"),
+            ("ja", "nihongo", "日本語", "unknown"),
+        ):
+            preview = self.success(self.execute(
+                "fn main() = suzaku.candidates.list()",
+                text=text, language=language, grants=(READ,),
+            ), effects=1, revision=0)
+            index = preview["candidates"].index(candidate)
+            for operation, result_type, expected in (
+                ("kind", "string", kind),
+                ("source", "string", "local"),
+                ("weight", "integer", "2"),
+            ):
+                with self.subTest(language=language, operation=operation):
+                    report = self.success(self.execute(f'''fn main() = bind(
+                        before: suzaku.candidates.{operation}(index: {index}),
+                        body: bind(
+                            chosen: suzaku.candidates.select(index: {index}, revision: 0),
+                            body: suzaku.candidates.{operation}(index: {index})
+                        )
+                    )''', text=text, language=language, grants=(READ, EDIT)),
+                        effects=3, revision=1)
+                    self.assertEqual(report["candidates"], preview["candidates"])
+                    self.assertEqual(report["seed"], text)
+                    self.assertEqual(report["draft"], candidate)
+                    self.assertEqual(report["selected_index"], index)
+                    self.result(report, result_type, expected)
 
     def test_selection_edits_only_the_isolated_draft(self):
         preview = self.success(self.execute(
@@ -504,6 +703,313 @@ class LeselangIntegrationTests(unittest.TestCase):
             link.symlink_to(source)
             self.rejected(self.invoke(["run", str(link), "--worker", str(WORKER)]))
 
+    def test_task_arguments_reuse_one_append_program_in_three_languages(self):
+        example = (Path(__file__).resolve().parent.parent / "examples" / "leselang"
+                   / "task-inputs.lese")
+        source = example.read_text(encoding="utf-8")
+        for language, initial, fragment, expected, candidate in (
+            ("en", "hel", "lo", "hello", "hello"),
+            ("zh-Hans", "ni", "hao", "nihao", "你好"),
+            ("ja", "nihon", "go", "nihongo", "日本語"),
+        ):
+            with self.subTest(language=language):
+                report = self.success(self.execute(
+                    source, text=initial, language=language, grants=(READ, EDIT),
+                    extra=("--arg", f"fragment={fragment}"),
+                ), effects=3, revision=1)
+                self.assertEqual(report["language"], language)
+                self.assertEqual(report["seed"], expected)
+                self.assertIn(candidate, report["candidates"])
+                self.result(report, "string", expected)
+
+    def test_task_string_arguments_and_files_are_literal_data_without_grants(self):
+        source = "fn main(input: string) = input"
+        for index, value in enumerate((
+            "", "a=b=c", "--help", "--allow=suzaku.edit", "こんにちは😀",
+            'fn main() = suzaku.draft.replace(text: "SYNTHETIC_NOT_EXECUTED", revision: 0)',
+            "first line\nsecond line\r\nlast line\tend",
+        )):
+            path = self.root / f"task-input-{index}.txt"
+            path.write_bytes(value.encode("utf-8"))
+            for option, argument in (
+                ("--arg", f"input={value}"),
+                ("--arg-file", f"input={path}"),
+            ):
+                with self.subTest(case=index, option=option):
+                    report = self.success(self.execute(
+                        source, text="hel", extra=(option, argument),
+                    ), effects=0, revision=0)
+                    self.assertEqual(report["seed"], "hel")
+                    self.assertEqual(report["draft"], "hel")
+                    self.result(report, "string", value)
+
+    def test_task_argument_count_and_utf8_byte_limits_include_exact_boundaries(self):
+        # 1,366 Unicode scalars occupy exactly 4,096 UTF-8 bytes.
+        bounded = "界" * 1365 + "a"
+        self.assertEqual(len(bounded.encode("utf-8")), 4096)
+        report = self.success(self.execute(
+            "fn main(input: string) = input", extra=("--arg", f"input={bounded}"),
+        ), effects=0, revision=0)
+        self.result(report, "string", bounded)
+        names = [f"input{index}" for index in range(8)]
+        source = "fn main(" + ", ".join(f"{name}: string" for name in names) + ") = input7"
+        values = ["x" * 2048 for _ in names]
+        self.assertEqual(sum(len(value.encode("utf-8")) for value in values), 16 * 1024)
+        arguments = tuple(argument for name, value in zip(names, values)
+                          for argument in ("--arg", f"{name}={value}"))
+        report = self.success(self.execute(source, extra=arguments), effects=0, revision=0)
+        self.result(report, "string", values[-1])
+        for case, invalid_source, invalid_arguments in (
+            ("one_value_over", "fn main(input: string) = input",
+             ("--arg", f"input={bounded}a")),
+            ("ninth_argument", "fn main(" + ", ".join(
+                f"input{index}: string" for index in range(9)) + ") = input8",
+             tuple(argument for index in range(9)
+                   for argument in ("--arg", f"input{index}=x"))),
+            ("total_over", source, tuple(argument for index, name in enumerate(names)
+                                        for argument in ("--arg", f"{name}=" + "x" * (
+                                            2049 if index == 0 else 2048)))),
+        ):
+            with self.subTest(case=case):
+                self.rejected(self.execute(invalid_source, extra=invalid_arguments))
+
+    def test_task_argument_admission_rejects_names_duplicates_and_invalid_files(self):
+        source = "fn main(input: string) = input"
+        marker = "SYNTHETIC_INVALID_TASK_INPUT"
+        argument_file = self.root / "input.txt"
+        argument_file.write_text(marker, encoding="utf-8")
+        for arguments in (
+            ("--arg", f"input={marker}", "--arg", "input=other"),
+            ("--arg", f"input={marker}", "--arg-file", f"input={argument_file}"),
+            ("--arg-file", f"input={argument_file}", "--arg", f"input={marker}"),
+            ("--arg", marker),
+            *(("--arg", f"{name}={marker}") for name in (
+                "", "9input", "task.input", "body", "_lese_input", "a" * 65,
+            )),
+        ):
+            with self.subTest(options=arguments[::2]):
+                self.rejected(self.execute(source, extra=arguments), markers=(marker,))
+        for payload in (marker.encode("utf-8") + b"\0", b"\xff\xfe" + marker.encode("utf-8")):
+            argument_file.write_bytes(payload)
+            self.rejected(self.execute(
+                source, extra=("--arg-file", f"input={argument_file}"),
+            ), markers=(marker,))
+
+    def test_task_parameter_binding_failures_never_publish_a_partial_result(self):
+        marker = "SYNTHETIC_TASK_BINDING_NO_PARTIAL_RESULT"
+        source = f'''fn main(input: string) = bind(
+            edited: suzaku.draft.replace(text: "{marker}", revision: 0),
+            body: input
+        )'''
+        for case, invalid_source, arguments in (
+            ("missing", source, ()),
+            ("unknown", source, ("--arg", "input=hello", "--arg", "other=value")),
+            ("wrong_type", source.replace("input: string", "input: integer"),
+             ("--arg", "input=42")),
+        ):
+            with self.subTest(case=case):
+                self.rejected(self.execute(
+                    invalid_source, grants=(EDIT,), extra=arguments,
+                ), code="leselang_worker_rejected", markers=(marker,))
+        # The same admitted source and argument can perform its authorized edit.
+        report = self.success(self.execute(
+            source, grants=(EDIT,), extra=("--arg", "input=hello"),
+        ), effects=1, revision=1)
+        self.assertEqual(report["seed"], marker)
+        self.result(report, "string", "hello")
+
+    def test_task_arguments_cannot_grant_edits_in_direct_or_cold_branches(self):
+        marker = "SYNTHETIC_TASK_INPUT_WITHOUT_EDIT_GRANT"
+        direct = "fn main(input: string) = suzaku.draft.append(text: input, revision: 0)"
+        cold = '''fn main(input: string) = choose(
+            when: false,
+            then: suzaku.draft.append(text: input, revision: 0),
+            otherwise: 42
+        )'''
+        for source in (direct, cold):
+            with self.subTest(cold=source == cold):
+                self.rejected(self.execute(
+                    source, text="hel", grants=(READ,), extra=("--arg", f"input={marker}"),
+                ), code="leselang_worker_rejected", markers=(marker,))
+        report = self.success(self.execute(
+            cold, text="hel", grants=(EDIT,), extra=("--arg", f"input={marker}"),
+        ), effects=0, revision=0)
+        self.assertEqual(report["seed"], "hel")
+        self.result(report, "integer", "42")
+
+    def test_observation_declarations_append_exact_revision_fenced_read_types(self):
+        for target in ("local", "native"):
+            with self.subTest(target=target):
+                process = self.invoke(["describe", "--target", target])
+                self.assertEqual(process.returncode, 0, "target discovery failed")
+                self.assertEqual(process.stderr, b"", "target discovery emitted diagnostics")
+                operations = self.object_json(process.stdout).get("operations", [])
+                self.assertEqual(len(operations), 25, "expected twenty-five target operations")
+                self.assertEqual(operations[18:21], METADATA_OPERATIONS,
+                                 "existing metadata declarations moved or changed")
+                self.assertEqual(operations[21:], OBSERVATION_OPERATIONS,
+                                 "fenced read signatures, order or authority differ")
+                self.assertTrue(all(set(operation) == {
+                    "name", "parameters", "result", "capability",
+                } for operation in operations), "worker declaration has extra fields")
+
+    def test_observation_three_languages_match_legacy_reads_at_one_revision(self):
+        for language, text, candidate in (
+            ("en", "hel", "hello"),
+            ("zh-Hans", "nihao", "你好"),
+            ("ja", "nihongo", "日本語"),
+        ):
+            preview = self.success(self.execute(
+                "fn main() = suzaku.candidates.list()",
+                text=text, language=language, grants=(READ,),
+            ), effects=1, revision=0)
+            index = preview["candidates"].index(candidate)
+            for operation, binding in zip(OBSERVATION_OPERATIONS, ("listed", "kind", "source", "weight")):
+                with self.subTest(language=language, operation=operation["name"]):
+                    legacy = operation["name"].removesuffix("_at")
+                    arguments = "" if binding == "listed" else f"index: {index}"
+                    expected = self.success(self.execute(
+                        f"fn main() = {legacy}({arguments})",
+                        text=text, language=language, grants=(READ,),
+                    ), effects=1, revision=0)["evaluator"]["result"]["value"]
+                    source = f'''fn main() = bind(before: suzaku.revision(), body:
+                        bind(listed: suzaku.candidates.list_at(revision: before), body:
+                            bind(kind: suzaku.candidates.kind_at(index: {index}, revision: before), body:
+                                bind(source: suzaku.candidates.source_at(index: {index}, revision: before), body:
+                                    bind(weight: suzaku.candidates.weight_at(index: {index}, revision: before), body:
+                                        {binding})))))'''
+                    report = self.success(self.execute(
+                        source, text=text, language=language, grants=(READ,),
+                    ), effects=5, revision=0)
+                    for field in ("language", "seed", "draft", "selected_index", "candidates"):
+                        self.assertEqual(report[field], preview[field], f"read changed {field}")
+                    self.result(report, operation["result"], expected)
+
+    def test_observation_old_revision_rejects_after_edit_and_fresh_reply_succeeds(self):
+        marker = "SYNTHETIC_FENCED_READ_NO_PARTIAL_RESULT"
+        for operation in OBSERVATION_OPERATIONS:
+            name = operation["name"]
+            index = "index: 0, " if "index" in operation["parameters"] else ""
+            for revision in ("before", "99"):
+                with self.subTest(operation=name, stale=revision):
+                    self.rejected(self.execute(f'''fn main() = bind(
+                        before: suzaku.revision(), body: bind(
+                            edited: suzaku.draft.replace(text: "{marker}", revision: before),
+                            body: {name}({index}revision: {revision})
+                        )
+                    )''', text="hel", grants=(READ, EDIT)),
+                        code="stale_revision", markers=(marker,))
+            legacy = name.removesuffix("_at")
+            arguments = "index: 0" if index else ""
+            expected = self.success(self.execute(
+                f"fn main() = {legacy}({arguments})", text="hello", grants=(READ,),
+            ), effects=1, revision=0)["evaluator"]["result"]["value"]
+            report = self.success(self.execute(f'''fn main() = bind(
+                before: suzaku.revision(), body: bind(
+                    edited: suzaku.draft.replace(text: "hello", revision: before),
+                    body: {name}({index}revision: edited)
+                )
+            )''', text="hel", grants=(READ, EDIT)), effects=3, revision=1)
+            self.assertEqual(report["seed"], "hello")
+            self.assertEqual(report["selected_index"], 0)
+            self.result(report, operation["result"], expected)
+
+    def test_observation_rejects_invalid_revision_fields_and_candidate_indexes(self):
+        for operation in OBSERVATION_OPERATIONS:
+            name = operation["name"]
+            index = "index: 0, " if "index" in operation["parameters"] else ""
+            for arguments in (
+                "", f'{index}revision: "00"', f'{index}revision: "0"',
+                f"{index}revision: 0, unexpected: 0",
+            ):
+                with self.subTest(operation=name, arguments=arguments):
+                    self.rejected(self.execute(
+                        f"fn main() = {name}({arguments})", text="hel", grants=(READ,),
+                    ), code="leselang_worker_rejected")
+            # Legal integer expressions are canonicalized by the official
+            # worker. Negative and over-u64 values still must not cross the
+            # host's canonical nonnegative integer boundary.
+            for revision in ("-1", "18446744073709551616"):
+                with self.subTest(operation=name, revision=revision):
+                    self.rejected(self.execute(
+                        f"fn main() = {name}({index}revision: {revision})",
+                        text="hel", grants=(READ,),
+                    ))
+            with self.subTest(operation=name, revision="future"):
+                self.rejected(self.execute(
+                    f"fn main() = {name}({index}revision: 1)", text="hel", grants=(READ,),
+                ), code="stale_revision")
+            if not index:
+                report = self.success(self.execute(
+                    f"fn main() = {name}(revision: 0)", grants=(READ,),
+                ), effects=1, revision=0)
+                self.result(report, "string_list", [])
+                continue
+            preview = self.success(self.execute(
+                "fn main() = suzaku.candidates.list()", text="hel", grants=(READ,),
+            ), effects=1, revision=0)
+            for candidate_index in (len(preview["candidates"]), 999999):
+                with self.subTest(operation=name, index=candidate_index):
+                    self.rejected(self.execute(
+                        f"fn main() = {name}(index: {candidate_index}, revision: 0)",
+                        text="hel", grants=(READ,),
+                    ), code="invalid_candidate_index")
+            for candidate_index in ('"00"', "-1", "18446744073709551616"):
+                with self.subTest(operation=name, index=candidate_index):
+                    self.rejected(self.execute(
+                        f"fn main() = {name}(index: {candidate_index}, revision: 0)",
+                        text="hel", grants=(READ,),
+                    ))
+            with self.subTest(operation=name, candidates="empty"):
+                self.rejected(self.execute(
+                    f"fn main() = {name}(index: 0, revision: 0)", grants=(READ,),
+                ), code="invalid_candidate_index")
+            with self.subTest(operation=name, stale="checked before index"):
+                self.rejected(self.execute(
+                    f"fn main() = {name}(index: 999999, revision: 1)",
+                    text="hel", grants=(READ,),
+                ), code="stale_revision")
+
+    def test_observation_requires_read_in_direct_edited_and_cold_branches(self):
+        marker = "SYNTHETIC_FENCED_READ_WITHOUT_GRANT"
+        for operation in OBSERVATION_OPERATIONS:
+            name = operation["name"]
+            index = "index: 0, " if "index" in operation["parameters"] else ""
+            cold = f'''fn main() = choose(
+                when: false,
+                then: bind(observed: {name}({index}revision: 99), body: 42),
+                otherwise: 42
+            )'''
+            for source in (
+                f"fn main() = {name}({index}revision: 0)",
+                f'''fn main() = bind(
+                    edited: suzaku.draft.replace(text: "{marker}", revision: 0),
+                    body: {name}({index}revision: edited)
+                )''',
+                cold,
+            ):
+                with self.subTest(operation=name, cold=source == cold):
+                    self.rejected(self.execute(source, text="hel", grants=(EDIT,)),
+                                  code="leselang_worker_rejected", markers=(marker,))
+            report = self.success(self.execute(cold, text="hel", grants=(READ,)),
+                                  effects=0, revision=0)
+            self.assertEqual(report["seed"], "hel")
+            self.assertEqual(report["selected_index"], 0)
+            self.result(report, "integer", "42")
+
+    def test_observation_example_reads_one_revision_without_editing(self):
+        example = (Path(__file__).resolve().parent.parent / "examples" / "leselang"
+                   / "candidate-observation.lese")
+        source = example.read_text(encoding="utf-8")
+        for language, text in (("en", "hel"), ("zh-Hans", "nihao"), ("ja", "nihongo")):
+            with self.subTest(language=language):
+                report = self.success(self.execute(
+                    source, text=text, language=language, grants=(READ,),
+                ), effects=5, revision=0)
+                self.assertEqual(report["seed"], text)
+                self.assertEqual(report["selected_index"], 0)
+                self.result(report, "string_list", report["candidates"])
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -516,7 +1022,7 @@ def main():
     TOOL, WORKER = arguments.tool, arguments.worker
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LeselangIntegrationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    return 0 if result.wasSuccessful() and result.testsRun == 26 else 1
+    return 0 if result.wasSuccessful() and result.testsRun == 44 else 1
 
 
 if __name__ == "__main__":

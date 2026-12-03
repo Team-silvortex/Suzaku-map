@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
-use suzaku_map::leselang::{RunOptions, run};
+use suzaku_map::leselang::{RunOptions, run, run_with_arguments};
 
 struct WorkerFixture(PathBuf);
 impl WorkerFixture {
@@ -153,4 +153,60 @@ fn evaluator_source_errors_and_stderr_never_leak_into_the_cli_error() {
         "print('sensitive fixture diagnostic',file=sys.stderr)\nemit(dict(agent_worker_version=4,kind='error',error='private fixture source'))",
     );
     assert_eq!(worker.execute(&[]).unwrap_err(), "leselang_worker_rejected");
+}
+
+#[test]
+fn named_task_arguments_reach_the_worker_as_data_not_source_or_authority() {
+    let source = "fn main(content: string, empty: string) = content";
+    let value = "你好 日本語\n\t--allow=suzaku.edit fn main() = 42\"\\=😀";
+    let worker = WorkerFixture::new(&format!(
+        "assert start['source']=={source:?}\nassert start['arguments']=={{'content':{value:?},'empty':''}}\nassert start['grants']==[]\nreport(0,dict(type='string',value=start['arguments']['content']))"
+    ));
+    let report = run_with_arguments(
+        &worker.0.join("worker"),
+        source,
+        RunOptions {
+            draft: "hel".into(),
+            ..RunOptions::default()
+        },
+        vec![
+            ("content".into(), value.into()),
+            ("empty".into(), String::new()),
+        ],
+    )
+    .unwrap();
+    assert_eq!(report["evaluator"]["result"]["value"], value);
+    assert_eq!(report["effects"], 0);
+    assert_eq!(report["revision"], "0");
+    assert_eq!(report["seed"], "hel");
+    assert!(report.get("arguments").is_none());
+}
+
+#[test]
+fn named_task_arguments_are_per_run_and_empty_arguments_keep_legacy_behavior() {
+    let worker = WorkerFixture::new(
+        "assert start['source']=='fn main(content: string) = content'\nassert start['grants']==[]\nreport(0,dict(type='string',value=start['arguments']['content']))",
+    );
+    for text in ["first", "second", ""] {
+        let report = run_with_arguments(
+            &worker.0.join("worker"),
+            "fn main(content: string) = content",
+            RunOptions::default(),
+            vec![("content".into(), text.into())],
+        )
+        .unwrap();
+        assert_eq!(report["evaluator"]["result"]["value"], text);
+        assert_eq!(report["effects"], 0);
+    }
+    let legacy = WorkerFixture::new("assert start['arguments']=={}\nreport()");
+    assert_eq!(
+        run_with_arguments(
+            &legacy.0.join("worker"),
+            "fn main() = 42",
+            RunOptions::default(),
+            vec![]
+        )
+        .unwrap()["evaluator"],
+        legacy.execute(&[]).unwrap()["evaluator"]
+    );
 }

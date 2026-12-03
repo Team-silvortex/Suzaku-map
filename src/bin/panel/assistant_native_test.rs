@@ -3,6 +3,7 @@
 use super::*;
 use crate::assistant_view::AssistantUiAction;
 use crate::assistant_window::AssistantRequest;
+use suzaku_map::ime::candidate_mix::{CandidateKind, CandidateSource};
 use suzaku_map::ime::companion::{NativeCandidate, NativeComposition};
 use suzaku_map::ime::gpu::{PanelLayoutMode, SettingsCategory};
 use suzaku_map::ui::UiLanguage;
@@ -341,11 +342,13 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
             candidates: vec![NativeCandidate {
                 text: "synthetic preview".into(),
                 label: "synthetic preview".into(),
-                ..Default::default()
+                kind: CandidateKind::Sentence,
+                source: CandidateSource::Model,
+                weight: 100,
             }],
         };
         panel.assistant_observe_native(Some(&synthetic_frame));
-        panel.native.frame = Some(synthetic_frame);
+        panel.native.frame = Some(synthetic_frame.clone());
         panel.assistant_control.prepare("/draft").unwrap();
         panel.window.set_visible(true);
         present(panel, PhysicalSize::new(900, 480));
@@ -397,13 +400,52 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
                 .is_none()
         );
         assert_main(&app, &before);
+        for (command, expected) in [
+            ("/revision", "41"),
+            ("/count", "1"),
+            ("/selected", "0"),
+            ("/mode", "composing"),
+            ("/kind 1", "sentence"),
+            ("/source 1", "model"),
+            ("/weight 1", "100"),
+        ] {
+            let panel = app.panel.as_mut().unwrap();
+            panel.assistant_control.prepare(command).unwrap();
+            present(panel, PhysicalSize::new(900, 480));
+            let point = authorization_point(panel);
+            click(&mut app, events, main_window, point);
+            let panel = app.panel.as_ref().unwrap();
+            assert_eq!(
+                panel.assistant_control.status,
+                Some("Operation confirmed"),
+                "{command}"
+            );
+            assert!(panel.assistant_control.plan_label().is_none(), "{command}");
+            assert_eq!(
+                panel.native.frame.as_ref(),
+                Some(&synthetic_frame),
+                "{command}"
+            );
+            assert_eq!(
+                app.assistant
+                    .as_ref()
+                    .unwrap()
+                    .assistant_view
+                    .as_ref()
+                    .unwrap()
+                    .test_last_message(),
+                Some(("Assistant", expected)),
+                "{command}: canonical read result must reach the assistant conversation"
+            );
+            assert_main(&app, &before);
+        }
         app.close_assistant();
         assert!(app.assistant.is_none());
         assert!(!app.panel.as_ref().unwrap().assistant_control.enabled);
         assert_main(&app, &before);
         self.completed = true;
         println!(
-            "PASS: private assistant surfaces isolate RAM composer, IME/AltGr/late commits, preparation, presented one-shot read authorization and close cancellation; no native subscription, J edit or model call"
+            "PASS: private assistant surfaces isolate RAM composer, IME/AltGr/late commits, preparation, eight presented one-shot reads including indexed metadata, and close cancellation; no native subscription, J edit or model call"
         );
         events.exit();
     }
