@@ -45,6 +45,14 @@ claim that the saved file was removed. Invalid, unsafe or externally changed
 files are not silently overwritten. Reload an external edit, or explicitly clear
 an invalid small JSON file; oversized or unsafe files require manual repair.
 
+If storage could not be located when the Assistant opened, repair the path or
+access problem and choose **Reload saved settings** to try again without
+restarting. Only Load retries unresolved storage; Save and Clear never silently
+load a file or establish permission to replace it. Once located, the worker keeps
+the same path and observed-file conflict checks, including after an I/O error.
+An unresolved or still-unsafe path continues to fail closed. See the
+[storage recovery record](history/2026-12/assistant-storage-recovery.md).
+
 Closing the Assistant clears its conversation and cancels pending work while
 retaining configuration. Opening it after a panel restart loads saved settings,
 but does not send a message. Conversation, drafts, replies and grants are never
@@ -69,6 +77,9 @@ native operations. IME preedit confirmation does not also send the message.
 A reply can include one proposed Suzaku operation. Review its operation name and
 literal arguments. Use **Previous page / Next page** or PageUp/PageDown to read
 long replies and proposal arguments in full. It is not executed by the model.
+Replies with unsupported operation shapes or candidate indices outside 0–31
+are rejected before entering accepted model history. A valid index still needs
+an available candidate in the current target; preparation is not authorization.
 Return to a public input
 field in the target application and use **Authorize once** in the native panel
 to grant that exact operation. Authority, target, revision checks and receipts
@@ -79,6 +90,12 @@ Slash commands remain local, even if preceded by whitespace (which the strict
 local parser rejects). The **Clear draft** quick action proposes clearing the
 input draft, not the assistant conversation. Close the assistant to discard its
 conversation. See [local commands and one-time grants](development/leselang-integration.md#panel-local-operation-assistant).
+
+Background settings loads and status updates preserve any active IME composition
+in the conversation draft. Confirming that composition does not also send the
+message: release Enter before pressing it again to send. A replaced or temporarily
+locked model-settings field still clears its own preedit. See the scoped
+[composition ownership checks](history/2026-12/assistant-composition-ownership.md).
 
 ## Waiting and failure
 

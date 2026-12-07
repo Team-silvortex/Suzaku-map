@@ -1,0 +1,249 @@
+//! Model-independent preparation of one application operation.
+//!
+//! Raw proposals retain their structural wire validation. Preparation additionally
+//! checks the assistant's static, presentable shapes before conversation acceptance.
+//! Neither stage grants authority, binds a target or observes application state.
+
+use super::{AssistantError, AssistantProposal};
+use crate::leselang::registry::{self, Capability, OperationId, OperationSpec, Target};
+use serde_json::Value;
+
+pub const MAX_PROPOSAL_TEXT_BYTES: usize = crate::leselang::MAX_DRAFT_BYTES;
+pub const MAX_PROPOSAL_TEXT_SCALARS: usize = 256;
+pub const MAX_PROPOSAL_CANDIDATES: u64 = crate::ime::companion::MAX_CANDIDATES as u64;
+
+fn eligible(spec: &OperationSpec) -> bool {
+    spec.available_for(Target::Native)
+        && matches!(spec.capability, Capability::Read | Capability::Edit)
+}
+
+fn preparable(spec: &OperationSpec) -> bool {
+    eligible(spec)
+        && matches!(
+            spec.parameters,
+            [] | [("revision", "integer")]
+                | [("text", "string"), ("revision", "integer")]
+                | [("index", "integer")]
+                | [("index", "integer"), ("revision", "integer")]
+        )
+}
+
+/// The provider's advertised proposals and the preparer's accepted shapes share
+/// one projection of the operation registry. Future shapes fail closed here.
+pub(crate) fn available_operations() -> impl Iterator<Item = &'static OperationSpec> {
+    registry::OPERATIONS.iter().filter(|spec| preparable(spec))
+}
+
+impl AssistantProposal {
+    /// Structural validation only, retaining canonical unsigned integer data.
+    /// Use `prepare` before accepting a proposal for this assistant's UI workflow.
+    pub fn validate(&self) -> Result<(), AssistantError> {
+        let invalid = AssistantError::InvalidProposal;
+        let spec = registry::find(&self.operation).ok_or(invalid)?;
+        if !eligible(spec) {
+            return Err(invalid);
+        }
+        let arguments = self.arguments.as_object().ok_or(invalid)?;
+        let parameters: Vec<_> = spec
+            .parameters
+            .iter()
+            .filter(|(name, _)| *name != "revision")
+            .collect();
+        if arguments.len() != parameters.len() {
+            return Err(invalid);
+        }
+        for (name, kind) in parameters {
+            let value = arguments.get(*name).ok_or(invalid)?;
+            match *kind {
+                "integer"
+                    if value.as_str().is_some_and(|text| {
+                        text.parse::<u64>()
+                            .is_ok_and(|number| number.to_string() == text)
+                    }) => {}
+                "string"
+                    if value.as_str().is_some_and(|text| {
+                        text.len() <= MAX_PROPOSAL_TEXT_BYTES
+                            && text.chars().count() <= MAX_PROPOSAL_TEXT_SCALARS
+                            && !text.chars().any(char::is_control)
+                    }) => {}
+                _ => return Err(invalid),
+            }
+        }
+        Ok(())
+    }
+
+    /// Prepare immutable data for later presentation, not permission to execute.
+    /// Index bounds reflect the native frame's capacity, not its live contents.
+    /// The owner still checks current availability, grants and revisions.
+    pub fn prepare(&self) -> Result<PreparedAssistantOperation, AssistantError> {
+        self.validate()?;
+        let spec = registry::find(&self.operation).ok_or(AssistantError::InvalidProposal)?;
+        if !preparable(spec) {
+            return Err(AssistantError::InvalidProposal);
+        }
+        if let Some(index) = self.arguments.get("index")
+            && index
+                .as_str()
+                .and_then(|text| text.parse::<u64>().ok())
+                .is_none_or(|index| index >= MAX_PROPOSAL_CANDIDATES)
+        {
+            return Err(AssistantError::InvalidProposal);
+        }
+        Ok(PreparedAssistantOperation {
+            operation: spec.id,
+            arguments: self.arguments.clone(),
+        })
+    }
+}
+
+/// No Debug/Serialize: literal arguments may be private. Construction is only
+/// through validated preparation; there is no grant, target or revision state.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PreparedAssistantOperation {
+    operation: OperationId,
+    arguments: Value,
+}
+
+impl PreparedAssistantOperation {
+    fn specification(&self) -> &'static OperationSpec {
+        registry::OPERATIONS
+            .iter()
+            .find(|spec| spec.id == self.operation)
+            .expect("prepared assistant operations are registered")
+    }
+
+    pub fn operation_id(&self) -> OperationId {
+        self.operation
+    }
+
+    pub fn operation(&self) -> &'static str {
+        self.specification().name
+    }
+
+    /// Capability requirement, never evidence that a caller possesses it.
+    pub fn capability(&self) -> &'static str {
+        self.specification().capability.as_str()
+    }
+
+    pub fn data_arguments(&self) -> Value {
+        self.arguments.clone()
+    }
+
+    /// Format arguments with the owner's fresh revision where required. This
+    /// helper does not verify that revision or bind the operation to any target.
+    pub fn arguments(&self, revision: u64) -> Value {
+        let mut arguments = self.data_arguments();
+        if self.specification().requires_revision() {
+            arguments
+                .as_object_mut()
+                .expect("prepared arguments are an object")
+                .insert("revision".into(), Value::String(revision.to_string()));
+        }
+        arguments
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn advertised_shapes_are_the_exact_current_native_read_edit_projection() {
+        let expected: Vec<_> = registry::OPERATIONS
+            .iter()
+            .filter(|spec| eligible(spec))
+            .collect();
+        let actual: Vec<_> = available_operations().collect();
+        assert_eq!(actual.len(), 25);
+        assert_eq!(
+            actual.iter().map(|spec| spec.id).collect::<Vec<_>>(),
+            expected.iter().map(|spec| spec.id).collect::<Vec<_>>()
+        );
+        for spec in actual {
+            let arguments = spec
+                .parameters
+                .iter()
+                .filter(|(name, _)| *name != "revision")
+                .map(|(name, kind)| {
+                    (
+                        (*name).into(),
+                        if *kind == "integer" {
+                            json!("0")
+                        } else {
+                            json!("literal 中日文")
+                        },
+                    )
+                })
+                .collect::<serde_json::Map<_, _>>();
+            let prepared = AssistantProposal {
+                operation: spec.name.into(),
+                arguments: arguments.into(),
+            }
+            .prepare()
+            .unwrap();
+            assert_eq!(prepared.capability(), spec.capability.as_str());
+        }
+    }
+
+    #[test]
+    fn new_unknown_shapes_are_not_silently_advertised_or_prepared() {
+        let current = registry::find("suzaku.draft.replace").unwrap();
+        for parameters in [
+            &[("path", "string")][..],
+            &[("text", "boolean")][..],
+            &[("index", "integer"), ("text", "string")][..],
+            &[("revision", "string")][..],
+        ] {
+            assert!(!preparable(&OperationSpec {
+                parameters,
+                ..*current
+            }));
+        }
+        assert!(!preparable(&OperationSpec {
+            native: false,
+            ..*current
+        }));
+        assert!(!preparable(&OperationSpec {
+            capability: Capability::Language,
+            ..*current
+        }));
+    }
+
+    #[test]
+    fn preparation_owns_literal_data_but_never_authority_or_target_state() {
+        let mut proposal = AssistantProposal {
+            operation: "suzaku.draft.replace".into(),
+            arguments: json!({"text":"literal 日本語"}),
+        };
+        let prepared = proposal.prepare().unwrap();
+        proposal.arguments["text"] = json!("changed");
+        let mut supplied = prepared.arguments(41);
+        supplied["revision"] = json!("99");
+        supplied["grant"] = json!("forged");
+        assert_eq!(prepared.data_arguments(), json!({"text":"literal 日本語"}));
+        assert_eq!(
+            prepared.arguments(73),
+            json!({"text":"literal 日本語", "revision":"73"})
+        );
+        for forbidden in [
+            "revision",
+            "grant",
+            "capability",
+            "host",
+            "context",
+            "target",
+        ] {
+            let mut arguments = prepared.data_arguments();
+            arguments[forbidden] = json!("forged");
+            assert!(
+                AssistantProposal {
+                    operation: prepared.operation().into(),
+                    arguments
+                }
+                .prepare()
+                .is_err()
+            );
+        }
+    }
+}

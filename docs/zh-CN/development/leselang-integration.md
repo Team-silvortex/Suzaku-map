@@ -4,6 +4,17 @@
 
 英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
 
+2026-12-07 更新提示：当前适配已跟进上游完整提交
+[`a7be15b66108fbfe9a6a914cec03f6fb213ae173`](https://github.com/Team-silvortex/leselang/tree/a7be15b66108fbfe9a6a914cec03f6fb213ae173)。
+提交标题为 `0.3.1`，但上游正式版本记录和 worker 仍标为 `0.3.0`，不能只靠版本号确认来源。
+新增的显式 `suzaku_tool leselang worker-check --worker /绝对路径/leselang-agent-worker`
+只检查能力契约，不发送草稿、不授权、不接管输入法；旧 worker 的独立运行路径保持兼容。
+当前目录为总计 28 项、隔离与原生各 25 项；下方旧提交和 21/18 项目录是历史参考，
+请以[英文现行指南](../../development/leselang-integration.md)的构建、能力检查和测试说明为准。
+
+同日补充：候选可用状态与宿主文本版本分离；助手操作完成后，即使没有新帧也会重新核对忙碌状态，
+保留其他输入队列的屏障，不重建草稿或结束手写笔画。具体边界和隔离测试以
+[英文回归记录](../../history/2026-12/assistant-candidate-busy.md)为准。
 
 `suzaku_tool leselang` 通过同组织 LeseLang 的官方 `lese.operations` 协议执行有界脚本。
 每次 CLI 运行创建独立内存草稿，复用 Suzaku 的英中日候选与语言选择，不连接日常 IBus、

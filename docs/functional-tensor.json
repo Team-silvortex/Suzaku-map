@@ -2,10 +2,10 @@
   "schema_version": 1,
   "snapshot": {
     "date": "2026-12-07",
-    "head": "4d6ea2fa4b793f65e801eadca7b294ea405126b7",
+    "head": "d51ac13d30e2703ac7b969ee7f0946d203f13215",
     "dirty": true,
-    "source_sha256": "ce62a1310e44e4956a2791516ea8fdf4478d222c19a1b04d06bd71278146fd34",
-    "note": "2026-12-07 source preparation for 0.11.0/build 59, based on 4d6ea2f with the previously developed independent assistant model, private configuration store and background single-flight save/reload/clear management. Conversations and grants remain RAM-only. Model identity, consent, context and native authority remain separate from input prediction. All 227 prior evidence records and every maturity score are retained. Lese remains 28/25/25, assistant_model=true and native_cli_scripts=false. Version metadata is synchronized; dependency versions, authored vocabulary, 25 packs and SDK retain their prior bytes. Release preparation and any local checks do not establish exact-commit remote CI, package publication, real-model, personal IBus, power-loss or non-Linux runtime acceptance. No personal configuration or recurring tasks are changed."
+    "source_sha256": "7932ac99fb313533358b06bb6bbc45e39529a7d54ab4cdc53e20465fb6896e97",
+    "note": "2026-12-07 source-only 0.11.1/build 60 preparation based on d51ac13; see docs/history/2026-12/release-0.11.1.md. Commit and push only: no tag, Release, package or restored automation. Published downloads remain 0.11.0. The tested upstream source is a7be15b66108fbfe9a6a914cec03f6fb213ae173; its commit title says 0.3.1 while registered baseline and worker package remain 0.3.0. Add explicit bounded worker-check discovery without automatic execution or provenance claims, retain older explicitly selected worker-v4 runs, and count LF inside wire frame limits. A shared assistant preparation layer now supplies provider discovery and panel plans, rejects unsupported static shapes or indices before accepted model history, and preserves raw scalar validation and owner-held authority. Native assistant queue occupancy now reconciles candidate availability independently of frame admission, preserving other busy barriers, active handwriting and stale-press rejection. Separate private UI regressions cover synthetic completion orders and unchanged deadlines; see docs/history/2026-12/assistant-candidate-busy.md for exact scope. Unresolved assistant storage now retries only on Load, keeping a successfully resolved store pinned with its byte-conflict baseline; docs/history/2026-12/assistant-storage-recovery.md records the private resolver/GUI failure and recovery checks. Assistant configuration synchronization now preserves conversation-owned IME composition while retaining cleanup for replaced or locked model fields; docs/history/2026-12/assistant-composition-ownership.md records the initial-Load race and Enter hold regression. All prior evidence and maturity scores are retained; Lese remains 28/25/25, assistant_model=true and native_cli_scripts=false. Dependency versions, vocabulary, packs, SDK and personal configuration are unchanged. These checks do not establish new remote CI, package, real-model, personal IBus or non-Linux runtime acceptance."
   },
   "architectures": [
     {
@@ -1488,6 +1488,7 @@
         "src/platform/mod.rs",
         "src/leselang.rs",
         "src/leselang/authority.rs",
+        "src/leselang/discovery.rs",
         "src/leselang/registry.rs",
         "src/leselang/native.rs",
         "src/leselang/native_session.rs",
@@ -1528,6 +1529,7 @@
         "src/leselang/native_session_tests.rs",
         "src/bin/panel/assistant_test.rs",
         "src/bin/panel/assistant_native_test.rs",
+        "src/bin/panel/assistant_completion_native_test.rs",
         "src/bin/panel/assistant_plan.rs",
         "src/bin/panel/assistant_view.rs",
         "src/bin/panel/bottom_layout.rs",
@@ -1544,10 +1546,11 @@
       "id": "assistant_tasks",
       "a": "A06",
       "title": "Model-neutral assistant conversation and proposals",
-      "scope": "Separate typed task API, bounded background HTTP adapter, independent persistent configuration and RAM-only conversation. Sharing a model identity never shares prediction consent or context. Single-flight storage preserves observed-byte conflicts and acknowledges save/reload/clear independently. One-operation proposals require native owner authority; no automatic execution, native CLI scripts or live gateway permission.",
+      "scope": "Separate typed task API, bounded background HTTP adapter, independent persistent configuration and RAM-only conversation. Model replies and local commands share immutable static operation preparation; impossible candidate indices are rejected before accepted history, without narrowing raw scalar validation. Native completion reconciles derived candidate busy state without requiring a newer host frame, while retaining other queues, stroke state and fresh presented gestures. Sharing a model identity never shares prediction consent or context. Single-flight storage preserves observed-byte conflicts and acknowledges save/reload/clear independently; only Load retries unresolved storage, while a resolved store stays pinned after errors. One-operation proposals require native owner authority; no automatic execution, native CLI scripts or live gateway permission.",
       "paths": [
         "src/assistant.rs",
         "src/assistant/config.rs",
+        "src/assistant/operations.rs",
         "src/assistant/worker.rs",
         "src/assistant/storage.rs",
         "src/model/assistant.rs",
@@ -1559,6 +1562,8 @@
         "src/bin/panel/assistant_view.rs",
         "src/bin/panel/assistant_window.rs",
         "src/bin/panel/assistant_settings.rs",
+        "src/bin/panel/controller.rs",
+        "src/bin/panel/native_sync.rs",
         "src/ui/catalog.tsv",
         "src/bin/suzaku_tool/assistant.rs",
         "src/bin/suzaku_tool.rs",
@@ -1567,6 +1572,7 @@
       "tests": [
         "src/assistant/tests.rs",
         "src/assistant/config.rs",
+        "src/assistant/operations.rs",
         "src/assistant/worker.rs",
         "src/assistant/storage.rs",
         "src/bin/panel/assistant_settings.rs",
@@ -1576,6 +1582,8 @@
         "src/bin/panel/assistant_test.rs",
         "src/bin/panel/assistant_view.rs",
         "src/bin/panel/assistant_native_test.rs",
+        "src/bin/panel/assistant_completion_native_test.rs",
+        "src/bin/panel/native_sync.rs",
         "src/bin/suzaku_tool/assistant.rs"
       ]
     }

@@ -331,7 +331,11 @@ impl AssistantView {
         }
         if self.model_config.connection != config.connection {
             self.model_draft = ModelDraft::from_connection(config.connection.as_ref());
-            self.clear_preedit();
+            // Background Load may finish while the independent chat composer
+            // owns IME. Only retire composition in the draft being replaced.
+            if self.focused_model_field.is_some() {
+                self.clear_preedit();
+            }
         }
         self.model_config = config.clone();
         self.model_pending = pending;
@@ -350,7 +354,9 @@ impl AssistantView {
             return;
         }
         self.reset_clear_confirmation();
-        if busy {
+        // Storage locks settings fields, not conversation input. In particular,
+        // keep rejected-preedit ownership so Enter cannot become an early Send.
+        if busy && self.focused_model_field.is_some() {
             self.clear_preedit();
         }
         self.storage_status = status;
@@ -2147,6 +2153,151 @@ mod tests {
         view.toggle_model_settings();
         view.toggle_model_settings();
         assert_eq!(view.model_draft.model, "different-applied-model");
+    }
+
+    #[test]
+    fn loaded_connection_preserves_conversation_preedit_and_rejected_ime_ownership() {
+        for rejected in [false, true] {
+            let mut view = AssistantView::new();
+            view.set_storage_state("Loading assistant settings", true);
+            view.focus_composer();
+            assert!(view.append("Send after composition: "));
+            let preedit = if rejected {
+                "x".repeat(MAX_COMPOSER_SCALARS + 1)
+            } else {
+                "拼".into()
+            };
+            assert_eq!(view.set_preedit(&preedit, Some((3, 3))), !rejected);
+            assert!(view.is_composing());
+
+            // A Load completion replaces settings and accepted dialogue while
+            // the independently owned conversation draft may still be composing.
+            view.clear_messages();
+            view.set_model_state(&local_config(), false);
+            view.set_storage_state("Assistant settings saved", false);
+
+            assert!(view.is_composing(), "rejected={rejected}");
+            assert_eq!(view.preedit, if rejected { "" } else { "拼" });
+            assert_eq!(view.preedit_cursor, usize::from(!rejected));
+            assert_eq!(view.composer(), "Send after composition: ");
+            assert_eq!(view.model_draft.model, "synthetic-assistant-model");
+            assert!(!view.append("premature text"));
+            assert!(!view.backspace());
+            view.scene([640, 560], &PanelChromeState::default());
+            view.presented();
+            assert!(view.test_action_rect(AssistantUiAction::Prepare).is_none());
+
+            view.clear_preedit();
+            assert!(view.append("拼音"));
+            assert_eq!(view.composer(), "Send after composition: 拼音");
+        }
+    }
+
+    #[test]
+    fn connection_replacement_clears_preedit_owned_by_the_replaced_model_field() {
+        for rejected in [false, true] {
+            let mut view = AssistantView::new();
+            let mut config = local_config();
+            view.set_model_state(&config, false);
+            assert!(view.append("Keep this conversation draft"));
+            view.toggle_model_settings();
+            view.focus_model_field(ModelField::Model);
+            let preedit = if rejected {
+                "x".repeat(MAX_COMPOSER_SCALARS + 1)
+            } else {
+                "拼".into()
+            };
+            assert_eq!(view.set_preedit(&preedit, Some((3, 3))), !rejected);
+            assert!(view.is_composing());
+
+            config.connection.as_mut().unwrap().model = "replacement-model".into();
+            view.set_model_state(&config, false);
+
+            assert!(!view.is_composing());
+            assert!(view.preedit.is_empty());
+            assert_eq!(view.preedit_cursor, 0);
+            assert_eq!(
+                view.model_connection_draft().unwrap().model,
+                "replacement-model"
+            );
+            assert_eq!(view.composer(), "Keep this conversation draft");
+        }
+    }
+
+    #[test]
+    fn background_busy_and_status_changes_preserve_conversation_ime_ownership() {
+        for rejected in [false, true] {
+            let mut view = AssistantView::new();
+            let config = local_config();
+            view.set_model_state(&config, false);
+            assert!(view.append("Unsent draft: "));
+            let preedit = if rejected {
+                "x".repeat(MAX_COMPOSER_SCALARS + 1)
+            } else {
+                "拼".into()
+            };
+            assert_eq!(view.set_preedit(&preedit, Some((3, 3))), !rejected);
+
+            for (model_busy, storage_status, storage_busy) in [
+                (true, "Saving assistant settings", true),
+                (true, "Assistant settings saved", false),
+                (false, "Loading assistant settings", true),
+                (false, "Assistant settings saved", false),
+            ] {
+                view.set_model_state(&config, model_busy);
+                view.set_storage_state(storage_status, storage_busy);
+                view.set_status("Assistant reply ready");
+                assert!(view.is_composing(), "rejected={rejected}");
+                assert_eq!(view.preedit, if rejected { "" } else { "拼" });
+                assert_eq!(view.preedit_cursor, usize::from(!rejected));
+                assert_eq!(view.composer(), "Unsent draft: ");
+                assert!(!view.backspace());
+                view.scene([640, 560], &PanelChromeState::default());
+                view.presented();
+                assert!(view.test_action_rect(AssistantUiAction::Prepare).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn storage_busy_clears_model_field_preedit_and_blocks_edits_until_idle() {
+        for rejected in [false, true] {
+            let mut view = AssistantView::new();
+            let config = local_config();
+            view.set_model_state(&config, false);
+            assert!(view.append("Keep this conversation draft"));
+            view.toggle_model_settings();
+            view.focus_model_field(ModelField::Model);
+            assert!(view.append("-unsaved"));
+            let draft = view.model_connection_draft().unwrap();
+            let preedit = if rejected {
+                "x".repeat(MAX_COMPOSER_SCALARS + 1)
+            } else {
+                "拼".into()
+            };
+            assert_eq!(view.set_preedit(&preedit, Some((3, 3))), !rejected);
+            assert!(view.is_composing());
+
+            view.set_storage_state("Saving assistant settings", true);
+
+            assert!(!view.is_composing());
+            assert!(view.preedit.is_empty());
+            assert_eq!(view.preedit_cursor, 0);
+            assert!(!view.append("blocked"));
+            assert!(!view.backspace());
+            assert!(view.model_connection_draft().unwrap() == draft);
+            assert!(view.model_config == config);
+            assert_eq!(view.composer(), "Keep this conversation draft");
+
+            view.set_storage_state("Assistant settings saved", false);
+            assert!(view.append("-editable"));
+            assert_eq!(
+                view.model_draft.model,
+                "synthetic-assistant-model-unsaved-editable"
+            );
+            assert!(view.model_config == config);
+            assert_eq!(view.composer(), "Keep this conversation draft");
+        }
     }
 
     #[test]

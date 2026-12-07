@@ -15,8 +15,9 @@ import unittest
 
 sys.dont_write_bytecode = True
 from fixtures.native_partition_projection import (
-    MODEL_DISPATCH_GUARD, historical_source, project_assistant_ui_gate, project_guard,
-    project_historical_runner, project_native, project_runner,
+    MODEL_DISPATCH_GUARD, historical_source, project_assistant_completion_ui_gate,
+    project_assistant_ui_gate, project_guard, project_historical_runner,
+    project_native, project_prior_assistant_runner, project_runner,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -372,34 +373,34 @@ suzaku_ci_run_native_partitions
             project_guard(guard, "unrecognized-native-guard.py")
 
 
-class AssistantUiGatePreservationTests(unittest.TestCase):
-    NAME = "assistant_native_test::native_assistant_isolated_composer_and_single_use_proposals"
+class AssistantCompletionUiGatePreservationTests(unittest.TestCase):
+    NAME = "assistant_completion_native_test::native_assistant_completion_reconciles_candidate_busy_without_newer_frames"
     ENTRY = f"    {NAME} \\\n"
-    BEFORE = "    report_native_test::native_report_details_are_read_only_and_require_presented_gestures \\\n"
+    BEFORE = "    assistant_native_test::native_assistant_isolated_composer_and_single_use_proposals \\\n"
     AFTER = "    functional_network_audit_test::audit_provider_change_must_forget_standalone_commit_context \\\n"
 
-    def test_actual_runner_requires_one_assistant_gate_and_its_registered_source_test(self):
+    def test_actual_runner_requires_one_completion_gate_and_registered_source_test(self):
         runner = (ROOT / "scripts/test-linux-ci.sh").read_text()
         self.assertEqual(runner.splitlines(keepends=True).count(self.ENTRY), 1)
         self.assertEqual(runner.count(self.NAME), 1)
         self.assertEqual(runner.count(self.BEFORE + self.ENTRY + self.AFTER), 1)
         panel = (ROOT / "src/bin/panel.rs").read_text()
         self.assertEqual(panel.count(
-            '#[path = "panel/assistant_native_test.rs"]\nmod assistant_native_test;'), 1)
-        source = (ROOT / "src/bin/panel/assistant_native_test.rs").read_text()
+            '#[path = "panel/assistant_completion_native_test.rs"]\nmod assistant_completion_native_test;'), 1)
+        source = (ROOT / "src/bin/panel/assistant_completion_native_test.rs").read_text()
         self.assertEqual(source.count(
             '#[test]\n#[ignore = "requires isolated Xvfb and SUZAKU_PANEL_NATIVE_QA=1"]\n'
-            'fn native_assistant_isolated_composer_and_single_use_proposals() {'), 1)
+            'fn native_assistant_completion_reconciles_candidate_busy_without_newer_frames() {'), 1)
 
-    def test_assistant_projection_removes_only_the_exact_entry_before_prior_projection(self):
+    def test_completion_projection_removes_only_exact_entry_before_prior_projection(self):
         runner = (ROOT / "scripts/test-linux-ci.sh").read_text()
         previous = runner.replace(self.ENTRY, "", 1)
-        self.assertEqual(project_assistant_ui_gate(runner), previous)
-        self.assertEqual(project_runner(runner), project_historical_runner(previous))
+        self.assertEqual(project_assistant_completion_ui_gate(runner), previous)
+        self.assertEqual(project_runner(runner), project_prior_assistant_runner(previous))
         self.assertEqual(digest(project_runner(runner)), RUNNER_HASH)
         self.assertNotIn(self.NAME, project_runner(runner))
 
-    def test_missing_duplicate_renamed_moved_or_changed_assistant_gate_is_rejected(self):
+    def test_missing_duplicate_renamed_moved_reordered_or_changed_completion_gate_is_rejected(self):
         runner = (ROOT / "scripts/test-linux-ci.sh").read_text()
         block = self.BEFORE + self.ENTRY + self.AFTER
         mutations = {
@@ -407,7 +408,7 @@ class AssistantUiGatePreservationTests(unittest.TestCase):
             "duplicate": runner.replace(self.ENTRY, self.ENTRY + self.ENTRY, 1),
             "renamed": runner.replace(self.ENTRY, self.ENTRY.replace("::native_", "::renamed_", 1), 1),
             "moved after successor": runner.replace(block, self.BEFORE + self.AFTER + self.ENTRY, 1),
-            "moved before predecessor": runner.replace(block, self.ENTRY + self.BEFORE + self.AFTER, 1),
+            "reordered before predecessor": runner.replace(block, self.ENTRY + self.BEFORE + self.AFTER, 1),
             "changed indentation": runner.replace(self.ENTRY, " " + self.ENTRY, 1),
             "changed predecessor": runner.replace(self.BEFORE, self.BEFORE.replace("::native_", "::renamed_", 1), 1),
             "changed successor": runner.replace(self.AFTER, self.AFTER.replace("::audit_", "::renamed_", 1), 1),
@@ -415,11 +416,11 @@ class AssistantUiGatePreservationTests(unittest.TestCase):
         for name, mutated in mutations.items():
             with self.subTest(mutation=name):
                 with self.assertRaises(AssertionError):
-                    project_assistant_ui_gate(mutated)
+                    project_assistant_completion_ui_gate(mutated)
                 with self.assertRaises(AssertionError):
                     project_runner(mutated)
 
-    def test_assistant_projection_cannot_hide_prior_gate_deadline_or_scope_changes(self):
+    def test_completion_projection_cannot_hide_old_checks_scopes_or_deadlines(self):
         runner = (ROOT / "scripts/test-linux-ci.sh").read_text()
         for before, after in (
                 ("--kill-after=3s 90s", "--kill-after=3s 91s"),
@@ -437,6 +438,71 @@ class AssistantUiGatePreservationTests(unittest.TestCase):
                 self.assertNotEqual(digest(projected), RUNNER_HASH)
 
 
+class AssistantUiGatePreservationTests(unittest.TestCase):
+    NAME = "assistant_native_test::native_assistant_isolated_composer_and_single_use_proposals"
+    ENTRY = f"    {NAME} \\\n"
+    BEFORE = "    report_native_test::native_report_details_are_read_only_and_require_presented_gestures \\\n"
+    AFTER = "    functional_network_audit_test::audit_provider_change_must_forget_standalone_commit_context \\\n"
+
+    def test_actual_runner_requires_one_assistant_gate_and_its_registered_source_test(self):
+        runner = project_assistant_completion_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        self.assertEqual(runner.splitlines(keepends=True).count(self.ENTRY), 1)
+        self.assertEqual(runner.count(self.NAME), 1)
+        self.assertEqual(runner.count(self.BEFORE + self.ENTRY + self.AFTER), 1)
+        panel = (ROOT / "src/bin/panel.rs").read_text()
+        self.assertEqual(panel.count(
+            '#[path = "panel/assistant_native_test.rs"]\nmod assistant_native_test;'), 1)
+        source = (ROOT / "src/bin/panel/assistant_native_test.rs").read_text()
+        self.assertEqual(source.count(
+            '#[test]\n#[ignore = "requires isolated Xvfb and SUZAKU_PANEL_NATIVE_QA=1"]\n'
+            'fn native_assistant_isolated_composer_and_single_use_proposals() {'), 1)
+
+    def test_assistant_projection_removes_only_the_exact_entry_before_prior_projection(self):
+        runner = project_assistant_completion_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        previous = runner.replace(self.ENTRY, "", 1)
+        self.assertEqual(project_assistant_ui_gate(runner), previous)
+        self.assertEqual(project_prior_assistant_runner(runner), project_historical_runner(previous))
+        self.assertEqual(digest(project_prior_assistant_runner(runner)), RUNNER_HASH)
+        self.assertNotIn(self.NAME, project_prior_assistant_runner(runner))
+
+    def test_missing_duplicate_renamed_moved_or_changed_assistant_gate_is_rejected(self):
+        runner = project_assistant_completion_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        block = self.BEFORE + self.ENTRY + self.AFTER
+        mutations = {
+            "missing": runner.replace(self.ENTRY, "", 1),
+            "duplicate": runner.replace(self.ENTRY, self.ENTRY + self.ENTRY, 1),
+            "renamed": runner.replace(self.ENTRY, self.ENTRY.replace("::native_", "::renamed_", 1), 1),
+            "moved after successor": runner.replace(block, self.BEFORE + self.AFTER + self.ENTRY, 1),
+            "moved before predecessor": runner.replace(block, self.ENTRY + self.BEFORE + self.AFTER, 1),
+            "changed indentation": runner.replace(self.ENTRY, " " + self.ENTRY, 1),
+            "changed predecessor": runner.replace(self.BEFORE, self.BEFORE.replace("::native_", "::renamed_", 1), 1),
+            "changed successor": runner.replace(self.AFTER, self.AFTER.replace("::audit_", "::renamed_", 1), 1),
+        }
+        for name, mutated in mutations.items():
+            with self.subTest(mutation=name):
+                with self.assertRaises(AssertionError):
+                    project_assistant_ui_gate(mutated)
+                with self.assertRaises(AssertionError):
+                    project_prior_assistant_runner(mutated)
+
+    def test_assistant_projection_cannot_hide_prior_gate_deadline_or_scope_changes(self):
+        runner = project_assistant_completion_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        for before, after in (
+                ("--kill-after=3s 90s", "--kill-after=3s 91s"),
+                ("--kill-after=3s 120s", "--kill-after=3s 121s"),
+                ("-- --exact --ignored --nocapture --test-threads=1", "-- --ignored --nocapture --test-threads=1"),
+                ("core-lifecycle core-composition recovery fallback", "core-lifecycle core-composition fallback"),
+                ("    candidates_native_test::native_candidate_clicks_and_async_refresh_are_safe \\\n", "")):
+            with self.subTest(before=before):
+                self.assertIn(before, runner)
+                mutated = runner.replace(before, after, 1)
+                try:
+                    projected = project_prior_assistant_runner(mutated)
+                except AssertionError:
+                    continue
+                self.assertNotEqual(digest(projected), RUNNER_HASH)
+
+
 class AddedUiGatePreservationTests(unittest.TestCase):
     GATES = (
         "settings_native_test::native_input_errors_are_visible_in_settings_and_compact_panel",
@@ -444,7 +510,8 @@ class AddedUiGatePreservationTests(unittest.TestCase):
     )
 
     def test_both_added_ui_gates_are_required_once_between_original_neighbours(self):
-        runner = project_assistant_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        runner = project_assistant_ui_gate(project_assistant_completion_ui_gate(
+            (ROOT / "scripts/test-linux-ci.sh").read_text()))
         lines = runner.splitlines(keepends=True)
         entries = [f"    {name} \\\n" for name in self.GATES]
         self.assertTrue(all(lines.count(entry) == 1 for entry in entries))
@@ -457,7 +524,8 @@ class AddedUiGatePreservationTests(unittest.TestCase):
         self.assertTrue(all(name not in project_historical_runner(runner) for name in self.GATES))
 
     def test_changed_added_gates_and_old_deadlines_cannot_escape_the_original_fingerprint(self):
-        runner = project_assistant_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        runner = project_assistant_ui_gate(project_assistant_completion_ui_gate(
+            (ROOT / "scripts/test-linux-ci.sh").read_text()))
         entries = [f"    {name} \\\n" for name in self.GATES]
         mutations = [(entry, "") for entry in entries]
         mutations += [(entry, entry + entry) for entry in entries]
@@ -491,7 +559,8 @@ class PresentedCandidateUiGatePreservationTests(unittest.TestCase):
     )
 
     def test_three_required_gates_and_environment_extension_restore_exact_prior_runner(self):
-        runner = project_assistant_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        runner = project_assistant_ui_gate(project_assistant_completion_ui_gate(
+            (ROOT / "scripts/test-linux-ci.sh").read_text()))
         entries = [f"    {name} \\\n" for name in self.GATES]
         self.assertTrue(all(runner.splitlines(keepends=True).count(entry) == 1 for entry in entries))
         self.assertEqual(runner.count(self.BEFORE + "".join(entries) + self.AFTER), 1)
@@ -531,7 +600,8 @@ class PresentedCandidateUiGatePreservationTests(unittest.TestCase):
                 self.assertEqual(result.stdout.splitlines(), expected if name in candidate_cases else [])
 
     def test_changed_gates_environment_deadlines_and_exact_selection_cannot_be_projected_away(self):
-        runner = project_assistant_ui_gate((ROOT / "scripts/test-linux-ci.sh").read_text())
+        runner = project_assistant_ui_gate(project_assistant_completion_ui_gate(
+            (ROOT / "scripts/test-linux-ci.sh").read_text()))
         entries = [f"    {name} \\\n" for name in self.GATES]
         block = "".join(entries)
         mutations = [(entry, "") for entry in entries]

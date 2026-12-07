@@ -15,6 +15,53 @@ use suzaku_map::ime::{
 };
 use winit::event_loop::EventLoopProxy;
 
+/// Busy is derived presentation state, not part of the host's frame revision.
+/// Reconcile it without replacing candidate identity, paging or draft contents.
+fn reconcile_candidate_busy(page: &mut Option<NativeCandidatePage>, busy: bool) -> bool {
+    if let Some(page) = page
+        && page.busy != busy
+    {
+        page.busy = busy;
+        true
+    } else {
+        false
+    }
+}
+
+#[cfg(test)]
+mod candidate_busy_tests {
+    use super::*;
+
+    #[test]
+    fn busy_projection_changes_only_occupancy_and_is_idempotent() {
+        for total in [0, 1, 6, 7, 13, 32] {
+            for selected in 0..=total {
+                let original = NativeCandidatePage::new(selected, total, false);
+                let mut page = Some(original);
+                assert!(!reconcile_candidate_busy(&mut page, false));
+                assert!(reconcile_candidate_busy(&mut page, true));
+                assert_eq!(page.unwrap().start, original.start);
+                assert_eq!(page.unwrap().total, original.total);
+                assert!(page.unwrap().target(false).is_none());
+                assert!(page.unwrap().target(true).is_none());
+                assert!(!reconcile_candidate_busy(&mut page, true));
+                assert!(reconcile_candidate_busy(&mut page, false));
+                assert_eq!(page, Some(original));
+                assert!(!reconcile_candidate_busy(&mut page, false));
+            }
+        }
+    }
+
+    #[test]
+    fn busy_projection_does_not_create_a_page_in_the_local_editor() {
+        let mut page = None;
+        for busy in [false, true, true, false] {
+            assert!(!reconcile_candidate_busy(&mut page, busy));
+            assert!(page.is_none());
+        }
+    }
+}
+
 #[path = "native_typing.rs"]
 mod typing;
 use typing::NativeTyping;
@@ -920,6 +967,21 @@ impl PanelState {
             || self.native.typing.is_some()
             || self.native.confirmed_action.is_some()
             || self.native.keyboard.is_some()
+    }
+
+    /// Local queue occupancy can change without a newer authoritative frame.
+    /// Update only its derived presentation bit, retaining every other busy
+    /// reason and leaving local-editor ownership, draft and paging untouched.
+    pub(super) fn sync_native_candidate_busy(&mut self) -> bool {
+        if !self.native.showing {
+            return false;
+        }
+        let busy = self.native_candidates_busy();
+        if !reconcile_candidate_busy(&mut self.chrome.native_candidate_page, busy) {
+            return false;
+        }
+        self.invalidate_native_candidate_interactivity();
+        true
     }
 
     pub(super) fn refresh_native_view(&mut self) {

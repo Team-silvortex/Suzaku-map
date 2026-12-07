@@ -5,6 +5,7 @@
 //! The explicitly selected evaluator is trusted executable code, not a sandbox.
 
 mod authority;
+mod discovery;
 pub mod native;
 #[cfg(target_os = "linux")]
 pub mod native_session;
@@ -20,6 +21,8 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
+
+pub use discovery::worker_check;
 
 pub const MAX_SOURCE_BYTES: usize = 16 * 1024;
 pub const MAX_DRAFT_BYTES: usize = 1024;
@@ -125,7 +128,7 @@ pub fn run_with_arguments(
         let frame_value = strict_json::parse(&frame)?;
         match frame_value.get("kind").and_then(Value::as_str) {
             Some("request") => {
-                if frame.len() > 64 * 1024 {
+                if frame.len() >= 64 * 1024 {
                     return Err("oversized_worker_request".into());
                 }
                 exact(

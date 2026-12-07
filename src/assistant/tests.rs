@@ -758,6 +758,102 @@ fn proposal_arguments_require_canonical_integer_strings_and_bounded_draft_string
 }
 
 #[test]
+fn preparation_preserves_raw_integer_validation_but_fences_static_assistant_indices() {
+    let mut indexed_operations = 0;
+    for spec in registry::OPERATIONS.iter().filter(|spec| {
+        spec.available_for(Target::Native)
+            && matches!(spec.capability, Capability::Read | Capability::Edit)
+            && spec.parameters.iter().any(|(name, _)| *name == "index")
+    }) {
+        indexed_operations += 1;
+        for index in [0_u64, 31] {
+            let data = json!({"index":index.to_string()});
+            let proposal = AssistantProposal {
+                operation: spec.name.into(),
+                arguments: data.clone(),
+            };
+            assert!(proposal.validate().is_ok());
+            let prepared = proposal.prepare().unwrap();
+            assert_eq!(prepared.operation_id(), spec.id);
+            assert_eq!(prepared.operation(), spec.name);
+            assert_eq!(prepared.data_arguments(), data);
+            assert!(prepared.data_arguments().get("revision").is_none());
+            for revision in [0_u64, 73, u64::MAX] {
+                let mut expected = data.clone();
+                if spec.requires_revision() {
+                    expected["revision"] = json!(revision.to_string());
+                }
+                assert_eq!(prepared.arguments(revision), expected);
+            }
+        }
+        for index in [32_u64, u64::MAX] {
+            let proposal = AssistantProposal {
+                operation: spec.name.into(),
+                arguments: json!({"index":index.to_string()}),
+            };
+            // Raw model data retains its existing canonical u64 contract.
+            // Preparation adds the current assistant's static 32-entry bound.
+            assert!(proposal.validate().is_ok());
+            assert!(matches!(
+                proposal.prepare(),
+                Err(AssistantError::InvalidProposal)
+            ));
+        }
+    }
+    assert_eq!(indexed_operations, 8);
+}
+
+#[test]
+fn unpreparable_model_indices_do_not_enter_history_and_the_session_can_recover() {
+    for index in [32_u64, u64::MAX] {
+        let mut session = session();
+        answer(&mut session, "accepted question", "accepted answer");
+        let history = session.history().to_vec();
+        let provider =
+            SyntheticProvider::new(local_config().connection.unwrap(), move |request, _| {
+                let mut reply = response(request, "unpreparable synthetic proposal");
+                reply.proposal = Some(AssistantProposal {
+                    operation: "suzaku.candidates.select".into(),
+                    arguments: json!({"index":index.to_string()}),
+                });
+                // Structural response validation remains distinct from the new
+                // task-delivery preparation boundary, without a live target/grant.
+                assert!(reply.validate_for(request).is_ok());
+                Ok(reply)
+            });
+        let task = session.begin("rejected question").unwrap();
+        assert!(matches!(
+            session.finish(task.run(&provider)),
+            Err(AssistantError::InvalidProposal)
+        ));
+        assert_eq!(provider.calls(), 1);
+        assert!(session.history() == history);
+        assert!(!session.is_pending());
+
+        let recovery = SyntheticProvider::new(local_config().connection.unwrap(), |request, _| {
+            let mut reply = response(request, "valid synthetic proposal");
+            reply.proposal = Some(AssistantProposal {
+                operation: "suzaku.candidates.select".into(),
+                arguments: json!({"index":"31"}),
+            });
+            Ok(reply)
+        });
+        let task = session.begin("recovery question").unwrap();
+        let accepted = session.finish(task.run(&recovery)).unwrap();
+        assert_eq!(accepted.proposal.unwrap().arguments, json!({"index":"31"}));
+        assert_eq!(recovery.calls(), 1);
+        assert_eq!(session.history().len(), history.len() + 2);
+        assert!(session.history()[..history.len()] == history);
+        assert_eq!(session.history()[history.len()].text, "recovery question");
+        assert_eq!(
+            session.history()[history.len() + 1].text,
+            "valid synthetic proposal"
+        );
+        assert!(!session.is_pending());
+    }
+}
+
+#[test]
 fn deadline_includes_queue_and_finish_waits_without_needing_a_sleep() {
     let provider = SyntheticProvider::answering(local_config().connection.unwrap(), "answer");
     let mut session = session();

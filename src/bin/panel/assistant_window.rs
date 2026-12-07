@@ -294,13 +294,11 @@ impl PanelApp {
                 Err(error) => panel.assistant_control.status = Some(assistant_error_status(error)),
             }
         }
-        if let Some(frame) = panel.assistant_control.poll() {
-            panel.receive_native_frame(Some(frame));
-            panel.update_native_position();
-        }
+        let native_changed = panel.poll_assistant_native();
         let pending = panel.assistant_control.pending() || model_busy || storage_busy;
         let changed = storage_changed
             || model_changed
+            || native_changed
             || before != panel.assistant_control.status
             || panel.assistant_control.output.is_some();
         if changed {

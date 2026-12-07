@@ -7,69 +7,42 @@
 //! never Lese source, JSON, a second command or a shell program.
 
 use serde_json::{Value, json};
-use suzaku_map::leselang::registry::{self, OperationId, OperationSpec, Target};
+use suzaku_map::assistant::{AssistantProposal, PreparedAssistantOperation};
+use suzaku_map::leselang::registry::{self, OperationId};
 
 const MAX_COMMAND_BYTES: usize = 1040;
-const MAX_TEXT_BYTES: usize = 1024;
-const MAX_TEXT_SCALARS: usize = 256;
-
-#[derive(Clone, PartialEq, Eq)]
-enum Argument {
-    None,
-    Text(String),
-    Index(u64),
-}
 
 /// Deliberately not Debug/Serialize: a plan may contain private literal text.
+/// Static operation admission is shared with the provider-neutral task layer.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct AssistantPlan {
-    operation: OperationId,
-    argument: Argument,
+    prepared: PreparedAssistantOperation,
 }
 
 impl AssistantPlan {
-    fn specification(&self) -> &'static OperationSpec {
-        registry::OPERATIONS
-            .iter()
-            .find(|specification| specification.id == self.operation)
-            .expect("private plans contain only registered operations")
-    }
-
     pub(super) fn operation(&self) -> &'static str {
-        self.specification().name
+        self.prepared.operation()
     }
 
     /// Revision comes from the owner's execution target, never command text.
     /// Only operations that declare a revision receive that field, including
     /// revision-fenced reads.
     pub(super) fn arguments(&self, revision: u64) -> Value {
-        match &self.argument {
-            Argument::Text(text) => json!({"text": text, "revision": revision.to_string()}),
-            Argument::Index(index) if self.specification().requires_revision() => {
-                json!({"index": index.to_string(), "revision": revision.to_string()})
-            }
-            Argument::Index(index) => json!({"index": index.to_string()}),
-            Argument::None if self.specification().requires_revision() => {
-                json!({"revision": revision.to_string()})
-            }
-            Argument::None => json!({}),
-        }
+        self.prepared.arguments(revision)
     }
 
     pub(super) fn capability(&self) -> &'static str {
-        self.specification().capability.as_str()
+        self.prepared.capability()
     }
 
     /// Owner-generated preview, independent of the model's explanation.
     pub(super) fn preview(&self) -> String {
-        let mut arguments = self.arguments(0);
-        arguments.as_object_mut().unwrap().remove("revision");
-        format!("{} {}", self.operation(), arguments)
+        format!("{} {}", self.operation(), self.prepared.data_arguments())
     }
 
     /// Static UI/localization key. Never includes the plan's literal argument.
     pub(super) fn label(&self) -> &'static str {
-        match self.operation {
+        match self.prepared.operation_id() {
             OperationId::DraftRead => "Read draft",
             OperationId::SeedRead => "Read seed",
             OperationId::CandidatesList => "List candidates",
@@ -104,64 +77,51 @@ impl AssistantPlan {
 
 /// Admit typed model data into the same plan representation as local commands.
 /// The current target and revision remain owned by the confirmation path.
-pub(super) fn from_proposal(
-    proposal: &suzaku_map::assistant::AssistantProposal,
-) -> Result<AssistantPlan, &'static str> {
+pub(super) fn from_proposal(proposal: &AssistantProposal) -> Result<AssistantPlan, &'static str> {
+    // Preserve the UI's distinction between malformed data and a well-shaped
+    // but statically unavailable candidate index. Both admission decisions are
+    // made by the shared task contract, not by another panel-only validator.
     proposal
         .validate()
         .map_err(|_| "assistant_invalid_proposal")?;
-    let spec = registry::find(&proposal.operation).ok_or("assistant_invalid_proposal")?;
-    let argument = if let Some(text) = proposal.arguments.get("text").and_then(Value::as_str) {
-        Argument::Text(text.into())
-    } else if let Some(index) = proposal.arguments.get("index").and_then(Value::as_str) {
-        let index = index
-            .parse::<u64>()
-            .map_err(|_| "assistant_invalid_index")?;
-        if index >= 32 {
-            return Err("assistant_invalid_index");
-        }
-        Argument::Index(index)
-    } else {
-        Argument::None
-    };
-    plan(spec.id, argument)
+    proposal
+        .prepare()
+        .map(|prepared| AssistantPlan { prepared })
+        .map_err(|_| {
+            if proposal.arguments.get("index").is_some() {
+                "assistant_invalid_index"
+            } else {
+                "assistant_invalid_proposal"
+            }
+        })
 }
 
-fn plan(operation: OperationId, argument: Argument) -> Result<AssistantPlan, &'static str> {
+fn plan(operation: OperationId, arguments: Value) -> Result<AssistantPlan, &'static str> {
     let specification = registry::OPERATIONS
         .iter()
         .find(|specification| specification.id == operation)
-        .filter(|specification| specification.available_for(Target::Native))
         .ok_or("assistant_operation_unavailable")?;
-    if !matches!(
-        specification.capability.as_str(),
-        "suzaku.read" | "suzaku.edit"
-    ) {
-        return Err("assistant_operation_unavailable");
+    AssistantProposal {
+        operation: specification.name.into(),
+        arguments,
     }
-    Ok(AssistantPlan {
-        operation,
-        argument,
-    })
+    .prepare()
+    .map(|prepared| AssistantPlan { prepared })
+    .map_err(|_| "assistant_operation_unavailable")
 }
 
 fn literal(operation: OperationId, text: &str) -> Result<AssistantPlan, &'static str> {
-    if text.len() > MAX_TEXT_BYTES
-        || text.chars().count() > MAX_TEXT_SCALARS
-        || text.chars().any(char::is_control)
-    {
-        return Err("assistant_invalid_text");
-    }
-    plan(operation, Argument::Text(text.into()))
+    plan(operation, json!({"text": text})).map_err(|_| "assistant_invalid_text")
 }
 
 fn indexed(operation: OperationId, text: &str) -> Result<AssistantPlan, &'static str> {
     let index = text
         .parse::<u64>()
         .ok()
-        .filter(|index| (1..=32).contains(index) && index.to_string() == text)
+        .filter(|index| index.to_string() == text)
+        .and_then(|index| index.checked_sub(1))
         .ok_or("assistant_invalid_index")?;
-    plan(operation, Argument::Index(index - 1))
+    plan(operation, json!({"index": index.to_string()})).map_err(|_| "assistant_invalid_index")
 }
 
 /// Parse exactly one local command. No natural-language/model inference,
@@ -190,7 +150,7 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
         _ => None,
     };
     if let Some(operation) = operation {
-        return plan(operation, Argument::None);
+        return plan(operation, json!({}));
     }
     if let Some(text) = input.strip_prefix("/append ") {
         return literal(OperationId::DraftAppend, text);
@@ -223,6 +183,7 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use suzaku_map::leselang::registry::Target;
 
     #[test]
     fn model_proposals_use_registered_shapes_and_owner_revisions() {

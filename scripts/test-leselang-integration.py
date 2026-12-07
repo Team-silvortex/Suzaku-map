@@ -245,6 +245,75 @@ class LeselangIntegrationTests(unittest.TestCase):
         report = self.success(self.execute("fn main() = 42"), effects=0, revision=0)
         self.result(report, "integer", "42")
 
+    def test_worker_check_reports_compatible_capacity_without_opening_a_task(self):
+        before = set(self.root.rglob("*"))
+        process = self.invoke(["worker-check", "--worker", str(WORKER)])
+        self.assertEqual(process.returncode, 0, "official worker discovery failed")
+        self.assertEqual(process.stderr, b"", "worker discovery emitted diagnostics")
+        summary = self.object_json(process.stdout)
+        target = {"operations": 25, "worker_capacity": 32, "remaining": 7}
+        self.assertEqual(summary, {
+            "ok": True,
+            "mode": "worker_capabilities_only",
+            "schema_version": 1,
+            "agent_worker_version": 4,
+            "profile": "lese.operations",
+            "entry": {"name": "main", "arguments": "named_strings"},
+            "targets": {"local": target, "native": target},
+            "host_max_requests": 64,
+            "authorization_granted": False,
+            "worker_origin_verified": False,
+            "native_attached": False,
+        }, "discovery must expose only the verified compatibility summary")
+        self.assertEqual(set(self.root.rglob("*")), before,
+                         "discovery wrote files in the private test environment")
+        # This command cannot seed a draft, bind task data or grant operations.
+        # Environment isolation itself is covered by controlled worker fixtures;
+        # the real worker's capability summary cannot prove that property.
+        for extra in (("--text", "SYNTHETIC_DISCOVERY_DRAFT"),
+                      ("--arg", "input=SYNTHETIC_DISCOVERY_ARGUMENT"),
+                      ("--allow", READ)):
+            with self.subTest(option=extra[0]):
+                self.rejected(self.invoke([
+                    "worker-check", "--worker", str(WORKER), *extra,
+                ]), markers=("SYNTHETIC_DISCOVERY_DRAFT", "SYNTHETIC_DISCOVERY_ARGUMENT"))
+
+    def test_pure_integer_results_preserve_the_full_unsigned_wire_range(self):
+        for number in (0, 1, 9007199254740993, 18446744073709551615):
+            with self.subTest(number=number):
+                report = self.success(self.execute(
+                    f"fn main() = {number}", text="hel",
+                ), effects=0, revision=0)
+                self.result(report, "integer", str(number))
+                self.assertEqual(report["seed"], "hel")
+
+    def test_pure_integer_results_reject_negative_and_overflow_literals(self):
+        # Worker-v4 integers are canonical u64 decimal strings, not signed or
+        # arbitrary-precision values. These programs contain no host operation.
+        for literal in ("-1", "18446744073709551616"):
+            with self.subTest(literal=literal):
+                self.rejected(self.execute(
+                    f"fn main() = {literal}", text="hel",
+                ), code="leselang_worker_rejected")
+
+    def test_pure_boolean_none_and_string_results_keep_their_wire_types(self):
+        for expression, result_type, expected in (
+            ("true", "boolean", True),
+            ("false", "boolean", False),
+            ("none", "none", None),
+            ('""', "string", ""),
+            # U+FEFF is legal inside the quoted result, unlike a leading BOM
+            # before the report JSON document. Keep its literal value intact.
+            (json.dumps("\ufeffHello 你好 日本語😀", ensure_ascii=False),
+             "string", "\ufeffHello 你好 日本語😀"),
+        ):
+            with self.subTest(expression=expression):
+                report = self.success(self.execute(
+                    f"fn main() = {expression}", text="hel",
+                ), effects=0, revision=0)
+                self.result(report, result_type, expected)
+                self.assertEqual(report["seed"], "hel")
+
     def test_attached_option_shaped_text_is_data_not_a_grant_or_cli_option(self):
         path = self.root / "literal.lese"
         path.write_text("fn main() = 42", encoding="utf-8")
@@ -1022,7 +1091,7 @@ def main():
     TOOL, WORKER = arguments.tool, arguments.worker
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LeselangIntegrationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    return 0 if result.wasSuccessful() and result.testsRun == 44 else 1
+    return 0 if result.wasSuccessful() and result.testsRun == 48 else 1
 
 
 if __name__ == "__main__":

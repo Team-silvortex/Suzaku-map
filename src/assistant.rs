@@ -8,12 +8,18 @@
 //! UI/IBus thread, and explicitly accept their completion into this RAM session.
 
 mod config;
+pub(crate) mod operations;
 mod storage;
 mod worker;
 pub use config::{AssistantConfig, AssistantPolicy};
+pub use operations::{
+    MAX_PROPOSAL_CANDIDATES, MAX_PROPOSAL_TEXT_BYTES, MAX_PROPOSAL_TEXT_SCALARS,
+    PreparedAssistantOperation,
+};
 pub use storage::{AssistantConfigStore, AssistantStorageError};
 pub use worker::{AssistantProviderFactory, AssistantRuntime};
 
+#[cfg(test)]
 use crate::leselang::registry::{self, Capability, Target};
 use crate::model::{ModelConnection, ModelScope};
 use crate::prediction::PredictionCancellation;
@@ -162,45 +168,6 @@ pub struct AssistantProposal {
     pub arguments: Value,
 }
 
-impl AssistantProposal {
-    pub fn validate(&self) -> Result<(), AssistantError> {
-        let invalid = AssistantError::InvalidProposal;
-        let spec = registry::find(&self.operation).ok_or(invalid)?;
-        if !spec.available_for(Target::Native)
-            || !matches!(spec.capability, Capability::Read | Capability::Edit)
-        {
-            return Err(invalid);
-        }
-        let arguments = self.arguments.as_object().ok_or(invalid)?;
-        let parameters: Vec<_> = spec
-            .parameters
-            .iter()
-            .filter(|(name, _)| *name != "revision")
-            .collect();
-        if arguments.len() != parameters.len() {
-            return Err(invalid);
-        }
-        for (name, kind) in parameters {
-            let value = arguments.get(*name).ok_or(invalid)?;
-            match *kind {
-                "integer"
-                    if value.as_str().is_some_and(|text| {
-                        text.parse::<u64>()
-                            .is_ok_and(|number| number.to_string() == text)
-                    }) => {}
-                "string"
-                    if value.as_str().is_some_and(|text| {
-                        text.len() <= crate::leselang::MAX_DRAFT_BYTES
-                            && text.chars().count() <= 256
-                            && !text.chars().any(char::is_control)
-                    }) => {}
-                _ => return Err(invalid),
-            }
-        }
-        Ok(())
-    }
-}
-
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssistantResponse {
@@ -310,6 +277,13 @@ impl AssistantTask {
             self.cancellation.check()?;
             let response = response?;
             response.validate_for(&self.request)?;
+            if let Some(proposal) = &response.proposal {
+                // Every provider must return data the assistant can actually
+                // prepare before any reply is accepted into RAM history.
+                // This does not authorize or execute the prepared operation.
+                proposal.prepare()?;
+            }
+            self.cancellation.check()?;
             Ok(response)
         })();
         AssistantCompletion {

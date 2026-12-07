@@ -99,6 +99,8 @@ CANDIDATE_ENV_AFTER = (
 ASSISTANT_UI_GATE_NAME = "assistant_native_test::native_assistant_isolated_composer_and_single_use_proposals"
 ASSISTANT_UI_GATE = f"    {ASSISTANT_UI_GATE_NAME} \\\n"
 ASSISTANT_UI_GATE_ANCHOR = "    report_native_test::native_report_details_are_read_only_and_require_presented_gestures \\\n"
+ASSISTANT_COMPLETION_UI_GATE_NAME = "assistant_completion_native_test::native_assistant_completion_reconciles_candidate_busy_without_newer_frames"
+ASSISTANT_COMPLETION_UI_GATE = f"    {ASSISTANT_COMPLETION_UI_GATE_NAME} \\\n"
 
 
 def replace_once(source, before, after):
@@ -126,8 +128,23 @@ def project_assistant_ui_gate(source):
 
 
 def project_runner(source):
-    # Actual runners must retain the new gate. Historical synthetic inputs use
-    # the explicit prior projection below, never a missing-gate fallback here.
+    # Actual runners must retain both required assistant gates. Historical
+    # synthetic inputs use explicit prior projections, never a missing fallback.
+    return project_prior_assistant_runner(project_assistant_completion_ui_gate(source))
+
+
+def project_assistant_completion_ui_gate(source):
+    """Remove only the required completion gate after the original assistant gate."""
+    if source.count(ASSISTANT_COMPLETION_UI_GATE_NAME) != 1:
+        raise AssertionError("Native partition projection requires one exact assistant completion UI gate")
+    return replace_once(
+        source, ASSISTANT_UI_GATE + ASSISTANT_COMPLETION_UI_GATE + UI_GATE_SUCCESSOR,
+        ASSISTANT_UI_GATE + UI_GATE_SUCCESSOR)
+
+
+def project_prior_assistant_runner(source):
+    # Preserve the previous assistant-gate projection as an explicit historical
+    # input path. Production/historical_source always enters project_runner.
     return project_historical_runner(project_assistant_ui_gate(source))
 
 

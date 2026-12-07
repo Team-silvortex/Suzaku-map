@@ -1,17 +1,40 @@
 #![cfg(target_os = "linux")]
 //! Deliberately malformed local evaluators exercise the host protocol, not the
 //! Lese compiler. The explicit real-evaluator acceptance script is separate.
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
-use suzaku_map::leselang::{RunOptions, run, run_with_arguments};
+use suzaku_map::leselang::{RunOptions, run, run_with_arguments, worker_check};
 
 struct WorkerFixture(PathBuf);
 impl WorkerFixture {
+    fn discovery(body: &str) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "suzaku-leselang-discovery-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        // Python may coerce an empty locale at startup, but no parent variable
+        // is inherited. stdin must contain no start/source/data/grant payload.
+        let source = format!(
+            "#!/usr/bin/python3\nimport json,sys,os\nassert sys.argv[1:]==['--describe-operations']\nassert set(os.environ)<=set(['LC_CTYPE'])\nos.set_blocking(0,False)\ntry:\n assert os.read(0,1)==b''\nexcept BlockingIOError:\n pass\n{body}\n"
+        );
+        fs::write(dir.join("worker"), source).unwrap();
+        fs::set_permissions(dir.join("worker"), fs::Permissions::from_mode(0o700)).unwrap();
+        Self(dir)
+    }
+
+    fn check(&self) -> Result<Value, String> {
+        worker_check(&self.0.join("worker"), std::time::Duration::from_secs(3))
+    }
+
     fn new(body: &str) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
@@ -38,6 +61,194 @@ impl WorkerFixture {
                 ..RunOptions::default()
             },
         )
+    }
+}
+
+// Schema-1 scalar binding, not embedding's larger default catalog. Keep all
+// capacities explicit so missing fields do not acquire host-side defaults.
+fn capabilities() -> Value {
+    json!({
+        "schema_version":1,"kind":"scalar_worker_capabilities","agent_worker_version":4,
+        "profiles":["lese.operations","javascript.operations"],"default_profile":"javascript.operations",
+        "entry":{"name":"main","arguments":"named_strings","max_arguments":8,"max_argument_bytes":4096,"max_total_argument_bytes":16384,"allow_nul":false},
+        "catalog":{"min_operations":1,"max_operations":32,"max_parameters_per_operation":8,"max_identifier_bytes":64,"max_qualified_name_bytes":128},
+        "scalar_encodings":{"integer":"canonical_u64_decimal_string","boolean":"boolean","string":"string","none":"null","optional_string":"string_or_null","string_list":"string_array"},
+        "limits":{"max_source_bytes":16384,"max_scalar_string_bytes":4096,"max_string_list_items":64,"max_string_list_total_bytes":4096,"initial_fuel":10000,"max_requests":256,"max_start_frame_bytes":131072,"max_exchange_frame_bytes":65536,"max_inner_message_bytes":32768,"max_report_json_bytes":131072,"max_terminal_frame_bytes":524288,"exchange_timeout_ms":5000}
+    })
+}
+
+fn check_capabilities(description: &Value) -> Result<Value, String> {
+    WorkerFixture::discovery(&format!("print({:?},flush=True)", description.to_string())).check()
+}
+
+#[test]
+fn worker_discovery_reports_separate_target_capacity_without_input_or_authority() {
+    let summary = check_capabilities(&capabilities()).unwrap();
+    assert_eq!(
+        summary,
+        json!({
+            "ok":true,"mode":"worker_capabilities_only","schema_version":1,"agent_worker_version":4,
+            "profile":"lese.operations","entry":{"name":"main","arguments":"named_strings"},
+            "targets":{"local":{"operations":25,"worker_capacity":32,"remaining":7},"native":{"operations":25,"worker_capacity":32,"remaining":7}},
+            "host_max_requests":64,"authorization_granted":false,"worker_origin_verified":false,"native_attached":false
+        })
+    );
+    let mut minimal = capabilities();
+    minimal["catalog"]["max_operations"] = json!(25);
+    minimal["catalog"]["min_operations"] = json!(25);
+    minimal["limits"]["max_requests"] = json!(64);
+    let bounded = check_capabilities(&minimal).unwrap();
+    assert_eq!(bounded["targets"]["local"]["remaining"], 0);
+    assert_eq!(bounded["targets"]["native"]["remaining"], 0);
+    let mut extended = capabilities();
+    extended["private_diagnostic"] = json!("not-for-output");
+    extended["entry"]["extra"] = json!("not-for-output");
+    assert_eq!(check_capabilities(&extended).unwrap(), summary);
+}
+
+#[test]
+fn worker_discovery_rejects_missing_wrongly_typed_and_incompatible_fields() {
+    for (pointer, replacement) in [
+        ("/schema_version", json!(2)),
+        ("/schema_version", json!(1.0)),
+        ("/kind", json!("private-not-capabilities")),
+        ("/agent_worker_version", json!(3)),
+        ("/profiles", json!(["javascript.operations"])),
+        ("/profiles", json!(["lese.operations", 1])),
+        ("/profiles", json!(["lese.operations", "lese.operations"])),
+        ("/default_profile", json!("not-listed")),
+        ("/entry/name", json!("other")),
+        ("/entry/arguments", json!("typed")),
+        ("/entry/allow_nul", json!(true)),
+        ("/catalog/min_operations", json!(0)),
+        ("/catalog/min_operations", json!(26)),
+        ("/catalog/max_operations", json!(24)),
+        ("/catalog/max_operations", json!(32.0)),
+        ("/scalar_encodings/integer", json!("number")),
+        ("/limits/initial_fuel", json!(10001)),
+        ("/limits/initial_fuel", json!(9999)),
+        ("/limits/exchange_timeout_ms", json!(5001)),
+    ] {
+        let mut description = capabilities();
+        *description.pointer_mut(pointer).unwrap() = replacement;
+        let error = check_capabilities(&description).unwrap_err();
+        assert!(!error.contains("private"), "{pointer}");
+    }
+    // Every advertised schema field is required, including defaults and all
+    // scalar encodings; neither null nor an absent object gains a fallback.
+    let original = capabilities();
+    for (top, value) in original.as_object().unwrap() {
+        let mut description = original.clone();
+        description.as_object_mut().unwrap().remove(top);
+        assert!(check_capabilities(&description).is_err(), "missing {top}");
+        if let Some(fields) = value.as_object() {
+            for field in fields.keys() {
+                let mut description = original.clone();
+                description[top].as_object_mut().unwrap().remove(field);
+                assert!(
+                    check_capabilities(&description).is_err(),
+                    "missing {top}.{field}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn worker_discovery_requires_all_host_capacities_without_raising_host_limits() {
+    for (object, key) in [
+        ("entry", "max_arguments"),
+        ("entry", "max_argument_bytes"),
+        ("entry", "max_total_argument_bytes"),
+        ("catalog", "max_parameters_per_operation"),
+        ("catalog", "max_identifier_bytes"),
+        ("catalog", "max_qualified_name_bytes"),
+        ("limits", "max_source_bytes"),
+        ("limits", "max_scalar_string_bytes"),
+        ("limits", "max_string_list_items"),
+        ("limits", "max_string_list_total_bytes"),
+        ("limits", "max_requests"),
+        ("limits", "max_start_frame_bytes"),
+        ("limits", "max_exchange_frame_bytes"),
+        ("limits", "max_inner_message_bytes"),
+        ("limits", "max_report_json_bytes"),
+        ("limits", "max_terminal_frame_bytes"),
+    ] {
+        for replacement in [json!(0), json!("999999"), json!(false)] {
+            let mut description = capabilities();
+            description[object][key] = replacement;
+            assert!(check_capabilities(&description).is_err(), "{object}.{key}");
+        }
+    }
+}
+
+#[test]
+fn worker_discovery_rejects_duplicate_keys_and_never_echoes_raw_metadata() {
+    for raw in [
+        capabilities().to_string().replacen(
+            "\"schema_version\":1",
+            "\"schema_version\":1,\"schema_version\":1",
+            1,
+        ),
+        capabilities().to_string().replacen(
+            "\"name\":\"main\"",
+            "\"name\":\"main\",\"name\":\"private\"",
+            1,
+        ),
+        "{malformed-private}".to_owned(),
+    ] {
+        assert_eq!(
+            WorkerFixture::discovery(&format!("print({raw:?},flush=True)"))
+                .check()
+                .unwrap_err(),
+            "invalid_worker_json"
+        );
+    }
+}
+
+#[test]
+fn discovery_requires_exact_single_record_zero_exit_and_bounded_completion() {
+    let emit = format!("print({:?},flush=True)", capabilities().to_string());
+    for body in [
+        format!("{emit}\nsys.exit(7)"),
+        format!("{emit}\nprint('private extra record',flush=True)"),
+        format!("{emit}\nprint('private stderr',file=sys.stderr)\nsys.exit(2)"),
+        "sys.exit(19)".into(),
+        "sys.exit(0)".into(),
+        format!("sys.stdout.write({:?})", capabilities().to_string()),
+        "print('private oversized'+('x'*524288),flush=True)".into(),
+    ] {
+        let error = WorkerFixture::discovery(&body).check().unwrap_err();
+        assert!(!error.contains("private"));
+    }
+    for body in [
+        "import time; time.sleep(5)".to_owned(),
+        format!("{emit}\nimport time; time.sleep(5)"),
+    ] {
+        let worker = WorkerFixture::discovery(&body);
+        let start = std::time::Instant::now();
+        let error = worker_check(
+            &worker.0.join("worker"),
+            std::time::Duration::from_millis(150),
+        )
+        .unwrap_err();
+        assert!(error.contains("deadline"));
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    }
+}
+
+#[test]
+fn request_frame_byte_boundary_includes_terminating_lf() {
+    for (payload_bytes, accepted) in [(65535, true), (65536, false)] {
+        let worker = WorkerFixture::new(&format!(
+            "request=dict(transport_version=1,**start['scope'],request_id=1,budget_ms=1000,operation='suzaku.revision',arguments={{}})\nframe=json.dumps(dict(agent_worker_version=4,kind='request',challenge='a'*64,request=request))\nprint(frame+' '*({payload_bytes}-len(frame)),flush=True)\nsys.stdin.readline()\nreport(1)"
+        ));
+        let result = worker.execute(&["suzaku.read"]);
+        if accepted {
+            assert_eq!(result.unwrap()["effects"], 1);
+        } else {
+            assert_eq!(result.unwrap_err(), "oversized_worker_request");
+        }
     }
 }
 impl Drop for WorkerFixture {

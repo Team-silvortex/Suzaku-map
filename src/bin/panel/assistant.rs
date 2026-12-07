@@ -329,6 +329,21 @@ impl PanelState {
         self.assistant_control.cancel();
     }
 
+    /// Receipt admission and presentation occupancy are separate transitions:
+    /// a subscription may already have installed the receipt's revision, and
+    /// an unsuccessful completion has no frame to install at all.
+    pub(super) fn poll_assistant_native(&mut self) -> bool {
+        let was_pending = self.assistant_edit_pending();
+        let receipt = self.assistant_control.poll();
+        let received = receipt.is_some();
+        if let Some(frame) = receipt {
+            self.receive_native_frame(Some(frame));
+            self.update_native_position();
+        }
+        let busy_changed = self.sync_native_candidate_busy();
+        received || busy_changed || was_pending != self.assistant_edit_pending()
+    }
+
     pub(super) fn assistant_strip_height(&self) -> f32 {
         if self.kind == PanelWindowKind::Main
             && self.assistant_control.enabled
@@ -504,6 +519,7 @@ impl PanelState {
         if let Err(code) = result {
             self.assistant_control.status = Some(code);
         }
+        self.sync_native_candidate_busy();
         self.window.request_redraw();
     }
 }

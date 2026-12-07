@@ -1,7 +1,7 @@
 //! A bounded, deadline-driven stdio transport for an explicitly selected worker.
 //!
 //! The worker is trusted native code, not a sandbox. It inherits no environment
-//! variables and receives only `--serve`; protocol payloads and stderr are never
+//! variables and receives only `--serve` or `--describe-operations`; payloads and stderr are never
 //! included in transport errors. Linux owns the pipes in nonblocking mode so a
 //! worker which stops reading or writing cannot bypass the shared deadline.
 
@@ -37,6 +37,17 @@ mod linux {
 
     impl Worker {
         pub(in crate::leselang) fn spawn(path: &Path, timeout: Duration) -> Result<Self, String> {
+            Self::spawn_mode(path, timeout, false)
+        }
+
+        pub(in crate::leselang) fn spawn_discovery(
+            path: &Path,
+            timeout: Duration,
+        ) -> Result<Self, String> {
+            Self::spawn_mode(path, timeout, true)
+        }
+
+        fn spawn_mode(path: &Path, timeout: Duration, discovery: bool) -> Result<Self, String> {
             let deadline = Instant::now()
                 .checked_add(timeout)
                 .filter(|_| !timeout.is_zero())
@@ -51,7 +62,11 @@ mod linux {
                 return Err("LeseLang worker path must identify an executable file".into());
             }
             let mut child = Command::new(path)
-                .arg("--serve")
+                .arg(if discovery {
+                    "--describe-operations"
+                } else {
+                    "--serve"
+                })
                 .env_clear()
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -114,7 +129,8 @@ mod linux {
 
         fn send_inner(&mut self, frame: &[u8]) -> Result<(), String> {
             self.ensure_open()?;
-            if frame.len() > MAX_SEND || frame.contains(&b'\n') {
+            // Upstream byte limits count the complete wire frame, including LF.
+            if frame.len() >= MAX_SEND || frame.contains(&b'\n') {
                 return Err("invalid or oversized LeseLang request frame".into());
             }
             let mut wire = Vec::with_capacity(frame.len() + 1);
@@ -177,7 +193,7 @@ mod linux {
             let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') else {
                 return Ok(None);
             };
-            if end > MAX_RECEIVE {
+            if end >= MAX_RECEIVE {
                 return Err("LeseLang response frame exceeds its byte limit".into());
             }
             if end > 0 && self.pending[end - 1] == b'\r' {
@@ -252,7 +268,7 @@ mod linux {
             }
             for _ in 0..8 {
                 self.remaining()?;
-                let room = MAX_RECEIVE + 1 - self.pending.len();
+                let room = MAX_RECEIVE - self.pending.len();
                 if room == 0 {
                     return Err("LeseLang response frame exceeds its byte limit".into());
                 }
@@ -273,7 +289,7 @@ mod linux {
                         if self.pending.contains(&b'\n') {
                             return Ok(());
                         }
-                        if self.pending.len() > MAX_RECEIVE {
+                        if self.pending.len() >= MAX_RECEIVE {
                             return Err("LeseLang response frame exceeds its byte limit".into());
                         }
                     }
@@ -584,19 +600,19 @@ mod linux {
         #[test]
         fn accepts_exact_request_and_response_byte_limits() {
             let fixture = Fixture::new(
-                "IFS= read -r line\n[ \"${#line}\" -eq 131072 ] || exit 18\n/bin/head -c 524288 /dev/zero; printf '\\n'",
+                "IFS= read -r line\n[ \"${#line}\" -eq 131071 ] || exit 18\n/bin/head -c 524287 /dev/zero; printf '\\n'",
             );
             let mut worker = fixture.spawn();
-            worker.send(&vec![b'x'; MAX_SEND]).unwrap();
-            assert_eq!(worker.receive().unwrap(), Some(vec![0; MAX_RECEIVE]));
+            worker.send(&vec![b'x'; MAX_SEND - 1]).unwrap();
+            assert_eq!(worker.receive().unwrap(), Some(vec![0; MAX_RECEIVE - 1]));
             worker.finish().unwrap();
         }
 
         #[test]
         fn preserves_the_frame_after_an_exact_limit_response() {
-            let fixture = Fixture::new("/bin/head -c 524288 /dev/zero; printf '\\nfollowing\\n'");
+            let fixture = Fixture::new("/bin/head -c 524287 /dev/zero; printf '\\nfollowing\\n'");
             let mut worker = fixture.spawn();
-            assert_eq!(worker.receive().unwrap(), Some(vec![0; MAX_RECEIVE]));
+            assert_eq!(worker.receive().unwrap(), Some(vec![0; MAX_RECEIVE - 1]));
             assert_eq!(worker.receive().unwrap(), Some(b"following".to_vec()));
             assert_eq!(worker.receive().unwrap(), None);
             worker.finish().unwrap();
@@ -622,7 +638,11 @@ mod linux {
 
         #[test]
         fn rejects_embedded_newlines_and_oversized_requests_before_sending() {
-            for input in [b"one\ntwo".to_vec(), vec![b'x'; MAX_SEND + 1]] {
+            for input in [
+                b"one\ntwo".to_vec(),
+                vec![b'x'; MAX_SEND],
+                vec![b'x'; MAX_SEND + 1],
+            ] {
                 let fixture = Fixture::new("IFS= read -r line\nexit 0");
                 let mut worker = fixture.spawn();
                 assert!(worker.send(&input).is_err());
@@ -644,6 +664,7 @@ mod linux {
         #[test]
         fn bounds_response_and_diagnostic_output_without_echoing_it() {
             for body in [
+                "/bin/head -c 524288 /dev/zero; printf '\\n'",
                 "/bin/head -c 524289 /dev/zero; printf '\\n'",
                 "printf 'private synthetic diagnostic' >&2; /bin/head -c 65537 /dev/zero >&2",
             ] {
@@ -722,7 +743,7 @@ mod linux {
             let started = Instant::now();
             assert!(
                 worker
-                    .send(&vec![b'x'; MAX_SEND])
+                    .send(&vec![b'x'; MAX_SEND - 1])
                     .unwrap_err()
                     .contains("deadline")
             );
@@ -801,7 +822,10 @@ mod linux {
             let started = Instant::now();
             assert!(
                 worker
-                    .send_before(&vec![b'x'; MAX_SEND], started + Duration::from_millis(150))
+                    .send_before(
+                        &vec![b'x'; MAX_SEND - 1],
+                        started + Duration::from_millis(150)
+                    )
                     .unwrap_err()
                     .contains("deadline")
             );
@@ -945,6 +969,12 @@ pub(super) struct Worker;
 #[cfg(not(target_os = "linux"))]
 impl Worker {
     pub(super) fn spawn(_: &std::path::Path, _: std::time::Duration) -> Result<Self, String> {
+        Err("LeseLang worker transport is unsupported on this platform".into())
+    }
+    pub(super) fn spawn_discovery(
+        _: &std::path::Path,
+        _: std::time::Duration,
+    ) -> Result<Self, String> {
         Err("LeseLang worker transport is unsupported on this platform".into())
     }
     pub(super) fn send(&mut self, _: &[u8]) -> Result<(), String> {

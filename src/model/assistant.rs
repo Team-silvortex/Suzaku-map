@@ -2,10 +2,10 @@
 use super::{DEFAULT_MODEL, MAX_RESPONSE_BYTES, ModelProtocol, ModelProviderConfig, transport};
 use crate::assistant::{
     AssistantCancellation, AssistantConfig, AssistantError, AssistantPolicy, AssistantProposal,
-    AssistantProvider, AssistantRequest, AssistantResponse, AssistantRole, MAX_REPLY_CHARS,
-    MAX_RESPONSE_BYTES as MAX_ASSISTANT_RESPONSE_BYTES,
+    AssistantProvider, AssistantRequest, AssistantResponse, AssistantRole, MAX_PROPOSAL_CANDIDATES,
+    MAX_PROPOSAL_TEXT_SCALARS, MAX_REPLY_CHARS, MAX_RESPONSE_BYTES as MAX_ASSISTANT_RESPONSE_BYTES,
+    operations::available_operations,
 };
-use crate::leselang::registry::{self, Capability, Target};
 use crate::model::{ModelConnection, ModelScope};
 use crate::prediction::PredictionError;
 use serde_json::{Map, Value, json};
@@ -174,15 +174,8 @@ fn transport_error(error: PredictionError) -> AssistantError {
     }
 }
 
-fn allowed_operations() -> impl Iterator<Item = &'static registry::OperationSpec> {
-    registry::OPERATIONS.iter().filter(|spec| {
-        spec.available_for(Target::Native)
-            && matches!(spec.capability, Capability::Read | Capability::Edit)
-    })
-}
-
 fn instruction() -> String {
-    let operations: Vec<_> = allowed_operations()
+    let operations: Vec<_> = available_operations()
         .map(|spec| {
             let arguments: Map<String, Value> = spec
                 .parameters
@@ -193,15 +186,16 @@ fn instruction() -> String {
             json!({"operation":spec.name, "arguments":arguments})
         })
         .collect();
+    let max_index = MAX_PROPOSAL_CANDIDATES - 1;
     format!(
-        "You are Suzaku's assistant. Answer the user's explicit conversation. Output exactly one JSON object with exactly message (a nonempty string of at most {MAX_REPLY_CHARS} Unicode scalars) and proposal (null, or one object with exactly operation and arguments). No Markdown wrappers. A proposal is untrusted data for later user review, never an action or a claim of execution. Never invent a grant, capability, host, target, context, revision, request_id or version. No shell, commit or account actions. You cannot see the IME draft, candidates, clipboard, application or account state. Ask the user for missing information. Use null unless one of these proposal shapes is appropriate. Each arguments object must contain exactly its listed fields. integer means a canonical unsigned decimal STRING, not a JSON number; string arguments are at most 256 Unicode scalars with no control characters. Allowed shapes: {}",
+        "You are Suzaku's assistant. Answer the user's explicit conversation. Output exactly one JSON object with exactly message (a nonempty string of at most {MAX_REPLY_CHARS} Unicode scalars) and proposal (null, or one object with exactly operation and arguments). No Markdown wrappers. A proposal is untrusted data for later user review, never an action or a claim of execution. Never invent a grant, capability, host, target, context, revision, request_id or version. No shell, commit or account actions. You cannot see the IME draft, candidates, clipboard, application or account state. Ask the user for missing information. Use null unless one of these proposal shapes is appropriate. Each arguments object must contain exactly its listed fields. integer means a canonical unsigned decimal STRING, not a JSON number; candidate arguments use a zero-based index from 0 to {max_index}, with actual availability checked later by the application. string arguments are at most {MAX_PROPOSAL_TEXT_SCALARS} Unicode scalars with no control characters. Allowed shapes: {}",
         Value::Array(operations)
     )
 }
 
 fn reply_schema() -> Value {
     let mut proposals = vec![json!({"type":"null"})];
-    proposals.extend(allowed_operations().map(|spec| {
+    proposals.extend(available_operations().map(|spec| {
         let arguments: Map<String, Value> = spec
             .parameters
             .iter()
@@ -210,8 +204,9 @@ fn reply_schema() -> Value {
                 (
                     (*name).into(),
                     match *kind {
-                        "integer" => json!({"type":"string", "pattern":"^(0|[1-9][0-9]{0,19})$"}),
-                        _ => json!({"type":"string", "maxLength":256}),
+                        "integer" => json!({"type":"string", "enum":
+                            (0..MAX_PROPOSAL_CANDIDATES).map(|index| index.to_string()).collect::<Vec<_>>() }),
+                        _ => json!({"type":"string", "maxLength":MAX_PROPOSAL_TEXT_SCALARS}),
                     },
                 )
             })
@@ -373,6 +368,50 @@ mod tests {
         ));
         configured.cloud_consent = true;
         assert!(HttpAssistantProvider::new(configured).is_ok());
+    }
+
+    #[test]
+    fn proposal_catalog_schema_and_preparation_share_static_constraints() {
+        let schema = reply_schema();
+        let variants = schema["properties"]["proposal"]["anyOf"]
+            .as_array()
+            .unwrap();
+        assert_eq!(variants[0], json!({"type":"null"}));
+        let expected: Vec<_> = crate::assistant::operations::available_operations().collect();
+        assert_eq!(expected.len(), 25);
+        assert_eq!(variants.len(), expected.len() + 1);
+        for (variant, spec) in variants[1..].iter().zip(expected) {
+            assert_eq!(variant["properties"]["operation"]["const"], spec.name);
+            let fields = &variant["properties"]["arguments"]["properties"];
+            assert!(fields.get("revision").is_none());
+            let mut arguments = Map::new();
+            for (name, kind) in spec
+                .parameters
+                .iter()
+                .filter(|(name, _)| *name != "revision")
+            {
+                match *kind {
+                    "integer" => {
+                        let permitted: Vec<_> = (0..32).map(|index| index.to_string()).collect();
+                        assert_eq!(fields[*name]["enum"], json!(permitted));
+                        arguments.insert((*name).into(), json!("31"));
+                    }
+                    "string" => {
+                        assert_eq!(fields[*name]["maxLength"], 256);
+                        arguments.insert((*name).into(), json!("literal 日本語"));
+                    }
+                    _ => panic!("unexpected advertised argument type"),
+                }
+            }
+            let prepared = AssistantProposal {
+                operation: spec.name.into(),
+                arguments: Value::Object(arguments),
+            }
+            .prepare()
+            .unwrap();
+            assert_eq!(prepared.operation(), spec.name);
+        }
+        assert!(instruction().contains("zero-based index from 0 to 31"));
     }
 
     #[test]

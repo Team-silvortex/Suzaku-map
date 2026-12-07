@@ -25,7 +25,7 @@ target/debug/suzaku_tool leselang coverage
 target/debug/suzaku_tool leselang describe --target native
 ```
 
-The evaluator uses the pinned upstream commit [`1122a926b1aa80973dc526dc17180d39ff1fa577`](https://github.com/Team-silvortex/leselang/tree/1122a926b1aa80973dc526dc17180d39ff1fa577). Verify that commit in a separate LeseLang checkout, then follow its toolchain instructions to build the worker:
+The current tested source is upstream commit [`a7be15b66108fbfe9a6a914cec03f6fb213ae173`](https://github.com/Team-silvortex/leselang/tree/a7be15b66108fbfe9a6a914cec03f6fb213ae173). Its commit title is `0.3.1`, but the registered project baseline and worker package still identify themselves as **0.3.0**. The full source SHA, not that title or `--version` alone, identifies this integration trial. Suzaku does not bundle or automatically download the worker. Verify that exact clean commit in a separate LeseLang checkout, then follow its toolchain instructions to build it:
 
 ```sh
 git rev-parse HEAD
@@ -51,6 +51,38 @@ target/debug/suzaku_tool leselang run examples/leselang/controls.lese \
 The first example returns local candidates. The second switches to Simplified Chinese, enters `nihao`, selects index 0, and reads the draft. A successful report includes the evaluator's return value and Suzaku's observed `seed`, `draft`, `language`, `revision`, candidate text, and operation count. Selection changes only this run's draft. The third example demonstrates replacement, append, Unicode scalar deletion, and candidate navigation, ending with the raw seed `hell`.
 
 No capabilities are granted by default; repeat `--allow` for each grant. `--text-file FILE` supplies input instead of `--text`. Attach literal text that starts with `--`, as in `--text=--help`; use `--text=` for an empty draft. These values are host data, never options, grants, or source code interpolation. Keep private text out of command-line arguments that may be logged. Source and text files must be bounded UTF-8 regular files; final-path symlinks are rejected.
+
+### Check an explicitly selected worker
+
+Before adopting a new executable, query its scalar contract without submitting
+a program or opening an application session:
+
+```sh
+target/debug/suzaku_tool leselang worker-check \
+  --worker /absolute/path/to/leselang-agent-worker --timeout-ms 5000
+```
+
+This Linux command uses the upstream `--describe-operations` mode, not the
+registered-object catalog returned by `--describe`. It validates discovery
+schema 1, worker v4, the `lese.operations` profile, `main` with named string
+inputs, scalar encodings, execution defaults, and sufficient limits for both
+target catalogs. Current output reports 25 operations per target, a worker
+capacity of 32 and seven remaining slots. Larger advertised capacities do not
+increase Suzaku's own budgets. The result contains only the host's compatibility
+summary, not arbitrary worker fields or diagnostics.
+
+No source, draft, task arguments, grants, personal environment or model settings
+are sent. `--text`, `--arg` and `--allow` are invalid for this command. The same
+100–10000 ms timeout range applies; a complete response must be followed by EOF
+and successful process exit. Malformed, duplicated, oversized or extra output,
+incompatible capabilities and unsupported discovery fail explicitly, with no
+automatic retry or execution fallback.
+
+A successful check is **not** executable provenance, a grant, native attachment,
+or proof that every workflow works. Obtain the worker from a trusted source and
+verify its source/build identity separately. This opt-in check is not injected
+into `run`: an older explicitly selected worker with a previously verified v4
+contract remains usable even if it does not support capability discovery.
 
 ## Reusable task inputs
 
@@ -253,6 +285,15 @@ All reads still require a presented one-time `suzaku.read` grant. `/selected` re
 
 Entering any application editing window, privacy changes, focus loss, disconnects, draft updates, scaling, or closing the window invalidates old targets or gestures. Disconnect boundaries survive mailbox coalescing. The assistant's known input contexts cannot become native targets. Native session sends and the old panel `A`/`E` path are mutually exclusive; assistant actions do not clear existing typing queues. The 350 ms confirmation deadline continues while the main panel is hidden. Cancellation and timeout establish only missing confirmation.
 
+Candidate availability is a projection of all local native queues, independent of
+the host's text revision. Dispatch disables candidate and paging actions;
+draining a receipt, rejection, cancellation or timeout reconciles that projection
+even when no newer frame is admitted. Other pending input keeps it busy. A
+busy-only change retires old candidate/page presses and assistant-strip grants,
+but does not rebuild the draft, move the page or finish an active handwriting
+stroke. Unchanged idle polls do not invalidate the presented scene. See the
+[completion-state regression record](../history/2026-12/assistant-candidate-busy.md).
+
 The assistant uses the current theme, font, and UI language. Bottom layout reserves space for the grant strip and hides it on short screens rather than covering the keyboard. Native grants are available only through the Linux path that supports a main panel without taking focus. Model replies may propose one registered native Read/Edit operation, previewed with literal arguments and subject to the same one-time grant. Multistep Lese scripts, cloud account control and automatic commits remain outside this interface.
 
 ## Execution and failure boundaries
@@ -279,7 +320,9 @@ The transport uses worker v4, the `lese.operations` profile, and transport v1. E
 | Wire | Start 128 KiB; request 64 KiB; canonical inner request serialization 32 KiB; report text 128 KiB; outer receive 512 KiB |
 | stderr | Drained separately, 64 KiB total; no text echo; excess fails |
 
-The transport executes only the caller's explicit absolute worker path with `--serve`. It clears the inherited environment and uses no shell, PATH search, automatic download, or retry. Linux pipes are nonblocking. The total deadline includes sending, receiving, and actual process exit. Failure closes pipes, terminates this isolated process group, and reaps the child. Status errors use redacted codes rather than echoing evaluator source diagnostics.
+Wire-frame limits include the terminating LF; the inner request and report-text limits do not count an outer frame. Suzaku keeps its own 64-operation budget even though the current worker advertises 256 requests. Upstream capacity is not permission to perform more application operations.
+
+Script execution uses only the caller's explicit absolute worker path with `--serve`; the separate compatibility check uses only `--describe-operations`. Both clear the inherited environment and use no shell, PATH search, automatic download, or retry. Linux pipes are nonblocking. The total deadline includes sending, receiving, and actual process exit. Failure closes pipes, terminates this isolated process group, and reaps the child. Status errors use redacted codes rather than echoing evaluator source diagnostics.
 
 The worker is a trusted executable chosen by the user. `env_clear`, Fuel, and the capability catalog do not form an operating-system sandbox. Native candidate calculation has input and output budgets, but Fuel cannot preempt arbitrary Rust callbacks. A later script failure does not roll back in-process edits; failed runs publish no successful result, and their temporary drafts are discarded.
 
@@ -327,6 +370,15 @@ The [task-input checks and LeseLang consumer feedback](../history/2026-12/lesela
 
 The subsequent [revision-fenced read record](../history/2026-12/leselang-revision-fenced-reads.md) records the four appended read operations, preserved twenty-one-operation prefixes and separately executed regressions. It addresses the owner-consistency feedback without changing the worker protocol or establishing frozen snapshots, native CLI scripts or new UI acceptance.
 
-Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/1122a926b1aa80973dc526dc17180d39ff1fa577/docs/operations-host-protocol.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
+The [2026-12-07 upstream refresh](../history/2026-12/leselang-upstream-refresh.md)
+records the exact new source and local executable digest, explicit capability
+checking, LF boundary correction and separate compatibility tests. Earlier
+release and consumer records keep their original pins and outcomes.
+
+The [December follow-up feedback](../history/2026-12/leselang-consumer-feedback-2026-12-07.md)
+separates resolved upstream requests from new conformance, discovery-policy,
+upgrade-receipt and diagnostics proposals, with native-assistant limits explicit.
+
+Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/a7be15b66108fbfe9a6a914cec03f6fb213ae173/docs/operations-host-protocol.md), [upstream version policy](https://github.com/Team-silvortex/leselang/blob/a7be15b66108fbfe9a6a914cec03f6fb213ae173/docs/versioning.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
 
 Direct Rust embedding is currently blocked by incompatible Serde requirements: Suzaku uses `^1.0.229`; this LeseLang commit pins `=1.0.228`. Each project retains its own dependencies and lockfile, communicating through the official process protocol without copying or modifying the language runtime. The separate assistant model adapter proposes typed operations rather than executing Lese scripts; CLI isolation and native script restrictions remain intact.

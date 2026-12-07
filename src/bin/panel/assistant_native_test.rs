@@ -185,6 +185,312 @@ fn wait_settings(app: &mut PanelApp, before: &MainEditing) {
     }
 }
 
+fn settings_resolution_recovers_only_after_explicit_reload(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    use super::assistant_view::ModelField;
+    use std::os::unix::fs::symlink;
+    use suzaku_map::assistant::{AssistantConfig, AssistantConfigStore};
+    use suzaku_map::model::{ModelConnection, ModelProtocol, ModelScope};
+
+    let ime_path = std::path::PathBuf::from(std::env::var_os("SUZAKU_IME_CONFIG").unwrap());
+    let parent = ime_path.parent().unwrap();
+    let assistant_path = parent.join("assistant.json");
+    let dangling_target = parent.join("assistant-recovery-missing-ime.json");
+    let lock_path = parent.join(".suzaku-assistant-write.lock");
+    for path in [&ime_path, &assistant_path, &dangling_target, &lock_path] {
+        assert_eq!(
+            std::fs::symlink_metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound,
+            "recovery fixture must never replace an existing file"
+        );
+    }
+    let saved = AssistantConfig {
+        enabled: true,
+        connection: Some(ModelConnection {
+            scope: ModelScope::Cloud,
+            protocol: ModelProtocol::ChatCompletions,
+            endpoint: "https://models.example/v1/chat/completions".into(),
+            model: "synthetic-recovery-model".into(),
+            api_key_env: Some("SYNTHETIC_ASSISTANT_RECOVERY_KEY".into()),
+        }),
+        cloud_consent: true,
+        ..Default::default()
+    };
+    let store = AssistantConfigStore::new(assistant_path.clone()).unwrap();
+    assert!(store.load().unwrap().is_none());
+    store.save(&saved).unwrap();
+    let saved_bytes = std::fs::read(&assistant_path).unwrap();
+
+    // A final-component IME symlink is rejected by the actual profile resolver,
+    // even when dangling. The assistant file itself is valid and private.
+    symlink(&dangling_target, &ime_path).unwrap();
+    app.open_assistant(events);
+    wait_settings(app, before);
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings unavailable; changes are not saved"
+    );
+    assert!(app.assistant_model_config == AssistantConfig::default());
+    assert!(app.assistant_model.is_none());
+    assert_eq!(std::fs::read_link(&ime_path).unwrap(), dangling_target);
+    // Remove only the precise symlink this fixture just created. No process
+    // environment, user settings or target file is changed to repair the path.
+    std::fs::remove_file(&ime_path).unwrap();
+    for _ in 0..3 {
+        assert!(!app.poll_assistant());
+        assert!(app.assistant_model_config == AssistantConfig::default());
+        assert!(app.assistant_model.is_none());
+        assert_main(app, before);
+    }
+
+    // Applying a valid session-only edit must not silently establish a storage
+    // baseline, overwrite the unread cloud choice, or grant its saved consent.
+    let view = app
+        .assistant
+        .as_mut()
+        .unwrap()
+        .assistant_view
+        .as_mut()
+        .unwrap();
+    view.toggle_model_settings();
+    view.focus_model_field(ModelField::Endpoint);
+    while view.backspace() {}
+    assert!(view.append("http://127.0.0.1:11434"));
+    view.focus_model_field(ModelField::Model);
+    while view.backspace() {}
+    assert!(view.append("synthetic-session-only-model"));
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ApplyModelSettings,
+    ));
+    app.handle_assistant_request();
+    wait_settings(app, before);
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings unavailable; changes are not saved"
+    );
+    assert!(!app.assistant_model_config.enabled && !app.assistant_model_config.cloud_consent);
+    assert_eq!(
+        app.assistant_model_config
+            .connection
+            .as_ref()
+            .unwrap()
+            .model,
+        "synthetic-session-only-model"
+    );
+    assert_eq!(std::fs::read(&assistant_path).unwrap(), saved_bytes);
+    assert!(app.assistant_model.is_none());
+
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ClearModelSettings,
+    ));
+    app.handle_assistant_request();
+    wait_settings(app, before);
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings clear unconfirmed; check before restarting"
+    );
+    assert!(app.assistant_model_config == AssistantConfig::default());
+    assert_eq!(std::fs::read(&assistant_path).unwrap(), saved_bytes);
+
+    // Retry the real resolver through the same still-open window/worker. Only
+    // this acknowledged Load may restore the saved recipient and consent.
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ReloadModelSettings,
+    ));
+    app.handle_assistant_request();
+    assert!(app.assistant_model_config == AssistantConfig::default());
+    wait_settings(app, before);
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings saved",
+        "a repaired profile must recover on explicit Reload without restarting"
+    );
+    assert!(app.assistant_model_config == saved);
+    assert!(
+        app.assistant_model.is_none(),
+        "loading must not create a model provider"
+    );
+    assert!(composer(app).is_empty());
+    assert!(
+        app.assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .test_last_message()
+            .is_none()
+    );
+    assert!(
+        app.panel
+            .as_ref()
+            .unwrap()
+            .assistant_control
+            .plan_label()
+            .is_none()
+    );
+    assert_main(app, before);
+
+    // Once observed, the explicit Clear is permitted. Return the original test
+    // to its pristine default/no-settings-file starting point.
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ClearModelSettings,
+    ));
+    app.handle_assistant_request();
+    wait_settings(app, before);
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings cleared"
+    );
+    assert!(app.assistant_model_config == AssistantConfig::default());
+    assert!(app.assistant_model.is_none());
+    for path in [&ime_path, &assistant_path, &dangling_target] {
+        assert_eq!(
+            std::fs::symlink_metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
+    app.close_assistant();
+    app.assistant_settings = None;
+    drop(store);
+    assert!(std::fs::symlink_metadata(&lock_path).unwrap().is_file());
+    std::fs::remove_file(lock_path).unwrap();
+    assert_main(app, before);
+}
+
+fn initial_settings_load_preserves_conversation_ime(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    use suzaku_map::assistant::{AssistantConfig, AssistantConfigStore};
+    use suzaku_map::model::{ModelConnection, ModelProtocol, ModelScope};
+
+    let ime_path = std::path::PathBuf::from(std::env::var_os("SUZAKU_IME_CONFIG").unwrap());
+    let parent = ime_path.parent().unwrap();
+    let assistant_path = parent.join("assistant.json");
+    let lock_path = parent.join(".suzaku-assistant-write.lock");
+    for path in [&ime_path, &assistant_path, &lock_path] {
+        assert_eq!(
+            std::fs::symlink_metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound,
+            "initial-load fixture must never replace an existing file"
+        );
+    }
+    let saved = AssistantConfig {
+        enabled: true,
+        connection: Some(ModelConnection {
+            scope: ModelScope::Local,
+            protocol: ModelProtocol::Ollama,
+            endpoint: "http://127.0.0.1:11434".into(),
+            model: "synthetic-initial-load-model".into(),
+            api_key_env: None,
+        }),
+        ..Default::default()
+    };
+    let store = AssistantConfigStore::new(assistant_path.clone()).unwrap();
+    assert!(store.load().unwrap().is_none());
+    store.save(&saved).unwrap();
+
+    // Leave the real asynchronous Load unpolled until conversation IME owns
+    // the editor, even if the file worker has already completed its read.
+    app.open_assistant(events);
+    assert!(app.assistant_settings.as_ref().unwrap().is_busy());
+    assert!(app.assistant_model_config == AssistantConfig::default());
+    let window = focus_composer(app, events);
+    app.window_event(events, window, WindowEvent::Ime(Ime::Enabled));
+    app.window_event(
+        events,
+        window,
+        WindowEvent::Ime(Ime::Commit("Please ".into())),
+    );
+    app.window_event(
+        events,
+        window,
+        WindowEvent::Ime(Ime::Preedit("拼".into(), Some((0, 3)))),
+    );
+    assert_eq!(composer(app), "Please ");
+    wait_settings(app, before);
+    assert!(app.assistant_model_config == saved);
+    assert!(
+        app.assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .is_composing(),
+        "initial settings completion must preserve conversation preedit"
+    );
+    assert_eq!(composer(app), "Please ");
+    assert!(app.assistant_model.is_none());
+    assert!(app.assistant.as_ref().unwrap().assistant_request.is_none());
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.plan_label(),
+        None
+    );
+    assert_main(app, before);
+
+    let enter = PhysicalKey::Code(KeyCode::Enter);
+    app.assistant
+        .as_mut()
+        .unwrap()
+        .handle_assistant_key(enter, ElementState::Pressed, false, None);
+    assert!(app.assistant.as_ref().unwrap().assistant_request.is_none());
+    app.window_event(
+        events,
+        window,
+        WindowEvent::Ime(Ime::Commit("拼音输入".into())),
+    );
+    app.assistant
+        .as_mut()
+        .unwrap()
+        .handle_assistant_key(enter, ElementState::Pressed, true, None);
+    assert!(app.assistant.as_ref().unwrap().assistant_request.is_none());
+    app.assistant.as_mut().unwrap().handle_assistant_key(
+        enter,
+        ElementState::Released,
+        false,
+        None,
+    );
+    assert!(app.assistant.as_ref().unwrap().assistant_request.is_none());
+    assert_eq!(composer(app), "Please 拼音输入");
+    app.assistant
+        .as_mut()
+        .unwrap()
+        .handle_assistant_key(enter, ElementState::Pressed, false, None);
+    // Inspect and discard the request: this regression must never dispatch to
+    // the enabled synthetic endpoint or create a provider/proposal.
+    assert!(matches!(
+        app.assistant.as_mut().unwrap().assistant_request.take(),
+        Some(AssistantRequest::Prepare(text)) if text == "Please 拼音输入"
+    ));
+    assert!(app.assistant_model.is_none());
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.plan_label(),
+        None
+    );
+    assert_main(app, before);
+
+    app.close_assistant();
+    app.assistant_settings = None;
+    app.assistant_model_config = AssistantConfig::default();
+    store.clear().unwrap();
+    drop(store);
+    for path in [&ime_path, &assistant_path] {
+        assert_eq!(
+            std::fs::symlink_metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
+    assert!(std::fs::symlink_metadata(&lock_path).unwrap().is_file());
+    std::fs::remove_file(lock_path).unwrap();
+    assert_main(app, before);
+}
+
 fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before: &MainEditing) {
     use super::assistant_view::ModelField;
     use std::io::{Read, Write};
@@ -545,6 +851,8 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
         let mut app = PanelApp::new(self.proxy.clone(), None);
         app.panel = Some(panel);
         // Never call PanelApp::resumed: it owns tray/service/subscription setup.
+        settings_resolution_recovers_only_after_explicit_reload(&mut app, events, &before);
+        initial_settings_load_preserves_conversation_ime(&mut app, events, &before);
         app.open_assistant(events);
         wait_settings(&mut app, &before);
         assert_main(&app, &before);

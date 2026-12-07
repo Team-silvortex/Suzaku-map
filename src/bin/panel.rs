@@ -9,6 +9,9 @@ mod app_state;
 #[path = "panel/assistant.rs"]
 mod assistant;
 #[cfg(all(test, target_os = "linux"))]
+#[path = "panel/assistant_completion_native_test.rs"]
+mod assistant_completion_native_test;
+#[cfg(all(test, target_os = "linux"))]
 #[path = "panel/assistant_native_test.rs"]
 mod assistant_native_test;
 #[path = "panel/assistant_plan.rs"]

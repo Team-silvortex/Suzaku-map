@@ -1158,6 +1158,23 @@ impl PanelState {
         Ok(())
     }
 
+    /// Queue occupancy changes candidate eligibility, not window geometry.
+    /// Retire old candidate grants without ending an unrelated ink stroke or
+    /// drag, clearing scroll state, or invoking handwriting recognition.
+    pub(super) fn invalidate_native_candidate_interactivity(&mut self) {
+        self.last_scene = None;
+        self.presented_pointer_scene = None;
+        self.assistant_strip_invalidate();
+        if matches!(
+            self.interaction.pressed_interaction,
+            Some(InteractionKind::Candidate(_) | InteractionKind::NativeCandidatePage(_))
+        ) {
+            self.clear_pressed_interaction();
+            self.interaction.touch_tap_pending = false;
+            self.interaction.touch_start_position = None;
+        }
+    }
+
     pub(super) fn invalidate_pointer_scene(&mut self) {
         self.last_scene = None;
         self.presented_pointer_scene = None;

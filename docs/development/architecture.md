@@ -175,19 +175,19 @@ by the request plus one reply (24 KiB); the next request removes complete old
 turns to fit its own budget. Nothing automatically imports input drafts,
 candidate context, surrounding application text or account state.
 
-Proposal validation allows only registered native read/edit operations and their
-data arguments. The model supplies no grant, host, context or revision. It does
-not run Lese or native operations. The panel previews the operation and literal
-arguments, invalidates previous gestures and requires a new one-time native
-grant. The existing owner injects target/revision authority and uses the same
-execution/receipt path as local commands. Results are not silently added to
-model context. Bounded history pages make full replies and literal proposals
-readable without allocating glyphs for the entire conversation at once.
-Multistep scripts and automatic commits remain outside this route.
-See the [assistant guide](../assistant.md), the original
-[task-contract record](../history/2026-12/assistant-task-contract.md) and the
-[window integration record](../history/2026-12/assistant-model-window.md) for
-separately scoped checks and remaining real-model acceptance.
+Raw proposal validation retains canonical scalar data. The shared
+[operation preparation](../../src/assistant/operations.rs) additionally checks
+presentable shapes and candidate indices 0–31 before a task reply enters history.
+HTTP proposal discovery and panel commands use that same policy; preparation is
+not a grant or a live candidate-availability check. The immutable prepared value
+contains no host, context or revision. The owner supplies the current revision,
+requires a fresh one-time grant and validates the authoritative native receipt.
+Model output cannot authorize Lese/native execution or silently enter the draft.
+Operation results are not silently added to model context. History paging keeps
+full replies readable. Multistep scripts and automatic commits remain excluded.
+See the [assistant guide](../assistant.md), [original task contract](../history/2026-12/assistant-task-contract.md),
+[window checks](../history/2026-12/assistant-model-window.md) and
+[shared preparation record](../history/2026-12/assistant-operation-preparation.md) for scoped evidence.
 
 ## Data and privacy
 

@@ -33,6 +33,10 @@ enum Command {
     Help,
     Describe(Target),
     Coverage,
+    WorkerCheck {
+        worker: PathBuf,
+        timeout: Duration,
+    },
     Run {
         source: PathBuf,
         worker: PathBuf,
@@ -64,6 +68,7 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                 "suzaku_tool leselang describe",
                 "suzaku_tool leselang describe --target native (owner-bridge declarations only)",
                 "suzaku_tool leselang coverage",
+                "suzaku_tool leselang worker-check --worker ABSOLUTE_PATH [--timeout-ms N]",
                 "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]"
             ],
             "default_grants": [],
@@ -76,6 +81,7 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
         })),
         Command::Describe(target) => Ok(leselang::registry::catalog_for(target)),
         Command::Coverage => Ok(leselang::coverage()),
+        Command::WorkerCheck { worker, timeout } => leselang::worker_check(&worker, timeout),
         Command::Run {
             source,
             worker,
@@ -131,8 +137,14 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             };
         }
         Some("coverage") if args.len() == 1 => return Ok(Command::Coverage),
+        Some("worker-check") => return parse_worker_check(&args[1..]),
         Some("run") => {}
-        _ => return Err("Expected leselang describe or run; see leselang --help".into()),
+        _ => {
+            return Err(
+                "Expected leselang describe, coverage, worker-check or run; see leselang --help"
+                    .into(),
+            );
+        }
     }
     let source = args
         .get(1)
@@ -218,15 +230,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 grants.push(value.to_owned());
             }
             "--timeout-ms" if timeout.is_none() => {
-                if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-                    return Err("--timeout-ms requires an integer from 100 to 10000".into());
-                }
-                let milliseconds = value
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|value| (MIN_TIMEOUT_MS..=MAX_TIMEOUT_MS).contains(value))
-                    .ok_or("--timeout-ms requires an integer from 100 to 10000")?;
-                timeout = Some(Duration::from_millis(milliseconds));
+                timeout = Some(parse_timeout(value)?);
             }
             _ => return Err("Unknown or repeated option; see leselang --help".into()),
         }
@@ -243,6 +247,48 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         grants,
         timeout: timeout.unwrap_or(defaults.timeout),
     })
+}
+
+fn parse_worker_check(mut args: &[String]) -> Result<Command, String> {
+    let mut worker = None;
+    let mut timeout = None;
+    while !args.is_empty() {
+        let [option, value, rest @ ..] = args else {
+            return Err("Missing option value; see leselang --help".into());
+        };
+        if value.starts_with("--") {
+            return Err("Missing option value; see leselang --help".into());
+        }
+        match option.as_str() {
+            "--worker" if worker.is_none() => {
+                let path = PathBuf::from(value);
+                if !path.is_absolute() {
+                    return Err("--worker requires an absolute executable path".into());
+                }
+                worker = Some(path);
+            }
+            "--timeout-ms" if timeout.is_none() => timeout = Some(parse_timeout(value)?),
+            _ => return Err("Unknown or repeated option; see leselang --help".into()),
+        }
+        args = rest;
+    }
+    Ok(Command::WorkerCheck {
+        worker: worker
+            .ok_or("worker-check requires --worker ABSOLUTE_PATH; no worker is auto-discovered")?,
+        timeout: timeout.unwrap_or(RunOptions::default().timeout),
+    })
+}
+
+fn parse_timeout(value: &str) -> Result<Duration, String> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("--timeout-ms requires an integer from 100 to 10000".into());
+    }
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|value| (MIN_TIMEOUT_MS..=MAX_TIMEOUT_MS).contains(value))
+        .map(Duration::from_millis)
+        .ok_or_else(|| "--timeout-ms requires an integer from 100 to 10000".into())
 }
 
 fn read_text(path: &Path, limit: usize, kind: &str) -> Result<String, String> {
@@ -422,6 +468,66 @@ mod tests {
             vec!["run", "example.lese", "--worker", ""],
         ] {
             assert!(parse_args(&args(&values)).is_err());
+        }
+    }
+
+    #[test]
+    fn worker_check_accepts_only_explicit_worker_and_bounded_timeout() {
+        for value in ["100", "5000", "10000"] {
+            let Command::WorkerCheck { worker, timeout } = parsed(&[
+                "worker-check",
+                "--worker",
+                worker_path(),
+                "--timeout-ms",
+                value,
+            ]) else {
+                panic!("expected worker-check");
+            };
+            assert_eq!(worker, Path::new(worker_path()));
+            assert_eq!(timeout, Duration::from_millis(value.parse().unwrap()));
+        }
+        assert!(
+            matches!(parsed(&["worker-check", "--worker", worker_path()]),
+            Command::WorkerCheck { timeout, .. } if timeout == Duration::from_secs(5))
+        );
+        for values in [
+            vec!["worker-check"],
+            vec!["worker-check", "--worker", "relative"],
+            vec!["worker-check", "--worker", ""],
+            vec!["worker-check", "--worker"],
+            vec!["worker-check", "--worker", "--timeout-ms", "100"],
+        ] {
+            assert!(parse_args(&args(&values)).is_err());
+        }
+    }
+
+    #[test]
+    fn worker_check_cannot_send_user_data_or_execution_authority() {
+        let private = "synthetic-private-data";
+        for suffix in [
+            vec!["--text", private],
+            vec!["--text=synthetic-private-data"],
+            vec!["--text-file", private],
+            vec!["--arg", private],
+            vec!["--arg-file", private],
+            vec!["--allow", "suzaku.read"],
+            vec!["--language", "en"],
+            vec!["--target", "native"],
+            vec!["--worker", worker_path()],
+            vec![private],
+            vec!["--timeout-ms", "99"],
+            vec!["--timeout-ms", "10001"],
+            vec!["--timeout-ms", "+100"],
+            vec!["--timeout-ms", "100.0"],
+            vec!["--timeout-ms", "100", "--timeout-ms", "100"],
+        ] {
+            let input = [
+                ["worker-check", "--worker", worker_path()].as_slice(),
+                suffix.as_slice(),
+            ]
+            .concat();
+            let error = parse_args(&args(&input)).err().expect("must reject");
+            assert!(!error.contains(private));
         }
     }
 

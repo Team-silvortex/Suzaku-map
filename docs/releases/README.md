@@ -21,7 +21,7 @@ A version record does not guarantee a published or retained binary download.
 See the [release policy](../linux-packaging-data.md#release-policy) for cadence,
 complete asset acceptance and representative-history retention.
 
-- 0.11: [0.11.0 (Linux Alpha)](0.11.0.md)
+- 0.11: [0.11.1 (source only)](0.11.1.md) · [0.11.0 (Linux Alpha)](0.11.0.md)
 - 0.10: [0.10.8 (source only)](0.10.8.md) · [0.10.7 (source only)](0.10.7.md) · [0.10.5 (source only)](0.10.5.md) · [0.10.4 (source only)](0.10.4.md) · [0.10.3 (source only)](0.10.3.md) · [0.10.1](0.10.1.md) · [0.10.0](0.10.0.md)
 - 0.9: [0.9.9](0.9.9.md) · [0.9.8](0.9.8.md) · [0.9.7](0.9.7.md) · [0.9.6](0.9.6.md) · [0.9.5](0.9.5.md) · [0.9.4](0.9.4.md) · [0.9.3](0.9.3.md) · [0.9.2](0.9.2.md) · [0.9.1](0.9.1.md) · [0.9.0](0.9.0.md)
 - 0.8: [0.8.9](0.8.9.md) · [0.8.8](0.8.8.md) · [0.8.7](0.8.7.md) · [0.8.6](0.8.6.md) · [0.8.5](0.8.5.md) · [0.8.4](0.8.4.md) · [0.8.3](0.8.3.md) · [0.8.2](0.8.2.md) · [0.8.1](0.8.1.md) · [0.8.0](0.8.0.md)

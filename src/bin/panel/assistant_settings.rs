@@ -34,16 +34,25 @@ impl AssistantSettings {
     }
 
     fn with_store(
-        factory: impl FnOnce() -> Result<AssistantConfigStore, AssistantStorageError> + Send + 'static,
+        mut factory: impl FnMut() -> Result<AssistantConfigStore, AssistantStorageError>
+        + Send
+        + 'static,
     ) -> Result<Self, AssistantStorageError> {
         let (jobs, requests) = mpsc::sync_channel::<Operation>(1);
         let (sender, results) = mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("suzaku-assistant-settings".into())
             .spawn(move || {
-                let store = factory();
+                let mut store = Err(AssistantStorageError::Unavailable);
                 while let Ok(operation) = requests.recv() {
                     let kind = operation.kind();
+                    // Only Load may retry unresolved storage. Save/Clear must
+                    // never implicitly observe a file and acquire write authority.
+                    // Once resolved, retain the path and byte-conflict baseline
+                    // even when loading or writing that store fails.
+                    if kind == Kind::Load && store.is_err() {
+                        store = factory();
+                    }
                     let result = match &store {
                         Ok(store) => match operation {
                             Operation::Load => store.load(),
@@ -170,6 +179,7 @@ fn error_status(error: AssistantStorageError) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -192,7 +202,22 @@ mod tests {
         }
         fn worker(&self) -> AssistantSettings {
             let path = self.0.join("assistant.json");
-            AssistantSettings::with_store(move || AssistantConfigStore::new(path)).unwrap()
+            AssistantSettings::with_store(move || AssistantConfigStore::new(path.clone())).unwrap()
+        }
+        fn write(&self, bytes: &[u8]) {
+            use std::io::Write;
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            options
+                .open(self.0.join("assistant.json"))
+                .unwrap()
+                .write_all(bytes)
+                .unwrap();
         }
     }
     impl Drop for Fixture {
@@ -273,5 +298,221 @@ mod tests {
             worker.status(),
             "Assistant settings unavailable; changes are not saved"
         );
+    }
+
+    #[test]
+    fn initial_path_failure_recovers_only_after_explicit_reload() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("assistant.json");
+        let calls = Arc::new(AtomicU64::new(0));
+        let attempted = calls.clone();
+        let target = path.clone();
+        let mut worker = AssistantSettings::with_store(move || {
+            if attempted.fetch_add(1, Ordering::SeqCst) == 0 {
+                Err(AssistantStorageError::Unavailable)
+            } else {
+                AssistantConfigStore::new(target.clone())
+            }
+        })
+        .unwrap();
+        assert!(matches!(
+            wait(&mut worker).result,
+            Err(AssistantStorageError::Unavailable)
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        for operation in [
+            Operation::Save(AssistantConfig::default()),
+            Operation::Clear,
+        ] {
+            worker.submit(operation).unwrap();
+            assert!(matches!(
+                wait(&mut worker).result,
+                Err(AssistantStorageError::Unavailable)
+            ));
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            assert!(!path.exists());
+        }
+        worker.submit(Operation::Load).unwrap();
+        assert!(wait(&mut worker).result.unwrap().is_none());
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert_eq!(worker.status(), "No saved assistant settings");
+        let config = AssistantConfig::default();
+        worker.submit(Operation::Save(config.clone())).unwrap();
+        assert!(wait(&mut worker).result.is_ok());
+        assert_eq!(worker.status(), "Assistant settings saved");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        let mut restarted = fixture.worker();
+        assert!(wait(&mut restarted).result.unwrap().unwrap() == config);
+    }
+
+    #[test]
+    fn persistent_path_failure_attempts_once_per_load_without_idle_retries() {
+        let calls = Arc::new(AtomicU64::new(0));
+        let attempted = calls.clone();
+        let mut worker = AssistantSettings::with_store(move || {
+            attempted.fetch_add(1, Ordering::SeqCst);
+            Err(AssistantStorageError::Unavailable)
+        })
+        .unwrap();
+        for expected in 1..=3 {
+            if expected > 1 {
+                worker.submit(Operation::Load).unwrap();
+            }
+            assert!(matches!(
+                wait(&mut worker).result,
+                Err(AssistantStorageError::Unavailable)
+            ));
+            assert_eq!(calls.load(Ordering::SeqCst), expected);
+            assert!(!worker.is_busy());
+            std::thread::sleep(Duration::from_millis(20));
+            assert!(worker.poll().is_none());
+            assert_eq!(calls.load(Ordering::SeqCst), expected);
+        }
+    }
+
+    #[test]
+    fn resolver_retry_stays_on_the_worker_and_keeps_the_single_flight_barrier() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("assistant.json");
+        let (started, starts) = mpsc::sync_channel(1);
+        let (release, released) = mpsc::sync_channel(1);
+        let mut first = true;
+        let mut worker = AssistantSettings::with_store(move || {
+            if first {
+                first = false;
+                return Err(AssistantStorageError::Unavailable);
+            }
+            started.send(()).unwrap();
+            released.recv_timeout(Duration::from_secs(3)).unwrap();
+            AssistantConfigStore::new(path.clone())
+        })
+        .unwrap();
+        assert!(matches!(
+            wait(&mut worker).result,
+            Err(AssistantStorageError::Unavailable)
+        ));
+        worker.submit(Operation::Load).unwrap();
+        starts.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(worker.is_busy());
+        assert_eq!(worker.status(), "Loading assistant settings");
+        assert!(worker.poll().is_none());
+        for operation in [
+            Operation::Load,
+            Operation::Save(AssistantConfig::default()),
+            Operation::Clear,
+        ] {
+            assert!(matches!(
+                worker.submit(operation),
+                Err(AssistantStorageError::Busy)
+            ));
+        }
+        release.send(()).unwrap();
+        assert!(wait(&mut worker).result.unwrap().is_none());
+        assert!(!worker.is_busy());
+        assert!(worker.poll().is_none());
+        assert!(starts.try_recv().is_err());
+    }
+
+    #[test]
+    fn recovered_store_stays_pinned_and_preserves_external_change_conflicts() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("assistant.json");
+        let alternate = fixture.0.join("unexpected-assistant.json");
+        let calls = Arc::new(AtomicU64::new(0));
+        let attempted = calls.clone();
+        let target = path.clone();
+        let alternate_target = alternate.clone();
+        let mut worker =
+            AssistantSettings::with_store(move || match attempted.fetch_add(1, Ordering::SeqCst) {
+                0 => Err(AssistantStorageError::Unavailable),
+                1 => AssistantConfigStore::new(target.clone()),
+                _ => AssistantConfigStore::new(alternate_target.clone()),
+            })
+            .unwrap();
+        assert!(matches!(
+            wait(&mut worker).result,
+            Err(AssistantStorageError::Unavailable)
+        ));
+        worker.submit(Operation::Load).unwrap();
+        assert!(wait(&mut worker).result.unwrap().is_none());
+        worker
+            .submit(Operation::Save(AssistantConfig::default()))
+            .unwrap();
+        assert!(wait(&mut worker).result.is_ok());
+
+        let external = AssistantConfigStore::new(path.clone()).unwrap();
+        let mut updated = external.load().unwrap().unwrap();
+        updated.policy.max_tokens = 2048;
+        external.save(&updated).unwrap();
+        let replacement = std::fs::read(&path).unwrap();
+        for operation in [
+            Operation::Save(AssistantConfig::default()),
+            Operation::Clear,
+        ] {
+            worker.submit(operation).unwrap();
+            assert!(matches!(
+                wait(&mut worker).result,
+                Err(AssistantStorageError::Conflict)
+            ));
+            assert_eq!(calls.load(Ordering::SeqCst), 2);
+            assert_eq!(std::fs::read(&path).unwrap(), replacement);
+            assert!(!alternate.exists());
+        }
+        worker.submit(Operation::Load).unwrap();
+        assert!(wait(&mut worker).result.unwrap().unwrap() == updated);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        worker.submit(Operation::Clear).unwrap();
+        assert!(wait(&mut worker).result.is_ok());
+        assert!(!path.exists());
+        assert!(!alternate.exists());
+    }
+
+    #[test]
+    fn invalid_loaded_bytes_keep_exact_clear_authority_without_recreating_store() {
+        let fixture = Fixture::new();
+        fixture.write(b"synthetic invalid settings A");
+        let path = fixture.0.join("assistant.json");
+        let calls = Arc::new(AtomicU64::new(0));
+        let attempted = calls.clone();
+        let target = path.clone();
+        let mut worker = AssistantSettings::with_store(move || {
+            attempted.fetch_add(1, Ordering::SeqCst);
+            AssistantConfigStore::new(target.clone())
+        })
+        .unwrap();
+        assert!(matches!(
+            wait(&mut worker).result,
+            Err(AssistantStorageError::Invalid)
+        ));
+        worker.submit(Operation::Clear).unwrap();
+        assert!(wait(&mut worker).result.is_ok());
+        assert!(!path.exists());
+
+        fixture.write(b"synthetic invalid settings B");
+        worker.submit(Operation::Load).unwrap();
+        assert!(matches!(
+            wait(&mut worker).result,
+            Err(AssistantStorageError::Invalid)
+        ));
+        fixture.write(b"synthetic invalid settings C");
+        worker.submit(Operation::Clear).unwrap();
+        assert!(matches!(
+            wait(&mut worker).result,
+            Err(AssistantStorageError::Conflict)
+        ));
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"synthetic invalid settings C"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        worker.submit(Operation::Load).unwrap();
+        assert!(matches!(
+            wait(&mut worker).result,
+            Err(AssistantStorageError::Invalid)
+        ));
+        worker.submit(Operation::Clear).unwrap();
+        assert!(wait(&mut worker).result.is_ok());
+        assert!(!path.exists());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }
