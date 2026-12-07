@@ -12,6 +12,7 @@ does not establish equivalent support elsewhere.
 | Compose, adopt, page, submit and manage learned preferences | [IBus input and candidates](../ibus-candidates.md) |
 | Switch languages or customize key combinations | [Shortcuts](../shortcuts.md) |
 | Discover local services or configure cloud providers | [Model providers](../model-providers.md) |
+| Configure a separate conversation model and review operation proposals | [Assistant](../assistant.md) |
 | Translate a draft explicitly | [Translation](../translation.md) |
 | Change the application's interface language | [Interface languages](../interface-languages.md) |
 | Review local data and text-sending boundaries | [Privacy](../privacy.md) |
@@ -37,8 +38,8 @@ content above 2 MiB is explicitly presented as a bounded preview.
 
 Use the [release index](../releases/README.md) for downloads and the
 [history index](../history/README.md) for old investigations.
-The [local operation assistant](../development/leselang-integration.md#panel-local-operation-assistant)
-is source-only integration work, not a connected model conversation or a feature
-promised by older installed packages.
+The [assistant window](../assistant.md) is source-only integration work. Its
+independent model configuration and one-operation proposals are not features
+promised by older installed packages or proof of real-model quality.
 
 Existing guide addresses stay valid for bookmarks and package documentation.

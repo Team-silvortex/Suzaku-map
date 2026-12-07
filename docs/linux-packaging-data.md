@@ -6,7 +6,7 @@ Use this guide to build a Linux distribution, install or register Suzaku, manage
 data and understand release acceptance. The published download is
 [0.10.6 / build 56](releases/0.10.6.md), a **Linux Alpha prerelease** for **Ubuntu 24.04
 amd64, glibc 2.39 and IBus**, with the panel on X11 or GNOME/XWayland. Source
-0.10.8 / build 58 does not establish another published package.
+0.11.0 / build 59 is being prepared; its version does not establish a published package.
 
 A `.deb` targets compatible Debian/Ubuntu systems and the ABI used to build it; the tar
 archive is not a universal static binary. Other distributions, ARM64 and fully native
@@ -255,6 +255,11 @@ are not exported; unknown panel fields fail validation. Configurations allow **6
 and backups **256 KiB**. Backup/restore rejects special files and final-component symlinks
 for backup or configuration paths. Missing settings can still be backed up; `null` means
 that component uses defaults.
+
+The assistant's separate `assistant.json` is **not included** in this IME/panel
+backup format and is not modified by its restore operation. Manage it through
+the Assistant window's save, reload and confirmed-clear controls; see
+[assistant configuration](assistant.md#configure-and-save) for paths and privacy.
 
 Runtime settings reads by the Linux host/model commands remain compatible with symlinks
 to regular JSON. They open nonblocking and check the opened type, rejecting FIFOs,

@@ -35,6 +35,7 @@ remains a rollback reference; always use that version's matching assets.
 - Use authored local vocabulary without a model, or opt into a separate local/cloud provider.
 - Choose a floating panel, bottom layout, tray controls and configurable shortcuts.
 - Extend language and topic data with optional offline packs and a small authoring SDK.
+- Configure an independent assistant model for conversation and reviewable, one-operation Suzaku proposals.
 
 In an ordinary active draft, **1–6** adopt a candidate without submitting;
 **Alt+0–9 / numeric keypad** enter literal digits.
@@ -65,8 +66,9 @@ historical records retain their original language and verification scope.
 - [Functional network](docs/functional-network.md) — implementation ownership and maturity evidence
 - [Releases](docs/releases/README.md) — source versions, downloads and publication receipts
 
-Source-only integration work may be ahead of the packaged release.
-A local operation assistant is not a connected model conversation or unrestricted automation.
+Source integration work may be ahead of the packaged release. The separately configured
+[Assistant](docs/assistant.md) keeps dialogue in memory and requires explicit one-time
+grants for application operations; it is not unrestricted desktop automation.
 
 ## Build and contribute
 

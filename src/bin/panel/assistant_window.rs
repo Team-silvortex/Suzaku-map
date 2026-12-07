@@ -1,7 +1,12 @@
 //! The composer owns only its RAM buffer. It prepares proposals, never grants
 //! execution. Native authorization lives on the non-focusing candidate strip.
+use super::assistant_settings::{
+    AssistantSettings, Kind as SettingsKind, Operation as SettingsOperation,
+};
 use super::assistant_view::{AssistantUiAction, AssistantView, PointerSource};
 use super::{PanelApp, PanelState};
+use suzaku_map::assistant::{AssistantError, AssistantRuntime};
+use suzaku_map::model::{HttpAssistantProvider, ModelConnection, ModelScope};
 use winit::{
     event::{ElementState, Ime, MouseButton, TouchPhase, WindowEvent},
     event_loop::ActiveEventLoop,
@@ -12,10 +17,17 @@ pub(super) enum AssistantRequest {
     Prepare(String),
     Cancel,
     Close,
+    ModelSettings(AssistantUiAction),
 }
 
 impl PanelApp {
     pub(super) fn open_assistant(&mut self, events: &ActiveEventLoop) {
+        if self.panel.is_none() {
+            return;
+        }
+        if self.assistant_settings.is_none() {
+            self.assistant_settings = AssistantSettings::start().ok();
+        }
         let Some(panel) = self.panel.as_mut() else {
             return;
         };
@@ -26,7 +38,7 @@ impl PanelApp {
                 .with_active(false)
                 .with_title(format!(
                     "Suzaku · {}",
-                    panel.chrome.ui_language.tr("Local operation assistant")
+                    panel.chrome.ui_language.tr("Assistant")
                 ));
             let created = events
                 .create_window(attrs)
@@ -78,6 +90,9 @@ impl PanelApp {
             panel.window.request_redraw();
         }
         // Drop the composer/history, never persist or copy them into the seed.
+        if let Some(runtime) = &mut self.assistant_model {
+            runtime.clear();
+        }
         self.assistant = None;
         self.refresh_assistant_input_owner();
     }
@@ -123,11 +138,21 @@ impl PanelApp {
             state.window.request_redraw();
         }
         let view = state.assistant_view.as_mut().unwrap();
-        view.set_plan(
-            panel
-                .assistant_control
-                .plan_label()
-                .map(|key| panel.chrome.ui_language.tr(key)),
+        view.set_plan(panel.assistant_control.plan_preview().as_deref());
+        view.set_model_state(
+            &self.assistant_model_config,
+            self.assistant_model
+                .as_ref()
+                .is_some_and(AssistantRuntime::is_busy),
+        );
+        view.set_storage_state(
+            self.assistant_settings.as_ref().map_or(
+                "Assistant settings unavailable; changes are not saved",
+                AssistantSettings::status,
+            ),
+            self.assistant_settings
+                .as_ref()
+                .is_some_and(AssistantSettings::is_busy),
         );
         if let Some(status) = panel.assistant_control.status {
             view.set_status(status);
@@ -150,18 +175,56 @@ impl PanelApp {
                 return;
             }
             Some(AssistantRequest::Cancel) => {
+                let model_pending = self
+                    .assistant_model
+                    .as_ref()
+                    .is_some_and(AssistantRuntime::is_pending);
+                if let Some(runtime) = &mut self.assistant_model {
+                    runtime.cancel();
+                }
                 if let Some(panel) = self.panel.as_mut() {
                     panel.assistant_control.cancel_proposal();
+                    if model_pending {
+                        panel.assistant_control.status =
+                            Some(assistant_error_status(AssistantError::Cancelled));
+                    }
                 }
             }
             Some(AssistantRequest::Prepare(text)) => {
-                if let (Some(panel), Some(state)) = (self.panel.as_mut(), self.assistant.as_mut()) {
-                    let view = state.assistant_view.as_mut().unwrap();
-                    view.add_message("user", &text);
-                    match panel.assistant_control.prepare(&text) {
-                        Ok(_) => view.set_status("Proposal ready"),
-                        Err(status) => view.set_status(status),
+                if text.trim_start().starts_with('/') {
+                    if let Some(runtime) = &mut self.assistant_model {
+                        runtime.cancel();
                     }
+                    if let (Some(panel), Some(state)) =
+                        (self.panel.as_mut(), self.assistant.as_mut())
+                    {
+                        let view = state.assistant_view.as_mut().unwrap();
+                        view.add_message("user", &text);
+                        match panel.assistant_control.prepare(&text) {
+                            Ok(_) => view.set_status("Proposal ready"),
+                            Err(status) => view.set_status(status),
+                        }
+                    }
+                } else if self
+                    .assistant_settings
+                    .as_ref()
+                    .is_some_and(AssistantSettings::is_busy)
+                {
+                    if let Some(panel) = &mut self.panel {
+                        panel.assistant_control.status =
+                            Some("Wait for assistant settings to finish");
+                    }
+                } else if let Err(error) = self.send_assistant_message(&text)
+                    && let Some(panel) = &mut self.panel
+                {
+                    panel.assistant_control.status = Some(assistant_error_status(error));
+                }
+            }
+            Some(AssistantRequest::ModelSettings(action)) => {
+                if let Err(error) = self.change_assistant_model_settings(action)
+                    && let Some(panel) = &mut self.panel
+                {
+                    panel.assistant_control.status = Some(assistant_error_status(error));
                 }
             }
             None => return,
@@ -176,17 +239,70 @@ impl PanelApp {
     }
 
     pub(super) fn poll_assistant(&mut self) -> bool {
+        let storage_completion = self
+            .assistant_settings
+            .as_mut()
+            .and_then(AssistantSettings::poll);
+        let storage_changed = storage_completion.is_some();
+        if let Some(completion) = storage_completion
+            && completion.kind == SettingsKind::Load
+        {
+            // Loading never sends a request or recovers any previous proposal.
+            // A failed load keeps the fail-closed default selected at reload.
+            if let Ok(config) = completion.result {
+                let _ = self.apply_assistant_config(config.unwrap_or_default(), true);
+            }
+        }
+        let storage_busy = self
+            .assistant_settings
+            .as_ref()
+            .is_some_and(AssistantSettings::is_busy);
+        let model_was_busy = self
+            .assistant_model
+            .as_ref()
+            .is_some_and(AssistantRuntime::is_busy);
+        let model_completion = self
+            .assistant_model
+            .as_mut()
+            .and_then(AssistantRuntime::poll);
+        let model_busy = self
+            .assistant_model
+            .as_ref()
+            .is_some_and(AssistantRuntime::is_busy);
         let Some(panel) = self.panel.as_mut() else {
-            return false;
+            return model_busy || storage_busy;
         };
         let before = panel.assistant_control.status;
+        let model_changed = model_completion.is_some() || model_was_busy != model_busy;
+        if let Some(completion) = model_completion
+            && let Some(state) = self.assistant.as_mut()
+        {
+            match completion {
+                Ok(response) => {
+                    state
+                        .assistant_view
+                        .as_mut()
+                        .unwrap()
+                        .add_message("assistant", &response.message);
+                    panel.assistant_control.status = Some("Assistant reply ready");
+                    if let Some(proposal) = response.proposal
+                        && let Err(status) = panel.assistant_control.prepare_model(&proposal)
+                    {
+                        panel.assistant_control.status = Some(status);
+                    }
+                }
+                Err(error) => panel.assistant_control.status = Some(assistant_error_status(error)),
+            }
+        }
         if let Some(frame) = panel.assistant_control.poll() {
             panel.receive_native_frame(Some(frame));
             panel.update_native_position();
         }
-        let pending = panel.assistant_control.pending();
-        let changed =
-            before != panel.assistant_control.status || panel.assistant_control.output.is_some();
+        let pending = panel.assistant_control.pending() || model_busy || storage_busy;
+        let changed = storage_changed
+            || model_changed
+            || before != panel.assistant_control.status
+            || panel.assistant_control.output.is_some();
         if changed {
             panel.window.request_redraw();
         }
@@ -195,6 +311,191 @@ impl PanelApp {
             state.window.request_redraw();
         }
         pending
+    }
+
+    fn send_assistant_message(&mut self, text: &str) -> Result<(), AssistantError> {
+        if self
+            .panel
+            .as_ref()
+            .is_some_and(|panel| panel.assistant_control.pending())
+        {
+            return Err(AssistantError::Busy);
+        }
+        if self.assistant_model.is_none() {
+            self.assistant_model = Some(AssistantRuntime::new(
+                self.assistant_model_config.clone(),
+                std::sync::Arc::new(|config| {
+                    Ok(Box::new(HttpAssistantProvider::new(config.clone())?))
+                }),
+            )?);
+        }
+        self.assistant_model.as_mut().unwrap().begin(text)?;
+        if let Some(panel) = &mut self.panel {
+            panel.assistant_control.cancel_proposal();
+            panel.assistant_control.output = None;
+            panel.assistant_control.status = Some("Assistant request pending");
+        }
+        if let Some(state) = &mut self.assistant {
+            let view = state.assistant_view.as_mut().unwrap();
+            view.add_message("user", text);
+            view.clear_composer_if_matches(text);
+        }
+        Ok(())
+    }
+
+    fn change_assistant_model_settings(
+        &mut self,
+        action: AssistantUiAction,
+    ) -> Result<(), AssistantError> {
+        if self
+            .assistant_settings
+            .as_ref()
+            .is_some_and(AssistantSettings::is_busy)
+        {
+            return Ok(());
+        }
+        if matches!(
+            action,
+            AssistantUiAction::ReloadModelSettings | AssistantUiAction::ClearModelSettings
+        ) {
+            // Even reloading identical settings must retire in-flight replies.
+            if let Some(runtime) = &mut self.assistant_model {
+                runtime.clear();
+            }
+            if let Some(panel) = &mut self.panel {
+                panel.assistant_control.cancel_proposal();
+                panel.assistant_control.output = None;
+            }
+            if let Some(state) = &mut self.assistant {
+                state.assistant_view.as_mut().unwrap().clear_messages();
+            }
+            self.apply_assistant_config(Default::default(), false)?;
+            if let Some(settings) = &mut self.assistant_settings {
+                let operation = if action == AssistantUiAction::ReloadModelSettings {
+                    SettingsOperation::Load
+                } else {
+                    SettingsOperation::Clear
+                };
+                let _ = settings.submit(operation);
+            }
+            return Ok(());
+        }
+        let mut config = self.assistant_model_config.clone();
+        match action {
+            AssistantUiAction::UseInputConnection => {
+                let source = self
+                    .panel
+                    .as_ref()
+                    .and_then(|panel| panel.confirmed_model_config.clone())
+                    .unwrap_or_default();
+                config.set_connection(Some(ModelConnection::from(&source)))?;
+            }
+            AssistantUiAction::ToggleModelEnabled => config.enabled = !config.enabled,
+            AssistantUiAction::ToggleCloudConsent => {
+                if !config.cloud_consent {
+                    let displayed = self
+                        .assistant
+                        .as_ref()
+                        .and_then(|state| state.assistant_view.as_ref())
+                        .ok_or(AssistantError::InvalidConfiguration)?
+                        .model_connection_draft()?;
+                    if config.connection.as_ref() != Some(&displayed) {
+                        return Err(AssistantError::InvalidConfiguration);
+                    }
+                }
+                if config
+                    .connection
+                    .as_ref()
+                    .is_none_or(|connection| connection.scope != ModelScope::Cloud)
+                {
+                    return Err(AssistantError::InvalidConfiguration);
+                }
+                config.cloud_consent = !config.cloud_consent;
+            }
+            AssistantUiAction::ApplyModelSettings => {
+                let connection = self
+                    .assistant
+                    .as_ref()
+                    .and_then(|state| state.assistant_view.as_ref())
+                    .ok_or(AssistantError::InvalidConfiguration)?
+                    .model_connection_draft()?;
+                config.set_connection(Some(connection))?;
+            }
+            _ => return Ok(()),
+        }
+        config.validate()?;
+        self.apply_assistant_config(config, false)?;
+        // Persist even when unchanged: Apply is also an explicit retry after a
+        // transient write failure. Never claim durability before the worker ack.
+        if let Some(settings) = &mut self.assistant_settings {
+            let _ = settings.submit(SettingsOperation::Save(self.assistant_model_config.clone()));
+        }
+        if let Some(panel) = &mut self.panel {
+            panel.assistant_control.status = Some("Assistant settings applied for this session");
+        }
+        Ok(())
+    }
+
+    fn apply_assistant_config(
+        &mut self,
+        mut config: suzaku_map::assistant::AssistantConfig,
+        restore_saved_consent: bool,
+    ) -> Result<(), AssistantError> {
+        config.validate()?;
+        if config != self.assistant_model_config {
+            if let Some(runtime) = &mut self.assistant_model {
+                config = apply_runtime_config(runtime, config, restore_saved_consent)?;
+            }
+            self.assistant_model_config = config;
+            if let Some(panel) = &mut self.panel {
+                panel.assistant_control.cancel_proposal();
+                panel.assistant_control.output = None;
+            }
+            if let Some(state) = &mut self.assistant {
+                state.assistant_view.as_mut().unwrap().clear_messages();
+            }
+        }
+        Ok(())
+    }
+}
+
+fn apply_runtime_config(
+    runtime: &mut AssistantRuntime,
+    config: suzaku_map::assistant::AssistantConfig,
+    restore_saved_consent: bool,
+) -> Result<suzaku_map::assistant::AssistantConfig, AssistantError> {
+    runtime.set_config(config.clone())?;
+    if restore_saved_consent && config.cloud_consent && !runtime.config().cloud_consent {
+        // Only a successful private-file Load may restore persisted consent.
+        // The first call establishes the identity and revokes any old lease;
+        // this second same-identity call restores its saved choice. Ordinary
+        // edits/copies still cannot carry consent to a different recipient.
+        runtime.set_config(config)?;
+    }
+    Ok(runtime.config().clone())
+}
+
+fn assistant_error_status(error: AssistantError) -> &'static str {
+    match error {
+        AssistantError::Disabled => "Assistant model is disabled",
+        AssistantError::CloudConsentRequired => "Separate assistant cloud consent is required",
+        AssistantError::Busy => "Assistant request pending",
+        AssistantError::InvalidConfiguration => "Invalid assistant configuration",
+        AssistantError::ModelRequired => "Select an explicit assistant model",
+        AssistantError::CredentialsMissing => {
+            "Assistant credential environment variable is missing or invalid"
+        }
+        AssistantError::AccessDenied => "Assistant service denied access",
+        AssistantError::RateLimited => "Assistant service rate limit reached",
+        AssistantError::QuotaExceeded => "Assistant service quota exhausted",
+        AssistantError::Timeout => "Assistant request timed out; execution or billing is unknown",
+        AssistantError::Cancelled => "Assistant request cancelled; execution or billing is unknown",
+        AssistantError::InvalidRequest => "Invalid or oversized assistant request",
+        AssistantError::InvalidResponse | AssistantError::InvalidProposal => {
+            "Invalid assistant response"
+        }
+        AssistantError::StaleResult => "Assistant result expired",
+        _ => "Assistant provider is unavailable",
     }
 }
 
@@ -216,14 +517,63 @@ fn assistant_chrome(source: &super::PanelChromeState) -> super::PanelChromeState
 impl PanelState {
     fn assistant_action(&mut self, action: AssistantUiAction) {
         let view = self.assistant_view.as_mut().unwrap();
+        let Some(action) = view.confirm_action(action) else {
+            self.window.request_redraw();
+            return;
+        };
         self.assistant_request = match action {
             AssistantUiAction::Prepare if !view.is_composing() => {
-                Some(AssistantRequest::Prepare(view.composer().into()))
+                if view.editing_model_settings() {
+                    Some(AssistantRequest::ModelSettings(
+                        AssistantUiAction::ApplyModelSettings,
+                    ))
+                } else {
+                    Some(AssistantRequest::Prepare(view.composer().into()))
+                }
             }
             AssistantUiAction::Quick(command) => Some(AssistantRequest::Prepare(command.into())),
             AssistantUiAction::Cancel => Some(AssistantRequest::Cancel),
             AssistantUiAction::Close => Some(AssistantRequest::Close),
+            AssistantUiAction::ToggleModelSettings => {
+                view.toggle_model_settings();
+                self.assistant_composer_focused = false;
+                self.sync_text_input_permission();
+                None
+            }
+            AssistantUiAction::FocusModelField(field) => {
+                view.focus_model_field(field);
+                self.assistant_composer_focused = true;
+                self.window.focus_window();
+                self.sync_text_input_permission();
+                self.sync_assistant_cursor();
+                None
+            }
+            AssistantUiAction::CycleModelScope => {
+                view.cycle_model_scope();
+                None
+            }
+            AssistantUiAction::CycleModelProtocol => {
+                view.cycle_model_protocol();
+                None
+            }
+            AssistantUiAction::PreviousPage => {
+                view.previous_page();
+                None
+            }
+            AssistantUiAction::NextPage => {
+                view.next_page();
+                None
+            }
+            AssistantUiAction::UseInputConnection
+            | AssistantUiAction::ToggleModelEnabled
+            | AssistantUiAction::ToggleCloudConsent
+            | AssistantUiAction::ReloadModelSettings
+            | AssistantUiAction::ClearModelSettings
+            | AssistantUiAction::ApplyModelSettings => {
+                Some(AssistantRequest::ModelSettings(action))
+            }
             AssistantUiAction::FocusComposer => {
+                view.focus_composer();
                 self.assistant_composer_focused = true;
                 self.window.focus_window();
                 self.sync_text_input_permission();
@@ -299,6 +649,18 @@ impl PanelState {
             self.text_input.hold_owned_key(key);
             if !repeat {
                 self.assistant_close_key = Some(key);
+            }
+        } else if !view.editing_model_settings()
+            && !self.modifiers.control_key()
+            && !self.modifiers.alt_key()
+            && !self.modifiers.super_key()
+            && matches!(key, PhysicalKey::Code(KeyCode::PageUp | KeyCode::PageDown))
+        {
+            self.text_input.hold_owned_key(key);
+            if key == PhysicalKey::Code(KeyCode::PageDown) {
+                view.next_page();
+            } else {
+                view.previous_page();
             }
         } else if self.assistant_composer_focused
             && super::keyboard::text_modifiers_allowed(self.modifiers)
@@ -519,5 +881,49 @@ impl PanelState {
         }
         self.window.request_redraw();
         (true, action)
+    }
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+    use suzaku_map::assistant::AssistantConfig;
+    use suzaku_map::model::ModelProtocol;
+
+    #[test]
+    fn saved_consent_restores_after_reload_but_ordinary_recipient_edits_revoke_it() {
+        let mut runtime = AssistantRuntime::new(
+            Default::default(),
+            std::sync::Arc::new(|_| {
+                panic!("configuration restoration must never create a provider")
+            }),
+        )
+        .unwrap();
+        let saved = AssistantConfig {
+            enabled: true,
+            connection: Some(ModelConnection {
+                scope: ModelScope::Cloud,
+                protocol: ModelProtocol::ChatCompletions,
+                endpoint: "https://models.example/v1/chat/completions".into(),
+                model: "synthetic-model".into(),
+                api_key_env: Some("SYNTHETIC_ASSISTANT_KEY".into()),
+            }),
+            cloud_consent: true,
+            ..Default::default()
+        };
+        let ordinary = apply_runtime_config(&mut runtime, saved.clone(), false).unwrap();
+        assert!(!ordinary.cloud_consent);
+        apply_runtime_config(&mut runtime, Default::default(), false).unwrap();
+        let restored = apply_runtime_config(&mut runtime, saved.clone(), true).unwrap();
+        assert!(restored == saved);
+        assert!(runtime.history().is_empty());
+        assert!(!runtime.is_busy());
+        let mut changed = saved;
+        changed.connection.as_mut().unwrap().model = "another-synthetic-model".into();
+        assert!(
+            !apply_runtime_config(&mut runtime, changed, false)
+                .unwrap()
+                .cloud_consent
+        );
     }
 }

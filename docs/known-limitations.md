@@ -8,6 +8,14 @@ Cross-platform architecture does not imply cross-platform stability. Keep anothe
 Version-specific preparation results below describe their historical snapshots, not pending
 acceptance of the current release or proof of additional platform/model support.
 
+- **Assistant source integration:** the separate conversation model is disabled
+  by default and independently configured. Settings persist in their own private
+  file; conversation remains RAM-only and existing backups exclude assistant
+  configuration. No Silvortex assistant permission/gateway or real-model acceptance is
+  claimed. A model can propose one operation but cannot grant authority or commit
+  text. Synthetic HTTP and private-window checks do not qualify personal IBus,
+  physical keys or live model quality. See the [assistant guide](assistant.md).
+
 - **Historical 0.9.4 preparation and finite scope:** five further dressing/room/stationery/reading/plants
   batches add28 English forms,82 CJK Word readings and180 authored sentences. New compound entries
   can alter short-prefix conversions, score indices and tail choices; the narrow Japanese repairs
@@ -380,9 +388,10 @@ acceptance of the current release or proof of additional platform/model support.
   transcription. Handwriting recognition is limited; the input tabs do not have equal maturity.
 - **Other platforms:** macOS/Windows have compile checks, not equivalent native IME acceptance.
   Android, ARM64, other distributions and older glibc are not release-qualified here.
-- **Build scope:** use `--all-features` for desktop checks. 0.6.8 retains
-  strict Clippy for all feature-enabled targets and enforces it in Linux CI. Default no-GPU
-  builds/tests are still not supported as a clean release gate. Development/test profiles now
+- **Build scope:** use `--all-features` for desktop checks. Strict Clippy for
+  all feature-enabled targets remains enforced in Linux CI. The additional
+  [GPU-free CLI and shared-library gates](development/testing.md#run-the-rust-gates)
+  do not replace desktop, native input or package acceptance. Development/test profiles
   omit debug symbols and incremental caches; edits may rebuild more slowly. Release settings
   are unchanged. Debugger overrides and scoped cleanup are documented in
   [contributing](../CONTRIBUTING.md#keeping-local-disk-use-bounded).

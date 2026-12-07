@@ -26,9 +26,14 @@ Historical sources retain their original language; new records are written in En
 | [0.10.6 acceptance and publication](2026-11/release-0.10.6.md) | November preparation, interruption, exact remote acceptance and publication readback |
 | [0.10.7 source release](2026-12/release-0.10.7.md) | Pre-version regression versus targeted post-version checks; no binary publication |
 | [0.10.8 source release](2026-12/release-0.10.8.md) | Native operations, platform preview, English-default guides and source-only validation |
+| [0.11.0 preparation](2026-12/release-0.11.0.md) | Independent assistant, saved configuration and version-specific acceptance boundaries |
 | [LeseLang candidate metadata](2026-12/leselang-candidate-metadata.md) | Indexed typed reads, local assistant commands and independently scoped checks |
 | [LeseLang consumer feedback](2026-12/leselang-consumer-feedback.md) | Reusable named task inputs, official-worker checks and scoped upstream feedback |
 | [LeseLang revision-fenced reads](2026-12/leselang-revision-fenced-reads.md) | Candidate text/metadata revision checks, preserved declarations and scoped regressions |
+| [Lese admission and local disk cleanup](2026-12/architecture-and-disk.md) | Shared admission policy, package-scoped cache cleanup and retained artifacts |
+| [Assistant task contract](2026-12/assistant-task-contract.md) | Independent model configuration, bounded RAM sessions and untrusted operation proposals |
+| [Assistant model window](2026-12/assistant-model-window.md) | Bounded HTTP worker, independent session settings and single-operation proposal handoff |
+| [Assistant configuration persistence](2026-12/assistant-persistence.md) | Independent private storage, background save/reload/confirmed-clear and preserved input boundaries |
 | [Contribution notes before English-default documentation](2026-12/contributing-before-english-default.md) | Preserved detailed validation matrix, not current acceptance |
 | [English-default documentation migration](2026-12/documentation-english-default.md) | Source/reference ownership, compatibility and static package-navigation checks |
 

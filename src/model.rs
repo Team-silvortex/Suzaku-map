@@ -24,6 +24,7 @@ use crate::prediction::{
     },
 };
 
+mod assistant;
 #[cfg(test)]
 mod cancellation_tests;
 #[cfg(test)]
@@ -33,6 +34,7 @@ mod chat_choice_policy_tests;
 #[cfg(test)]
 mod chat_choice_tests;
 mod configuration;
+mod connection;
 mod legacy;
 #[cfg(test)]
 mod legacy_tests;
@@ -45,10 +47,12 @@ mod test_server;
 mod translation;
 mod transport;
 
+pub use assistant::HttpAssistantProvider;
 pub use configuration::{
     ModelCredentialStatus, model_credential_status, model_credential_status_with,
     openai_compatible_endpoint_from_base_url,
 };
+pub use connection::ModelConnection;
 pub use legacy::{default_llama_english_plugin, llama_english_plugin_with_config};
 pub use local_http::is_local_llm_endpoint;
 #[cfg(test)]
@@ -155,32 +159,12 @@ impl ModelProviderConfig {
     }
 
     pub fn validate(&self) -> Result<(), PredictionError> {
-        if self.model.trim().is_empty()
-            || self.model.len() > 256
-            || self.model.chars().any(char::is_control)
-        {
-            return Err(PredictionError::InvalidEndpoint);
-        }
-        if self
-            .api_key_env
-            .as_ref()
-            .is_some_and(|name| !transport::valid_env_name(name))
-        {
-            return Err(PredictionError::MissingCredentials);
-        }
-        match self.scope {
-            ModelScope::Local
-                if !is_local_llm_endpoint(&self.endpoint) || self.api_key_env.is_some() =>
-            {
-                Err(PredictionError::InvalidEndpoint)
-            }
-            ModelScope::Cloud
-                if !transport::is_cloud_endpoint(&self.endpoint) || self.model == DEFAULT_MODEL =>
-            {
-                Err(PredictionError::InvalidEndpoint)
-            }
-            _ => Ok(()),
-        }
+        connection::validate_connection(
+            self.scope,
+            &self.endpoint,
+            &self.model,
+            self.api_key_env.as_deref(),
+        )
     }
 }
 #[derive(Debug, Clone)]

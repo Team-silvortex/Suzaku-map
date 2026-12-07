@@ -1,4 +1,5 @@
-//! Deterministic, single-operation assistant commands; no model or execution.
+//! Single-operation plans from local commands or validated model proposals.
+//! This module performs neither inference nor execution.
 //!
 //! A plan contains neither authority nor a target revision. The owning UI must
 //! obtain a fresh, explicitly authorized target and supply its revision only
@@ -39,15 +40,16 @@ impl AssistantPlan {
     }
 
     /// Revision comes from the owner's execution target, never command text.
-    /// Read operations do not receive an otherwise undeclared revision field.
+    /// Only operations that declare a revision receive that field, including
+    /// revision-fenced reads.
     pub(super) fn arguments(&self, revision: u64) -> Value {
         match &self.argument {
             Argument::Text(text) => json!({"text": text, "revision": revision.to_string()}),
-            Argument::Index(index) if self.specification().mutates => {
+            Argument::Index(index) if self.specification().requires_revision() => {
                 json!({"index": index.to_string(), "revision": revision.to_string()})
             }
             Argument::Index(index) => json!({"index": index.to_string()}),
-            Argument::None if self.specification().mutates => {
+            Argument::None if self.specification().requires_revision() => {
                 json!({"revision": revision.to_string()})
             }
             Argument::None => json!({}),
@@ -56,6 +58,13 @@ impl AssistantPlan {
 
     pub(super) fn capability(&self) -> &'static str {
         self.specification().capability.as_str()
+    }
+
+    /// Owner-generated preview, independent of the model's explanation.
+    pub(super) fn preview(&self) -> String {
+        let mut arguments = self.arguments(0);
+        arguments.as_object_mut().unwrap().remove("revision");
+        format!("{} {}", self.operation(), arguments)
     }
 
     /// Static UI/localization key. Never includes the plan's literal argument.
@@ -72,6 +81,7 @@ impl AssistantPlan {
             OperationId::DraftReplace => "Replace draft",
             OperationId::DraftClear => "Clear draft",
             OperationId::DraftBackspace => "Backspace",
+            OperationId::DraftDeleteLast => "Backspace",
             OperationId::CompositionContinue => "Continue input",
             OperationId::LanguageRead => "Read language",
             OperationId::Revision => "Read revision",
@@ -81,11 +91,40 @@ impl AssistantPlan {
             OperationId::CandidatesKind => "Read candidate kind",
             OperationId::CandidatesSource => "Read candidate source",
             OperationId::CandidatesWeight => "Read candidate ranking weight",
-            // The parser is the only constructor; expansion requires an
-            // explicit command mapping and a separately reviewed label.
+            OperationId::CandidatesListAt => "List candidates",
+            OperationId::CandidatesKindAt => "Read candidate kind",
+            OperationId::CandidatesSourceAt => "Read candidate source",
+            OperationId::CandidatesWeightAt => "Read candidate ranking weight",
+            // Both constructors admit only registered native Read/Edit plans;
+            // expansion requires a separately reviewed label and arguments.
             _ => unreachable!("operation is not an assistant command"),
         }
     }
+}
+
+/// Admit typed model data into the same plan representation as local commands.
+/// The current target and revision remain owned by the confirmation path.
+pub(super) fn from_proposal(
+    proposal: &suzaku_map::assistant::AssistantProposal,
+) -> Result<AssistantPlan, &'static str> {
+    proposal
+        .validate()
+        .map_err(|_| "assistant_invalid_proposal")?;
+    let spec = registry::find(&proposal.operation).ok_or("assistant_invalid_proposal")?;
+    let argument = if let Some(text) = proposal.arguments.get("text").and_then(Value::as_str) {
+        Argument::Text(text.into())
+    } else if let Some(index) = proposal.arguments.get("index").and_then(Value::as_str) {
+        let index = index
+            .parse::<u64>()
+            .map_err(|_| "assistant_invalid_index")?;
+        if index >= 32 {
+            return Err("assistant_invalid_index");
+        }
+        Argument::Index(index)
+    } else {
+        Argument::None
+    };
+    plan(spec.id, argument)
 }
 
 fn plan(operation: OperationId, argument: Argument) -> Result<AssistantPlan, &'static str> {
@@ -184,6 +223,72 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_proposals_use_registered_shapes_and_owner_revisions() {
+        use suzaku_map::assistant::AssistantProposal;
+        for spec in registry::OPERATIONS
+            .iter()
+            .filter(|spec| spec.available_for(Target::Native))
+        {
+            let arguments = spec
+                .parameters
+                .iter()
+                .filter(|(name, _)| *name != "revision")
+                .map(|(name, kind)| {
+                    (
+                        (*name).to_owned(),
+                        Value::String(
+                            if *kind == "integer" {
+                                "0"
+                            } else {
+                                "literal 日本語"
+                            }
+                            .into(),
+                        ),
+                    )
+                })
+                .collect::<serde_json::Map<_, _>>();
+            let proposal = AssistantProposal {
+                operation: spec.name.into(),
+                arguments: arguments.clone().into(),
+            };
+            let plan = from_proposal(&proposal).unwrap();
+            assert_eq!(plan.operation(), spec.name);
+            assert!(!plan.label().is_empty());
+            let actual = plan.arguments(73);
+            let mut expected = arguments.clone();
+            if spec.requires_revision() {
+                expected.insert("revision".into(), Value::String("73".into()));
+            }
+            assert_eq!(actual, Value::Object(expected));
+            assert_eq!(
+                plan.preview(),
+                format!("{} {}", spec.name, Value::Object(arguments))
+            );
+            let mut forged = proposal;
+            forged
+                .arguments
+                .as_object_mut()
+                .unwrap()
+                .insert("revision".into(), json!("73"));
+            assert!(from_proposal(&forged).is_err());
+        }
+        for (operation, arguments) in [
+            ("suzaku.commit", json!({})),
+            ("suzaku.language.set", json!({"language":"ja"})),
+            ("suzaku.candidates.select", json!({"index":"32"})),
+            ("suzaku.draft.clear", json!({"grant":"suzaku.edit"})),
+        ] {
+            assert!(
+                from_proposal(&AssistantProposal {
+                    operation: operation.into(),
+                    arguments
+                })
+                .is_err()
+            );
+        }
+    }
 
     fn rejected(input: &str) -> &'static str {
         match parse(input) {

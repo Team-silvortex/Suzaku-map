@@ -4,6 +4,7 @@
 //! installs a model, persists preferences, or grants system/commit operations.
 //! The explicitly selected evaluator is trusted executable code, not a sandbox.
 
+mod authority;
 pub mod native;
 #[cfg(target_os = "linux")]
 pub mod native_session;
@@ -13,7 +14,7 @@ mod transport;
 
 use crate::ime::{EngineConfig, XRTabletImeEngine};
 use crate::languages::BuiltinLanguage;
-use registry::{OperationId, OperationSpec, Target};
+use registry::{OperationId, Target};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -27,7 +28,8 @@ pub const MAX_TASK_ARGUMENT_BYTES: usize = 4096;
 pub const MAX_TASK_ARGUMENT_TOTAL_BYTES: usize = 16 * 1024;
 const MAX_EFFECTS: u64 = 64;
 const PROFILE: &str = "lese.operations";
-const GRANTS: [&str; 3] = ["suzaku.read", "suzaku.edit", "suzaku.language"];
+#[cfg(test)]
+use authority::GRANTS;
 
 /// Caller-supplied local input and permissions, never inferred from script text.
 pub struct RunOptions {
@@ -69,7 +71,7 @@ pub fn coverage() -> Value {
     coverage["assistant_ui"] = json!(cfg!(feature = "gpu"));
     coverage["native_assistant_attachment"] =
         json!(cfg!(all(target_os = "linux", feature = "gpu")));
-    coverage["assistant_model"] = json!(false);
+    coverage["assistant_model"] = json!(true);
     coverage["native_cli_scripts"] = json!(false);
     coverage
 }
@@ -299,34 +301,6 @@ fn integer(value: &Value) -> Result<u64, &'static str> {
     Ok(number)
 }
 
-fn checked_operation_arguments(
-    spec: &OperationSpec,
-    arguments: &Value,
-) -> Result<(), &'static str> {
-    let keys: Vec<_> = spec.parameters.iter().map(|(name, _)| *name).collect();
-    exact(arguments, &keys)?;
-    for (name, kind) in spec.parameters {
-        match *kind {
-            "integer" => {
-                integer(&arguments[*name])?;
-            }
-            "string"
-                if arguments[*name]
-                    .as_str()
-                    .is_some_and(|value| value.len() <= 4096) => {}
-            "string" => {
-                return Err(match *name {
-                    "text" => "invalid_draft",
-                    "language" => "unsupported_language",
-                    _ => "invalid_argument_type",
-                });
-            }
-            _ => return Err("invalid_argument_type"),
-        }
-    }
-    Ok(())
-}
-
 fn scalar(value: &Value) -> Result<(), &'static str> {
     exact(value, &["type", "value"])?;
     let value_type = value["type"].as_str().ok_or("invalid_scalar")?;
@@ -402,12 +376,7 @@ impl LocalHost {
     fn new(options: &RunOptions) -> Result<Self, String> {
         valid_draft(&options.draft)?;
         let language = BuiltinLanguage::resolve(&options.language).ok_or("unsupported_language")?;
-        let mut grants = HashSet::new();
-        for grant in &options.grants {
-            if !GRANTS.contains(&grant.as_str()) || !grants.insert(grant.clone()) {
-                return Err("invalid_grant".into());
-            }
-        }
+        let grants = authority::validate_grants(&options.grants)?;
         let mut engine = XRTabletImeEngine::new(EngineConfig {
             default_language: language.id().into(),
             ..EngineConfig::default()
@@ -439,18 +408,14 @@ impl LocalHost {
 
     fn dispatch(&mut self, request: &Value) -> Result<Value, &'static str> {
         let operation = request["operation"].as_str().ok_or("unknown_operation")?;
-        let declaration = registry::find(operation).ok_or("unknown_operation")?;
-        if !declaration.available_for(Target::Local) {
-            return Err("operation_unavailable");
-        }
-        if !self.grants.contains(declaration.capability.as_str()) {
-            return Err("capability_denied");
-        }
         let arguments = &request["arguments"];
-        checked_operation_arguments(declaration, arguments)?;
-        if declaration.requires_revision() && integer(&arguments["revision"])? != self.revision {
-            return Err("stale_revision");
-        }
+        let declaration = authority::admit_operation(
+            operation,
+            arguments,
+            Target::Local,
+            &self.grants,
+            self.revision,
+        )?;
         let next_revision = if declaration.mutates {
             self.revision.checked_add(1).ok_or("revision_exhausted")?
         } else {

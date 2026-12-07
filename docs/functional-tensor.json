@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "snapshot": {
-    "date": "2026-12-03",
-    "head": "6877427c7fe3a9d2da3b95fb874817efddba0fe7",
+    "date": "2026-12-07",
+    "head": "4d6ea2fa4b793f65e801eadca7b294ea405126b7",
     "dirty": true,
-    "source_sha256": "2fe39c7947bacf6244eb71c67942eb2cf2ff8c4042d268e8f1577d7db74f0483",
-    "note": "2026-12-03 working tree on 0.10.8/build58 at 6877427. LeseLang has 28 typed operations, with 25 each for isolated drafts and the native bridge. Four appended candidate text/metadata reads require the current revision without mutating it; previous declarations retain their signatures and order. These are revision fences, not frozen multi-call snapshots. Candidate metadata reads and seven additional assistant commands retain explicit presented grants. Isolated tasks accept bounded named strings separately from source, draft and grants through worker-v4; run and RunOptions remain compatible. Native ownership barriers, the single-flight queue, 350 ms deadline and IBus J receipts are unchanged. No native language switching, CLI native scripts, new assistant commands, model planning, automatic commits or computer control are added. The registered Silvortex preview remains separate from production cloud GUI/IBus wiring or real-login/model acceptance. See the English integration guide and dated development records. Historical evidence, maturity scores and publication receipts are retained; selected checks do not replace whole-project or release acceptance. No personal credentials, everyday services/system configuration, commits/pushes or recurring tasks are changed."
+    "source_sha256": "ce62a1310e44e4956a2791516ea8fdf4478d222c19a1b04d06bd71278146fd34",
+    "note": "2026-12-07 source preparation for 0.11.0/build 59, based on 4d6ea2f with the previously developed independent assistant model, private configuration store and background single-flight save/reload/clear management. Conversations and grants remain RAM-only. Model identity, consent, context and native authority remain separate from input prediction. All 227 prior evidence records and every maturity score are retained. Lese remains 28/25/25, assistant_model=true and native_cli_scripts=false. Version metadata is synchronized; dependency versions, authored vocabulary, 25 packs and SDK retain their prior bytes. Release preparation and any local checks do not establish exact-commit remote CI, package publication, real-model, personal IBus, power-loss or non-Linux runtime acceptance. No personal configuration or recurring tasks are changed."
   },
   "architectures": [
     {
@@ -907,6 +907,7 @@
         "src/shared_services/platform/wire.rs",
         "src/bin/suzaku_tool/platform.rs",
         "src/model/configuration.rs",
+        "src/model/connection.rs",
         "src/model/local_http.rs",
         "src/model/legacy.rs",
         "src/prediction/mod.rs",
@@ -918,6 +919,7 @@
       ],
       "tests": [
         "tests/model_module_compat.rs",
+        "src/model/connection.rs",
         "tests/shared_cloud_access.rs",
         "src/model/chat_choice_tests.rs",
         "src/model/chat_choice_policy_tests.rs",
@@ -1480,11 +1482,12 @@
       "id": "leselang",
       "a": "A06",
       "title": "LeseLang离线标量宿主",
-      "scope": "Linux explicit worker-v4 isolated drafts: 25 operations and bounded named string task inputs; shared catalog: 28; native bridge: 25. Four appended read-only candidate operations check the current revision without advancing it or freezing a snapshot. Task data stays separate from source and grants through compatible run_with_arguments and explicit CLI literal/file inputs. Indexed metadata and existing assistant read commands retain presented single-use grants. Native edits retain the background queue and same-connection IBus J receipt. No CLI native scripts, model planning or cloud account control; maturity scores retain their historical scope.",
+      "scope": "Linux explicit worker-v4 isolated drafts: 25 operations and bounded named string task inputs; shared catalog: 28; native bridge: 25. Both targets use one private grant/argument/revision admission policy while preserving independent state, mutation overflow and receipt ownership. Four read-only candidate operations check the current revision without advancing it or freezing a snapshot. Task data stays separate from source and grants through compatible run_with_arguments and explicit CLI inputs. Assistant read commands retain presented single-use grants; native edits retain the background queue and same-connection IBus J receipt. No CLI native scripts, model planning or cloud account control; maturity scores retain their historical scope.",
       "paths": [
         "src/ime.rs",
         "src/platform/mod.rs",
         "src/leselang.rs",
+        "src/leselang/authority.rs",
         "src/leselang/registry.rs",
         "src/leselang/native.rs",
         "src/leselang/native_session.rs",
@@ -1519,6 +1522,7 @@
       ],
       "tests": [
         "src/leselang/tests.rs",
+        "src/leselang/authority.rs",
         "src/leselang/registry.rs",
         "src/leselang/native.rs",
         "src/leselang/native_session_tests.rs",
@@ -1534,6 +1538,45 @@
         "tests/leselang_worker.rs",
         "scripts/test-leselang-integration.py",
         "scripts/test-leselang-native.py"
+      ]
+    },
+    {
+      "id": "assistant_tasks",
+      "a": "A06",
+      "title": "Model-neutral assistant conversation and proposals",
+      "scope": "Separate typed task API, bounded background HTTP adapter, independent persistent configuration and RAM-only conversation. Sharing a model identity never shares prediction consent or context. Single-flight storage preserves observed-byte conflicts and acknowledges save/reload/clear independently. One-operation proposals require native owner authority; no automatic execution, native CLI scripts or live gateway permission.",
+      "paths": [
+        "src/assistant.rs",
+        "src/assistant/config.rs",
+        "src/assistant/worker.rs",
+        "src/assistant/storage.rs",
+        "src/model/assistant.rs",
+        "src/model/connection.rs",
+        "src/model.rs",
+        "src/bin/panel.rs",
+        "src/bin/panel/assistant.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_window.rs",
+        "src/bin/panel/assistant_settings.rs",
+        "src/ui/catalog.tsv",
+        "src/bin/suzaku_tool/assistant.rs",
+        "src/bin/suzaku_tool.rs",
+        "src/lib.rs"
+      ],
+      "tests": [
+        "src/assistant/tests.rs",
+        "src/assistant/config.rs",
+        "src/assistant/worker.rs",
+        "src/assistant/storage.rs",
+        "src/bin/panel/assistant_settings.rs",
+        "src/model/assistant.rs",
+        "src/model/connection.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/assistant_test.rs",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_native_test.rs",
+        "src/bin/suzaku_tool/assistant.rs"
       ]
     }
   ],
@@ -1923,6 +1966,11 @@
     {
       "id": "F70",
       "title": "LeseLang受控离线草稿工作流",
+      "parents": []
+    },
+    {
+      "id": "F71",
+      "title": "Model-neutral assistant conversation and proposal tasks",
       "parents": []
     }
   ],
@@ -5005,6 +5053,95 @@
       ],
       "scope": "2026-12-03 four appended read-only candidate revision fences for isolated/native owners; selected development checks, not frozen snapshots or native CLI execution.",
       "note": "The original twenty-one declarations per target retain frozen hashes, types and order. list_at/kind_at/source_at/weight_at require explicit Read authority and canonical current revisions but do not mutate, exhaust the revision, start predictions or send edit IPC. Native focus/privacy/context, pending and same-revision metadata-change barriers remain authoritative; owners must discard a failed aggregate. The dated record retains RED and separate complete selected-target, official-worker and GPU-free checks. Existing assistant commands, worker-v4 fields, dependencies, historical evidence and maturity vectors/limits remain unchanged. This does not establish new GUI, personal IBus, real-model, cloud, installation or release acceptance."
+    },
+    {
+      "id": "E-architecture-disk-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/architecture-and-disk.md",
+        "docs/development/architecture.md",
+        "docs/development/testing.md",
+        "src/leselang/authority.rs",
+        "src/leselang.rs",
+        "src/leselang/native.rs",
+        "src/leselang/tests.rs",
+        "src/leselang/native_session_tests.rs",
+        ".gitignore"
+      ],
+      "scope": "2026-12-07 private shared Lese admission with separate execution owners, plus explicit package-owned dev-cache cleanup; development maintenance, not a new release or installation.",
+      "note": "Both hosts retain lookup/target/grant/exact-type/revision order, target-specific unavailable errors, native observation/pending barriers, grant revocation and owner-managed overflow. Public APIs, 28/25/25 catalogs, old test expectations and declaration hashes are unchanged; five new admission tests are scoped separately. Cargo clean dry-run and actual removal counts are distinguished; four retained programs, release outputs and release-history backups were independently streamed and checked, with the temporary audit filename-collision failure preserved. Three tracked pyc files are deleted and future bytecode ignored. The dated record owns actual regression, Clippy and worker receipts. Existing evidence and maturity vectors/limits are preserved; no model, personal IBus, GUI, package acceptance, automatic pruning, remote retirement or commit/push is claimed."
+    },
+    {
+      "id": "E-assistant-task-interface",
+      "kind": "delivery_contract",
+      "paths": [
+        "docs/development/architecture.md",
+        "src/assistant.rs",
+        "src/assistant/config.rs",
+        "src/model/connection.rs",
+        "src/bin/suzaku_tool/assistant.rs"
+      ],
+      "scope": "Buildable public task/configuration API and explicit offline CLI usage; not a delivered model-backed assistant UI, service integration or installable release.",
+      "note": "The English architecture guide describes independent disabled-by-default configuration, synthetic provider injection, synchronous owner scheduling obligations and bounded request/response/proposal handling. CLI template/check do not apply settings, resolve credentials or send requests. No native execution or candidate/translation permission is inherited."
+    },
+    {
+      "id": "E-assistant-task-contract",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-task-contract.md",
+        "docs/development/architecture.md",
+        "src/assistant.rs",
+        "src/assistant/config.rs",
+        "src/assistant/tests.rs",
+        "src/model/connection.rs",
+        "src/bin/suzaku_tool/assistant.rs"
+      ],
+      "scope": "2026-12-07 independent assistant configuration and bounded task/session contract, exercised only with synthetic providers and explicit temporary configuration files; not model-backed UI or tool execution.",
+      "note": "Connection identity copies exclude prompts, consent and prediction budgets. Assistant consent, session history and pending tokens are independent; connection/config changes and clear/drop retire old work. No model-supplied grant, host, context or revision is admitted. Registered native Read/Edit proposal checks do not execute or acknowledge an operation. The dated record distinguishes focused/selected-target and headless checks from real provider, scheduling, GUI, personal IBus or installation acceptance. No credentials or real model requests are used; existing evidence and maturity vectors/limits remain unchanged."
+    },
+    {
+      "id": "E-assistant-window-interface",
+      "kind": "delivery_contract",
+      "paths": [
+        "docs/assistant.md",
+        "docs/development/architecture.md",
+        "src/assistant/worker.rs",
+        "src/model/assistant.rs",
+        "src/bin/panel/assistant_window.rs",
+        "src/bin/panel/assistant_view.rs"
+      ],
+      "scope": "Buildable assistant window with independently enabled RAM settings, bounded background HTTP and one-operation proposal previews; not a published package, persistent configuration or qualified cloud service.",
+      "note": "Input connection copying carries identity only. The applied cloud recipient requires separate consent; changing settings clears conversation and invalidates previous work. Proposals cannot supply authority or target identity and require a fresh native grant. CLI template/check remain offline syntax tools. Current user documentation distinguishes synthetic acceptance from real-model quality and Silvortex assistant integration."
+    },
+    {
+      "id": "E-assistant-window-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-model-window.md",
+        "src/assistant/worker.rs",
+        "src/model/assistant.rs",
+        "src/bin/panel/assistant_test.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_native_test.rs",
+        "src/ui/catalog.tsv"
+      ],
+      "scope": "2026-12-07 synthetic loopback providers, bounded-worker regression and private GPU-window configuration/conversation/proposal test; independent selected-target and headless runs, not full-project or real-model acceptance.",
+      "note": "The dated record preserves the initial new UTF-8 fixture failure and its corrected byte accounting, as well as review fixes for whitespace-prefixed slash routing and unsaved cloud recipient consent. HTTP uses one request, original cancellation/deadline, bounded bodies and strict typed replies. Cancel/close/configuration retire old results without spawning replacement workers. Existing native pointer/target/revision authority is reused; no desktop keys, personal service or real model are used. Only F71 implementation maturity changes to 2; older evidence and all other cells remain intact."
+    },
+    {
+      "id": "E-assistant-persistence-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-persistence.md",
+        "src/assistant/storage.rs",
+        "src/bin/panel/assistant_settings.rs",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_window.rs",
+        "src/bin/panel/assistant_native_test.rs"
+      ],
+      "scope": "2026-12-07 Linux private filesystem, bounded settings worker and synthetic GPU-window persistence checks; not personal installation, real-model, non-Linux or power-loss acceptance.",
+      "note": "Separate strict private configuration stores identity, policy and independent consent only. Save/reload/confirmed-clear acknowledge I/O and reject observed-byte conflicts. Conversations and grants remain RAM-only; existing backups exclude this file. The dated record preserves compile, fixture-permission and reopened-window-focus failures with their repairs. All 226 previous evidence records and all maturity scores remain unchanged."
     }
   ],
   "cells": [
@@ -6858,9 +6995,29 @@
         "E-leselang-offline",
         "E-leselang-candidate-metadata",
         "E-leselang-task-inputs",
-        "E-leselang-revision-fenced-reads"
+        "E-leselang-revision-fenced-reads",
+        "E-architecture-disk-2026-12-07"
       ],
       "limit": "仅显式可信Linux evaluator与独立草稿，依赖外部固定版本worker；不接真实面板/IBus/账号/模型，不开放系统提交，Fuel不抢占原生回调。"
+    },
+    {
+      "a": "A06",
+      "f": "F71",
+      "i": "assistant_tasks",
+      "m": [
+        2,
+        2,
+        null,
+        1
+      ],
+      "evidence": [
+        "E-assistant-task-interface",
+        "E-assistant-task-contract",
+        "E-assistant-window-interface",
+        "E-assistant-window-2026-12-07",
+        "E-assistant-persistence-2026-12-07"
+      ],
+      "limit": "Independent private assistant settings with background load/save/confirmed-clear, observed-byte conflict checks and bounded normal-exit completion; conversation and native grants remain RAM-only. Existing IME/panel backups exclude this file. Linux synthetic HTTP/GPU and filesystem checks do not qualify power loss, forced exit, Windows ACLs, real-model output, personal IBus or installed packages. No streaming, persistent conversation, automatic scripts/commits or Silvortex assistant permission/gateway. CLI scripts remain isolated."
     }
   ]
 }

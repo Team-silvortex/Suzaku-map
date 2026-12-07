@@ -6,13 +6,13 @@ Use this index to find the owner, implementation, and verification entry point f
 
 This English guide provides the canonical interpretation of the network. The tensor retains legacy-language labels and evidence strings for traceability; stable A, F, and implementation IDs connect it to the English descriptions here. Translation does not change scores or historical evidence.
 
-The latest representative published delivery is [0.10.6](releases/0.10.6.md). Current source is [0.10.8, build 58](releases/0.10.8.md), including LeseLang, local assistant and platform preparation plus English-default documentation. Batch lexicon changes, older test results, and early network snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
+The latest representative published delivery is [0.10.6](releases/0.10.6.md). Current source is [0.11.0, build 59](releases/0.11.0.md), including independent assistant conversation, saved configuration, LeseLang application operations and English-default documentation; publication remains pending. Batch lexicon changes, older test results, and early network snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
 
 See [interface languages](interface-languages.md) for eight-language UI behavior. Historical coverage is recorded in [localization](history/2026-10/interface-localization.md), [input diagnostics](history/2026-10/interface-diagnostics.md), [feedback usability](history/2026-10/feedback-usability.md), and [report details](history/2026-10/report-details.md). More translations or automation do not automatically raise maturity scores.
 
 ## Current capability index
 
-The tensor contains 10 architecture domains, 70 features, 50 implementation slices, and 80 populated associations. Each association has four maturity slots, producing 320 COO records, not 320 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature.
+The tensor contains 10 architecture domains, 71 features, 51 implementation slices, and 81 populated associations. Each association has four maturity slots, producing 324 COO records, not 324 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature.
 
 ### Reading the four axes
 
@@ -36,7 +36,7 @@ Scores are human ordinal assessments, not probabilities or completion percentage
 | A03 Languages and offline lexicons | EN/ZH/JA, bounded long drafts, lexicons, packs | F15–F19, F57–F59, F64, F67 |
 | A04 Models and asynchronous tasks | Configuration/consent, discovery, cancellation, validation, fallback | F22–F28, F34 |
 | A05 IPC and companion consistency | Snapshots, actions, ACKs, target revisions, display leases | F14, F29–F30, F65 |
-| A06 Panel interactions and tools | Standalone editing, handwriting, speech, result adoption, LeseLang workflows | F31–F35, F70 |
+| A06 Panel interactions and tools | Standalone editing, handwriting, speech, result adoption, LeseLang workflows and assistant task preparation | F31–F35, F70–F71 |
 | A07 Presentation, windows, and localization | Windows, appearance, pagination, placement, bottom layout | F05, F13, F36–F41, F60–F62 |
 | A08 Configuration, data, and persistence | Asynchronous saves, paths, backup, restore, locks | F42–F49 |
 | A09 Lifecycle, operations, and delivery | Single instance, activation/release, exit, diagnostics, distribution | F01–F04, F06–F07, F50–F53 |
@@ -55,13 +55,14 @@ The application is one Rust crate, with an explicit LeseLang entry point that ca
 | [lexicon](../src/lexicon.rs) / [packs](../src/lexicon/packs.rs) | Ordered data, pack management, startup snapshots | No executable packs or pack I/O on the key path |
 | [prediction](../src/prediction/mod.rs) | Versioned predictions, cancellation, budgets | Returns complete draft replacements, not commit commands |
 | [model](../src/model.rs) | Local/cloud deployment, discovery, HTTP providers | Uses the prediction protocol; prompts/policies retain language rules |
+| [assistant](../src/assistant.rs) | Separate configuration, RAM conversation, bounded worker/HTTP adapter and untrusted proposals | [Assistant window](assistant.md); independent consent and one-time native grants, no automatic execution or real-model acceptance |
 | [translation](../src/languages/translation.rs) | Explicit translation protocol, worker, output validation | Separate from input prediction |
 | [ime_host](../src/ime_host.rs) | Host sessions, FFI, assembly, Linux preference lifecycle | Other hosts do not inherit Linux acceptance |
 | [platform](../src/platform/mod.rs) / [IBus bridge](../src/linux/ibus_engine_bridge.c) | System events, privacy, IPC, output, adapters | Platform implementations are not fully interchangeable |
 | [panel](../src/bin/panel.rs) / [GPU](../src/ime/gpu/mod.rs) | Native mirror, standalone editing, tools, presentation | Panel and host have separate engine instances |
 | [preferences](../src/preferences.rs) / [data](../src/data.rs) | Frequency, file worker, configuration backup, safe file operations | Preferences, personal packs, and backups are distinct data sets |
 | [shared_services](../src/shared_services.rs) | In-memory cloud session gate and task wrappers | [Preparation](development/silvortex-service-interface.md), with no production login or task-provider wiring |
-| [leselang](../src/leselang.rs) | Official worker v4 scalar host, parameterized isolated tasks, typed native bridge and revision-fenced candidate reads | [Explicit integration](development/leselang-integration.md); CLI scripts stay isolated, and panel commands require a one-time native grant |
+| [leselang](../src/leselang.rs) | Official worker v4 scalar host, shared admission policy, isolated tasks, typed native bridge and revision-fenced candidate reads | [Explicit integration](development/leselang-integration.md); [admission and execution stay separate](development/architecture.md#lese-operation-admission-and-execution), CLI scripts stay isolated, and panel commands require a one-time native grant |
 
 `suzaku_map::model` is the canonical model API. `languages::model` is a compatibility re-export; private [model/legacy.rs](../src/model/legacy.rs) supports the old association interface and English factory. `model/translation.rs` implements HTTP translation. Shared deployment does not merge the prediction and translation task contracts.
 
@@ -175,7 +176,7 @@ Numeric selection and Space adopt or continue editing. Enter or the primary cand
 
 ## Feature groups and implementation entry points
 
-The table covers F01–F70. Groups are navigation aids, not a one-to-one mapping to the architecture axis. Query `--slice F<number>` for exact implementation scope, scores, and evidence. F70 retains its original isolated-workflow assessment; later native-queue and assistant checks do not automatically expand that recorded score or evidence scope.
+The table covers F01–F71. Groups are navigation aids, not a one-to-one mapping to the architecture axis. Query `--slice F<number>` for exact implementation scope, scores, and evidence. F70 retains its original isolated-workflow assessment; later native-queue and assistant checks do not automatically expand that recorded score or evidence scope. F71 separately records the connected but limited assistant window: independent persistent configuration, RAM conversation, synthetic service checks and one-operation proposals, not real-model or personal-input acceptance.
 
 | Group | Feature | Entry and boundary |
 | --- | --- | --- |
@@ -248,7 +249,8 @@ The table covers F01–F70. Groups are navigation aids, not a one-to-one mapping
 | | F67 Lexicon and algorithm separation | [lexicon](../src/lexicon.rs); finite fallback, not model-quality evidence |
 | | F68 Ergonomic shortcuts and chords | [shortcuts](shortcuts.md); focused context, not global monitoring |
 | | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
-| LeseLang | F70 Controlled isolated-draft workflow | [integration](development/leselang-integration.md); CLI worker scripts are isolated; the separate local panel assistant prepares one operation, including candidate kind/source/weight reads, for an explicit native grant, without model planning or commits |
+| LeseLang | F70 Controlled isolated-draft workflow | [integration](development/leselang-integration.md); CLI worker scripts remain isolated; the separate panel assistant prepares one operation for an explicit native grant, without running scripts or committing text |
+| Assistant | F71 Model-neutral conversation and proposal tasks | [task boundary](development/architecture.md#assistant-conversation-and-model-configuration); independent persistent configuration, RAM conversation, bounded background HTTP and single-use native proposals; real-model and Silvortex assistant acceptance pending |
 
 ## Shared risks and verification boundaries
 

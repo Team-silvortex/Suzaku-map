@@ -67,6 +67,33 @@ fn preparing_a_local_proposal_never_enables_authority_or_starts_a_session() {
 }
 
 #[test]
+fn model_proposals_replace_old_gestures_without_granting_execution() {
+    let mut control = control();
+    let frame = frame();
+    control.prepare("/clear").unwrap();
+    presented(&mut control, &frame);
+    assert!(control.strip.press(POINT, PointerSource::Mouse));
+    control
+        .prepare_model(&suzaku_map::assistant::AssistantProposal {
+            operation: "suzaku.draft.append".into(),
+            arguments: serde_json::json!({"text":"model supplied literal"}),
+        })
+        .unwrap();
+    assert!(control.strip.release(POINT, PointerSource::Mouse).is_none());
+    assert_eq!(control.plan_label(), Some("Append text"));
+    assert!(
+        control
+            .plan_preview()
+            .unwrap()
+            .contains("model supplied literal")
+    );
+    assert!(!control.pending());
+    assert!(control.output.is_none());
+    #[cfg(target_os = "linux")]
+    assert!(control.session.is_none());
+}
+
+#[test]
 fn introspection_and_metadata_proposals_do_not_grant_or_connect_and_old_gestures_expire() {
     let initial = frame();
     for command in [

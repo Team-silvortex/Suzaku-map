@@ -1,0 +1,99 @@
+# Assistant conversation
+
+The Assistant window has its own model connection and conversation. Input
+prediction keeps its existing configuration and consent. Both tasks can use the
+same service, but neither inherits the other's permissions or text.
+
+## Configure and save
+
+Open **Assistant** from the tray, then **Model settings**. The default is disabled
+with no connection.
+
+1. Copy the input connection's identity, or choose a scope and protocol and enter
+   the full endpoint, an explicit model ID and an optional credential environment
+   variable **name**. Do not enter a secret value in that field. The variable must
+   already be available to the panel process; this screen does not import keys
+   from the desktop keyring.
+2. Choose **Apply and save settings**, then enable the assistant model. Copying or applying a
+   connection does not enable it or grant cloud consent.
+3. For a cloud connection, explicitly allow assistant cloud requests. Apply any
+   edited recipient before granting consent. Changing the connection revokes the
+   old consent, including when copying the input connection.
+
+Configuration is saved independently in `assistant.json` beside the selected IME
+settings file (normally `~/.config/suzaku-ime/assistant.json` on Linux). A custom
+`SUZAKU_IME_CONFIG` keeps the assistant in that profile's directory; it must not
+itself be named `assistant.json` (case-insensitive), or be a final-component
+symlink. These ambiguous paths disable assistant storage without changing the
+IME settings. Enablement, connection, assistant consent and
+request limits persist. Only the credential environment variable **name**, never
+its value, is saved. The variable must still be available after restarting.
+
+Writes happen in the background. Wait for **Assistant settings saved** before
+assuming a change will survive restart. Connection application, identity copying,
+enablement and consent changes each save the assistant configuration. If saving
+fails, the current in-memory choice remains active and the settings screen shows
+that saving was not confirmed. In particular, an unsaved revocation may leave the
+previous consent on disk; reload to check the saved state, repair the error and
+revoke/apply again before restarting.
+
+**Reload saved settings** discards in-memory settings and reads the saved file.
+**Clear saved settings** asks for a second click, disables the assistant and
+removes only its configuration file. Both retire conversation and pending
+proposals immediately. A failed reload stays disabled; a failed clear does not
+claim that the saved file was removed. Invalid, unsafe or externally changed
+files are not silently overwritten. Reload an external edit, or explicitly clear
+an invalid small JSON file; oversized or unsafe files require manual repair.
+
+Closing the Assistant clears its conversation and cancels pending work while
+retaining configuration. Opening it after a panel restart loads saved settings,
+but does not send a message. Conversation, drafts, replies and grants are never
+written to this file. Existing configuration backup/restore does not include it.
+Normal process shutdown gives a pending write up to two seconds to finish;
+forced termination or slow storage cannot guarantee the latest unsaved change.
+The offline `suzaku_tool assistant template` and `assistant check FILE` commands
+describe and validate configuration syntax; they do not apply a file to the GUI.
+
+Use the endpoint/protocol conventions in [model configuration](model-providers.md).
+The assistant requires an explicit model ID: it does not discover a model or
+fall back to a different recipient. Silvortex candidate/translation permissions
+do not authorize assistant requests; its assistant gateway is not integrated.
+
+## Converse and review proposals
+
+Type a message and use **Send** or Enter. The background worker sends only your
+explicit assistant messages and accepted assistant conversation history. It does
+not import the IME draft, candidates, surrounding application text or results of
+native operations. IME preedit confirmation does not also send the message.
+
+A reply can include one proposed Suzaku operation. Review its operation name and
+literal arguments. Use **Previous page / Next page** or PageUp/PageDown to read
+long replies and proposal arguments in full. It is not executed by the model.
+Return to a public input
+field in the target application and use **Authorize once** in the native panel
+to grant that exact operation. Authority, target, revision checks and receipts
+remain owned by the application. There are no automatic text commits, shell
+commands or computer-wide controls.
+
+Slash commands remain local, even if preceded by whitespace (which the strict
+local parser rejects). The **Clear draft** quick action proposes clearing the
+input draft, not the assistant conversation. Close the assistant to discard its
+conversation. See [local commands and one-time grants](development/leselang-integration.md#panel-local-operation-assistant).
+
+## Waiting and failure
+
+Only one model task runs at a time. Cancel, close or change configuration to
+invalidate it; late replies cannot become proposals. A cancelled provider may
+still occupy the worker until it returns, so the interface remains busy until
+that slot is drained. No automatic retry is made. Cancellation, timeout or a
+lost response does not prove that the provider did not execute or bill a request.
+
+The default assistant policy is 30 seconds and 1024 output tokens. Conversation
+requests contain at most 16 messages and 16 KiB of message text; replies allow
+2000 Unicode scalars. Serialized HTTP requests are capped at 32 KiB and responses
+at 128 KiB. Oversized, malformed or unsupported responses fail without changing
+the input draft. Diagnostic messages do not echo provider bodies or credentials.
+
+Current validation uses synthetic local HTTP services and isolated windows.
+Real-model instruction quality and cloud-service compatibility still require
+separate acceptance. See [implementation boundaries](development/architecture.md#assistant-conversation-and-model-configuration).

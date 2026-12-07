@@ -10,6 +10,8 @@ android/app/build/
 android/app/src/main/jniLibs/
 android/local.properties
 *.hprof
+__pycache__/
+*.py[cod]
 
 # Local secrets; sanitized examples remain reviewable.
 .env

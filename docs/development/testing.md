@@ -30,6 +30,15 @@ caching to limit disk use. Add `-j 2` on constrained machines and avoid concurre
 builds. `--offline` is suitable when all dependencies are cached; dependency downloads
 and model execution are separate activities.
 
+Keep generated Python bytecode out of commits (`__pycache__/` and `*.py[cod]`
+are ignored); `python3 -B` avoids creating it during the checks below. Use the
+[local disk policy](../../CONTRIBUTING.md#keeping-local-disk-use-bounded) for
+artifact retention. A package-scoped Cargo clean is a separate, explicit cache
+reset: preview it, check that affected builds/programs are inactive, preserve
+needed executables, then rebuild. It is not version-aware release retirement.
+Do not clear third-party caches, release backups, failure logs or personal data
+to make a development build smaller.
+
 ## Run the Rust gates
 
 ```sh

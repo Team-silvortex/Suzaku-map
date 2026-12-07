@@ -6,7 +6,8 @@
 //! is not such a receipt: a later revision alone cannot prove execution.
 //! Uncertain execution is never retried, rolled back, or treated as success.
 
-use super::registry::{Capability, OperationId, Target, find};
+use super::authority::{admit_operation, validate_grants};
+use super::registry::{OperationId, Target};
 use crate::ime::companion::{NativeComposition, NativeOperation};
 use crate::languages::BuiltinLanguage;
 use serde_json::{Value, json};
@@ -146,19 +147,13 @@ impl NativeOperationBridge {
         if self.pending.is_some() {
             return Err("native_operation_pending");
         }
-        let specification = find(name).ok_or("unknown_operation")?;
-        if !specification.available_for(Target::Native) {
-            return Err("operation_unavailable_for_target");
-        }
-        if !self.grants.contains(specification.capability.as_str()) {
-            return Err("capability_denied");
-        }
-        super::checked_operation_arguments(specification, arguments)?;
-        if specification.requires_revision()
-            && super::integer(&arguments["revision"])? != frame.revision
-        {
-            return Err("stale_revision");
-        }
+        let specification = admit_operation(
+            name,
+            arguments,
+            Target::Native,
+            &self.grants,
+            frame.revision,
+        )?;
         if specification.mutates && frame.revision == u64::MAX {
             return Err("revision_exhausted");
         }
@@ -436,23 +431,6 @@ impl NativeOperationBridge {
         }
         Ok(())
     }
-}
-
-fn validate_grants(grants: &[String]) -> Result<HashSet<String>, &'static str> {
-    let mut result = HashSet::new();
-    for grant in grants {
-        if ![
-            Capability::Read.as_str(),
-            Capability::Edit.as_str(),
-            Capability::Language.as_str(),
-        ]
-        .contains(&grant.as_str())
-            || !result.insert(grant.clone())
-        {
-            return Err("invalid_grant");
-        }
-    }
-    Ok(result)
 }
 
 fn validate_frame(frame: &NativeComposition) -> Result<(), &'static str> {

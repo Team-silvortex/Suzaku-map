@@ -28,8 +28,8 @@ evolve independently.
 | LeseLang application operations | [Typed catalog, native queue and local operation assistant](leselang-integration.md) |
 
 A registered public client is not a completed login or model integration.
-The local operation assistant prepares single-operation proposals; it does not
-provide natural-language model planning, native script execution or computer control.
+The independently configured [Assistant](../assistant.md) supports model conversation
+and single-operation proposals; it does not execute native scripts or control the computer.
 
 ## Validation boundaries
 

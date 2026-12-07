@@ -362,7 +362,7 @@ mod tests {
             coverage["native_assistant_attachment"],
             cfg!(all(target_os = "linux", feature = "gpu"))
         );
-        assert_eq!(coverage["assistant_model"], false);
+        assert_eq!(coverage["assistant_model"], true);
         assert_eq!(coverage["native_cli_scripts"], false);
         assert_eq!(coverage["native_queue"], cfg!(target_os = "linux"));
         assert_eq!(coverage["native_default_attachment"], false);

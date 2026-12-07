@@ -8,7 +8,9 @@ One typed catalog defines 28 operations. Isolated drafts can execute 25; the nat
 
 `coverage` reports compiled capabilities separately: `assistant_ui` requires the GPU
 feature, and `native_assistant_attachment` requires Linux and GPU. Neither grants
-authority or attaches a target. `assistant_model` and `native_cli_scripts` remain false.
+authority or attaches a target. `assistant_model=true` describes the compiled
+HTTP adapter, not a configured/enabled model or real-service acceptance;
+`native_cli_scripts` remains false.
 
 LeseLang owns compilation, type checking, Fuel, and Effect scheduling. Suzaku owns the catalog, explicit grants, draft revisions, native operations, and observed results. Scripts cannot grant themselves capabilities. The catalog exposes no system commits, keys, shell, file I/O, or network operations.
 
@@ -102,6 +104,12 @@ inputs and selectable entries available through LeseLang's embedding API.
 ## Operation catalog and targets
 
 The [shared registry](../../src/leselang/registry.rs) defines parameters, results, capabilities, mutation status, and target availability for both discovery and dispatch. Declarations sent to the official worker contain exactly the protocol's four allowed fields. `coverage` reports target support, `mutates` and `requires_revision` separately; these are not additional worker declaration fields. Candidate metadata appended three declarations after each target's original eighteen. Four revision-fenced reads now append after those twenty-one; all earlier names, signatures and order remain unchanged, including the original seven. Each target fits the pinned worker's 32-declaration limit, with seven slots remaining.
+
+The private [authority module](../../src/leselang/authority.rs) applies the same
+grant, target, argument and revision admission rules to both hosts. It does not
+execute operations. Native frame/pending checks, mutations and authoritative
+receipts remain with their existing owners; see the
+[architecture boundary](architecture.md#lese-operation-admission-and-execution).
 
 These 22 operations work with both isolated drafts and the native bridge:
 
@@ -220,7 +228,12 @@ Native language switching, prediction status, pagination geometry, settings, pac
 
 ## Panel local operation assistant
 
-Open the separate Assistant window from the tray. It is a deterministic local command interface displaying that no model is connected. It sends no cloud requests. Its input and up to 16 history entries live only in memory and are discarded on close; they are not copied into the main draft, settings search, or persisted preferences.
+Open the separate Assistant window from the tray. Its slash commands work locally;
+ordinary messages use an independently configured model only after enablement
+and, for cloud connections, separate consent. The default has no model connection.
+See [assistant configuration and conversation](../assistant.md). Window history
+and model conversation are RAM-only and discarded on close; neither is copied
+into the main draft, settings search or persisted preferences.
 
 The assistant window prepares one proposal and cannot grant execution authority. Its input field takes focus away from the original application. Prepare a proposal, return to a public field in the target application, then click the one-time grant in the native candidate panel without taking focus. Each grant provides only the required `suzaku.read` or `suzaku.edit`, bound to the displayed host, context, revision, and proposal generation. Press and release must use the same pointer and the same successfully rendered button. A proposal is consumed once, including on failure, with no automatic retry.
 
@@ -240,7 +253,7 @@ All reads still require a presented one-time `suzaku.read` grant. `/selected` re
 
 Entering any application editing window, privacy changes, focus loss, disconnects, draft updates, scaling, or closing the window invalidates old targets or gestures. Disconnect boundaries survive mailbox coalescing. The assistant's known input contexts cannot become native targets. Native session sends and the old panel `A`/`E` path are mutually exclusive; assistant actions do not clear existing typing queues. The 350 ms confirmation deadline continues while the main panel is hidden. Cancellation and timeout establish only missing confirmation.
 
-The assistant uses the current theme, font, and UI language. Bottom layout reserves space for the grant strip and hides it on short screens rather than covering the keyboard. Native grants are available only through the Linux path that supports a main panel without taking focus. Model planning, multistep Lese scripts, cloud account control, and automatic commits are outside this interface.
+The assistant uses the current theme, font, and UI language. Bottom layout reserves space for the grant strip and hides it on short screens rather than covering the keyboard. Native grants are available only through the Linux path that supports a main panel without taking focus. Model replies may propose one registered native Read/Edit operation, previewed with literal arguments and subject to the same one-time grant. Multistep Lese scripts, cloud account control and automatic commits remain outside this interface.
 
 ## Execution and failure boundaries
 
@@ -316,4 +329,4 @@ The subsequent [revision-fenced read record](../history/2026-12/leselang-revisio
 
 Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/1122a926b1aa80973dc526dc17180d39ff1fa577/docs/operations-host-protocol.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
 
-Direct Rust embedding is currently blocked by incompatible Serde requirements: Suzaku uses `^1.0.229`; this LeseLang commit pins `=1.0.228`. Each project retains its own dependencies and lockfile, communicating through the official process protocol without copying or modifying the language runtime. Panel integration preserves CLI isolation and does not establish model planning or complete native script execution.
+Direct Rust embedding is currently blocked by incompatible Serde requirements: Suzaku uses `^1.0.229`; this LeseLang commit pins `=1.0.228`. Each project retains its own dependencies and lockfile, communicating through the official process protocol without copying or modifying the language runtime. The separate assistant model adapter proposes typed operations rather than executing Lese scripts; CLI isolation and native script restrictions remain intact.

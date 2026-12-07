@@ -38,8 +38,9 @@ are references, not a claim of line-for-line parity with current English sources
 | Offline pack catalog | [English](../data/offline-packs/README.md) | [简体中文](zh-CN/data/offline-packs/README.md) |
 | Offline pack SDK | [English](../sdk/offline-packs/README.md) | [简体中文](zh-CN/sdk/offline-packs/README.md) |
 
-Privacy, limitations, security and contribution policies are currently maintained in
-English without a separate Chinese translation. Existing release notes, audits and
+The [assistant guide](assistant.md), privacy, limitations, security and contribution
+policies are currently maintained in English without a separate Chinese translation.
+Existing release notes, audits and
 immutable snapshots retain their original language and evidence scope.
 
 Portable catalog/SDK README files also ship beside runtime payloads. They remain

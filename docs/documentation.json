@@ -58,6 +58,10 @@
       }
     },
     {
+      "source": "docs/assistant.md",
+      "translations": {}
+    },
+    {
       "source": "docs/translation.md",
       "translations": {
         "zh-CN": "docs/zh-CN/translation.md"

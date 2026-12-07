@@ -26,6 +26,7 @@ Offline candidates are available first, and model results merge asynchronously. 
 | Data contracts | [lexicon.rs](../../src/lexicon.rs), [packs](../../src/lexicon/packs.rs) | Ordered words and phrases, validation, optional packs, and startup snapshots |
 | Prediction contract | [prediction](../../src/prediction/mod.rs) | Versions, request IDs, task inputs and outputs, budgets, cancellation, and typed errors |
 | Model adapters | [model.rs](../../src/model.rs), [model/](../../src/model/) | Deployment configuration, discovery, HTTP protocols, and response parsing |
+| Assistant task boundary | [assistant.rs](../../src/assistant.rs), [configuration](../../src/assistant/config.rs), [shared connection](../../src/model/connection.rs) | Independent model worker, private configuration persistence, RAM conversation and untrusted operation proposals in a separate window |
 | Shared cloud preparation | [shared_services.rs](../../src/shared_services.rs) | Session gates, separate prediction and translation consent, and late-result rejection; the [application interfaces](silvortex-service-interface.md) are not connected to production login or input |
 | LeseLang operations | [leselang.rs](../../src/leselang.rs), [registry](../../src/leselang/registry.rs), [native_session](../../src/leselang/native_session.rs), [assistant_window](../../src/bin/panel/assistant_window.rs) | [Typed catalog](leselang-integration.md), isolated drafts, and native queue; the local assistant prepares proposals, with one-time grants in the candidate panel and same-connection IBus receipts |
 | Local model transport | [local_http.rs](../../src/model/local_http.rs) | Loopback URL validation, one socket request, and bounded HTTP decoding, independent of model names, deployment configuration, and cloud credentials |
@@ -62,9 +63,131 @@ The protocol still shares language prefix and prompt policies; it is not a fully
 
 The panel's `settings_sync` applies settings to the existing `PanelState`. Its private difference plan only compares current and incoming values; it creates no windows and performs no disk or model access. `app_state` retains the existing format and atomic saves, including settings-window delegation, live window scale overriding saved values, and save failure feedback. `prediction_settings::PanelImeSettingsSync` separately owns acknowledged and in-flight host settings. Copying display settings, refreshing state, or saving locally is not a native settings ACK.
 
-The local assistant accepts deterministic slash commands and prepares one proposal. It has no connected model. A separate grant in the Linux panel, which does not take focus, permits one capability once against the displayed host, context, revision, and proposal generation. Native edits use the bounded queue and authoritative `J` receipt. This path exposes no native `Commit`, shell, or CLI native-script execution.
+The assistant accepts local deterministic slash commands and explicitly enabled model conversation; either can prepare one proposal. A separate grant in the Linux panel, which does not take focus, permits one capability once against the displayed host, context, revision, and proposal generation. Native edits use the bounded queue and authoritative `J` receipt. This path exposes no native `Commit`, shell, or CLI native-script execution.
+
+### Lese operation admission and execution
+
+The [registry](../../src/leselang/registry.rs) owns operation names, types,
+capabilities and target support. The private
+[authority module](../../src/leselang/authority.rs) validates explicit grants
+and applies the common admission order: operation lookup, target availability,
+capability, exact argument fields and types, then the revision fence. The
+isolated draft and native bridge use the same checks without adding a public API
+or changing their existing target-specific error codes.
+
+Admission does not execute an operation. The isolated host owns its engine,
+revision increments and effect count. The native bridge observes the public
+frame and rejects pending/uncertain work before admission; it alone owns edit
+preparation, revocation and receipt validation. Revision exhaustion stays with
+each mutation owner, so revision-fenced reads remain valid at `u64::MAX`.
+The session queue still owns background I/O and its absolute deadline. Sharing
+the policy does not share drafts, attach CLI scripts to IBus or grant authority.
 
 Platform adapters include macOS, Windows, and Android entry points, but Linux is the current release and primary runtime test target. A capability matrix, interface, or successful cross-compilation does not establish native runtime acceptance on another platform.
+
+## Assistant conversation and model configuration
+
+Input prediction and assistant conversation use different task contracts. A
+prediction returns complete draft replacement candidates, never dialogue or
+tool calls. The new assistant contract returns bounded conversation text and at
+most one untrusted native operation proposal. The panel routes ordinary messages
+to its independently configured model worker; slash commands remain local.
+`coverage` reports the compiled assistant adapter as `assistant_model=true`, not
+an enabled service or runtime acceptance. `native_cli_scripts` remains false.
+
+`ModelConnection` shares only recipient identity: local/cloud scope, protocol,
+endpoint, model ID and credential environment-variable reference. Converting an
+input-model configuration copies none of its prompt, cloud consent or task
+budgets. The existing model validation uses the same pure connection rules.
+No credential value is stored or read by connection/configuration validation.
+
+`AssistantConfig` independently controls enablement, cloud consent and request
+policy. Its default is disabled, no connection and no consent. Policy defaults
+are 30 seconds and 1024 output tokens, independently configurable within the
+assistant's own limits. Changing a connection revokes previous assistant cloud
+consent. Sharing a service never means sharing a conversation or granting a
+second task permission. Silvortex's existing candidate/translation permissions
+do not authorize a future assistant gateway request.
+
+The offline CLI exposes configuration syntax without applying it:
+
+```sh
+target/debug/suzaku_tool assistant template
+target/debug/suzaku_tool assistant check /absolute/path/to/assistant.json
+```
+
+`template` prints disabled defaults without reading configuration. `check`
+reads only the explicitly selected bounded UTF-8 regular file. It rejects
+duplicate/unknown fields, raw-key fields and invalid connections, and reports
+no connection details or file contents. It does not save settings, authenticate,
+probe a service, read a keyring/environment credential or connect the GUI.
+
+`AssistantSession` owns a single pending task and its own RAM conversation,
+not the prediction worker or IME draft. A single-use `AssistantTask::run` calls
+an explicitly supplied `AssistantProvider` with the selected connection identity.
+This entry is synchronous; `AssistantRuntime` schedules it on a single background
+thread with bounded job/completion channels. Provider construction and HTTP I/O
+never run on the UI/IBus thread. Cancelled tasks retain their slot until drained;
+closing and reopening the window reuses that runtime rather than spawning more
+workers. Shutdown revokes the lease and disconnects the queue without blocking
+the UI on a noncooperative provider.
+
+`HttpAssistantProvider` adapts the existing local/cloud HTTP transport to the
+assistant contract. It requires an explicit model, performs no discovery or
+retry, and caps the serialized request at 32 KiB, HTTP response at 128 KiB and
+inner result at 16 KiB. Provider envelopes cannot supply tool authority. A
+strict inner object contains only `message` and `proposal`; duplicate/unknown
+fields, tool calls, refusals, truncated or non-text responses are rejected.
+
+The window edits assistant settings independently. Copying the input connection
+copies identity, not consent or budgets. Cloud consent can only be granted for
+the applied, displayed recipient; unsaved changes must first be applied.
+Configuration changes clear the conversation and proposal. Closing clears the
+conversation while retaining the process-owned configuration/storage worker.
+
+`AssistantConfigStore` persists strict version-1 JSON, limited to 16 KiB, beside
+the selected IME settings in a separate `assistant.json`. It uses a cooperative
+lock and an observed-byte version to reject external changes, private atomic
+replacement and directory synchronization. Invalid small JSON can be explicitly
+cleared but not silently saved over; unsafe, unreadable and oversized files are
+not treated as absent. The file contains no conversation or credential values.
+Existing backup/restore still handles only IME/panel settings. The panel's
+single-flight settings worker loads on first opening, saves explicit
+configuration changes and acknowledges durability separately from model status.
+File I/O does not run on the active UI/input thread. Reload/clear cancel old
+dialogue and proposals even for an unchanged identity, and fail closed to disabled
+defaults while loading. Busy storage keeps the event loop polling even if the
+assistant window closes. Shutdown allows at most two seconds for an outstanding
+operation, with an unconfirmed-durability warning on failure or timeout; this is
+not a power-loss or forced-exit guarantee.
+
+The original deadline includes queue wait. Cancellation is checked before and
+after the provider and again before accepting a completion. Clear, close/drop,
+configuration changes and revocation invalidate old results; foreign session
+completions cannot replace current pending work. Noncooperative provider code
+cannot be preempted by this contract, and timeout/cancellation does not establish
+that a request was unexecuted or unbilled. There is no automatic retry.
+
+Requests contain only explicitly supplied assistant messages, with at most 16
+messages and 16 KiB of text. User messages allow 1024 Unicode scalars/4096 bytes;
+assistant replies allow 2000 scalars/8192 bytes. Accepted RAM history is bounded
+by the request plus one reply (24 KiB); the next request removes complete old
+turns to fit its own budget. Nothing automatically imports input drafts,
+candidate context, surrounding application text or account state.
+
+Proposal validation allows only registered native read/edit operations and their
+data arguments. The model supplies no grant, host, context or revision. It does
+not run Lese or native operations. The panel previews the operation and literal
+arguments, invalidates previous gestures and requires a new one-time native
+grant. The existing owner injects target/revision authority and uses the same
+execution/receipt path as local commands. Results are not silently added to
+model context. Bounded history pages make full replies and literal proposals
+readable without allocating glyphs for the entire conversation at once.
+Multistep scripts and automatic commits remain outside this route.
+See the [assistant guide](../assistant.md), the original
+[task-contract record](../history/2026-12/assistant-task-contract.md) and the
+[window integration record](../history/2026-12/assistant-model-window.md) for
+separately scoped checks and remaining real-model acceptance.
 
 ## Data and privacy
 

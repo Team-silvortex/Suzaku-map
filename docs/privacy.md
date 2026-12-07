@@ -104,6 +104,24 @@ come from named process environment variables; never put values in URLs, setting
 Changing provider identity through the CLI or restoring a backup revokes cloud consent. Disabling
 requests cannot retract data already sent. See [provider configuration](model-providers.md).
 
+## Assistant conversation
+
+The [assistant](assistant.md) uses separate enablement, connection and cloud
+consent. Copying the input model's identity does not copy that consent. Its
+background requests contain only explicit assistant messages and its bounded
+RAM conversation, not the IME draft, candidate list, surrounding text or native
+operation results. Slash commands remain local. Configuration changes and closing
+the window clear conversation state and invalidate late replies; cancellation
+cannot retract requests already sent or establish that they were not billed.
+Model proposals carry no execution authority and require a separate one-time
+native grant. Assistant configuration is saved separately in `assistant.json`
+beside the IME settings, including its own enablement and cloud consent. Only a
+credential environment-variable reference is saved, not a key value. Conversation,
+drafts, replies and grants remain in RAM. Reload/clear retire old work; clearing
+requires confirmation and reports failure rather than claiming deletion. Existing
+configuration backup/restore excludes this file. See the [assistant guide](assistant.md#configure-and-save)
+for saving errors, paths and the effect of an unsaved consent revocation.
+
 ## Reports
 
 Use synthetic text. Review screenshots, paths, usernames, logs and settings before sharing.

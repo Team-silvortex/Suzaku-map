@@ -66,6 +66,26 @@ impl AssistantControl {
         self.plan.as_ref().map(AssistantPlan::label)
     }
 
+    pub fn prepare_model(
+        &mut self,
+        proposal: &suzaku_map::assistant::AssistantProposal,
+    ) -> Result<(), &'static str> {
+        if self.pending() {
+            return Err("Native operation pending");
+        }
+        let plan = assistant_plan::from_proposal(proposal)
+            .map_err(|_| "Invalid assistant operation proposal")?;
+        self.plan = Some(plan);
+        self.generation = self.generation.wrapping_add(1);
+        self.status = Some("Proposal ready");
+        self.strip.invalidate();
+        Ok(())
+    }
+
+    pub fn plan_preview(&self) -> Option<String> {
+        self.plan.as_ref().map(AssistantPlan::preview)
+    }
+
     pub fn pending(&self) -> bool {
         #[cfg(target_os = "linux")]
         {

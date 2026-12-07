@@ -1,20 +1,48 @@
-//! Memory-only local-operation proposals. This view never evaluates or executes.
+//! Memory-only conversation and connection editor. This view never sends,
+//! evaluates, reads credentials or executes proposals.
 use suzaku_map::{
+    assistant::{AssistantConfig, AssistantError},
     ime::gpu::{
         CandidateQuad, DisplayTextScale, PanelChromeState, RenderScene, TextAlign, TextBlock,
-        TextRole, TextSection, ThemePreset,
+        TextLayout, TextRole, TextSection, ThemePreset,
     },
+    model::{DEFAULT_LOCAL_ENDPOINT, ModelConnection, ModelProtocol, ModelScope},
     ui::UiLanguage,
 };
+use unicode_width::UnicodeWidthChar;
 use winit::event::DeviceId;
 
 const MAX_COMPOSER_BYTES: usize = 2048;
 const MAX_COMPOSER_SCALARS: usize = 512;
-const MAX_MESSAGE_BYTES: usize = 4096;
-const MAX_MESSAGE_SCALARS: usize = 1024;
+const MAX_MESSAGE_BYTES: usize = 8192;
+const MAX_MESSAGE_SCALARS: usize = 2000;
 const MAX_MESSAGES: usize = 16;
-const TITLE: &str = "Local operation assistant";
-const MODEL: &str = "Model not connected";
+const MAX_HISTORY_PAGE_SCALARS: usize = 512;
+const MAX_HISTORY_COLUMNS: usize = 120;
+const MAX_HISTORY_ROWS: usize = 32;
+const TITLE: &str = "Assistant";
+const MODEL_UNCONFIGURED: &str = "Assistant model not configured";
+const MODEL_DISABLED: &str = "Assistant model disabled";
+const MODEL_READY: &str = "Assistant model configured";
+const MODEL_CONSENT: &str = "Assistant cloud consent required";
+const MODEL_PENDING: &str = "Assistant request pending";
+const STORAGE_NOT_LOADED: &str = "Assistant settings not loaded";
+const STORAGE_UNAVAILABLE: &str = "Assistant settings unavailable; changes are not saved";
+const STORAGE_STATUSES: [&str; 13] = [
+    STORAGE_NOT_LOADED,
+    "Loading assistant settings",
+    "Saving assistant settings",
+    "Clearing assistant settings",
+    "Assistant settings saved",
+    "No saved assistant settings",
+    "Assistant settings cleared",
+    "Assistant settings changed elsewhere; reload first",
+    "Invalid saved assistant settings; clear or repair the file",
+    STORAGE_UNAVAILABLE,
+    "Assistant settings I/O failed; saved state is unconfirmed",
+    "Wait for assistant settings to finish",
+    "Assistant settings clear unconfirmed; check before restarting",
+];
 const BOUNDARY: &str = "Return to target field and authorize once in candidate panel";
 const READY: &str = "Ready to prepare a local proposal";
 const QUICK: [(&str, &str); 6] = [
@@ -23,7 +51,7 @@ const QUICK: [(&str, &str); 6] = [
     ("Next candidate", "/next"),
     ("Backspace", "/backspace"),
     ("Continue", "/continue"),
-    ("Clear", "/clear"),
+    ("Clear draft", "/clear"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +61,89 @@ pub(super) enum AssistantUiAction {
     Cancel,
     Close,
     FocusComposer,
+    ToggleModelSettings,
+    UseInputConnection,
+    ToggleModelEnabled,
+    ToggleCloudConsent,
+    CycleModelScope,
+    CycleModelProtocol,
+    FocusModelField(ModelField),
+    ApplyModelSettings,
+    ReloadModelSettings,
+    ClearModelSettings,
+    PreviousPage,
+    NextPage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ModelField {
+    Endpoint,
+    Model,
+    ApiKeyEnv,
+}
+
+impl ModelField {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Endpoint => "Endpoint URL",
+            Self::Model => "Model name",
+            Self::ApiKeyEnv => "API key environment variable name (optional)",
+        }
+    }
+
+    fn limits(self) -> (usize, usize) {
+        match self {
+            Self::Endpoint => (2048, 2048),
+            Self::Model => (256, 256),
+            Self::ApiKeyEnv => (128, 128),
+        }
+    }
+}
+
+// No Debug: even a credential reference or private endpoint is not diagnostic text.
+struct ModelDraft {
+    scope: ModelScope,
+    protocol: ModelProtocol,
+    endpoint: String,
+    model: String,
+    api_key_env: String,
+}
+
+impl ModelDraft {
+    fn from_connection(connection: Option<&ModelConnection>) -> Self {
+        match connection {
+            Some(connection) => Self {
+                scope: connection.scope,
+                protocol: connection.protocol,
+                endpoint: connection.endpoint.clone(),
+                model: connection.model.clone(),
+                api_key_env: connection.api_key_env.clone().unwrap_or_default(),
+            },
+            None => Self {
+                scope: ModelScope::Local,
+                protocol: ModelProtocol::Ollama,
+                endpoint: DEFAULT_LOCAL_ENDPOINT.into(),
+                model: String::new(),
+                api_key_env: String::new(),
+            },
+        }
+    }
+
+    fn field(&self, field: ModelField) -> &str {
+        match field {
+            ModelField::Endpoint => &self.endpoint,
+            ModelField::Model => &self.model,
+            ModelField::ApiKeyEnv => &self.api_key_env,
+        }
+    }
+
+    fn field_mut(&mut self, field: ModelField) -> &mut String {
+        match field {
+            ModelField::Endpoint => &mut self.endpoint,
+            ModelField::Model => &mut self.model,
+            ModelField::ApiKeyEnv => &mut self.api_key_env,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +186,28 @@ struct Message {
     text: String,
 }
 
+#[derive(Clone, Copy)]
+enum HistoryFocus {
+    Message,
+    Proposal,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct HistoryKey {
+    revision: u64,
+    language: UiLanguage,
+    columns: usize,
+    rows: usize,
+}
+
+// The full transcript is bounded by the retained messages and proposal. Only a
+// single page is converted to glyph geometry; page boundaries use stable cells.
+struct HistoryPages {
+    key: HistoryKey,
+    text: String,
+    starts: Vec<usize>,
+}
+
 pub(super) struct AssistantView {
     composer: String,
     preedit: String,
@@ -84,7 +217,19 @@ pub(super) struct AssistantView {
     ime_active: bool,
     messages: Vec<Message>,
     plan: Option<String>,
+    history_revision: u64,
+    history_pages: Option<HistoryPages>,
+    history_page: usize,
+    history_focus: Option<HistoryFocus>,
     status: &'static str,
+    model_config: AssistantConfig,
+    model_pending: bool,
+    storage_status: &'static str,
+    storage_busy: bool,
+    clear_confirmation: bool,
+    model_settings_open: bool,
+    focused_model_field: Option<ModelField>,
+    model_draft: ModelDraft,
     generation: u64,
     key: Option<SceneKey>,
     prepared: Option<Geometry>,
@@ -101,7 +246,19 @@ impl AssistantView {
             ime_active: false,
             messages: Vec::new(),
             plan: None,
+            history_revision: 0,
+            history_pages: None,
+            history_page: 0,
+            history_focus: None,
             status: READY,
+            model_config: AssistantConfig::default(),
+            model_pending: false,
+            storage_status: STORAGE_NOT_LOADED,
+            storage_busy: false,
+            clear_confirmation: false,
+            model_settings_open: false,
+            focused_model_field: None,
+            model_draft: ModelDraft::from_connection(None),
             generation: 0,
             key: None,
             prepared: None,
@@ -114,22 +271,279 @@ impl AssistantView {
         &self.composer
     }
 
+    pub(super) fn clear_composer_if_matches(&mut self, sent: &str) {
+        if self.composer == sent {
+            self.composer.clear();
+            if self.focused_model_field.is_none() {
+                self.clear_preedit();
+            }
+            self.invalidate();
+        }
+    }
+
+    pub(super) fn clear_messages(&mut self) {
+        self.reset_clear_confirmation();
+        self.messages.clear();
+        self.plan = None;
+        self.history_revision = self.history_revision.wrapping_add(1);
+        self.history_pages = None;
+        self.history_page = 0;
+        self.history_focus = None;
+        self.invalidate();
+    }
+
+    pub(super) fn page_index(&self) -> usize {
+        self.history_page
+    }
+
+    pub(super) fn page_count(&self) -> usize {
+        self.history_pages
+            .as_ref()
+            .map_or(1, |pages| pages.starts.len())
+    }
+
+    fn go_to_page(&mut self, page: usize) -> bool {
+        self.reset_clear_confirmation();
+        let page = page.min(self.page_count().saturating_sub(1));
+        if self.history_page == page {
+            return false;
+        }
+        self.history_page = page;
+        self.history_focus = None;
+        self.invalidate();
+        true
+    }
+
+    pub(super) fn previous_page(&mut self) -> bool {
+        self.go_to_page(self.history_page.saturating_sub(1))
+    }
+
+    pub(super) fn next_page(&mut self) -> bool {
+        self.go_to_page(self.history_page.saturating_add(1))
+    }
+
+    pub(super) fn set_model_state(&mut self, config: &AssistantConfig, pending: bool) {
+        if self.model_config == *config && self.model_pending == pending {
+            return;
+        }
+        if self.model_config != *config {
+            self.reset_clear_confirmation();
+        }
+        if self.model_config.connection != config.connection {
+            self.model_draft = ModelDraft::from_connection(config.connection.as_ref());
+            self.clear_preedit();
+        }
+        self.model_config = config.clone();
+        self.model_pending = pending;
+        self.invalidate();
+    }
+
+    /// Only fixed storage messages reach the UI. Private paths and diagnostic
+    /// contents supplied accidentally are replaced with an unavailable notice.
+    pub(super) fn set_storage_state(&mut self, status: &'static str, busy: bool) {
+        let status = if STORAGE_STATUSES.contains(&status) {
+            status
+        } else {
+            STORAGE_UNAVAILABLE
+        };
+        if self.storage_status == status && self.storage_busy == busy {
+            return;
+        }
+        self.reset_clear_confirmation();
+        if busy {
+            self.clear_preedit();
+        }
+        self.storage_status = status;
+        self.storage_busy = busy;
+        self.invalidate();
+    }
+
+    fn reset_clear_confirmation(&mut self) {
+        if self.clear_confirmation {
+            self.clear_confirmation = false;
+            self.invalidate();
+        }
+    }
+
+    /// Call before routing any window action. The first Clear stays entirely
+    /// in this view; only a second fresh action is forwarded to storage.
+    pub(super) fn confirm_action(
+        &mut self,
+        action: AssistantUiAction,
+    ) -> Option<AssistantUiAction> {
+        if self.storage_busy && settings_mutation(action) {
+            self.reset_clear_confirmation();
+            return None;
+        }
+        if action == AssistantUiAction::ClearModelSettings {
+            if !self.model_settings_open {
+                return None;
+            }
+            let confirmed = self.clear_confirmation;
+            self.clear_preedit();
+            self.clear_confirmation = !confirmed;
+            self.invalidate();
+            return confirmed.then_some(action);
+        }
+        self.reset_clear_confirmation();
+        Some(action)
+    }
+
+    #[cfg(test)]
+    pub(super) fn model_settings_open(&self) -> bool {
+        self.model_settings_open
+    }
+
+    pub(super) fn editing_model_settings(&self) -> bool {
+        self.model_settings_open
+    }
+
+    #[cfg(test)]
+    pub(super) fn focused_model_field(&self) -> Option<ModelField> {
+        self.focused_model_field
+    }
+
+    pub(super) fn toggle_model_settings(&mut self) {
+        self.reset_clear_confirmation();
+        self.clear_preedit();
+        self.model_settings_open = !self.model_settings_open;
+        self.focused_model_field = None;
+        if self.model_settings_open {
+            self.model_draft = ModelDraft::from_connection(self.model_config.connection.as_ref());
+        }
+        self.invalidate();
+    }
+
+    pub(super) fn focus_model_field(&mut self, field: ModelField) {
+        self.reset_clear_confirmation();
+        if self.storage_busy {
+            return;
+        }
+        if self.model_settings_open && self.focused_model_field != Some(field) {
+            self.clear_preedit();
+            self.focused_model_field = Some(field);
+            self.invalidate();
+        }
+    }
+
+    pub(super) fn focus_composer(&mut self) {
+        self.reset_clear_confirmation();
+        self.clear_preedit();
+        self.focused_model_field = None;
+        self.invalidate();
+    }
+
+    pub(super) fn cycle_model_scope(&mut self) {
+        self.reset_clear_confirmation();
+        if self.storage_busy {
+            return;
+        }
+        self.clear_preedit();
+        self.model_draft.scope = match self.model_draft.scope {
+            ModelScope::Local => ModelScope::Cloud,
+            ModelScope::Cloud => ModelScope::Local,
+        };
+        self.invalidate();
+    }
+
+    pub(super) fn cycle_model_protocol(&mut self) {
+        self.reset_clear_confirmation();
+        if self.storage_busy {
+            return;
+        }
+        self.clear_preedit();
+        self.model_draft.protocol = match self.model_draft.protocol {
+            ModelProtocol::Auto => ModelProtocol::Ollama,
+            ModelProtocol::Ollama => ModelProtocol::OpenAiCompatible,
+            ModelProtocol::OpenAiCompatible => ModelProtocol::ChatCompletions,
+            ModelProtocol::ChatCompletions => ModelProtocol::ChatCompletionsReasoning,
+            ModelProtocol::ChatCompletionsReasoning => ModelProtocol::Auto,
+        };
+        self.invalidate();
+    }
+
+    pub(super) fn model_connection_draft(&self) -> Result<ModelConnection, AssistantError> {
+        if self.is_composing() {
+            return Err(AssistantError::InvalidConfiguration);
+        }
+        let draft = &self.model_draft;
+        let connection = ModelConnection {
+            scope: draft.scope,
+            protocol: draft.protocol,
+            endpoint: draft.endpoint.clone(),
+            model: draft.model.clone(),
+            api_key_env: (!draft.api_key_env.is_empty()).then(|| draft.api_key_env.clone()),
+        };
+        connection
+            .validate()
+            .map_err(|_| AssistantError::InvalidConfiguration)?;
+        Ok(connection)
+    }
+
+    fn model_status(&self) -> &'static str {
+        if self.model_pending {
+            MODEL_PENDING
+        } else if self.model_config.connection.is_none() {
+            MODEL_UNCONFIGURED
+        } else if !self.model_config.enabled {
+            MODEL_DISABLED
+        } else if self
+            .model_config
+            .connection
+            .as_ref()
+            .is_some_and(|connection| connection.scope == ModelScope::Cloud)
+            && !self.model_config.cloud_consent
+        {
+            MODEL_CONSENT
+        } else {
+            MODEL_READY
+        }
+    }
+
+    fn input(&self) -> (&str, usize, usize) {
+        match self.focused_model_field {
+            Some(field) => {
+                let (bytes, scalars) = field.limits();
+                (self.model_draft.field(field), bytes, scalars)
+            }
+            None => (&self.composer, MAX_COMPOSER_BYTES, MAX_COMPOSER_SCALARS),
+        }
+    }
+
     pub(super) fn append(&mut self, text: &str) -> bool {
+        self.reset_clear_confirmation();
+        let (input, max_bytes, max_scalars) = self.input();
         if text.is_empty()
             || self.is_composing()
-            || !valid_composer(text)
-            || self.composer.len() + text.len() > MAX_COMPOSER_BYTES
-            || self.composer.chars().count() + text.chars().count() > MAX_COMPOSER_SCALARS
+            || !valid_input(text, max_bytes, max_scalars)
+            || input.len() + text.len() > max_bytes
+            || input.chars().count() + text.chars().count() > max_scalars
+            || (self.model_settings_open && self.focused_model_field.is_none())
+            || (self.model_settings_open && self.storage_busy)
         {
             return false;
         }
-        self.composer.push_str(text);
+        match self.focused_model_field {
+            Some(field) => self.model_draft.field_mut(field).push_str(text),
+            None => self.composer.push_str(text),
+        }
         self.invalidate();
         true
     }
 
     pub(super) fn backspace(&mut self) -> bool {
-        if self.is_composing() || self.composer.pop().is_none() {
+        self.reset_clear_confirmation();
+        if self.is_composing()
+            || (self.model_settings_open && self.focused_model_field.is_none())
+            || (self.model_settings_open && self.storage_busy)
+        {
+            return false;
+        }
+        let popped = match self.focused_model_field {
+            Some(field) => self.model_draft.field_mut(field).pop(),
+            None => self.composer.pop(),
+        };
+        if popped.is_none() {
             return false;
         }
         self.invalidate();
@@ -146,9 +560,13 @@ impl AssistantView {
     }
 
     pub(super) fn set_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) -> bool {
-        if !valid_composer(text)
-            || self.composer.len() + text.len() > MAX_COMPOSER_BYTES
-            || self.composer.chars().count() + text.chars().count() > MAX_COMPOSER_SCALARS
+        self.reset_clear_confirmation();
+        let (input, max_bytes, max_scalars) = self.input();
+        if !valid_input(text, max_bytes, max_scalars)
+            || input.len() + text.len() > max_bytes
+            || input.chars().count() + text.chars().count() > max_scalars
+            || (self.model_settings_open && self.focused_model_field.is_none())
+            || (self.model_settings_open && self.storage_busy)
         {
             // Do not retain rejected text, or leave an older visible preview.
             // Its nonempty IME ownership still blocks Enter/Backspace until an
@@ -201,6 +619,8 @@ impl AssistantView {
             role,
             text: bounded_body(text),
         });
+        self.history_revision = self.history_revision.wrapping_add(1);
+        self.history_focus = Some(HistoryFocus::Message);
         self.invalidate();
     }
 
@@ -208,6 +628,10 @@ impl AssistantView {
         let plan = plan.map(bounded_body);
         if self.plan != plan {
             self.plan = plan;
+            self.history_revision = self.history_revision.wrapping_add(1);
+            if self.plan.is_some() {
+                self.history_focus = Some(HistoryFocus::Proposal);
+            }
             self.invalidate();
         }
     }
@@ -331,13 +755,100 @@ impl AssistantView {
         y += line * 1.2 + gap;
         label(
             &mut scene,
-            ui.tr(MODEL),
+            ui.tr(self.model_status()),
             [margin, y, inner, line],
             px * 0.88,
             text,
             TextRole::HeaderStatus,
         );
         y += line + gap;
+        let mut targets = Vec::new();
+        let actions_y = height - margin - row;
+        if !self.model_settings_open {
+            let storage_height = block(
+                ui.tr(self.storage_status),
+                [margin, y, inner, line * 3.0],
+                px * 0.78,
+                text,
+                TextRole::HeaderStatus,
+            )
+            .layout()
+            .bounds[3]
+                .max(line)
+                .min(line * 3.0);
+            if y + storage_height + gap <= actions_y {
+                label(
+                    &mut scene,
+                    ui.tr(self.storage_status),
+                    [margin, y, inner, storage_height],
+                    px * 0.78,
+                    text,
+                    TextRole::HeaderStatus,
+                );
+                y += storage_height + gap;
+            }
+        }
+        if y + row + gap <= actions_y {
+            let chip = (inner - 2.0 * gap) / 3.0;
+            for (index, (action, caption)) in [
+                (
+                    AssistantUiAction::ToggleModelSettings,
+                    if self.model_settings_open {
+                        "Back to conversation"
+                    } else {
+                        "Model settings"
+                    },
+                ),
+                (
+                    AssistantUiAction::UseInputConnection,
+                    "Use input connection",
+                ),
+                (
+                    AssistantUiAction::ToggleModelEnabled,
+                    if self.model_config.enabled {
+                        "Disable assistant model"
+                    } else {
+                        "Enable assistant model"
+                    },
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                button(
+                    &mut scene,
+                    &mut targets,
+                    action,
+                    ui.tr(caption),
+                    [margin + index as f32 * (chip + gap), y, chip, row],
+                    px * 0.8,
+                    surface,
+                    text,
+                    accent,
+                    !self.storage_busy || action == AssistantUiAction::ToggleModelSettings,
+                );
+            }
+            y += row + gap;
+        }
+        if self.model_settings_open {
+            self.settings_scene(
+                &mut scene,
+                targets,
+                ui,
+                [margin, y, inner, (actions_y - gap - y).max(0.0)],
+                actions_y,
+                row,
+                line,
+                gap,
+                px,
+                scale,
+                surface,
+                text,
+                accent,
+            );
+            clip_scene(&mut scene, viewport);
+            return scene;
+        }
         let notice = block(
             ui.tr(BOUNDARY),
             [margin, y, inner, line * 6.0],
@@ -356,8 +867,6 @@ impl AssistantView {
         );
         y += notice_height + gap;
 
-        let mut targets = Vec::new();
-        let actions_y = height - margin - row;
         let status_height = line * 1.5;
         let status_y = actions_y - gap - status_height;
         let mut composer_height = line * 2.0 + 16.0 * scale;
@@ -382,11 +891,16 @@ impl AssistantView {
             };
             self.history(
                 &mut scene,
+                &mut targets,
                 ui,
                 [margin, y, inner, (history_bottom - y).max(0.0)],
                 px * 0.92,
                 line,
+                row,
+                gap,
+                surface,
                 text,
+                accent,
             );
             if show_quick {
                 let chip = (inner - 2.0 * gap) / 3.0;
@@ -457,8 +971,16 @@ impl AssistantView {
                 TextRole::HeaderStatus,
             );
             let action_width = (inner - 2.0 * gap) / 3.0;
+            let local_command = self.composer.trim_start().starts_with('/');
             for (index, (action, caption)) in [
-                (AssistantUiAction::Prepare, "Prepare proposal"),
+                (
+                    AssistantUiAction::Prepare,
+                    if local_command {
+                        "Prepare proposal"
+                    } else {
+                        "Send"
+                    },
+                ),
                 (AssistantUiAction::Cancel, "Cancel"),
                 (AssistantUiAction::Close, "Close assistant"),
             ]
@@ -481,7 +1003,9 @@ impl AssistantView {
                     text,
                     accent,
                     action != AssistantUiAction::Prepare
-                        || (!self.composer.trim().is_empty() && !self.is_composing()),
+                        || (!self.composer.trim().is_empty()
+                            && !self.is_composing()
+                            && (!self.model_pending || local_command)),
                 );
             }
             self.prepared = Some(Geometry {
@@ -518,23 +1042,304 @@ impl AssistantView {
         scene
     }
 
-    fn history(
-        &self,
+    #[allow(clippy::too_many_arguments)]
+    fn settings_scene(
+        &mut self,
         scene: &mut RenderScene,
+        mut targets: Vec<Target>,
+        ui: UiLanguage,
+        rect: [f32; 4],
+        actions_y: f32,
+        row: f32,
+        line: f32,
+        gap: f32,
+        px: f32,
+        scale: f32,
+        surface: [f32; 4],
+        text: [f32; 4],
+        accent: [f32; 4],
+    ) {
+        let [left, mut y, inner, available] = rect;
+        let mut input_rect = None;
+        let storage_message = if self.clear_confirmation {
+            "Clear assistant configuration?"
+        } else {
+            self.storage_status
+        };
+        let storage_height = block(
+            ui.tr(storage_message),
+            [left, y, inner, line * 3.0],
+            px * 0.8,
+            text,
+            TextRole::HeaderStatus,
+        )
+        .layout()
+        .bounds[3]
+            .max(line)
+            .min(line * 3.0);
+        if available >= storage_height {
+            label(
+                scene,
+                ui.tr(storage_message),
+                [left, y, inner, storage_height],
+                px * 0.8,
+                text,
+                TextRole::HeaderStatus,
+            );
+            y += storage_height + gap;
+        }
+        let storage_controls_fit = available >= storage_height + gap + row;
+        if storage_controls_fit {
+            let half = (inner - gap) / 2.0;
+            for (index, (action, caption)) in [
+                (
+                    AssistantUiAction::ReloadModelSettings,
+                    "Reload saved settings",
+                ),
+                (
+                    AssistantUiAction::ClearModelSettings,
+                    "Clear saved settings",
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                button(
+                    scene,
+                    &mut targets,
+                    action,
+                    ui.tr(caption),
+                    [left + index as f32 * (half + gap), y, half, row],
+                    px * 0.8,
+                    surface,
+                    text,
+                    accent,
+                    !self.storage_busy,
+                );
+            }
+            y += row + gap;
+        }
+        // On short windows keep the navigation and Close controls available.
+        // Editable targets exist only when all field labels and actions fit.
+        let form_height =
+            storage_height + gap + row + gap + row + gap + 3.0 * (line + row + gap) + row;
+        if available >= form_height {
+            let half = (inner - gap) / 2.0;
+            for (index, (action, caption)) in [
+                (
+                    AssistantUiAction::CycleModelScope,
+                    match self.model_draft.scope {
+                        ModelScope::Local => "Scope: Local",
+                        ModelScope::Cloud => "Scope: Cloud",
+                    },
+                ),
+                (
+                    AssistantUiAction::CycleModelProtocol,
+                    match self.model_draft.protocol {
+                        ModelProtocol::Auto => "Protocol: Auto",
+                        ModelProtocol::Ollama => "Protocol: Ollama",
+                        ModelProtocol::OpenAiCompatible => "Protocol: OpenAI compatible",
+                        ModelProtocol::ChatCompletions => "Protocol: Chat completions",
+                        ModelProtocol::ChatCompletionsReasoning => "Protocol: Chat completions low",
+                    },
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                button(
+                    scene,
+                    &mut targets,
+                    action,
+                    ui.tr(caption),
+                    [left + index as f32 * (half + gap), y, half, row],
+                    px * 0.8,
+                    surface,
+                    text,
+                    accent,
+                    !self.storage_busy,
+                );
+            }
+            y += row + gap;
+            for field in [
+                ModelField::Endpoint,
+                ModelField::Model,
+                ModelField::ApiKeyEnv,
+            ] {
+                label(
+                    scene,
+                    ui.tr(field.label()),
+                    [left, y, inner, line],
+                    px * 0.78,
+                    text,
+                    TextRole::InputLabel,
+                );
+                y += line;
+                let field_rect = [left, y, inner, row];
+                scene
+                    .quads
+                    .push(CandidateQuad::rounded(field_rect, surface, 5.0));
+                scene.quads.push(CandidateQuad::outline(
+                    field_rect,
+                    accent,
+                    5.0,
+                    if self.focused_model_field == Some(field) {
+                        1.2
+                    } else {
+                        0.5
+                    },
+                ));
+                let input = [
+                    left + gap,
+                    y + 2.0 * scale,
+                    inner - gap * 2.0,
+                    row - 4.0 * scale,
+                ];
+                let committed = self.model_draft.field(field);
+                let focused = self.focused_model_field == Some(field) && !self.storage_busy;
+                let preview = if focused {
+                    format!("{committed}{}", self.preedit)
+                } else {
+                    committed.into()
+                };
+                if focused {
+                    let caret_index = committed.chars().count() + self.preedit_cursor;
+                    let (layout, caret) =
+                        block(&preview, input, px * 0.86, text, TextRole::InputValue)
+                            .layout_input_line(input, caret_index, 1.2 * scale);
+                    push_layout(scene, layout, input);
+                    scene.quads.push(CandidateQuad::rounded(caret, accent, 0.0));
+                    input_rect = Some(field_rect);
+                } else {
+                    label(
+                        scene,
+                        &preview,
+                        input,
+                        px * 0.86,
+                        text,
+                        TextRole::InputValue,
+                    );
+                }
+                if !self.storage_busy {
+                    targets.push(Target {
+                        action: AssistantUiAction::FocusModelField(field),
+                        rect: field_rect,
+                    });
+                }
+                y += row + gap;
+            }
+            let cloud = self
+                .model_config
+                .connection
+                .as_ref()
+                .is_some_and(|connection| connection.scope == ModelScope::Cloud);
+            let consent_available = cloud
+                && (self.model_config.cloud_consent
+                    || self.model_connection_draft().ok().as_ref()
+                        == self.model_config.connection.as_ref());
+            button(
+                scene,
+                &mut targets,
+                AssistantUiAction::ToggleCloudConsent,
+                ui.tr(if self.model_config.cloud_consent {
+                    "Revoke assistant cloud consent"
+                } else {
+                    "Allow assistant cloud requests"
+                }),
+                [left, y, inner, row],
+                px * 0.8,
+                surface,
+                text,
+                accent,
+                consent_available && !self.storage_busy,
+            );
+        } else if rect[1] + available - y >= line {
+            label(
+                scene,
+                ui.tr("Enlarge this window to edit model settings"),
+                [left, y, inner, (rect[1] + available - y).max(0.0)],
+                px * 0.85,
+                text,
+                TextRole::ToolLabel,
+            );
+        }
+        let half = (inner - gap) / 2.0;
+        for (index, (action, caption)) in [
+            (
+                AssistantUiAction::ApplyModelSettings,
+                "Apply and save settings",
+            ),
+            (AssistantUiAction::Close, "Close assistant"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let enabled = action == AssistantUiAction::Close
+                || (!self.storage_busy
+                    && available >= form_height
+                    && self.model_connection_draft().is_ok());
+            button(
+                scene,
+                &mut targets,
+                action,
+                ui.tr(caption),
+                [
+                    left + index as f32 * (half + gap),
+                    actions_y.max(left),
+                    half,
+                    row,
+                ],
+                px * 0.8,
+                surface,
+                text,
+                accent,
+                enabled,
+            );
+        }
+        self.prepared = Some(Geometry {
+            generation: self.generation,
+            targets,
+            composer: input_rect,
+        });
+    }
+
+    fn history_text(&self, ui: UiLanguage) -> (String, usize, Option<usize>) {
+        let mut text = String::new();
+        let mut newest = 0;
+        for message in &self.messages {
+            newest = text.len();
+            text.push_str(ui.tr(message.role));
+            text.push('\n');
+            append_visible_history(&mut text, &message.text);
+            text.push_str("\n\n");
+        }
+        let proposal = self.plan.as_ref().map(|plan| {
+            let start = text.len();
+            text.push_str(ui.tr("Proposed local operation"));
+            text.push('\n');
+            append_visible_history(&mut text, plan);
+            text.push('\n');
+            start
+        });
+        (text, newest, proposal)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn history(
+        &mut self,
+        scene: &mut RenderScene,
+        targets: &mut Vec<Target>,
         ui: UiLanguage,
         rect: [f32; 4],
         px: f32,
         line: f32,
+        row: f32,
+        gap: f32,
+        surface: [f32; 4],
         color: [f32; 4],
+        accent: [f32; 4],
     ) {
-        if rect[3] < line * 2.0 {
-            return;
-        }
-        // Only recent, individually bounded text is laid out. Neither history
-        // growth nor hidden messages can cause an unbounded glyph allocation.
-        let messages = self.messages.iter().rev().take(3).collect::<Vec<_>>();
-        let slots = messages.len() + usize::from(self.plan.is_some());
-        if slots == 0 {
+        if self.messages.is_empty() && self.plan.is_none() {
             label(
                 scene,
                 ui.tr("Proposals do not run in this window"),
@@ -545,58 +1350,256 @@ impl AssistantView {
             );
             return;
         }
-        let slot = rect[3] / slots as f32;
-        let mut y = rect[1];
-        for message in messages.into_iter().rev() {
-            label(
-                scene,
-                ui.tr(message.role),
-                [rect[0], y, rect[2], line],
-                px * 0.84,
-                color,
-                TextRole::ToolLabel,
-            );
-            label(
-                scene,
-                &message.text,
-                [rect[0], y + line, rect[2], (slot - line).max(0.0)],
-                px,
-                color,
-                TextRole::VoiceTranscript,
-            );
-            y += slot;
+        // Reserve navigation before body layout. Tiny windows expose no hidden
+        // paging targets, and never let transcript glyphs enter the composer.
+        let navigation_y = rect[1] + rect[3] - row;
+        let body = [rect[0], rect[1], rect[2], (rect[3] - row - gap).max(0.0)];
+        let row_height = px * 7.0 + 2.0;
+        // The font metrics contract caps one glyph at 14px per pixel unit.
+        // Full-width cells keep even a newly learned wide glyph readable;
+        // page boundaries and pointer targets do not shift as fonts populate.
+        let cell_width = px * 14.0;
+        let columns = ((body[2] / cell_width).floor() as usize).min(MAX_HISTORY_COLUMNS);
+        let rows = ((body[3] / row_height).floor() as usize).min(MAX_HISTORY_ROWS);
+        if columns == 0 || rows == 0 || navigation_y < rect[1] {
+            return;
         }
-        if let Some(plan) = &self.plan {
-            label(
+        let key = HistoryKey {
+            revision: self.history_revision,
+            language: ui,
+            columns,
+            rows,
+        };
+        if self.history_pages.as_ref().map(|pages| pages.key) != Some(key) {
+            let old_anchor = self
+                .history_pages
+                .as_ref()
+                .and_then(|pages| pages.starts.get(self.history_page))
+                .copied()
+                .unwrap_or(0);
+            let (text, newest, proposal) = self.history_text(ui);
+            let anchor = match self.history_focus.take() {
+                Some(HistoryFocus::Message) => newest,
+                Some(HistoryFocus::Proposal) => proposal.unwrap_or(newest),
+                None => old_anchor,
+            };
+            let starts = history_page_starts(&text, columns, rows);
+            self.history_page = starts
+                .partition_point(|start| *start <= anchor)
+                .saturating_sub(1);
+            self.history_pages = Some(HistoryPages { key, text, starts });
+            self.invalidate();
+        }
+        let pages = self.history_pages.as_ref().unwrap();
+        let start = pages.starts[self.history_page];
+        let end = pages
+            .starts
+            .get(self.history_page + 1)
+            .copied()
+            .unwrap_or(pages.text.len());
+        history_body(
+            scene,
+            &pages.text[start..end],
+            body,
+            columns,
+            cell_width,
+            row_height,
+            px,
+            color,
+        );
+        let third = (rect[2] - gap * 2.0) / 3.0;
+        for (index, action, caption, enabled) in [
+            (
+                0,
+                AssistantUiAction::PreviousPage,
+                "Previous page",
+                self.history_page > 0,
+            ),
+            (
+                2,
+                AssistantUiAction::NextPage,
+                "Next page",
+                self.history_page + 1 < pages.starts.len(),
+            ),
+        ] {
+            button(
                 scene,
-                ui.tr("Proposed local operation"),
-                [rect[0], y, rect[2], line],
-                px * 0.84,
+                targets,
+                action,
+                ui.tr(caption),
+                [
+                    rect[0] + index as f32 * (third + gap),
+                    navigation_y,
+                    third,
+                    row,
+                ],
+                px * 0.82,
+                surface,
                 color,
-                TextRole::ToolLabel,
+                accent,
+                enabled,
             );
-            label(
-                scene,
-                plan,
-                [rect[0], y + line, rect[2], (slot - line).max(0.0)],
-                px,
-                color,
-                TextRole::VoiceTranscript,
-            );
+        }
+        let page = ui.tr("Page {}").replace(
+            "{}",
+            &format!("{} / {}", self.page_index() + 1, self.page_count()),
+        );
+        label(
+            scene,
+            &page,
+            [
+                rect[0] + third + gap,
+                navigation_y + (row - line).max(0.0) * 0.5,
+                third,
+                line,
+            ],
+            px * 0.8,
+            color,
+            TextRole::ToolLabel,
+        );
+    }
+}
+
+fn settings_mutation(action: AssistantUiAction) -> bool {
+    matches!(
+        action,
+        AssistantUiAction::UseInputConnection
+            | AssistantUiAction::ToggleModelEnabled
+            | AssistantUiAction::ToggleCloudConsent
+            | AssistantUiAction::CycleModelScope
+            | AssistantUiAction::CycleModelProtocol
+            | AssistantUiAction::FocusModelField(_)
+            | AssistantUiAction::ApplyModelSettings
+            | AssistantUiAction::ReloadModelSettings
+            | AssistantUiAction::ClearModelSettings
+    )
+}
+
+fn append_visible_history(target: &mut String, text: &str) {
+    for ch in text.chars() {
+        if ch == '\n' {
+            target.push(ch);
+        } else if ch == '\t' {
+            target.push_str("\\t");
+        } else if UnicodeWidthChar::width(ch) == Some(0) {
+            target.push_str(&format!("\\u{{{:x}}}", ch as u32));
+        } else {
+            target.push(ch);
         }
     }
 }
 
-fn valid_composer(text: &str) -> bool {
-    text.len() <= MAX_COMPOSER_BYTES
-        && text.chars().count() <= MAX_COMPOSER_SCALARS
+fn history_page_starts(text: &str, columns: usize, rows: usize) -> Vec<usize> {
+    let mut starts = vec![0];
+    if columns == 0 || rows == 0 {
+        return starts;
+    }
+    let (mut column, mut row, mut count) = (0, 0, 0);
+    for (offset, ch) in text.char_indices() {
+        if ch != '\n' && column == columns {
+            column = 0;
+            row += 1;
+        }
+        if row >= rows || count == MAX_HISTORY_PAGE_SCALARS {
+            starts.push(offset);
+            column = 0;
+            row = 0;
+            count = 0;
+        }
+        if ch == '\n' {
+            column = 0;
+            row += 1;
+        } else {
+            column += 1;
+        }
+        count += 1;
+    }
+    starts
+}
+
+#[allow(clippy::too_many_arguments)]
+fn history_body(
+    scene: &mut RenderScene,
+    text: &str,
+    rect: [f32; 4],
+    columns: usize,
+    cell_width: f32,
+    row_height: f32,
+    px: f32,
+    color: [f32; 4],
+) {
+    let (mut column, mut row) = (0, 0);
+    let mut combined = TextLayout {
+        quads: Vec::new(),
+        atlas_glyphs: Vec::new(),
+        lines: vec![String::new()],
+        truncated: false,
+        bounds: rect,
+        role: TextRole::VoiceTranscript,
+    };
+    for ch in text.chars().take(MAX_HISTORY_PAGE_SCALARS) {
+        if ch != '\n' && column == columns {
+            column = 0;
+            row += 1;
+            combined.lines.push(String::new());
+        }
+        if ch == '\n' {
+            column = 0;
+            row += 1;
+            combined.lines.push(String::new());
+            continue;
+        }
+        combined.lines.last_mut().unwrap().push(ch);
+        let cell = [
+            rect[0] + column as f32 * cell_width,
+            rect[1] + row as f32 * row_height,
+            cell_width,
+            px * 7.0,
+        ];
+        if ch != ' ' {
+            let mut layout = block(&ch.to_string(), cell, px, color, TextRole::VoiceTranscript);
+            layout.max_width = px * 32.0;
+            layout.max_lines = 1;
+            let layout = layout.layout();
+            combined
+                .quads
+                .extend(layout.quads.into_iter().map(|mut quad| {
+                    quad.clip_rect = Some(cell);
+                    quad
+                }));
+            combined
+                .atlas_glyphs
+                .extend(layout.atlas_glyphs.into_iter().map(|mut glyph| {
+                    glyph.clip_rect = Some(cell);
+                    glyph
+                }));
+        }
+        column += 1;
+    }
+    scene.text_quads.extend(combined.quads.iter().copied());
+    scene
+        .atlas_glyphs
+        .extend(combined.atlas_glyphs.iter().cloned());
+    scene.text_sections.push(TextSection {
+        role: combined.role,
+        layouts: vec![combined],
+    });
+}
+
+fn valid_input(text: &str, max_bytes: usize, max_scalars: usize) -> bool {
+    text.len() <= max_bytes
+        && text.chars().count() <= max_scalars
         && !text.chars().any(char::is_control)
 }
 
 fn bounded_body(text: &str) -> String {
     let mut result = String::new();
     for ch in text.chars().take(MAX_MESSAGE_SCALARS) {
-        let ch = if ch.is_control() { ' ' } else { ch };
+        let ch = if ch.is_control() && ch != '\n' && ch != '\t' {
+            ' '
+        } else {
+            ch
+        };
         if result.len() + ch.len_utf8() > MAX_MESSAGE_BYTES {
             break;
         }
@@ -872,7 +1875,10 @@ mod tests {
                 .all(|message| message.text.len() <= MAX_MESSAGE_BYTES
                     && message.text.chars().count() <= MAX_MESSAGE_SCALARS)
         );
-        assert_eq!(view.plan.as_ref().unwrap().len(), MAX_MESSAGE_BYTES);
+        assert_eq!(
+            view.plan.as_ref().unwrap().chars().count(),
+            MAX_MESSAGE_SCALARS
+        );
         assert!(view.composer().is_empty());
         view.add_message("unknown", "unsafe\0body");
         assert_eq!(view.messages.last().unwrap().role, "System");
@@ -1058,15 +2064,747 @@ mod tests {
         assert!(scene.atlas_glyphs.iter().any(|glyph| glyph.ch == '😀'));
     }
 
+    fn local_config() -> AssistantConfig {
+        AssistantConfig {
+            enabled: true,
+            connection: Some(ModelConnection {
+                scope: ModelScope::Local,
+                protocol: ModelProtocol::Ollama,
+                endpoint: DEFAULT_LOCAL_ENDPOINT.into(),
+                model: "synthetic-assistant-model".into(),
+                api_key_env: None,
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn model_status_reports_configuration_consent_and_pending_without_claiming_authentication() {
+        let mut view = AssistantView::new();
+        assert_eq!(view.model_status(), MODEL_UNCONFIGURED);
+        let mut config = local_config();
+        config.enabled = false;
+        view.set_model_state(&config, false);
+        assert_eq!(view.model_status(), MODEL_DISABLED);
+        config.enabled = true;
+        view.set_model_state(&config, false);
+        assert_eq!(view.model_status(), MODEL_READY);
+        let connection = config.connection.as_mut().unwrap();
+        connection.scope = ModelScope::Cloud;
+        connection.endpoint = "https://models.example/v1/chat/completions".into();
+        view.set_model_state(&config, false);
+        assert_eq!(view.model_status(), MODEL_CONSENT);
+        config.cloud_consent = true;
+        view.set_model_state(&config, false);
+        assert_eq!(view.model_status(), MODEL_READY);
+        view.set_model_state(&config, true);
+        assert_eq!(view.model_status(), MODEL_PENDING);
+    }
+
+    #[test]
+    fn model_fields_edit_connection_identity_separately_from_the_chat_draft() {
+        let mut view = AssistantView::new();
+        view.append("Keep this conversation draft");
+        view.toggle_model_settings();
+        assert!(view.editing_model_settings());
+        assert!(!view.append("unfocused settings input"));
+        view.focus_model_field(ModelField::Model);
+        assert!(view.append("synthetic-assistant-model"));
+        let connection = view.model_connection_draft().unwrap();
+        assert_eq!(connection.scope, ModelScope::Local);
+        assert_eq!(connection.endpoint, DEFAULT_LOCAL_ENDPOINT);
+        assert_eq!(connection.model, "synthetic-assistant-model");
+        assert!(connection.api_key_env.is_none());
+        view.cycle_model_scope();
+        assert!(view.model_connection_draft().is_err());
+        assert_eq!(view.model_draft.endpoint, DEFAULT_LOCAL_ENDPOINT);
+        view.cycle_model_scope();
+        view.cycle_model_protocol();
+        assert_eq!(view.model_draft.protocol, ModelProtocol::OpenAiCompatible);
+        assert_eq!(view.composer(), "Keep this conversation draft");
+        view.toggle_model_settings();
+        assert!(!view.model_settings_open());
+        assert!(view.focused_model_field().is_none());
+        assert_eq!(view.composer(), "Keep this conversation draft");
+    }
+
+    #[test]
+    fn repeated_model_sync_preserves_field_edits_until_identity_changes_or_editor_reopens() {
+        let mut view = AssistantView::new();
+        let mut config = local_config();
+        view.set_model_state(&config, false);
+        view.toggle_model_settings();
+        view.focus_model_field(ModelField::Model);
+        view.append("-draft");
+        view.set_model_state(&config, true);
+        config.enabled = false;
+        view.set_model_state(&config, false);
+        assert_eq!(view.model_draft.model, "synthetic-assistant-model-draft");
+        config.connection.as_mut().unwrap().model = "different-applied-model".into();
+        view.set_model_state(&config, false);
+        assert_eq!(view.model_draft.model, "different-applied-model");
+        view.append("-discarded");
+        view.toggle_model_settings();
+        view.toggle_model_settings();
+        assert_eq!(view.model_draft.model, "different-applied-model");
+    }
+
+    #[test]
+    fn setting_fields_enforce_their_limits_and_ime_ownership_without_mutating_chat() {
+        let mut view = AssistantView::new();
+        view.append("chat");
+        view.toggle_model_settings();
+        view.focus_model_field(ModelField::Model);
+        assert!(view.append(&"😀".repeat(64)));
+        assert!(!view.append("x"));
+        assert!(!view.set_preedit("x", None));
+        assert!(view.is_composing());
+        assert!(view.model_connection_draft().is_err());
+        assert!(!view.backspace());
+        view.clear_preedit();
+        assert!(view.backspace());
+        assert!(view.set_preedit("日", Some((1, 1))));
+        assert_eq!(view.preedit_cursor, 0);
+        view.focus_model_field(ModelField::ApiKeyEnv);
+        assert!(!view.is_composing());
+        assert!(view.append(&"X".repeat(128)));
+        assert!(!view.append("X"));
+        assert!(!view.append("\n"));
+        assert_eq!(view.composer(), "chat");
+    }
+
+    #[test]
+    fn pending_disables_natural_language_send_but_keeps_cancel_and_fixed_local_commands() {
+        let mut view = AssistantView::new();
+        view.append("Explain this draft");
+        view.set_model_state(&local_config(), true);
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert!(view.test_action_rect(AssistantUiAction::Prepare).is_none());
+        assert!(view.test_action_rect(AssistantUiAction::Cancel).is_some());
+        assert!(
+            view.test_action_rect(AssistantUiAction::Quick("/draft"))
+                .is_some()
+        );
+        view.clear_composer_if_matches("Explain this draft");
+        view.append("/draft");
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert!(view.test_action_rect(AssistantUiAction::Prepare).is_some());
+    }
+
+    #[test]
+    fn sent_text_clearing_preserves_changed_chat_and_settings_and_full_accepted_replies() {
+        let mut view = AssistantView::new();
+        view.append("sent");
+        view.clear_composer_if_matches("old");
+        assert_eq!(view.composer(), "sent");
+        view.clear_composer_if_matches("sent");
+        assert!(view.composer().is_empty());
+        view.append("new draft");
+        view.toggle_model_settings();
+        view.focus_model_field(ModelField::Model);
+        view.append("synthetic-model");
+        view.clear_composer_if_matches("new draft");
+        assert_eq!(view.model_draft.model, "synthetic-model");
+        let reply = format!("{}\n\tOK", "😀".repeat(1996));
+        view.add_message("assistant", &reply);
+        assert_eq!(view.messages.last().unwrap().text, reply);
+        view.set_plan(Some("append_text(text: \"literal operation argument\")"));
+        view.clear_messages();
+        assert!(view.messages.is_empty());
+        assert!(view.plan.is_none());
+        assert_eq!(view.model_draft.model, "synthetic-model");
+    }
+
+    #[test]
+    fn settings_controls_obey_presented_geometry_and_transitions_retire_pressed_intent() {
+        let mut view = prepared();
+        let at = point(&view, AssistantUiAction::ToggleModelSettings);
+        assert!(view.press(at, PointerSource::Mouse));
+        view.toggle_model_settings();
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert_eq!(view.release(at, PointerSource::Mouse), None);
+        assert!(view.test_action_rect(AssistantUiAction::Prepare).is_none());
+        let field = AssistantUiAction::FocusModelField(ModelField::Model);
+        let at = point(&view, field);
+        assert!(view.press(at, PointerSource::Mouse));
+        assert_eq!(view.release(at, PointerSource::Mouse), Some(field));
+        view.focus_model_field(ModelField::Model);
+        view.append("synthetic-model");
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert!(view.composer_rect().is_some());
+        assert!(
+            view.test_action_rect(AssistantUiAction::ApplyModelSettings)
+                .is_some()
+        );
+        assert!(
+            view.test_action_rect(AssistantUiAction::ToggleCloudConsent)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn cloud_consent_grants_only_the_visible_applied_recipient_but_revocation_stays_available() {
+        let mut view = AssistantView::new();
+        let mut config = local_config();
+        let connection = config.connection.as_mut().unwrap();
+        connection.scope = ModelScope::Cloud;
+        connection.endpoint = "https://models.example/v1/chat/completions".into();
+        view.set_model_state(&config, false);
+        view.toggle_model_settings();
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert!(
+            view.test_action_rect(AssistantUiAction::ToggleCloudConsent)
+                .is_some()
+        );
+        view.focus_model_field(ModelField::Model);
+        view.append("-other-recipient");
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert!(
+            view.test_action_rect(AssistantUiAction::ToggleCloudConsent)
+                .is_none()
+        );
+        config.cloud_consent = true;
+        view.set_model_state(&config, false);
+        view.cycle_model_scope();
+        assert!(view.model_connection_draft().is_err());
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert!(
+            view.test_action_rect(AssistantUiAction::ToggleCloudConsent)
+                .is_some()
+        );
+    }
+
+    fn history_page_text(view: &AssistantView) -> &str {
+        let pages = view.history_pages.as_ref().unwrap();
+        let start = pages.starts[view.page_index()];
+        let end = pages
+            .starts
+            .get(view.page_index() + 1)
+            .copied()
+            .unwrap_or(pages.text.len());
+        &pages.text[start..end]
+    }
+
+    fn history_chrome() -> PanelChromeState {
+        PanelChromeState {
+            ui_language: UiLanguage::English,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn history_pages_retain_every_record_and_full_multilingual_reply_and_proposal() {
+        let mut view = AssistantView::new();
+        for index in 0..MAX_MESSAGES + 1 {
+            view.add_message("user", &format!("record{index:02}"));
+        }
+        let reply = format!(
+            "{}\nSecond line\n\tcombining e\u{301}\nReply end",
+            "中文日本語한국어😀".repeat(130)
+        );
+        view.add_message("assistant", &reply);
+        let literal = "日😀\\\"".repeat(64);
+        assert_eq!(literal.chars().count(), 256);
+        let proposal = serde_json::json!({"text": literal});
+        let plan = format!("suzaku.draft.append {proposal}");
+        view.set_plan(Some(&plan));
+        let expected = view.history_text(UiLanguage::English).0;
+        assert!(expected.contains("Reply end"));
+        assert!(expected.contains(&plan));
+        assert!(expected.contains("\\tcombining e\\u{301}"));
+        assert!(!expected.contains("record00"));
+        assert!(!expected.contains("record01"));
+        for index in 2..=MAX_MESSAGES {
+            assert!(expected.contains(&format!("record{index:02}")));
+        }
+        view.scene([640, 560], &history_chrome());
+        assert!(view.page_count() > 3);
+        while view.previous_page() {}
+        let mut reconstructed = String::new();
+        loop {
+            let scene = view.scene([640, 560], &history_chrome());
+            let page = history_page_text(&view);
+            assert!(page.chars().count() <= MAX_HISTORY_PAGE_SCALARS);
+            reconstructed.push_str(page);
+            let body = scene
+                .text_sections
+                .iter()
+                .filter(|section| section.role == TextRole::VoiceTranscript)
+                .flat_map(|section| &section.layouts)
+                .collect::<Vec<_>>();
+            assert_eq!(body.len(), 1);
+            assert!(!body[0].truncated);
+            assert!(body[0].atlas_glyphs.len() <= MAX_HISTORY_PAGE_SCALARS);
+            if !view.next_page() {
+                break;
+            }
+        }
+        assert_eq!(reconstructed, expected);
+        assert_eq!(view.page_index() + 1, view.page_count());
+        assert!(!view.next_page());
+        assert_eq!(view.messages.len(), MAX_MESSAGES);
+        assert_eq!(view.messages.last().unwrap().text, reply);
+        assert_eq!(view.plan.as_deref(), Some(plan.as_str()));
+    }
+
+    #[test]
+    fn new_replies_and_proposals_select_the_page_containing_their_beginning() {
+        let mut view = AssistantView::new();
+        view.add_message("assistant", &"old history ".repeat(130));
+        view.scene([640, 560], &history_chrome());
+        while view.next_page() {}
+        view.add_message(
+            "assistant",
+            &format!("Newest reply\n{}", "日本語".repeat(400)),
+        );
+        let (_, newest, _) = view.history_text(UiLanguage::English);
+        view.scene([640, 560], &history_chrome());
+        let pages = view.history_pages.as_ref().unwrap();
+        assert!(pages.starts[view.page_index()] <= newest);
+        assert!(
+            pages
+                .starts
+                .get(view.page_index() + 1)
+                .is_none_or(|end| newest < *end)
+        );
+        assert!(pages.text[newest..].starts_with("Assistant\nNewest reply"));
+        view.set_plan(Some(&format!(
+            "suzaku.draft.replace {}",
+            serde_json::json!({"text": "😀".repeat(256)})
+        )));
+        let (_, _, proposal) = view.history_text(UiLanguage::English);
+        let proposal = proposal.unwrap();
+        view.scene([640, 560], &history_chrome());
+        let pages = view.history_pages.as_ref().unwrap();
+        assert!(pages.starts[view.page_index()] <= proposal);
+        assert!(
+            pages
+                .starts
+                .get(view.page_index() + 1)
+                .is_none_or(|end| proposal < *end)
+        );
+        assert!(pages.text[proposal..].starts_with("Proposed local operation"));
+    }
+
+    #[test]
+    fn resizing_history_preserves_the_current_character_anchor() {
+        let mut view = AssistantView::new();
+        view.add_message("assistant", &"中文日本語 한국어\n".repeat(170));
+        view.scene([640, 560], &PanelChromeState::default());
+        assert!(view.next_page());
+        assert!(view.next_page());
+        let anchor = view.history_pages.as_ref().unwrap().starts[view.page_index()];
+        view.scene([480, 420], &PanelChromeState::default());
+        let pages = view.history_pages.as_ref().unwrap();
+        assert!(pages.starts[view.page_index()] <= anchor);
+        assert!(
+            pages
+                .starts
+                .get(view.page_index() + 1)
+                .is_none_or(|end| anchor < *end)
+        );
+    }
+
+    #[test]
+    fn history_paging_retires_old_gestures_and_keeps_all_controls_out_of_the_composer() {
+        let mut view = prepared();
+        view.add_message("assistant", &"多言語long reply\n".repeat(110));
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        let next = point(&view, AssistantUiAction::NextPage);
+        assert!(view.press(next, PointerSource::Mouse));
+        assert!(view.next_page());
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert_eq!(view.release(next, PointerSource::Mouse), None);
+        for target in &view.visible.as_ref().unwrap().targets {
+            if matches!(
+                target.action,
+                AssistantUiAction::PreviousPage | AssistantUiAction::NextPage
+            ) {
+                let composer = view.composer_rect().unwrap();
+                assert!(target.rect[1] + target.rect[3] < composer[1]);
+            }
+        }
+        assert_eq!(view.composer(), "/draft");
+        let page = view.page_index();
+        view.toggle_model_settings();
+        view.focus_model_field(ModelField::Model);
+        view.append("synthetic-model");
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert!(
+            view.test_action_rect(AssistantUiAction::PreviousPage)
+                .is_none()
+        );
+        assert!(view.test_action_rect(AssistantUiAction::NextPage).is_none());
+        view.toggle_model_settings();
+        view.scene([640, 560], &PanelChromeState::default());
+        assert_eq!(view.page_index(), page);
+        assert_eq!(view.composer(), "/draft");
+    }
+
+    #[test]
+    fn tiny_history_viewports_keep_paging_text_and_targets_before_other_controls() {
+        for size in [[80, 80], [400, 220], [480, 420], [640, 560]] {
+            let mut view = AssistantView::new();
+            view.append("/draft");
+            view.add_message("assistant", &"中文\n日本語\n한국어\n".repeat(120));
+            view.set_plan(Some(&format!(
+                "suzaku.draft.append {}",
+                serde_json::json!({"text": "界".repeat(256)})
+            )));
+            let scene = view.scene(size, &PanelChromeState::default());
+            view.presented();
+            assert!(view.test_action_rect(AssistantUiAction::Close).is_some());
+            for target in &view.visible.as_ref().unwrap().targets {
+                assert!(target.rect[0] >= 0.0 && target.rect[1] >= 0.0);
+                assert!(target.rect[0] + target.rect[2] <= size[0] as f32 + 0.001);
+                assert!(target.rect[1] + target.rect[3] <= size[1] as f32 + 0.001);
+            }
+            for section in scene
+                .text_sections
+                .iter()
+                .filter(|section| section.role == TextRole::VoiceTranscript)
+            {
+                for layout in &section.layouts {
+                    assert!(layout.atlas_glyphs.len() <= MAX_HISTORY_PAGE_SCALARS);
+                    if let Some(composer) = view.composer_rect() {
+                        assert!(layout.bounds[1] + layout.bounds[3] < composer[1]);
+                    }
+                    for glyph in &layout.atlas_glyphs {
+                        let clip = glyph.clip_rect.unwrap();
+                        assert!(glyph.rect[0] >= clip[0] - 0.001);
+                        assert!(glyph.rect[0] + glyph.rect[2] <= clip[0] + clip[2] + 0.001);
+                        assert!(glyph.rect[1] + glyph.rect[3] <= clip[1] + clip[3] + 0.001);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn storage_status_is_separate_from_model_and_conversation_status_and_redacts_unknown_text() {
+        let mut view = AssistantView::new();
+        assert_eq!(view.storage_status, STORAGE_NOT_LOADED);
+        assert!(!view.storage_busy);
+        view.set_model_state(&local_config(), true);
+        view.set_status("Assistant reply ready");
+        view.add_message("user", "SYNTHETIC_PRIVATE_CONVERSATION");
+        view.set_plan(Some("SYNTHETIC_PRIVATE_PROPOSAL"));
+        view.toggle_model_settings();
+        view.set_storage_state("SYNTHETIC_PRIVATE_PATH_OR_CONFIG_BODY", false);
+        let scene = view.scene([640, 560], &history_chrome());
+        let visible = scene
+            .text_sections
+            .iter()
+            .flat_map(|section| &section.layouts)
+            .flat_map(|layout| &layout.lines)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(visible.contains(STORAGE_UNAVAILABLE));
+        assert!(!visible.contains("SYNTHETIC_PRIVATE"));
+        assert!(!visible.contains("This session only"));
+        assert_eq!(view.model_status(), MODEL_PENDING);
+        assert_eq!(view.status, "Assistant reply ready");
+        assert_eq!(view.messages[0].text, "SYNTHETIC_PRIVATE_CONVERSATION");
+    }
+
+    #[test]
+    fn conversation_home_shows_unconfirmed_storage_and_disables_busy_setting_shortcuts() {
+        let mut view = AssistantView::new();
+        view.set_model_state(&local_config(), false);
+        view.set_status("Proposal ready");
+        view.set_storage_state(
+            "Assistant settings I/O failed; saved state is unconfirmed",
+            false,
+        );
+        let scene = view.scene([640, 560], &history_chrome());
+        let visible = scene
+            .text_sections
+            .iter()
+            .flat_map(|section| &section.layouts)
+            .flat_map(|layout| &layout.lines)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(visible.contains("Assistant settings I/O failed; saved state is unconfirmed"));
+        assert!(visible.contains("Proposal ready"));
+        assert_eq!(view.model_status(), MODEL_READY);
+        view.set_storage_state("Saving assistant settings", true);
+        let scene = view.scene([640, 560], &history_chrome());
+        view.presented();
+        assert!(
+            scene
+                .text_sections
+                .iter()
+                .flat_map(|section| &section.layouts)
+                .flat_map(|layout| &layout.lines)
+                .any(|line| line == "Saving assistant settings")
+        );
+        assert!(
+            view.test_action_rect(AssistantUiAction::UseInputConnection)
+                .is_none()
+        );
+        assert!(
+            view.test_action_rect(AssistantUiAction::ToggleModelEnabled)
+                .is_none()
+        );
+        assert!(
+            view.test_action_rect(AssistantUiAction::ToggleModelSettings)
+                .is_some()
+        );
+        assert!(view.test_action_rect(AssistantUiAction::Close).is_some());
+    }
+
+    #[test]
+    fn clearing_saved_settings_needs_two_fresh_presented_clicks() {
+        let mut view = AssistantView::new();
+        view.toggle_model_settings();
+        view.scene([640, 560], &history_chrome());
+        view.presented();
+        let at = point(&view, AssistantUiAction::ClearModelSettings);
+        assert!(view.press(at, PointerSource::Mouse));
+        let intent = view.release(at, PointerSource::Mouse).unwrap();
+        assert_eq!(view.confirm_action(intent), None);
+        assert!(view.clear_confirmation);
+        assert!(!view.press(at, PointerSource::Mouse));
+        let scene = view.scene([640, 560], &history_chrome());
+        view.presented();
+        assert!(
+            scene
+                .text_sections
+                .iter()
+                .flat_map(|section| &section.layouts)
+                .flat_map(|layout| &layout.lines)
+                .any(|line| line == "Clear assistant configuration?")
+        );
+        let at = point(&view, AssistantUiAction::ClearModelSettings);
+        assert!(view.press(at, PointerSource::Touch(DeviceId::dummy(), 11)));
+        let intent = view
+            .release(at, PointerSource::Touch(DeviceId::dummy(), 11))
+            .unwrap();
+        assert_eq!(
+            view.confirm_action(intent),
+            Some(AssistantUiAction::ClearModelSettings)
+        );
+        assert!(!view.clear_confirmation);
+    }
+
+    #[test]
+    fn other_actions_and_configuration_changes_cancel_clear_confirmation() {
+        let mut view = AssistantView::new();
+        view.toggle_model_settings();
+        for action in [
+            AssistantUiAction::ReloadModelSettings,
+            AssistantUiAction::ToggleModelEnabled,
+            AssistantUiAction::FocusModelField(ModelField::Model),
+            AssistantUiAction::Prepare,
+            AssistantUiAction::NextPage,
+            AssistantUiAction::Close,
+        ] {
+            assert_eq!(
+                view.confirm_action(AssistantUiAction::ClearModelSettings),
+                None
+            );
+            assert!(view.clear_confirmation);
+            assert_eq!(view.confirm_action(action), Some(action));
+            assert!(!view.clear_confirmation);
+        }
+        assert_eq!(
+            view.confirm_action(AssistantUiAction::ClearModelSettings),
+            None
+        );
+        view.set_model_state(&local_config(), false);
+        assert!(!view.clear_confirmation);
+        assert_eq!(
+            view.confirm_action(AssistantUiAction::ClearModelSettings),
+            None
+        );
+        view.set_storage_state("Assistant settings saved", false);
+        assert!(!view.clear_confirmation);
+        assert_eq!(
+            view.confirm_action(AssistantUiAction::ClearModelSettings),
+            None
+        );
+        view.focus_model_field(ModelField::Model);
+        assert!(!view.clear_confirmation);
+        assert_eq!(
+            view.confirm_action(AssistantUiAction::ClearModelSettings),
+            None
+        );
+        view.append("-draft");
+        assert!(!view.clear_confirmation);
+    }
+
+    #[test]
+    fn storage_busy_blocks_setting_controls_and_editor_mutations_but_preserves_close_and_chat() {
+        let mut view = AssistantView::new();
+        view.append("retained chat");
+        view.set_model_state(&local_config(), false);
+        view.toggle_model_settings();
+        view.focus_model_field(ModelField::Model);
+        let draft = view.model_draft.model.clone();
+        view.set_storage_state("Saving assistant settings", true);
+        view.scene([640, 560], &history_chrome());
+        view.presented();
+        for target in &view.visible.as_ref().unwrap().targets {
+            assert!(!settings_mutation(target.action));
+        }
+        for action in [
+            AssistantUiAction::UseInputConnection,
+            AssistantUiAction::ToggleModelEnabled,
+            AssistantUiAction::ToggleCloudConsent,
+            AssistantUiAction::CycleModelScope,
+            AssistantUiAction::CycleModelProtocol,
+            AssistantUiAction::FocusModelField(ModelField::Endpoint),
+            AssistantUiAction::ApplyModelSettings,
+            AssistantUiAction::ReloadModelSettings,
+            AssistantUiAction::ClearModelSettings,
+        ] {
+            assert_eq!(view.confirm_action(action), None);
+        }
+        assert!(!view.append("not saved"));
+        assert!(!view.backspace());
+        view.cycle_model_scope();
+        view.cycle_model_protocol();
+        assert_eq!(view.model_draft.scope, ModelScope::Local);
+        assert_eq!(view.model_draft.protocol, ModelProtocol::Ollama);
+        assert_eq!(view.model_draft.model, draft);
+        assert_eq!(
+            view.confirm_action(AssistantUiAction::Close),
+            Some(AssistantUiAction::Close)
+        );
+        assert!(view.test_action_rect(AssistantUiAction::Close).is_some());
+        view.toggle_model_settings();
+        assert!(view.append(" still editable"));
+        assert_eq!(view.composer(), "retained chat still editable");
+    }
+
+    #[test]
+    fn storage_settings_remain_closable_and_nonoverlapping_in_all_languages_and_short_windows() {
+        for language in UiLanguage::ALL {
+            for size in [[80, 80], [400, 220], [480, 420], [640, 560]] {
+                for status in [
+                    STORAGE_NOT_LOADED,
+                    "Invalid saved assistant settings; clear or repair the file",
+                    "Assistant settings clear unconfirmed; check before restarting",
+                ] {
+                    let mut view = AssistantView::new();
+                    view.toggle_model_settings();
+                    view.set_storage_state(status, false);
+                    view.scene(
+                        size,
+                        &PanelChromeState {
+                            ui_language: language,
+                            text_scale: DisplayTextScale::Large,
+                            ..Default::default()
+                        },
+                    );
+                    view.presented();
+                    let targets = &view.visible.as_ref().unwrap().targets;
+                    assert!(
+                        targets
+                            .iter()
+                            .any(|target| target.action == AssistantUiAction::Close)
+                    );
+                    for (index, target) in targets.iter().enumerate() {
+                        assert!(target.rect[0] >= 0.0 && target.rect[1] >= 0.0);
+                        assert!(target.rect[0] + target.rect[2] <= size[0] as f32 + 0.001);
+                        assert!(target.rect[1] + target.rect[3] <= size[1] as f32 + 0.001);
+                        for other in &targets[index + 1..] {
+                            assert!(
+                                target.rect[0] + target.rect[2] <= other.rect[0] + 0.001
+                                    || other.rect[0] + other.rect[2] <= target.rect[0] + 0.001
+                                    || target.rect[1] + target.rect[3] <= other.rect[1] + 0.001
+                                    || other.rect[1] + other.rect[3] <= target.rect[1] + 0.001,
+                                "setting targets must not overlap"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn settings_fields_and_targets_remain_within_short_and_multilingual_viewports() {
+        for language in UiLanguage::ALL.into_iter().skip(1) {
+            for size in [[80, 80], [400, 220], [480, 420], [640, 560], [960, 800]] {
+                let mut view = AssistantView::new();
+                view.toggle_model_settings();
+                view.focus_model_field(ModelField::Endpoint);
+                let chrome = PanelChromeState {
+                    ui_language: language,
+                    text_scale: DisplayTextScale::Large,
+                    ..Default::default()
+                };
+                let scene = view.scene(size, &chrome);
+                view.presented();
+                assert!(view.test_action_rect(AssistantUiAction::Close).is_some());
+                for target in &view.visible.as_ref().unwrap().targets {
+                    assert!(target.rect[0] >= 0.0 && target.rect[1] >= 0.0);
+                    assert!(target.rect[0] + target.rect[2] <= size[0] as f32 + 0.001);
+                    assert!(target.rect[1] + target.rect[3] <= size[1] as f32 + 0.001);
+                }
+                for glyph in scene.atlas_glyphs {
+                    let clip = glyph.clip_rect.unwrap();
+                    assert!(clip.iter().all(|value| value.is_finite()));
+                    assert!(clip[0] >= 0.0 && clip[1] >= 0.0);
+                    assert!(clip[0] + clip[2] <= size[0] as f32 + 0.001);
+                    assert!(clip[1] + clip[3] <= size[1] as f32 + 0.001);
+                }
+            }
+        }
+    }
+
     #[test]
     fn every_assistant_owned_label_has_seven_translations() {
         let catalog = include_str!("../../ui/catalog.tsv");
         for key in [
             TITLE,
-            MODEL,
+            MODEL_UNCONFIGURED,
+            MODEL_DISABLED,
+            MODEL_READY,
+            MODEL_CONSENT,
+            MODEL_PENDING,
             BOUNDARY,
             READY,
             "Assistant input",
+            "Model settings",
+            "Back to conversation",
+            "Use input connection",
+            "Disable assistant model",
+            "Enable assistant model",
+            "Reload saved settings",
+            "Clear saved settings",
+            "Clear assistant configuration?",
+            "Scope: Local",
+            "Scope: Cloud",
+            "Protocol: Auto",
+            "Protocol: Ollama",
+            "Protocol: OpenAI compatible",
+            "Protocol: Chat completions",
+            "Protocol: Chat completions low",
+            "Endpoint URL",
+            "Model name",
+            "API key environment variable name (optional)",
+            "Revoke assistant cloud consent",
+            "Allow assistant cloud requests",
+            "Enlarge this window to edit model settings",
+            "Apply and save settings",
+            "Send",
+            "Previous page",
+            "Next page",
+            "Page {}",
             "Prepare proposal",
             "Close assistant",
             "Proposals do not run in this window",
@@ -1104,7 +2842,10 @@ mod tests {
             "Read candidate kind",
             "Read candidate source",
             "Read candidate ranking weight",
-        ] {
+        ]
+        .into_iter()
+        .chain(STORAGE_STATUSES)
+        {
             let rows = catalog
                 .lines()
                 .filter(|row| row.split('\t').next() == Some(key))

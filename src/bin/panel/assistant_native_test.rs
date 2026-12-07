@@ -1,5 +1,6 @@
 //! Private Xvfb surfaces and production event routing. No native subscriptions,
-//! tray, key injection, model requests or J edits are started by this fixture.
+//! tray, key injection, external model requests or J edits are started here.
+//! The assistant HTTP fixture serves only synthetic text on private loopback.
 use super::*;
 use crate::assistant_view::AssistantUiAction;
 use crate::assistant_window::AssistantRequest;
@@ -171,6 +172,350 @@ fn authorization_point(panel: &PanelState) -> [f32; 2] {
     [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5]
 }
 
+fn wait_settings(app: &mut PanelApp, before: &MainEditing) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while app.assistant_settings.as_ref().unwrap().is_busy() {
+        app.poll_assistant();
+        assert_main(app, before);
+        assert!(
+            Instant::now() < deadline,
+            "assistant storage completion missing"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before: &MainEditing) {
+    use super::assistant_view::ModelField;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use suzaku_map::model::{ModelProtocol, ModelScope};
+    app.assistant.as_mut().unwrap().assistant_request =
+        Some(AssistantRequest::Prepare(" /draft".into()));
+    app.handle_assistant_request();
+    assert!(
+        app.assistant_model.is_none(),
+        "whitespace-prefixed commands must stay local"
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let endpoint = format!(
+        "http://{}/v1/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    let reply = format!(
+        "Review this append proposal.\n{}\nEnd of reply.",
+        "English 中文 日常 ".repeat(80)
+    );
+    let expected_reply = reply.clone();
+    let server = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut socket = loop {
+            if let Ok((socket, _)) = listener.accept() {
+                break socket;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "synthetic assistant request missing"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        socket
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        socket
+            .set_write_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut wire = Vec::new();
+        let mut chunk = [0; 2048];
+        let body = loop {
+            let count = socket.read(&mut chunk).unwrap();
+            assert_ne!(count, 0);
+            wire.extend_from_slice(&chunk[..count]);
+            assert!(wire.len() < 40 * 1024);
+            if let Some(start) = wire.windows(4).position(|w| w == b"\r\n\r\n") {
+                let header = std::str::from_utf8(&wire[..start]).unwrap();
+                let length: usize = header
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|n| n.trim().parse().unwrap())
+                    })
+                    .unwrap();
+                if wire.len() >= start + 4 + length {
+                    break wire[start + 4..start + 4 + length].to_vec();
+                }
+            }
+        };
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[1]["content"], "Please prepare an append proposal.");
+        assert!(!body.to_string().contains("assistant main draft"));
+        let content = serde_json::json!({"message":reply,"proposal":{
+            "operation":"suzaku.draft.append", "arguments":{"text":"日常のテスト"}
+        }})
+        .to_string();
+        let response = serde_json::json!({"choices":[{"finish_reason":"stop","message":{
+            "role":"assistant","content":content
+        }}]})
+        .to_string();
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            response.len(),
+            response
+        )
+        .unwrap();
+    });
+    let view = app
+        .assistant
+        .as_mut()
+        .unwrap()
+        .assistant_view
+        .as_mut()
+        .unwrap();
+    view.toggle_model_settings();
+    view.focus_model_field(ModelField::Endpoint);
+    while view.backspace() {}
+    assert!(view.append(&endpoint));
+    view.cycle_model_protocol(); // Ollama -> OpenAI compatible.
+    view.focus_model_field(ModelField::Model);
+    assert!(view.append("synthetic-ui-model"));
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ApplyModelSettings,
+    ));
+    app.handle_assistant_request();
+    assert!(!app.assistant_model_config.enabled);
+    wait_settings(app, before);
+    let connection = app.assistant_model_config.connection.as_ref().unwrap();
+    assert_eq!(connection.endpoint, endpoint);
+    assert_eq!(connection.scope, ModelScope::Local);
+    assert_eq!(connection.protocol, ModelProtocol::OpenAiCompatible);
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ToggleModelEnabled,
+    ));
+    app.handle_assistant_request();
+    assert!(app.assistant_model_config.enabled);
+    wait_settings(app, before);
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings saved"
+    );
+    app.assistant
+        .as_mut()
+        .unwrap()
+        .assistant_view
+        .as_mut()
+        .unwrap()
+        .toggle_model_settings();
+    let view = app
+        .assistant
+        .as_mut()
+        .unwrap()
+        .assistant_view
+        .as_mut()
+        .unwrap();
+    view.clear_composer_if_matches("/clear");
+    let previous = view.composer().to_owned();
+    view.clear_composer_if_matches(&previous);
+    view.append("Please prepare an append proposal.");
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::Prepare(
+        "Please prepare an append proposal.".into(),
+    ));
+    app.handle_assistant_request();
+    assert!(app.assistant_model.as_ref().unwrap().is_pending());
+    assert!(
+        app.assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .composer()
+            .is_empty()
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.assistant_model.as_ref().unwrap().is_busy() {
+        app.poll_assistant();
+        assert_main(app, before);
+        assert!(Instant::now() < deadline, "assistant completion missing");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    server.join().unwrap();
+    assert_eq!(
+        app.assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .test_last_message(),
+        Some(("Assistant", expected_reply.as_str()))
+    );
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.plan_label(),
+        Some("Append text")
+    );
+    assert!(
+        app.panel
+            .as_ref()
+            .unwrap()
+            .assistant_control
+            .plan_preview()
+            .unwrap()
+            .contains("日常のテスト")
+    );
+    assert_eq!(app.assistant_model.as_ref().unwrap().history().len(), 2);
+    assert_main(app, before);
+    // Long accepted replies remain navigable through actual presented controls
+    // and keyboard routing, without changing the composer or native draft.
+    let window = app.assistant.as_ref().unwrap().window.id();
+    app.window_event(events, window, WindowEvent::Focused(true));
+    let state = app.assistant.as_mut().unwrap();
+    present(state, PhysicalSize::new(640, 520));
+    let view = state.assistant_view.as_ref().unwrap();
+    assert!(view.page_count() > 2);
+    let page = view.page_index();
+    assert!(page > 0, "new proposal opens at its own content");
+    let previous = view
+        .test_action_rect(AssistantUiAction::PreviousPage)
+        .unwrap();
+    click(
+        app,
+        events,
+        window,
+        [
+            previous[0] + previous[2] / 2.0,
+            previous[1] + previous[3] / 2.0,
+        ],
+    );
+    let state = app.assistant.as_mut().unwrap();
+    assert_eq!(
+        state.assistant_view.as_ref().unwrap().page_index(),
+        page - 1
+    );
+    present(state, PhysicalSize::new(640, 520));
+    state.handle_assistant_key(
+        PhysicalKey::Code(KeyCode::PageDown),
+        ElementState::Pressed,
+        false,
+        None,
+    );
+    state.handle_assistant_key(
+        PhysicalKey::Code(KeyCode::PageDown),
+        ElementState::Released,
+        false,
+        None,
+    );
+    assert_eq!(state.assistant_view.as_ref().unwrap().page_index(), page);
+    assert!(state.assistant_view.as_ref().unwrap().composer().is_empty());
+    assert_main(app, before);
+    // Reloading the identical saved identity retires both dialogue and grants;
+    // it never resends the preceding message or changes the IME draft.
+    let saved = app.assistant_model_config.clone();
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ReloadModelSettings,
+    ));
+    app.handle_assistant_request();
+    assert!(!app.assistant_model_config.enabled);
+    assert!(app.assistant_model.as_ref().unwrap().history().is_empty());
+    assert!(
+        app.panel
+            .as_ref()
+            .unwrap()
+            .assistant_control
+            .plan_label()
+            .is_none()
+    );
+    wait_settings(app, before);
+    assert!(app.assistant_model_config == saved);
+    // Turning the model off retires the proposal and RAM dialogue immediately.
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ToggleModelEnabled,
+    ));
+    app.handle_assistant_request();
+    assert!(!app.assistant_model_config.enabled);
+    assert!(app.assistant_model.as_ref().unwrap().history().is_empty());
+    assert!(
+        app.panel
+            .as_ref()
+            .unwrap()
+            .assistant_control
+            .plan_label()
+            .is_none()
+    );
+    assert_main(app, before);
+    wait_settings(app, before);
+    let store = suzaku_map::assistant::AssistantConfigStore::current().unwrap();
+    let config = store.load().unwrap().unwrap();
+    assert!(config == app.assistant_model_config);
+    let bytes = std::fs::read_to_string(store.path()).unwrap();
+    assert!(!bytes.contains("assistant main draft"));
+    assert!(!bytes.contains("Please prepare an append proposal"));
+    assert!(!bytes.contains("日常のテスト"));
+
+    // Recreate the process-owned model/storage state to exercise persisted
+    // restoration through the real window owner, using only the private profile.
+    app.close_assistant();
+    app.assistant_model = None;
+    app.assistant_settings = None;
+    app.assistant_model_config = Default::default();
+    app.open_assistant(events);
+    wait_settings(app, before);
+    assert!(app.assistant_model_config == config);
+    assert!(composer(app).is_empty());
+    assert!(app.assistant_model.is_none());
+    let window = app.assistant.as_ref().unwrap().window.id();
+    app.window_event(events, window, WindowEvent::Focused(true));
+    let state = app.assistant.as_mut().unwrap();
+    state
+        .assistant_view
+        .as_mut()
+        .unwrap()
+        .toggle_model_settings();
+    present(state, PhysicalSize::new(720, 640));
+    let window = state.window.id();
+    let clear = state
+        .assistant_view
+        .as_ref()
+        .unwrap()
+        .test_action_rect(AssistantUiAction::ClearModelSettings)
+        .unwrap();
+    let point = [clear[0] + clear[2] / 2.0, clear[1] + clear[3] / 2.0];
+    click(app, events, window, point);
+    assert!(
+        store.path().exists(),
+        "first clear click must only ask for confirmation"
+    );
+    present(app.assistant.as_mut().unwrap(), PhysicalSize::new(720, 640));
+    assert!(
+        app.assistant
+            .as_ref()
+            .unwrap()
+            .last_scene
+            .as_ref()
+            .unwrap()
+            .text_sections
+            .iter()
+            .flat_map(|section| &section.layouts)
+            .any(|layout| layout
+                .lines
+                .join(" ")
+                .contains("Clear assistant configuration?"))
+    );
+    click(app, events, window, point);
+    wait_settings(app, before);
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings cleared"
+    );
+    assert!(!store.path().exists());
+    assert!(app.assistant_model_config == Default::default());
+    assert_main(app, before);
+}
+
 impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {
         // This synchronous fixture routes its controlled events explicitly
@@ -201,6 +546,7 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
         app.panel = Some(panel);
         // Never call PanelApp::resumed: it owns tray/service/subscription setup.
         app.open_assistant(events);
+        wait_settings(&mut app, &before);
         assert_main(&app, &before);
         assert!(app.panel.as_ref().unwrap().assistant_control.enabled);
         assert_eq!(
@@ -439,13 +785,14 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
             );
             assert_main(&app, &before);
         }
+        conversation_round_trip(&mut app, events, &before);
         app.close_assistant();
         assert!(app.assistant.is_none());
         assert!(!app.panel.as_ref().unwrap().assistant_control.enabled);
         assert_main(&app, &before);
         self.completed = true;
         println!(
-            "PASS: private assistant surfaces isolate RAM composer, IME/AltGr/late commits, preparation, eight presented one-shot reads including indexed metadata, and close cancellation; no native subscription, J edit or model call"
+            "PASS: private assistant surfaces isolate RAM composer, IME/AltGr/late commits, eight one-shot reads, synthetic HTTP conversation/proposals and model revocation; no native subscription, J edit or external model call"
         );
         events.exit();
     }

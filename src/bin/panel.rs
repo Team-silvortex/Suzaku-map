@@ -13,6 +13,8 @@ mod assistant;
 mod assistant_native_test;
 #[path = "panel/assistant_plan.rs"]
 mod assistant_plan;
+#[path = "panel/assistant_settings.rs"]
+mod assistant_settings;
 #[path = "panel/assistant_view.rs"]
 mod assistant_view;
 #[path = "panel/assistant_window.rs"]
@@ -398,6 +400,9 @@ struct PanelApp {
     panel: Option<PanelState>,
     settings: Option<PanelState>,
     assistant: Option<PanelState>,
+    assistant_model: Option<suzaku_map::assistant::AssistantRuntime>,
+    assistant_model_config: suzaku_map::assistant::AssistantConfig,
+    assistant_settings: Option<assistant_settings::AssistantSettings>,
     next_frame_at: Option<Instant>,
     event_proxy: EventLoopProxy<PanelUserEvent>,
     instance: Option<SingleInstanceGuard>,
@@ -426,6 +431,9 @@ impl PanelApp {
             panel: None,
             settings: None,
             assistant: None,
+            assistant_model: None,
+            assistant_model_config: Default::default(),
+            assistant_settings: None,
             next_frame_at: None,
             event_proxy,
             instance,
@@ -1216,6 +1224,13 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         self.close_assistant();
+        // No input is handled after exiting. Give the last explicit settings
+        // write a bounded shutdown grace period, never an unbounded thread join.
+        if let Some(settings) = &mut self.assistant_settings
+            && !settings.finish(Duration::from_secs(2))
+        {
+            eprintln!("Assistant settings durability was not confirmed before shutdown");
+        }
         self.native_presentation = None;
         self.native_sync = None;
         if let Some(panel) = self.panel.as_mut() {
