@@ -8,7 +8,7 @@ focuses on Linux and IBus.
 
 ## Download
 
-[0.10.6 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)
+[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)
 provides a Debian package, a binary tar archive, and matching SHA-256 files.
 The package baseline is **Ubuntu 24.04 amd64, glibc 2.39, IBus,
 X11 or GNOME/XWayland**. This is a prerelease, not a stable release.
@@ -17,15 +17,17 @@ Other native platforms and full native Wayland remain experimental.
 Download the package and checksum from the same release, then verify before installing:
 
 ```sh
-sha256sum -c suzaku_0.10.6_amd64.deb.sha256
-sudo apt install ./suzaku_0.10.6_amd64.deb
+sha256sum -c suzaku_0.11.0_amd64.deb.sha256
+sudo apt install ./suzaku_0.11.0_amd64.deb
 ```
 
 Installation does not activate the input method or start a personal service.
 Finish active composition and fully quit Suzaku before upgrading.
 Follow [Getting started](docs/users/getting-started.md) for registration and first use.
-The [0.10.2 representative release](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2)
-remains a rollback reference; always use that version's matching assets.
+[0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)
+is the direct rollback release;
+[0.10.2](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2)
+remains an older reference. Always use the selected version's matching assets.
 
 ## Write continuously
 
@@ -66,8 +68,8 @@ historical records retain their original language and verification scope.
 - [Functional network](docs/functional-network.md) — implementation ownership and maturity evidence
 - [Releases](docs/releases/README.md) — source versions, downloads and publication receipts
 
-Source integration work may be ahead of the packaged release. The separately configured
-[Assistant](docs/assistant.md) keeps dialogue in memory and requires explicit one-time
+The separately configured [Assistant](docs/assistant.md), included in 0.11.0,
+keeps dialogue in memory and requires explicit one-time
 grants for application operations; it is not unrestricted desktop automation.
 
 ## Build and contribute

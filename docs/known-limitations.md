@@ -1,14 +1,14 @@
 # Alpha limitations and support
 
-The current representative release is **0.10.6 / build 56 Linux Alpha prerelease**, targeting
+The current representative release is **0.11.0 / build 59 Linux Alpha prerelease**, targeting
 Ubuntu 24.04 amd64, glibc 2.39, IBus and X11 / GNOME XWayland.
-Its [publication receipt](releases/0.10.6.md#publication-receipt-2026-11-20) records the exact
-accepted source, CI and packages; publication does not update a personal installation.
+See its [publication receipt](releases/0.11.0.md) for source, CI and package details;
+publication does not update a personal installation.
 Cross-platform architecture does not imply cross-platform stability. Keep another input method available.
 Version-specific preparation results below describe their historical snapshots, not pending
 acceptance of the current release or proof of additional platform/model support.
 
-- **Assistant source integration:** the separate conversation model is disabled
+- **Assistant integration:** the separate conversation model is disabled
   by default and independently configured. Settings persist in their own private
   file; conversation remains RAM-only and existing backups exclude assistant
   configuration. No Silvortex assistant permission/gateway or real-model acceptance is

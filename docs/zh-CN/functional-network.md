@@ -9,7 +9,8 @@
 [functional-tensor.json](../functional-tensor.json) 为准。模块依赖详见
 [架构手册](development/architecture.md)，运行验证见[测试手册](development/testing.md)。
 
-最新代表版本的交付记录见 [0.10.6 发布说明](../releases/0.10.6.md)。
+最新代表版本的交付记录见 [0.11.0 发布说明](../releases/0.11.0.md)。
+[0.10.6](../releases/0.10.6.md)为直接回退版本，[0.10.2](../releases/0.10.2.md)保留为较旧参考。
 逐批词库扩充、旧测试结果和早期网络快照已归入
 [重整前完整记录](../history/2026-10/pre-reorganization/functional-network.md)，不作为当前状态说明。
 文档整理前的快照及全部原始证据保存在[历史张量](../history/2026-10/pre-reorganization/functional-tensor.json)。

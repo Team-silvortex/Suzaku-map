@@ -34,12 +34,12 @@ Reports support buttons, the wheel, PageUp/PageDown and Escape. Reading them doe
 not rerun an operation or copy its text. Closing preserves settings navigation;
 content above 2 MiB is explicitly presented as a bounded preview.
 
-## Versions and source-only work
+## Versions and package scope
 
 Use the [release index](../releases/README.md) for downloads and the
 [history index](../history/README.md) for old investigations.
-The [assistant window](../assistant.md) is source-only integration work. Its
-independent model configuration and one-operation proposals are not features
-promised by older installed packages or proof of real-model quality.
+The [assistant window](../assistant.md) is included in 0.11.0 with independent
+model configuration and one-operation proposals. Older installed packages do
+not gain these features automatically; publication does not establish real-model quality.
 
 Existing guide addresses stay valid for bookmarks and package documentation.

@@ -7,7 +7,7 @@ Suzaku 是以本地优先的连续写作输入法，提供词与句子候选、�
 
 ## 下载与开始使用
 
-[0.10.6 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)
+[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)
 提供 Debian 安装包、二进制 tar 包和对应校验文件。
 基线为 Ubuntu 24.04 amd64、glibc 2.39、IBus、X11 或 GNOME/XWayland；
 这是预发行版，不是稳定版。其他原生平台和完整 Wayland 支持仍属实验范围。
@@ -15,15 +15,16 @@ Suzaku 是以本地优先的连续写作输入法，提供词与句子候选、�
 下载同一版本的安装包与校验文件，先验证再安装：
 
 ```sh
-sha256sum -c suzaku_0.10.6_amd64.deb.sha256
-sudo apt install ./suzaku_0.10.6_amd64.deb
+sha256sum -c suzaku_0.11.0_amd64.deb.sha256
+sudo apt install ./suzaku_0.11.0_amd64.deb
 ```
 
 安装不会自动注册、启动个人服务或切换输入法。
 升级前结束草稿并从托盘完全退出 Suzaku。
 之后按[开始使用](docs/zh-CN/users/getting-started.md)完成注册与激活。
-[0.10.2](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2)保留为回滚参考，
-必须使用其自身配套安装包和校验文件。
+[0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)为直接回退版本，
+[0.10.2](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2)保留为较旧参考。
+必须使用所选版本自身配套的安装包和校验文件。
 
 ## 连续写作
 
@@ -53,7 +54,7 @@ sudo apt install ./suzaku_0.10.6_amd64.deb
 - [功能网络](docs/zh-CN/functional-network.md)
 - [发布记录](docs/zh-CN/releases/README.md)与[历史审计](docs/zh-CN/history/README.md)
 
-源码中的新集成可能尚未进入安装包。本地操作助手不等于已连接模型对话或无限制自动化。
+0.11.0 包含独立配置的模型对话助手；应用操作仍需一次性确认，不等于无限制自动化。
 历史说明保留原语言、日期和验收范围，不作为当前安装步骤。
 
 采用 MIT 许可，详见 [LICENSE](LICENSE)。依赖和外部模型的再分发条件各自独立。

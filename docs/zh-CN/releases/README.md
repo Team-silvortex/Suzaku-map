@@ -7,13 +7,14 @@
 
 ## 当前下载
 
-[0.10.6 Linux Alpha 安装包](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)
+[0.11.0 Linux Alpha 安装包](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)
 包含 `.deb`、二进制 `.tar.gz` 及两份 SHA-256 文件。
 支持基线为 Ubuntu 24.04 amd64 / glibc 2.39 / IBus / X11 或 GNOME/XWayland。
 本版是 prerelease，非 latest stable。
 
-- [0.10.6 变化与发布回执](../../releases/0.10.6.md)
-- [0.10.2 Linux Alpha 回滚下载](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2) · [回执](../../releases/0.10.2.md)
+- [0.11.0 变化与发布回执](../../releases/0.11.0.md)
+- [0.10.6 Linux Alpha 直接回退下载](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6) · [回执](../../releases/0.10.6.md)
+- [0.10.2 Linux Alpha 较旧参考下载](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2) · [回执](../../releases/0.10.2.md)
 - [完整 GitHub Release 下载目录](https://github.com/Team-silvortex/Suzaku-map/releases)
 - [安装、升级和数据管理](../linux-packaging-data.md)
 
