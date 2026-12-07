@@ -2,17 +2,19 @@
 
 English source · [简体中文参考](zh-CN/functional-network.md)
 
-Use this index to find the owner, implementation, and verification entry point for a capability. [functional-tensor.json](functional-tensor.json) holds the complete maturity coordinates and recorded evidence. The [architecture guide](development/architecture.md) explains module boundaries, and the [testing guide](development/testing.md) explains runtime checks.
+Use this index to find a capability's owner, implementation, contract relationships and verification gaps. [functional-tensor.json](functional-tensor.json) holds maturity coordinates, typed relations and scoped evidence. The [architecture guide](development/architecture.md) explains module boundaries, and the [testing guide](development/testing.md) explains runtime checks.
 
-This English guide provides the canonical interpretation of the network. The tensor retains legacy-language labels and evidence strings for traceability; stable A, F, and implementation IDs connect it to the English descriptions here. Translation does not change scores or historical evidence.
+This English guide provides the canonical schema-v2 interpretation; the Chinese reference retains the earlier inventory. The tensor retains legacy-language labels and evidence strings for traceability; stable A, F, implementation and R IDs connect it to the English descriptions here. Translation does not change scores or historical evidence.
 
-The latest representative published delivery is [0.11.0, build 59](releases/0.11.0.md), including independent assistant conversation, saved configuration, LeseLang application operations and English-default documentation. [0.10.6](releases/0.10.6.md) is the direct rollback; [0.10.2](releases/0.10.2.md) remains an older reference. Batch lexicon changes, older test results, and early network snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
+The current preparation is [0.11.2 / build 61, source only](history/2026-12/release-0.11.2.md), based on `90b15fd6f98d9b47d9669931c8c98601da2acf60` ([0.11.1](releases/0.11.1.md)). The tensor snapshot records that pre-commit base and the registered source digest, not the future release commit identity. Local source checks establish no new package, publication or remote-CI acceptance. The representative published delivery remains [0.11.0, build 59](releases/0.11.0.md), from `33ad5a878e80c85e6244f2a548a0f021b8a0e595`; [0.10.6](releases/0.10.6.md) is the direct rollback. Older runs and snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
 
 See [interface languages](interface-languages.md) for eight-language UI behavior. Historical coverage is recorded in [localization](history/2026-10/interface-localization.md), [input diagnostics](history/2026-10/interface-diagnostics.md), [feedback usability](history/2026-10/feedback-usability.md), and [report details](history/2026-10/report-details.md). More translations or automation do not automatically raise maturity scores.
 
 ## Current capability index
 
-The tensor contains 10 architecture domains, 71 features, 51 implementation slices, and 81 populated associations. Each association has four maturity slots, producing 324 COO records, not 324 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature.
+The tensor contains 10 architecture domains, 75 features, 57 implementation slices, and 87 populated associations. Each association has four maturity slots, producing 348 COO records, not 348 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature. Schema v2 adds contract relationships without promoting the previous 81 maturity vectors; six new scoped associations use `[2,2,null,null]`. The [recalibration record](history/2026-12/functional-network-recalibration.md) records the change and structural verification without new runtime acceptance.
+
+Subsequent scoped corrections cover [R06 deadline and keyboard retry admission](history/2026-12/assistant-deadline-and-retry.md), [R06 same-composer IME ownership](history/2026-12/assistant-composer-refocus.md), and [R07 explicit settings-form replacement](history/2026-12/assistant-explicit-form-reset.md). They add runtime evidence without changing scores. Endpoint revisions changed in the pre-commit preparation snapshot remain null rather than borrowing the baseline commit as an identity for modified code.
 
 ### Reading the four axes
 
@@ -25,7 +27,15 @@ The tensor contains 10 architecture domains, 71 features, 51 implementation slic
 | V Real environment acceptance | Platforms, applications, devices, and sustained use | All current cells are `null`; isolated tests do not establish user acceptance |
 | O Delivery readiness | Build, maintenance, artifacts, upgrade, and rollback | Exact-version receipts do not automatically cover every implementation slice |
 
-Scores are human ordinal assessments, not probabilities or completion percentages. Do not average them or use I/T to offset V/O gaps. Missing coordinates mean unlisted or inapplicable, not zero. `null` at an existing coordinate means unknown, not failure. `parents` describes feature decomposition, not execution order. Schema v1 cannot validate exact-snapshot acceptance and therefore forbids I4, T4, V>0, and O≥3. Publishing a release does not raise scores automatically.
+Scores are human ordinal assessments, not probabilities or completion percentages. Do not average them or use I/T to offset V/O gaps. Missing coordinates mean unlisted or inapplicable, not zero. `null` at an existing coordinate means unknown, not failure. Schema v2 retains the limits against I4, T4, V>0 and O≥3: its relationship records do not validate exact-snapshot acceptance. Publishing a release does not raise scores automatically.
+
+### Relationships, evidence and selected work
+
+Feature `parents` describe decomposition. An `R` relation instead identifies a producer and consumer, their source revisions, contract/version, state owner, grant owner and completion condition. Its `implemented`, `preview` or `planned` state describes that scoped boundary; it is not a maturity score or permission to execute it. `hard`, `soft` and `research` distinguish the declared dependency kind.
+
+Evidence bindings are typed, not ordered levels: D design; I implementation; R regression; A artifact (versioned bytes, build and minimal use); X joint verification (pinned real producer/consumer, positive and negative cases); F field verification (independent real user/device acceptance). Each binding names an existing evidence record and its exact supported scope. Historical records retain their original revisions, failures and limits; a current source relation does not make an old run current. This vocabulary follows the draft Development Tensor convention; it does not claim that TS-ARCH-001 is ratified.
+
+`prerequisites` form a separate, acyclic planning dependency graph; runtime routes may contain loops. Gaps and `next_gate` describe what evidence would resolve uncertainty. They do not select or authorize the next task. A concrete work plan must select an outcome, its causal prerequisites and verification gate; it cannot be obtained by sorting scores or treating every missing item as immediate work. Owner, reviewer, last verification date and ADR references make decisions traceable; unknown assignments remain unknown.
 
 ### Architecture slices
 
@@ -34,12 +44,12 @@ Scores are human ordinal assessments, not probabilities or completion percentage
 | A01 Linux native input and host | Events, input-purpose routing, drafts, commits, host confirmation | F08–F15, F42, F69 |
 | A02 Engine, state, and candidate policy | Composition, mixing, budgets, preferences, shortcuts | F20–F21, F65–F66, F68–F69 |
 | A03 Languages and offline lexicons | EN/ZH/JA, bounded long drafts, lexicons, packs | F15–F19, F57–F59, F64, F67 |
-| A04 Models and asynchronous tasks | Configuration/consent, discovery, cancellation, validation, fallback | F22–F28, F34 |
-| A05 IPC and companion consistency | Snapshots, actions, ACKs, target revisions, display leases | F14, F29–F30, F65 |
-| A06 Panel interactions and tools | Standalone editing, handwriting, speech, result adoption, LeseLang workflows and assistant task preparation | F31–F35, F70–F71 |
+| A04 Models and asynchronous tasks | Configuration/consent, discovery, cancellation, validation, fallback and separate assistant transport | F22–F28, F34, F71, F74 |
+| A05 IPC and companion consistency | Snapshots, actions, ACKs, target revisions, display leases and typed native receipts | F14, F29–F30, F65, F72 |
+| A06 Panel interactions and tools | Standalone editing, handwriting, speech, result adoption, isolated Lese workflows, assistant preparation and explicit worker discovery | F31–F35, F70–F71, F75 |
 | A07 Presentation, windows, and localization | Windows, appearance, pagination, placement, bottom layout | F05, F13, F36–F41, F60–F62 |
-| A08 Configuration, data, and persistence | Asynchronous saves, paths, backup, restore, locks | F42–F49 |
-| A09 Lifecycle, operations, and delivery | Single instance, activation/release, exit, diagnostics, distribution | F01–F04, F06–F07, F50–F53 |
+| A08 Configuration, data, and persistence | Asynchronous saves, paths, backup, restore, locks and independent assistant storage | F42–F49, F71 |
+| A09 Lifecycle, operations, and delivery | Single instance, activation/release, exit, diagnostics, distribution and platform identity preview | F01–F04, F06–F07, F50–F53, F73 |
 | A10 Platform adapters | IMK, TSF, Android, automatic layout policy | F54–F56, F63 |
 
 <a id="当前-rust-模块与职责"></a>
@@ -82,101 +92,101 @@ Offline packs remain under `lexicon::packs`: `format` validates, `catalog` merge
 
 The main cycle is input events → continuous draft → local candidates → optional model additions → adopt and continue, or explicitly commit. Local candidates are synchronous, not loaded only after network failure. Model results must pass request correlation, cancellation, protected-text, and budget checks. The host owns native drafts; the panel owns standalone drafts. Display leases coordinate presentation without transferring draft ownership.
 
-Solid edges show implemented logical routes; dashed edges show optional model requests. This is not a complete call graph. The [standalone graph](functional-network.mmd) is identical to the embedded graph. LeseLang and platform-preview boundaries are described separately above and in their guides.
+The overview shows the main state owners and contracts, not every module or call. Solid arrows show implemented conditional routes; their labels retain explicit enablement, consent and grant requirements. Dotted arrows are preparation boundaries inside the disconnected Silvortex preview. They do not connect it to an installed provider factory or grant assistant permission. The [standalone graph](functional-network.mmd) is identical to the embedded graph; relation records provide the detailed lookup.
 
 ```mermaid
 flowchart TB
-    APP["Target application / physical keyboard"]
-    INPUT["IBus host: events, privacy gate, continuous draft"]
-    CORE["Host engine: EN/ZH/JA plugins, word and phrase candidates, ranking"]
-    PREF["F66 Memory preferences: bounded fingerprint frequency and decay"]
-    PREFIO["F69 Linux host: background preference storage and clear confirmation"]
-    PREFFILE["Local preference file: fingerprints, counts, key; sensitive data"]
-    CAND["IBus preedit and candidate bar"]
-    IPC["Per-user Unix channel: snapshots, actions, acknowledgments"]
-    PANEL["Floating panel / on-screen keyboard / floating ball"]
-    LOCAL["Standalone panel editing: separate engine and candidates"]
-    TOOLS["Translation / limited handwriting / simulated speech"]
-    MODEL["Optional HTTP provider: local or explicitly authorized cloud"]
-    TRAY["Tray / lifecycle controller"]
-    SERVICE["Registered user service"]
-    IMESET["Input language and model settings"]
-    UISET["Appearance, interaction, and interface language settings"]
-    DATA["Configuration backup / restore preview"]
-    PACKAGE["Linux package: program files only"]
-    PACKSDK["25 optional language/topic packs and data-only SDK"]
-    PACKSTORE["Pack CLI: validation, enable/disable, atomic registry"]
-    PACKSNAP["Frozen startup lexicon: built-ins and bounded extensions; bad packs isolated"]
-    LONG["F64 Local EN/ZH long-draft completion: exact literal prefix"]
-    BUDGET["F65 Actual candidate list: per-item and whole-frame byte budgets"]
-    LEASE["F29 Rendered revision lease; expiry restores system candidates"]
-    PAGING["F60 Custom six-slot paging and full candidate actions"]
-    PLACE["F61 Caret placement / F62 bottom overlay layout"]
-    AUTO["F63 Startup platform detection; explicit choice takes priority"]
+    subgraph INPUT["Input and presentation: separate draft owners"]
+        APP["Target application / physical keyboard"]
+        HOST["IBus host: focus, privacy, native draft"]
+        CORE["Host engine: EN/ZH/JA local candidates and ranking"]
+        CAND["Full candidates: budgets, indices, adoption and commit"]
+        PANEL["Panel mirror: revision actions and rendered display lease"]
+        LOCAL["Standalone panel: separate engine and draft"]
+        DATA["Frozen startup lexicons and bounded preferences"]
+    end
+    HTTP["Local or explicitly authorized cloud HTTP; separate task contracts"]
+    subgraph ASSISTANT["Assistant: independent conversation and authority"]
+        CONFIG["Assistant connection, policy and consent"]
+        STORE["Separate assistant.json and storage worker"]
+        CHAT["RAM conversation and bounded model worker"]
+        PROPOSAL["Prepared one-operation proposal; no authority"]
+        GRANT["Presented one-time native grant"]
+        NATIVE["Native owner: frame reads, edit queue and typed receipts"]
+    end
+    subgraph LESE["Explicit Linux Lese workflow"]
+        CLI["CLI: source, task inputs and explicit grants"]
+        CHECK["Selected worker discovery; compatibility only"]
+        WORKER["Trusted selected worker process: evaluate bounded script"]
+        ISOLATED["Isolated draft owner and shared operation admission"]
+    end
+    subgraph PREVIEW["Silvortex preview: no application factory wiring or assistant permission"]
+        IDENTITY["Registered LAN identity/login helpers"]
+        GATE["Session gate and separate prediction/translation consent"]
+        WIRE["Task wire/HTTPS helpers and read-only commissioning"]
+    end
 
-    APP -->|Input events| INPUT
-    INPUT -->|Current draft| CORE
-    CORE -->|Confirmed retained choices| PREF
-    PREF -->|Reweight existing candidates; disabled in private fields| CORE
-    PREF -->|Bounded snapshot; background save| PREFIO
-    PREFIO -->|Startup restore / memory clear| PREF
-    PREFIO -->|Asynchronous atomic save / file clear| PREFFILE
-    PREFFILE -->|Bounded read; memory fallback on error| PREFIO
-    INPUT -->|Startup, exit, and status confirmation| PREFIO
-    TRAY -->|Request clear; confirm after completion ACK| PREFIO
-    CORE -->|Candidates and selection| CAND
-    CORE -->|Beyond the short-draft window| LONG
-    LONG -->|Generate safe tail and restore prefix| CORE
-    CORE -->|After local/model preference ranking| BUDGET
-    BUDGET -->|Actual list matches full payloads| IPC
-    CAND -->|Adopt and continue writing| INPUT
-    CAND -->|Enter or primary-button commit request| INPUT
-    INPUT -->|Explicit full-payload commit| APP
-    INPUT -->|Current public snapshot| IPC
-    IPC -->|Mirror| PANEL
-    PANEL -->|Actually rendered revision| LEASE
-    LEASE -->|Coordinate display only; no draft change| CAND
-    PANEL -->|Current page and busy state| PAGING
-    PAGING -->|Page slot to revision-bound actual index| IPC
-    IPC -->|Public caret rectangle; no surrounding text| PLACE
-    AUTO -->|Default follow-caret or bottom suggestion| PLACE
-    UISET -->|Manual layout override| PLACE
-    PLACE -->|Window geometry, not input state| PANEL
-    PANEL -->|Revision-bound action or standalone text send| IPC
-    IPC -->|Validate, execute, acknowledge| INPUT
+    APP -->|Events and input purpose| HOST
+    HOST -->|Public current draft| CORE
+    DATA -->|Process-local snapshot and preference policy| CORE
+    DATA -->|Independent process snapshot| LOCAL
+    CORE -->|Synchronous local results| CAND
+    CORE -->|Optional PredictionProvider request| HTTP
+    HTTP -->|Validated replacement; current request and revision| CORE
+    CAND -->|Adopt and continue editing| HOST
+    CAND -->|Explicit full-payload commit request| HOST
+    HOST -->|Commit text; application save is separate| APP
+    HOST -->|Public snapshots through per-user IPC| PANEL
+    PANEL -->|Revision-bound actions; display-only lease| HOST
     PANEL -->|Enter standalone editing| LOCAL
-    LOCAL -->|Send candidate after target confirmation| IPC
-    PANEL -->|Explicit tool use| TOOLS
-    TOOLS -->|Return to draft without automatic commit| PANEL
-    CORE -.->|PredictionProvider: enabled prediction| MODEL
-    LOCAL -.->|PredictionProvider: enabled prediction| MODEL
-    TOOLS -.->|TranslationProvider: explicit translation| MODEL
-    PANEL -->|Startup and exit events| TRAY
-    TRAY -->|Ready startup / safe stop| SERVICE
-    SERVICE -->|Run host| INPUT
-    TRAY -->|Repair only empty input source after same-bus host replacement| INPUT
-    TRAY -->|Language or prediction settings| IMESET
-    INPUT -->|Ctrl+Shift+Space EN/ZH switch| IMESET
-    IMESET -->|Load / apply after asynchronous save| CORE
-    IMESET -->|Model configuration| MODEL
-    IMESET -->|Standalone editing configuration| LOCAL
-    UISET -->|Layout, theme, font, localization| PANEL
-    DATA -->|Backup / explicit restore| IMESET
-    DATA -->|Backup / explicit restore| UISET
-    PACKAGE -->|Supply host files without registration or startup| INPUT
-    PACKAGE -->|Supply launcher| PANEL
-    PACKAGE -->|Include SDK/examples; no personal pack installation| PACKSDK
-    PACKSDK -->|Explicit user installation| PACKSTORE
-    PACKSTORE -->|Read at next startup; no hot reload| PACKSNAP
-    PACKSNAP -->|Host process snapshot| CORE
-    PACKSNAP -->|Separate panel process snapshot| LOCAL
+    LOCAL -->|Optional prediction; separate worker| HTTP
+    HTTP -->|Validated result for the standalone revision| LOCAL
+    LOCAL -->|Explicit send with target confirmation| HOST
+    CONFIG -->|Independent enablement and recipient consent| CHAT
+    CONFIG -->|Explicit save| STORE
+    STORE -->|Load or durability receipt| CONFIG
+    CHAT -->|Assistant task; explicit messages only| HTTP
+    HTTP -->|Validated reply and untrusted proposal| CHAT
+    CHAT -->|Local command or model proposal| PROPOSAL
+    PROPOSAL -->|Preview literal operation| GRANT
+    PANEL -->|Displayed host, context, revision and fresh gesture| GRANT
+    GRANT -->|One capability once| NATIVE
+    NATIVE -->|Typed non-Commit J edit| HOST
+    HOST -->|Authoritative receipt on the same connection| NATIVE
+    NATIVE -->|Drain completion and reconcile candidate busy state| PANEL
+    CLI -->|worker-check only; no script or grants| CHECK
+    CLI -->|run with explicit worker and deadline| WORKER
+    WORKER -->|Catalog requests checked against grants and revision| ISOLATED
+    ISOLATED -->|Scalar operation result| WORKER
+    WORKER -->|Final report, EOF and actual exit success| CLI
+    IDENTITY -.->|Preview boundary; login grants no task consent| GATE
+    GATE -.->|Preview task wrappers; production binding pending| WIRE
 ```
 
-Numeric selection and Space adopt or continue editing. Enter or the primary candidate button requests a commit. The host sends full text, never reconstructed truncated labels. Enqueueing, ACKs, and model results do not establish that the target application saved the text. Linux preference I/O belongs to the host and background worker; fingerprint files containing a key remain sensitive, and clearing requires completion confirmation.
+Numeric selection and Space adopt or continue editing. Enter or the primary candidate button requests a commit. The host sends full text, never reconstructed truncated labels. Enqueueing, ACKs, typed native receipts and model results do not establish that the target application saved the text. Focus, privacy, disconnects and revision changes revoke stale work and grants; display leases never transfer draft ownership.
+
+Assistant storage, model execution and native operations have separate workers, deadlines and completion conditions. Closing clears RAM conversation and proposals while process-owned model/storage workers remain; cancelled work can remain busy until drained. Its `assistant.json`, sensitive preference fingerprints and installed packs are separate data sets, all excluded from the IME/panel configuration backup. Lese CLI runs own isolated drafts; worker discovery proves compatibility only. Neither path automatically attaches scripts to native input.
+
+### Contract relation lookup
+
+The 17 relations cover these boundaries. The JSON records the exact endpoints, source revisions, contract paths, scoped evidence and remaining gate. R12/R13 are preview relations; the other 15 are implemented within their declared scope, without implying current acceptance. No X or F evidence is claimed by this recalibration.
+
+| Relations | Boundary and completion condition |
+| --- | --- |
+| R01–R02 | Input admission and local candidates: host owns the native draft; language output enters the current candidate policy |
+| R03–R04 | Optional prediction and privacy revocation: validate the original request, context and result before presentation; old work cannot cross a privacy boundary |
+| R05 | Native presentation lease: a successfully rendered revision coordinates display only |
+| R06–R07 | Assistant session/transport and separate storage: model replies and file durability have different owners, deadlines and receipts |
+| R08–R09 | Proposal preparation and native authority: a fresh displayed grant authorizes one operation; typed same-connection receipts confirm native edits |
+| R10–R11 | Isolated Lese execution and explicit worker discovery: script completion requires report/EOF/exit; compatibility discovery supplies no execution authority |
+| R12–R13 | Platform identity and task gateway preview: login, capability consent and provider installation are separate; no assistant gateway permission exists |
+| R14–R15 | Preference persistence and frozen pack snapshots: clear needs its exact receipt; installed pack changes take effect on each process restart |
+| R16 | Exact-revision delivery/publication: release receipts belong to their exact artifacts and do not qualify later source changes |
+| R17 | Explicit commit: full text follows the host's commit path; application saving remains outside host confirmation |
 
 ## Feature groups and implementation entry points
 
-The table covers F01–F71. Groups are navigation aids, not a one-to-one mapping to the architecture axis. Query `--slice F<number>` for exact implementation scope, scores, and evidence. F70 retains its original isolated-workflow assessment; later native-queue and assistant checks do not automatically expand that recorded score or evidence scope. F71 separately records the connected but limited assistant window: independent persistent configuration, RAM conversation, synthetic service checks and one-operation proposals, not real-model or personal-input acceptance.
+The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping to the architecture axis. Query `--slice F<number>` for exact implementation scope, scores and evidence. F70 retains its original isolated-workflow assessment; F72 now identifies native ownership separately. F71 retains its historical assistant-window cell and adds independent transport and storage associations. These new source/regression assessments establish no real-model, personal-input or delivery acceptance.
 
 | Group | Feature | Entry and boundary |
 | --- | --- | --- |
@@ -250,7 +260,11 @@ The table covers F01–F71. Groups are navigation aids, not a one-to-one mapping
 | | F68 Ergonomic shortcuts and chords | [shortcuts](shortcuts.md); focused context, not global monitoring |
 | | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
 | LeseLang | F70 Controlled isolated-draft workflow | [integration](development/leselang-integration.md); CLI worker scripts remain isolated; the separate panel assistant prepares one operation for an explicit native grant, without running scripts or committing text |
-| Assistant | F71 Model-neutral conversation and proposal tasks | [task boundary](development/architecture.md#assistant-conversation-and-model-configuration); independent persistent configuration, RAM conversation, bounded background HTTP and single-use native proposals; real-model and Silvortex assistant acceptance pending |
+| Assistant | F71 Model-neutral conversation and proposal tasks | [task boundary](development/architecture.md#assistant-conversation-and-model-configuration); historical `assistant_tasks`, separate `assistant_transport` and `assistant_storage`; RAM conversation and one-use proposals, with real-model and Silvortex assistant acceptance pending |
+| Native operations | F72 Native Lese ownership and receipts | [native session](../src/leselang/native_session.rs); `leselang_native` owns one queued edit, an absolute deadline and receipt acceptance; cancellation leaves effects unconfirmed |
+| Platform preview | F73 Platform identity/login preview | [identity and login](development/silvortex-lan-handoff.md); `platform_identity_preview` has explicit registration and identity helpers; production login and host/panel wiring remain pending |
+| | F74 Platform task consent/gateway preview | [service boundary](development/silvortex-service-interface.md); `shared_gate` separates session, prediction/translation consent and task wire contracts; no assistant permission or installed provider selection |
+| Worker discovery | F75 Explicit worker compatibility discovery | [worker check](development/leselang-integration.md#check-an-explicitly-selected-worker); `leselang_discovery` validates an explicitly selected worker contract without running a script or proving provenance |
 
 ## Shared risks and verification boundaries
 
@@ -290,10 +304,12 @@ python3 scripts/functional-tensor.py --check
 python3 scripts/functional-tensor.py --slice F60
 python3 scripts/functional-tensor.py --slice A05
 python3 scripts/functional-tensor.py --slice chinese
+python3 scripts/functional-tensor.py --relations
+python3 scripts/functional-tensor.py --relation R09
 python3 scripts/functional-tensor.py --coo
 python3 scripts/test-functional-tensor.py
 ```
 
-`--check` validates references, coordinates, scores, paths, and the source digest. It runs no product tests and does not judge human assessments. After source changes, review affected implementations, limitations, and evidence before using `--digest` to update `snapshot.source_sha256`. The digest covers registered source/test paths only, not the entire repository or a clean Git state.
+`--check` validates references, coordinates, score caps, paths, typed relation fields, planning prerequisites and the source digest. It runs no product tests and does not judge human assessments or establish acceptance. After source changes, review affected implementations, limitations and evidence before using `--digest` to update `snapshot.source_sha256`. The digest covers only registered implementation `paths` and `tests`; it does not cover this guide, tensor scores, evidence metadata, the whole repository or Git cleanliness, and is not an acceptance receipt. A document counts only if explicitly registered as an implementation/test path, not merely cited as evidence.
 
 Retain stable feature IDs and historical failures. Reuse an existing ID when appropriate, or append a new one when necessary. The graph records logical routes; execution history belongs in the [archive](history/2026-10/pre-reorganization/functional-network.md), and deliveries in [release records](releases/README.md), rather than appending batch logs here.

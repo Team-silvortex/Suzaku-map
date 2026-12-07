@@ -1,85 +1,66 @@
 flowchart TB
-    APP["Target application / physical keyboard"]
-    INPUT["IBus host: events, privacy gate, continuous draft"]
-    CORE["Host engine: EN/ZH/JA plugins, word and phrase candidates, ranking"]
-    PREF["F66 Memory preferences: bounded fingerprint frequency and decay"]
-    PREFIO["F69 Linux host: background preference storage and clear confirmation"]
-    PREFFILE["Local preference file: fingerprints, counts, key; sensitive data"]
-    CAND["IBus preedit and candidate bar"]
-    IPC["Per-user Unix channel: snapshots, actions, acknowledgments"]
-    PANEL["Floating panel / on-screen keyboard / floating ball"]
-    LOCAL["Standalone panel editing: separate engine and candidates"]
-    TOOLS["Translation / limited handwriting / simulated speech"]
-    MODEL["Optional HTTP provider: local or explicitly authorized cloud"]
-    TRAY["Tray / lifecycle controller"]
-    SERVICE["Registered user service"]
-    IMESET["Input language and model settings"]
-    UISET["Appearance, interaction, and interface language settings"]
-    DATA["Configuration backup / restore preview"]
-    PACKAGE["Linux package: program files only"]
-    PACKSDK["25 optional language/topic packs and data-only SDK"]
-    PACKSTORE["Pack CLI: validation, enable/disable, atomic registry"]
-    PACKSNAP["Frozen startup lexicon: built-ins and bounded extensions; bad packs isolated"]
-    LONG["F64 Local EN/ZH long-draft completion: exact literal prefix"]
-    BUDGET["F65 Actual candidate list: per-item and whole-frame byte budgets"]
-    LEASE["F29 Rendered revision lease; expiry restores system candidates"]
-    PAGING["F60 Custom six-slot paging and full candidate actions"]
-    PLACE["F61 Caret placement / F62 bottom overlay layout"]
-    AUTO["F63 Startup platform detection; explicit choice takes priority"]
+    subgraph INPUT["Input and presentation: separate draft owners"]
+        APP["Target application / physical keyboard"]
+        HOST["IBus host: focus, privacy, native draft"]
+        CORE["Host engine: EN/ZH/JA local candidates and ranking"]
+        CAND["Full candidates: budgets, indices, adoption and commit"]
+        PANEL["Panel mirror: revision actions and rendered display lease"]
+        LOCAL["Standalone panel: separate engine and draft"]
+        DATA["Frozen startup lexicons and bounded preferences"]
+    end
+    HTTP["Local or explicitly authorized cloud HTTP; separate task contracts"]
+    subgraph ASSISTANT["Assistant: independent conversation and authority"]
+        CONFIG["Assistant connection, policy and consent"]
+        STORE["Separate assistant.json and storage worker"]
+        CHAT["RAM conversation and bounded model worker"]
+        PROPOSAL["Prepared one-operation proposal; no authority"]
+        GRANT["Presented one-time native grant"]
+        NATIVE["Native owner: frame reads, edit queue and typed receipts"]
+    end
+    subgraph LESE["Explicit Linux Lese workflow"]
+        CLI["CLI: source, task inputs and explicit grants"]
+        CHECK["Selected worker discovery; compatibility only"]
+        WORKER["Trusted selected worker process: evaluate bounded script"]
+        ISOLATED["Isolated draft owner and shared operation admission"]
+    end
+    subgraph PREVIEW["Silvortex preview: no application factory wiring or assistant permission"]
+        IDENTITY["Registered LAN identity/login helpers"]
+        GATE["Session gate and separate prediction/translation consent"]
+        WIRE["Task wire/HTTPS helpers and read-only commissioning"]
+    end
 
-    APP -->|Input events| INPUT
-    INPUT -->|Current draft| CORE
-    CORE -->|Confirmed retained choices| PREF
-    PREF -->|Reweight existing candidates; disabled in private fields| CORE
-    PREF -->|Bounded snapshot; background save| PREFIO
-    PREFIO -->|Startup restore / memory clear| PREF
-    PREFIO -->|Asynchronous atomic save / file clear| PREFFILE
-    PREFFILE -->|Bounded read; memory fallback on error| PREFIO
-    INPUT -->|Startup, exit, and status confirmation| PREFIO
-    TRAY -->|Request clear; confirm after completion ACK| PREFIO
-    CORE -->|Candidates and selection| CAND
-    CORE -->|Beyond the short-draft window| LONG
-    LONG -->|Generate safe tail and restore prefix| CORE
-    CORE -->|After local/model preference ranking| BUDGET
-    BUDGET -->|Actual list matches full payloads| IPC
-    CAND -->|Adopt and continue writing| INPUT
-    CAND -->|Enter or primary-button commit request| INPUT
-    INPUT -->|Explicit full-payload commit| APP
-    INPUT -->|Current public snapshot| IPC
-    IPC -->|Mirror| PANEL
-    PANEL -->|Actually rendered revision| LEASE
-    LEASE -->|Coordinate display only; no draft change| CAND
-    PANEL -->|Current page and busy state| PAGING
-    PAGING -->|Page slot to revision-bound actual index| IPC
-    IPC -->|Public caret rectangle; no surrounding text| PLACE
-    AUTO -->|Default follow-caret or bottom suggestion| PLACE
-    UISET -->|Manual layout override| PLACE
-    PLACE -->|Window geometry, not input state| PANEL
-    PANEL -->|Revision-bound action or standalone text send| IPC
-    IPC -->|Validate, execute, acknowledge| INPUT
+    APP -->|Events and input purpose| HOST
+    HOST -->|Public current draft| CORE
+    DATA -->|Process-local snapshot and preference policy| CORE
+    DATA -->|Independent process snapshot| LOCAL
+    CORE -->|Synchronous local results| CAND
+    CORE -->|Optional PredictionProvider request| HTTP
+    HTTP -->|Validated replacement; current request and revision| CORE
+    CAND -->|Adopt and continue editing| HOST
+    CAND -->|Explicit full-payload commit request| HOST
+    HOST -->|Commit text; application save is separate| APP
+    HOST -->|Public snapshots through per-user IPC| PANEL
+    PANEL -->|Revision-bound actions; display-only lease| HOST
     PANEL -->|Enter standalone editing| LOCAL
-    LOCAL -->|Send candidate after target confirmation| IPC
-    PANEL -->|Explicit tool use| TOOLS
-    TOOLS -->|Return to draft without automatic commit| PANEL
-    CORE -.->|PredictionProvider: enabled prediction| MODEL
-    LOCAL -.->|PredictionProvider: enabled prediction| MODEL
-    TOOLS -.->|TranslationProvider: explicit translation| MODEL
-    PANEL -->|Startup and exit events| TRAY
-    TRAY -->|Ready startup / safe stop| SERVICE
-    SERVICE -->|Run host| INPUT
-    TRAY -->|Repair only empty input source after same-bus host replacement| INPUT
-    TRAY -->|Language or prediction settings| IMESET
-    INPUT -->|Ctrl+Shift+Space EN/ZH switch| IMESET
-    IMESET -->|Load / apply after asynchronous save| CORE
-    IMESET -->|Model configuration| MODEL
-    IMESET -->|Standalone editing configuration| LOCAL
-    UISET -->|Layout, theme, font, localization| PANEL
-    DATA -->|Backup / explicit restore| IMESET
-    DATA -->|Backup / explicit restore| UISET
-    PACKAGE -->|Supply host files without registration or startup| INPUT
-    PACKAGE -->|Supply launcher| PANEL
-    PACKAGE -->|Include SDK/examples; no personal pack installation| PACKSDK
-    PACKSDK -->|Explicit user installation| PACKSTORE
-    PACKSTORE -->|Read at next startup; no hot reload| PACKSNAP
-    PACKSNAP -->|Host process snapshot| CORE
-    PACKSNAP -->|Separate panel process snapshot| LOCAL
+    LOCAL -->|Optional prediction; separate worker| HTTP
+    HTTP -->|Validated result for the standalone revision| LOCAL
+    LOCAL -->|Explicit send with target confirmation| HOST
+    CONFIG -->|Independent enablement and recipient consent| CHAT
+    CONFIG -->|Explicit save| STORE
+    STORE -->|Load or durability receipt| CONFIG
+    CHAT -->|Assistant task; explicit messages only| HTTP
+    HTTP -->|Validated reply and untrusted proposal| CHAT
+    CHAT -->|Local command or model proposal| PROPOSAL
+    PROPOSAL -->|Preview literal operation| GRANT
+    PANEL -->|Displayed host, context, revision and fresh gesture| GRANT
+    GRANT -->|One capability once| NATIVE
+    NATIVE -->|Typed non-Commit J edit| HOST
+    HOST -->|Authoritative receipt on the same connection| NATIVE
+    NATIVE -->|Drain completion and reconcile candidate busy state| PANEL
+    CLI -->|worker-check only; no script or grants| CHECK
+    CLI -->|run with explicit worker and deadline| WORKER
+    WORKER -->|Catalog requests checked against grants and revision| ISOLATED
+    ISOLATED -->|Scalar operation result| WORKER
+    WORKER -->|Final report, EOF and actual exit success| CLI
+    IDENTITY -.->|Preview boundary; login grants no task consent| GATE
+    GATE -.->|Preview task wrappers; production binding pending| WIRE

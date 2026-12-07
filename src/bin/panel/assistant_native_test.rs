@@ -491,6 +491,426 @@ fn initial_settings_load_preserves_conversation_ime(
     assert_main(app, before);
 }
 
+fn clicking_the_active_composer_preserves_ime_until_commit(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    for rejected in [false, true] {
+        app.open_assistant(events);
+        wait_settings(app, before);
+        let window = focus_composer(app, events);
+        app.window_event(
+            events,
+            window,
+            WindowEvent::Ime(Ime::Commit("Keep this chat draft ".into())),
+        );
+        let preedit = if rejected {
+            "x".repeat(513)
+        } else {
+            "拼".into()
+        };
+        app.window_event(
+            events,
+            window,
+            WindowEvent::Ime(Ime::Preedit(preedit, Some((3, 3)))),
+        );
+        let status = app.panel.as_ref().unwrap().assistant_control.status;
+        let state = app.assistant.as_mut().unwrap();
+        assert!(state.assistant_view.as_ref().unwrap().is_composing());
+        present(state, PhysicalSize::new(640, 520));
+        let rect = state
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .test_action_rect(AssistantUiAction::FocusComposer)
+            .unwrap();
+        // This is a click on the current editor, with no synthetic focus
+        // transition and no IME Commit/Disabled event between press/release.
+        click(
+            app,
+            events,
+            window,
+            [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0],
+        );
+        let composing_after_click = app
+            .assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .is_composing();
+        let enter = PhysicalKey::Code(KeyCode::Enter);
+        app.assistant.as_mut().unwrap().handle_assistant_key(
+            enter,
+            ElementState::Pressed,
+            false,
+            None,
+        );
+        // Inspect and discard any unexpected request before owner dispatch;
+        // the regression must never construct a provider or send chat text.
+        let request = app.assistant.as_mut().unwrap().assistant_request.take();
+        assert!(
+            request.is_none(),
+            "clicking the active composer must not turn an IME-owned Enter into Send; rejected={rejected}"
+        );
+        assert!(composing_after_click, "rejected={rejected}");
+        assert_eq!(composer(app), "Keep this chat draft ");
+        assert!(app.assistant_model.is_none());
+        assert_eq!(app.panel.as_ref().unwrap().assistant_control.status, status);
+        assert!(
+            app.panel
+                .as_ref()
+                .unwrap()
+                .assistant_control
+                .plan_label()
+                .is_none()
+        );
+        assert!(
+            app.assistant
+                .as_ref()
+                .unwrap()
+                .assistant_view
+                .as_ref()
+                .unwrap()
+                .test_last_message()
+                .is_none()
+        );
+        assert_main(app, before);
+
+        app.window_event(events, window, WindowEvent::Ime(Ime::Commit("拼音".into())));
+        app.assistant.as_mut().unwrap().handle_assistant_key(
+            enter,
+            ElementState::Pressed,
+            true,
+            None,
+        );
+        app.assistant.as_mut().unwrap().handle_assistant_key(
+            enter,
+            ElementState::Released,
+            false,
+            None,
+        );
+        assert!(app.assistant.as_ref().unwrap().assistant_request.is_none());
+        assert_eq!(composer(app), "Keep this chat draft 拼音");
+        assert!(app.assistant_model.is_none());
+        assert_main(app, before);
+        app.close_assistant();
+    }
+}
+
+fn explicit_settings_actions_replace_unapplied_model_fields(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    use super::assistant_view::ModelField;
+    use suzaku_map::assistant::AssistantConfig;
+    use suzaku_map::model::{ModelConnection, ModelProviderConfig};
+
+    let ime_path = std::path::PathBuf::from(std::env::var_os("SUZAKU_IME_CONFIG").unwrap());
+    let parent = ime_path.parent().unwrap();
+    let assistant_path = parent.join("assistant.json");
+    let lock_path = parent.join(".suzaku-assistant-write.lock");
+    for path in [&ime_path, &assistant_path, &lock_path] {
+        assert_eq!(
+            std::fs::symlink_metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound,
+            "explicit-reset fixture must never replace an existing file"
+        );
+    }
+    let input = ModelProviderConfig {
+        model: "synthetic-input-model".into(),
+        ..Default::default()
+    };
+    let expected = ModelConnection::from(&input);
+    let original_input = app
+        .panel
+        .as_mut()
+        .unwrap()
+        .confirmed_model_config
+        .replace(input);
+    app.open_assistant(events);
+    wait_settings(app, before);
+    let window = focus_composer(app, events);
+    app.window_event(
+        events,
+        window,
+        WindowEvent::Ime(Ime::Commit("Keep this chat draft ".into())),
+    );
+    let activate = |app: &mut PanelApp, action: AssistantUiAction| {
+        let state = app.assistant.as_mut().unwrap();
+        present(state, PhysicalSize::new(640, 800));
+        let rect = state
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .test_action_rect(action)
+            .expect("explicit settings action must be presented");
+        click(
+            app,
+            events,
+            window,
+            [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0],
+        );
+    };
+    activate(app, AssistantUiAction::UseInputConnection);
+    wait_settings(app, before);
+    assert!(app.assistant_model_config.connection.as_ref() == Some(&expected));
+    activate(app, AssistantUiAction::ToggleModelSettings);
+    activate(app, AssistantUiAction::FocusModelField(ModelField::Model));
+    app.window_event(
+        events,
+        window,
+        WindowEvent::Ime(Ime::Commit("-unapplied".into())),
+    );
+    app.window_event(
+        events,
+        window,
+        WindowEvent::Ime(Ime::Preedit("拼".into(), Some((0, 3)))),
+    );
+    // Copying the same applied identity still replaces the unapplied form.
+    activate(app, AssistantUiAction::UseInputConnection);
+    wait_settings(app, before);
+    let view = app
+        .assistant
+        .as_ref()
+        .unwrap()
+        .assistant_view
+        .as_ref()
+        .unwrap();
+    assert!(!view.is_composing());
+    assert!(
+        view.model_connection_draft().unwrap() == expected,
+        "explicit identity copy must replace unapplied fields even when config is unchanged"
+    );
+    assert_eq!(composer(app), "Keep this chat draft ");
+    assert!(!app.assistant_model_config.enabled && !app.assistant_model_config.cloud_consent);
+    assert!(app.assistant_model.is_none());
+    assert_main(app, before);
+
+    // The same explicit copy must preserve composition owned by the chat.
+    activate(app, AssistantUiAction::ToggleModelSettings);
+    focus_composer(app, events);
+    app.window_event(
+        events,
+        window,
+        WindowEvent::Ime(Ime::Preedit("拼".into(), Some((0, 3)))),
+    );
+    activate(app, AssistantUiAction::UseInputConnection);
+    wait_settings(app, before);
+    assert!(
+        app.assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .is_composing()
+    );
+    assert_eq!(composer(app), "Keep this chat draft ");
+    app.window_event(events, window, WindowEvent::Ime(Ime::Commit("拼音".into())));
+    activate(app, AssistantUiAction::ToggleModelSettings);
+    activate(app, AssistantUiAction::ClearModelSettings);
+    activate(app, AssistantUiAction::ClearModelSettings);
+    wait_settings(app, before);
+    assert!(app.assistant_model_config == AssistantConfig::default());
+
+    for action in [
+        AssistantUiAction::ReloadModelSettings,
+        AssistantUiAction::ClearModelSettings,
+    ] {
+        activate(app, AssistantUiAction::FocusModelField(ModelField::Model));
+        app.window_event(
+            events,
+            window,
+            WindowEvent::Ime(Ime::Commit("never-applied-model".into())),
+        );
+        assert!(
+            app.assistant
+                .as_ref()
+                .unwrap()
+                .assistant_view
+                .as_ref()
+                .unwrap()
+                .model_connection_draft()
+                .is_ok()
+        );
+        activate(app, action);
+        if action == AssistantUiAction::ClearModelSettings {
+            activate(app, action);
+        }
+        wait_settings(app, before);
+        let view = app
+            .assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap();
+        assert!(!view.is_composing());
+        assert!(
+            view.model_connection_draft().is_err(),
+            "default reload/clear must restore the empty model field"
+        );
+        assert!(app.assistant_model_config == AssistantConfig::default());
+        assert_eq!(composer(app), "Keep this chat draft 拼音");
+        assert!(app.assistant_model.is_none());
+        assert_main(app, before);
+    }
+
+    app.panel.as_mut().unwrap().confirmed_model_config = original_input;
+    app.close_assistant();
+    app.assistant_settings = None;
+    for path in [&ime_path, &assistant_path] {
+        assert_eq!(
+            std::fs::symlink_metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
+    assert!(std::fs::symlink_metadata(&lock_path).unwrap().is_file());
+    std::fs::remove_file(lock_path).unwrap();
+    assert_main(app, before);
+}
+
+fn retired_worker_retries_preserve_conversation_and_status(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    use std::sync::{Mutex, mpsc};
+    use suzaku_map::assistant::{AssistantConfig, AssistantError, AssistantRuntime};
+    use suzaku_map::model::{ModelConnection, ModelProtocol, ModelScope};
+
+    for retirement in ["cancel", "reopen", "timeout"] {
+        let reopen = retirement == "reopen";
+        let timeout = retirement == "timeout";
+        app.open_assistant(events);
+        wait_settings(app, before);
+        let mut config = AssistantConfig {
+            enabled: true,
+            connection: Some(ModelConnection {
+                scope: ModelScope::Local,
+                protocol: ModelProtocol::Ollama,
+                endpoint: "http://127.0.0.1:11434".into(),
+                model: "synthetic-retired-worker-model".into(),
+                api_key_env: None,
+            }),
+            ..Default::default()
+        };
+        if timeout {
+            config.policy.timeout_ms = 100;
+        }
+        let (started, entered) = mpsc::sync_channel(1);
+        let (release, blocked) = mpsc::sync_channel(1);
+        let blocked = Mutex::new(blocked);
+        // Block only an injected factory. No provider, socket or model service
+        // is constructed, and cancellation cannot free its physical worker.
+        app.assistant_model = Some(
+            AssistantRuntime::new(
+                config.clone(),
+                Arc::new(move |_| {
+                    started
+                        .send(())
+                        .map_err(|_| AssistantError::ProviderUnavailable)?;
+                    blocked
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5))
+                        .map_err(|_| AssistantError::ProviderUnavailable)?;
+                    Err(AssistantError::ProviderUnavailable)
+                }),
+            )
+            .unwrap(),
+        );
+        app.assistant_model_config = config;
+        app.assistant.as_mut().unwrap().assistant_request =
+            Some(AssistantRequest::Prepare("Original request".into()));
+        app.handle_assistant_request();
+        entered.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(app.assistant_model.as_ref().unwrap().is_pending());
+
+        if timeout {
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while app.assistant_model.as_ref().unwrap().is_pending() {
+                app.poll_assistant();
+                assert_main(app, before);
+                assert!(Instant::now() < deadline, "model timeout was not reported");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        } else if reopen {
+            app.close_assistant();
+            app.open_assistant(events);
+        } else {
+            app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::Cancel);
+            app.handle_assistant_request();
+        }
+        let status = app.panel.as_ref().unwrap().assistant_control.status;
+        assert_eq!(
+            status,
+            Some(if timeout {
+                "Assistant request timed out; execution or billing is unknown"
+            } else if reopen {
+                "Proposal cancelled"
+            } else {
+                "Assistant request cancelled; execution or billing is unknown"
+            })
+        );
+        assert!(!app.assistant_model.as_ref().unwrap().is_pending());
+        assert!(app.assistant_model.as_ref().unwrap().is_busy());
+        let window = focus_composer(app, events);
+        app.window_event(
+            events,
+            window,
+            WindowEvent::Ime(Ime::Commit("Retry after cancellation".into())),
+        );
+        let enter = PhysicalKey::Code(KeyCode::Enter);
+        app.assistant.as_mut().unwrap().handle_assistant_key(
+            enter,
+            ElementState::Pressed,
+            false,
+            None,
+        );
+        app.handle_assistant_request();
+        app.assistant.as_mut().unwrap().handle_assistant_key(
+            enter,
+            ElementState::Released,
+            false,
+            None,
+        );
+        let retry_status = app.panel.as_ref().unwrap().assistant_control.status;
+        let retry_composer = composer(app).to_owned();
+        // Release the synthetic blocker before checking the regression so its
+        // expected red result never depends on a background cleanup timeout.
+        release.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while app.assistant_model.as_ref().unwrap().is_busy() {
+            app.poll_assistant();
+            assert_main(app, before);
+            assert!(Instant::now() < deadline, "retired factory did not drain");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(
+            retry_status, status,
+            "a disabled Send shortcut must not replace the retirement status"
+        );
+        assert_eq!(retry_composer, "Retry after cancellation");
+        assert_eq!(app.panel.as_ref().unwrap().assistant_control.status, status);
+        assert_eq!(composer(app), "Retry after cancellation");
+        assert!(app.assistant_model.as_ref().unwrap().history().is_empty());
+        assert!(matches!(entered.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        assert_eq!(
+            app.panel.as_ref().unwrap().assistant_control.plan_label(),
+            None
+        );
+        assert_main(app, before);
+        app.close_assistant();
+        app.assistant_model = None;
+        app.assistant_model_config = AssistantConfig::default();
+    }
+}
+
 fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before: &MainEditing) {
     use super::assistant_view::ModelField;
     use std::io::{Read, Write};
@@ -853,6 +1273,9 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
         // Never call PanelApp::resumed: it owns tray/service/subscription setup.
         settings_resolution_recovers_only_after_explicit_reload(&mut app, events, &before);
         initial_settings_load_preserves_conversation_ime(&mut app, events, &before);
+        clicking_the_active_composer_preserves_ime_until_commit(&mut app, events, &before);
+        explicit_settings_actions_replace_unapplied_model_fields(&mut app, events, &before);
+        retired_worker_retries_preserve_conversation_and_status(&mut app, events, &before);
         app.open_assistant(events);
         wait_settings(&mut app, &before);
         assert_main(&app, &before);

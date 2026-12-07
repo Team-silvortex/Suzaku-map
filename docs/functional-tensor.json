@@ -1,11 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "snapshot": {
     "date": "2026-12-07",
-    "head": "d51ac13d30e2703ac7b969ee7f0946d203f13215",
+    "head": "90b15fd6f98d9b47d9669931c8c98601da2acf60",
     "dirty": true,
-    "source_sha256": "7932ac99fb313533358b06bb6bbc45e39529a7d54ab4cdc53e20465fb6896e97",
-    "note": "2026-12-07 source-only 0.11.1/build 60 preparation based on d51ac13; see docs/history/2026-12/release-0.11.1.md. Commit and push only: no tag, Release, package or restored automation. Published downloads remain 0.11.0. The tested upstream source is a7be15b66108fbfe9a6a914cec03f6fb213ae173; its commit title says 0.3.1 while registered baseline and worker package remain 0.3.0. Add explicit bounded worker-check discovery without automatic execution or provenance claims, retain older explicitly selected worker-v4 runs, and count LF inside wire frame limits. A shared assistant preparation layer now supplies provider discovery and panel plans, rejects unsupported static shapes or indices before accepted model history, and preserves raw scalar validation and owner-held authority. Native assistant queue occupancy now reconciles candidate availability independently of frame admission, preserving other busy barriers, active handwriting and stale-press rejection. Separate private UI regressions cover synthetic completion orders and unchanged deadlines; see docs/history/2026-12/assistant-candidate-busy.md for exact scope. Unresolved assistant storage now retries only on Load, keeping a successfully resolved store pinned with its byte-conflict baseline; docs/history/2026-12/assistant-storage-recovery.md records the private resolver/GUI failure and recovery checks. Assistant configuration synchronization now preserves conversation-owned IME composition while retaining cleanup for replaced or locked model fields; docs/history/2026-12/assistant-composition-ownership.md records the initial-Load race and Enter hold regression. All prior evidence and maturity scores are retained; Lese remains 28/25/25, assistant_model=true and native_cli_scripts=false. Dependency versions, vocabulary, packs, SDK and personal configuration are unchanged. These checks do not establish new remote CI, package, real-model, personal IBus or non-Linux runtime acceptance."
+    "source_sha256": "e1e13918c77f8f53e7d652a3835e60dd981530f8a66ed9d2411ddc9c2160aed2",
+    "note": "2026-12-07 source-only 0.11.2/build 61 preparation based on 0.11.1 commit 90b15fd6f98d9b47d9669931c8c98601da2acf60. This is a pre-commit working-tree snapshot, not the future commit identity or a claim of current Git dirtiness. The schema-v2 recalibration adds 17 scoped relations, four function IDs and six separately scored implementation slices; the original 71 functions, 51 implementations, 81 cells and 227 evidence records remain unchanged. Subsequent R06 corrections cover owner-visible deadline reporting, shared Send/Enter admission and same-composer IME ownership. R07 distinguishes explicit form replacement from idempotent synchronization. Each correction retains its own scoped failure and verification record; changed endpoint revisions remain null in this preparation snapshot, while unchanged endpoints retain their baseline. The registered implementation/test union remains 631 files; its digest includes runtime, validator/test and Cargo version edits, not whole-repository bytes or artifact identity. New cell vectors remain [2,2,null,null]; relation states and D/I/R/A/X/F categories are not maturity levels or execution permissions. No new X/F acceptance is asserted. Representative published 0.11.0/build 59 remains bound to 33ad5a878e80c85e6244f2a548a0f021b8a0e595, with 0.10.6 as direct rollback. Upstream Lese remains a7be15b66108fbfe9a6a914cec03f6fb213ae173 with package/baseline 0.3.0; discovery establishes neither provenance nor authority. Platform revision is a handoff declaration, not current verification; identity/gateway remain previews without production GUI/IBus provider wiring. Version preparation changes no vocabulary, packs, SDK, dependency versions, personal settings/services or automation. Local checks and future exact-commit remote CI are separate; no package is authorized for 0.11.2."
   },
   "architectures": [
     {
@@ -1586,6 +1586,124 @@
         "src/bin/panel/native_sync.rs",
         "src/bin/suzaku_tool/assistant.rs"
       ]
+    },
+    {
+      "id": "leselang_native",
+      "a": "A05",
+      "title": "Native Lese ownership and receipts",
+      "scope": "Linux panel-to-IBus native adapter, separately indexed from the historical isolated-worker score. Presented single-use grants, exact target/revision admission, bounded owned edits and same-connection receipts; no native CLI scripts, desktop control or automatic commits.",
+      "paths": [
+        "src/leselang/authority.rs",
+        "src/leselang/native.rs",
+        "src/leselang/native_session.rs",
+        "src/bin/panel/assistant.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/native_sync.rs",
+        "src/platform/linux_ime_sync/owned_edit.rs",
+        "src/linux/ibus_companion.inc.c"
+      ],
+      "tests": [
+        "src/leselang/native_session_tests.rs",
+        "src/bin/panel/assistant_native_test.rs",
+        "src/bin/panel/assistant_completion_native_test.rs",
+        "src/platform/linux_ime_sync/owned_edit.rs",
+        "scripts/test-leselang-native.py"
+      ]
+    },
+    {
+      "id": "platform_identity_preview",
+      "a": "A09",
+      "title": "Platform identity and login preview",
+      "scope": "Explicit LAN registration and OIDC authorization-code/PKCE verification library with a fixed loopback callback and caller-supplied browser launcher. This preview has no production browser/GUI/IBus session owner and does not establish account or task authorization.",
+      "paths": [
+        "src/shared_services/platform.rs",
+        "src/shared_services/platform/discovery.rs",
+        "src/shared_services/platform/identity.rs",
+        "src/shared_services/platform/login.rs",
+        "src/shared_services/platform/callback.rs",
+        "src/shared_services/platform/https.rs",
+        "src/bin/suzaku_tool/platform.rs"
+      ],
+      "tests": [
+        "src/shared_services/platform.rs",
+        "src/shared_services/platform/identity.rs",
+        "src/shared_services/platform/login.rs",
+        "src/shared_services/platform/callback.rs",
+        "src/shared_services/platform/https.rs",
+        "src/bin/suzaku_tool/platform.rs"
+      ]
+    },
+    {
+      "id": "shared_gate",
+      "a": "A04",
+      "title": "Platform task consent and gateway preview",
+      "scope": "In-process verified-session handle, independent candidate/translation consent leases and structured task protocol helpers. Not selected by production provider factories; no assistant entitlement, credential distribution, account refresh or real model acceptance.",
+      "paths": [
+        "src/shared_services.rs",
+        "src/shared_services/platform.rs",
+        "src/shared_services/platform/wire.rs",
+        "src/shared_services/platform/https.rs"
+      ],
+      "tests": [
+        "tests/shared_cloud_access.rs",
+        "src/shared_services/platform/wire.rs",
+        "src/shared_services/platform/https.rs"
+      ]
+    },
+    {
+      "id": "leselang_discovery",
+      "a": "A06",
+      "title": "Explicit worker compatibility discovery",
+      "scope": "Bounded worker-check of an explicitly selected trusted executable. Compatibility inspection requires exactly one accepted record, pipe EOF and successful exit; it neither executes a task nor proves provenance, grants authority or attaches a native target.",
+      "paths": [
+        "src/leselang/discovery.rs",
+        "src/leselang/transport.rs",
+        "src/bin/suzaku_tool/leselang.rs"
+      ],
+      "tests": [
+        "src/leselang/discovery.rs",
+        "src/leselang/transport.rs",
+        "src/bin/suzaku_tool/leselang.rs",
+        "scripts/test-leselang-integration.py"
+      ]
+    },
+    {
+      "id": "assistant_transport",
+      "a": "A04",
+      "title": "Independent assistant model transport and session",
+      "scope": "Model-neutral typed assistant request/reply contract with its own recipient consent, RAM conversation, bounded background worker, request retirement and non-streaming HTTP adapter. Copying a model connection does not copy prediction consent, context or budgets.",
+      "paths": [
+        "src/assistant.rs",
+        "src/assistant/config.rs",
+        "src/assistant/worker.rs",
+        "src/model/assistant.rs",
+        "src/model/connection.rs",
+        "src/bin/panel/assistant_window.rs"
+      ],
+      "tests": [
+        "src/assistant/tests.rs",
+        "src/assistant/config.rs",
+        "src/assistant/worker.rs",
+        "src/model/assistant.rs",
+        "src/model/connection.rs",
+        "src/bin/panel/assistant_test.rs"
+      ]
+    },
+    {
+      "id": "assistant_storage",
+      "a": "A08",
+      "title": "Independent assistant settings persistence",
+      "scope": "Private assistant configuration only: observed-byte conflict protection, independent single-flight load/save/confirmed-clear acknowledgements and bounded normal-exit drain. Load alone retries unresolved paths; resolved stores stay pinned. No conversation/grant persistence or inclusion in IME/panel backup.",
+      "paths": [
+        "src/assistant/storage.rs",
+        "src/bin/panel/assistant_settings.rs",
+        "src/bin/panel/assistant_window.rs"
+      ],
+      "tests": [
+        "src/assistant/storage.rs",
+        "src/bin/panel/assistant_settings.rs",
+        "src/bin/panel/assistant_native_test.rs"
+      ]
     }
   ],
   "functions": [
@@ -1980,6 +2098,33 @@
       "id": "F71",
       "title": "Model-neutral assistant conversation and proposal tasks",
       "parents": []
+    },
+    {
+      "id": "F72",
+      "title": "Native Lese ownership and receipt-bound operations",
+      "parents": []
+    },
+    {
+      "id": "F73",
+      "title": "Platform identity and fixed-callback login preview",
+      "parents": [
+        "F22"
+      ]
+    },
+    {
+      "id": "F74",
+      "title": "Independent platform task gates and gateway preview",
+      "parents": [
+        "F22",
+        "F34"
+      ]
+    },
+    {
+      "id": "F75",
+      "title": "Explicit Lese worker compatibility discovery",
+      "parents": [
+        "F70"
+      ]
     }
   ],
   "evidence": [
@@ -5150,6 +5295,303 @@
       ],
       "scope": "2026-12-07 Linux private filesystem, bounded settings worker and synthetic GPU-window persistence checks; not personal installation, real-model, non-Linux or power-loss acceptance.",
       "note": "Separate strict private configuration stores identity, policy and independent consent only. Save/reload/confirmed-clear acknowledge I/O and reject observed-byte conflicts. Conversations and grants remain RAM-only; existing backups exclude this file. The dated record preserves compile, fixture-permission and reopened-window-focus failures with their repairs. All 226 previous evidence records and all maturity scores remain unchanged."
+    },
+    {
+      "id": "E-input-ownership-source",
+      "kind": "source",
+      "paths": [
+        "src/ime_host.rs",
+        "src/ime/core_engine.rs",
+        "src/ime/companion.rs",
+        "src/linux/ibus_engine_bridge.c",
+        "src/bin/panel/native_sync.rs"
+      ],
+      "scope": "Current input, draft, privacy and explicit-commit ownership boundaries; native host and standalone panel are separate state owners.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Native focus/purpose admission owns access to an external target; adopting a candidate is not committing it, and application delivery is not proof of application persistence."
+    },
+    {
+      "id": "E-local-candidates-source",
+      "kind": "source",
+      "paths": [
+        "src/ime/core_engine.rs",
+        "src/ime/candidate_mix.rs",
+        "src/languages/mod.rs",
+        "src/lexicon/packs/runtime.rs"
+      ],
+      "scope": "Local candidate production, language conversion and bounded candidate merge, independent of optional model availability.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Catalog entries and test source are not evidence of real-user completion quality; startup pack snapshots do not hot-reload."
+    },
+    {
+      "id": "E-prediction-boundary-source",
+      "kind": "source",
+      "paths": [
+        "src/prediction/mod.rs",
+        "src/prediction/policy.rs",
+        "src/model.rs",
+        "src/model/transport.rs",
+        "src/ime/candidate_mix.rs"
+      ],
+      "scope": "Optional prediction admission, asynchronous work, cancellation, bounded output and stale-result rejection.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Cancellation retires results but cannot retract text already sent or prove that remote execution or billing stopped. Assistant and platform-preview consent are separate."
+    },
+    {
+      "id": "E-native-presentation-source",
+      "kind": "source",
+      "paths": [
+        "src/bin/panel/native_presentation.rs",
+        "src/bin/panel/native_sync.rs",
+        "src/linux/ibus_presentation.inc.c"
+      ],
+      "scope": "Rendered native-candidate lease and system-candidate fallback are presentation ownership, not edit or commit authority.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. A frame, subscription or display lease is not an owned-edit receipt."
+    },
+    {
+      "id": "E-assistant-transport-source",
+      "kind": "source",
+      "paths": [
+        "src/assistant.rs",
+        "src/assistant/config.rs",
+        "src/assistant/worker.rs",
+        "src/model/assistant.rs",
+        "src/model/connection.rs",
+        "src/bin/panel/assistant_window.rs"
+      ],
+      "scope": "Independent assistant task/session and bounded model worker, including consent, shutdown and stale-result boundaries.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Shared connection identity is configuration reuse only. Model text and proposed operations remain untrusted; logical cancellation is distinct from physical worker drain."
+    },
+    {
+      "id": "E-assistant-storage-source",
+      "kind": "source",
+      "paths": [
+        "src/assistant/storage.rs",
+        "src/bin/panel/assistant_settings.rs",
+        "src/bin/panel/assistant_window.rs",
+        "src/data/backup.rs"
+      ],
+      "scope": "Assistant configuration load/save/clear owns a separate store and conflict baseline; conversations and grants remain in memory.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Only Load retries an unresolved path. A resolved path stays pinned; exit waiting is bounded. Existing IME/panel backups do not include assistant configuration."
+    },
+    {
+      "id": "E-assistant-preparation-source",
+      "kind": "source",
+      "paths": [
+        "src/assistant/operations.rs",
+        "src/bin/panel/assistant_plan.rs",
+        "src/bin/panel/assistant.rs"
+      ],
+      "scope": "Immutable static proposal preparation shared by model discovery and panel plans; preparation is not authorization or execution.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Unsupported shapes and impossible static indices are rejected before accepted assistant history. Native target, grant and current revision remain owner checks at dispatch."
+    },
+    {
+      "id": "E-leselang-native-source",
+      "kind": "source",
+      "paths": [
+        "src/leselang/authority.rs",
+        "src/leselang/native.rs",
+        "src/leselang/native_session.rs",
+        "src/platform/linux_ime_sync/owned_edit.rs",
+        "src/linux/ibus_companion.inc.c",
+        "src/bin/panel/assistant_completion_native_test.rs"
+      ],
+      "scope": "Native owner-held authority, original-deadline asynchronous edits, same-connection J receipts and queue completion.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. The adapter cannot commit externally through these edit operations. Cancellation can leave an uncertain outcome; drain precedes rebinding. Candidate-busy completion is independent of admitting a newer host frame."
+    },
+    {
+      "id": "E-leselang-isolated-source",
+      "kind": "source",
+      "paths": [
+        "src/leselang.rs",
+        "src/leselang/authority.rs",
+        "src/leselang/registry.rs",
+        "src/leselang/transport.rs",
+        "src/bin/suzaku_tool/leselang.rs"
+      ],
+      "scope": "Explicit trusted scalar worker and isolated draft with owner-held grants, bounded transport and terminal-report/EOF/exit checks.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. An executable is trusted native code, not an operating-system sandbox. Task inputs, source and capabilities are separate. Isolated scripts do not attach a desktop input target."
+    },
+    {
+      "id": "E-leselang-discovery-source",
+      "kind": "source",
+      "paths": [
+        "src/leselang/discovery.rs",
+        "src/leselang/transport.rs",
+        "src/bin/suzaku_tool/leselang.rs"
+      ],
+      "scope": "Explicit worker compatibility discovery without task source, input text, grants or automatic execution fallback.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Worker self-description proves neither origin nor execution authority. The recorded upstream source is a7be15b66108fbfe9a6a914cec03f6fb213ae173; its package/baseline remains 0.3.0 despite the commit title."
+    },
+    {
+      "id": "E-platform-identity-preview-source",
+      "kind": "source",
+      "paths": [
+        "src/shared_services/platform.rs",
+        "src/shared_services/platform/identity.rs",
+        "src/shared_services/platform/login.rs",
+        "src/shared_services/platform/callback.rs",
+        "src/shared_services/platform/discovery.rs",
+        "docs/development/silvortex-lan-handoff.md"
+      ],
+      "scope": "Registered LAN client binding and fixed-callback OIDC library preview, not a production logged-in desktop session.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. The handoff declares platform source 790db4f01452ea9aed6d9e33fbf1911c36bf72a0 and a registration receipt; this is not a fresh runtime verification. System DNS/CA/browser setup, test account and production BrowserLauncher/session ownership remain unaccepted."
+    },
+    {
+      "id": "E-platform-gateway-preview-source",
+      "kind": "source",
+      "paths": [
+        "src/shared_services.rs",
+        "src/shared_services/platform.rs",
+        "src/shared_services/platform/wire.rs",
+        "src/shared_services/platform/https.rs",
+        "tests/shared_cloud_access.rs",
+        "docs/development/silvortex-service-interface.md"
+      ],
+      "scope": "Independent candidate/translation gate and structured task wire preview; no selected production provider factory or assistant task permission.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. A verified-session handle is not authentication by itself. Gate leases recheck session/consent on dispatch and return; the eventual GUI owner must also fence presentation by its own request generation."
+    },
+    {
+      "id": "E-preference-store-source",
+      "kind": "source",
+      "paths": [
+        "src/preferences.rs",
+        "src/preferences/persistence.rs",
+        "src/preferences/store.rs",
+        "src/preferences/worker.rs",
+        "src/ime/preferences.rs",
+        "src/data/backup.rs"
+      ],
+      "scope": "Local preference learning and separately acknowledged persistent storage, privacy revocation and clear boundaries.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Preference fingerprints and keys remain sensitive local data. A clear request is not a confirmed disk deletion; these files are not automatically included in settings backup or cloud synchronization."
+    },
+    {
+      "id": "E-offline-pack-snapshot-source",
+      "kind": "source",
+      "paths": [
+        "src/lexicon/packs.rs",
+        "src/lexicon/packs/format.rs",
+        "src/lexicon/packs/catalog.rs",
+        "src/lexicon/packs/store.rs",
+        "src/lexicon/packs/runtime.rs",
+        "src/bin/suzaku_tool/pack.rs"
+      ],
+      "scope": "Pure-data package validation, registry transaction and per-process startup-frozen runtime catalog.",
+      "note": "Source inspected at Suzaku 90b15fd6f98d9b47d9669931c8c98601da2acf60. This calibration enumerates contracts and test entry points; it does not rerun runtime acceptance or inherit acceptance from another implementation. Explicit package installation does not update a running engine snapshot. Package metadata does not establish trust in a third-party publisher."
+    },
+    {
+      "id": "E-delivery-gates-source",
+      "kind": "source",
+      "paths": [
+        ".github/workflows/ci.yml",
+        "scripts/test-linux-ci.sh",
+        "scripts/test-linux-apps.sh",
+        "scripts/package-linux.sh",
+        "docs/linux-packaging-data.md",
+        "docs/releases/0.11.0.md",
+        "docs/releases/0.11.1.md"
+      ],
+      "scope": "Historical delivery implementation at 33ad5a878e80c85e6244f2a548a0f021b8a0e595, separately from current source-only 0.11.1.",
+      "note": "This calibration read .github/workflows/ci.yml and scripts/package-linux.sh directly with git show at 33ad5a878e80c85e6244f2a548a0f021b8a0e595: all-gate aggregation, exact accepted-revision binding, manifest identity and checksums. Reconstruct those source bytes at that revision; repository paths alone point to the current checkout. The remaining document paths locate publication and source-only context, not historical source bytes. Workflow code is not a completed run: the separately bound A receipt owns actual CI/package/publication results. No CI, build, download or publication is performed by this calibration."
+    },
+    {
+      "id": "E-assistant-preparation-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-operation-preparation.md"
+      ],
+      "scope": "Historical focused checks for shared static assistant operation preparation.",
+      "note": "The dated record owns failed cases and subsequent selected checks. Model replies and CLI/local commands are not execution authority; no new real-model, installed-package or personal IBus acceptance is imported here."
+    },
+    {
+      "id": "E-assistant-busy-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-candidate-busy.md"
+      ],
+      "scope": "Historical private synthetic completion-order and candidate-busy regression.",
+      "note": "Completion reconciliation, unrelated queue barriers, active strokes and stale presented gestures were scoped separately. These observations are not a fresh personal-desktop or physical-input run."
+    },
+    {
+      "id": "E-assistant-storage-recovery-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-storage-recovery.md"
+      ],
+      "scope": "Historical unresolved-path Load retry and pinned-store recovery checks.",
+      "note": "The dated record preserves resolver/GUI failure and recovery evidence; it does not qualify power loss, non-Linux permissions or arbitrary external file replacement."
+    },
+    {
+      "id": "E-assistant-composition-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-composition-ownership.md"
+      ],
+      "scope": "Historical private GUI composition-ownership, initial-Load race and Enter-hold regression.",
+      "note": "Conversation-owned IME composition remains distinct from replaced or locked model fields. Synthetic GUI checks are not native Wayland or physical keyboard acceptance."
+    },
+    {
+      "id": "E-leselang-refresh-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/leselang-upstream-refresh.md",
+        "docs/history/2026-12/leselang-consumer-feedback-2026-12-07.md"
+      ],
+      "scope": "Historical pinned upstream compatibility refresh and consumer feedback, with explicit worker discovery and failure boundaries.",
+      "note": "The tested upstream source is a7be15b66108fbfe9a6a914cec03f6fb213ae173. Package/baseline 0.3.0, worker-v4 and transport identities are distinguished from a commit title. Reported interoperability is scoped to recorded CLI tasks, not a current native application joint acceptance."
+    },
+    {
+      "id": "E-platform-lan-preview-2026-12-02",
+      "kind": "historical_run",
+      "paths": [
+        "docs/development/silvortex-lan-handoff.md"
+      ],
+      "scope": "Historical explicit-process CA/IP HTTPS probe, anonymous responses and synthetic protocol/login checks.",
+      "note": "Discovery/capabilities 200 and anonymous permissions 401 are distinct from real browser login or inference. Platform registration is a supplied receipt, not probe proof. Models remained disabled; system DNS/CA/browser setup and GUI/IBus session integration were not accepted."
+    },
+    {
+      "id": "E-release-0.11.0-published",
+      "kind": "historical_run",
+      "paths": [
+        "docs/releases/0.11.0.md",
+        "docs/history/2026-12/release-0.11.0.md"
+      ],
+      "scope": "Published Linux Alpha 0.11.0/build 59, source 33ad5a878e80c85e6244f2a548a0f021b8a0e595 only.",
+      "note": "The existing exact-source receipt records eight successful remote gates, accepted tar/deb inspection and four published asset readbacks for Release 471782210. This catalog addition does not rerun or refresh those checks, does not certify 0.11.1, and does not qualify a personal installation or real model."
+    },
+    {
+      "id": "E-release-0.11.1-source",
+      "kind": "historical_run",
+      "paths": [
+        "docs/releases/0.11.1.md",
+        "docs/history/2026-12/release-0.11.1.md"
+      ],
+      "scope": "Source-only 0.11.1/build 60 preparation associated with commit 90b15fd6f98d9b47d9669931c8c98601da2acf60; no published package.",
+      "note": "The dated record retains the restricted-socket failures before the independent permitted-socket selected-target run: 1424 passed, 0 failed, 32 ignored; separate private UI, headless and worker checks are not merged into a full-project claim. No current remote CI, package, real-model, personal IBus or non-Linux acceptance is established by this recalibration."
+    },
+    {
+      "id": "E-assistant-deadline-retry-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-deadline-and-retry.md"
+      ],
+      "scope": "Working-tree R06 timeout notification, single-worker drain and shared Send/Enter admission, based on 90b15fd6f98d9b47d9669931c8c98601da2acf60.",
+      "note": "Preserves genuine worker, view and private-window failures before correction. Read the dated record for scoped follow-up results; synthetic providers and production event-handler calls are not real-model, personal IBus, physical-keyboard, package or remote-CI acceptance. Scores remain unchanged."
+    },
+    {
+      "id": "E-assistant-form-reset-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-explicit-form-reset.md"
+      ],
+      "scope": "Working-tree R07 explicit copy/reload/clear form replacement, independent of idempotent background synchronization, based on 90b15fd6f98d9b47d9669931c8c98601da2acf60.",
+      "note": "Preserves the genuine same-identity native-window failure before correction. Read the dated record for scoped checks of model-field replacement, separate chat composition and unchanged consent/storage authority. Synthetic local checks are not personal IBus, real-model, package or remote-CI acceptance; scores remain unchanged."
+    },
+    {
+      "id": "E-assistant-composer-refocus-2026-12-07",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-composer-refocus.md"
+      ],
+      "scope": "Working-tree R06 conversation-owner same-field focus and IME Send inhibition, based on 90b15fd6f98d9b47d9669931c8c98601da2acf60.",
+      "note": "Genuine CPU and private native red runs lost composition ownership and generated an early Send intent; the native fixture discarded the request before dispatch. The dated record separates corrected panel and private-window checks from unchanged prior evidence. No physical-keyboard, personal IBus, real-model, package or remote-CI acceptance, and no score increase."
     }
   ],
   "cells": [
@@ -7026,6 +7468,1173 @@
         "E-assistant-persistence-2026-12-07"
       ],
       "limit": "Independent private assistant settings with background load/save/confirmed-clear, observed-byte conflict checks and bounded normal-exit completion; conversation and native grants remain RAM-only. Existing IME/panel backups exclude this file. Linux synthetic HTTP/GPU and filesystem checks do not qualify power loss, forced exit, Windows ACLs, real-model output, personal IBus or installed packages. No streaming, persistent conversation, automatic scripts/commits or Silvortex assistant permission/gateway. CLI scripts remain isolated."
+    },
+    {
+      "a": "A05",
+      "f": "F72",
+      "i": "leselang_native",
+      "m": [
+        2,
+        2,
+        null,
+        null
+      ],
+      "evidence": [
+        "E-leselang-native-source",
+        "E-assistant-busy-2026-12-07",
+        "E-release-0.11.1-source"
+      ],
+      "limit": "Separately scoped native grant, target/revision, original-deadline queue and same-connection receipt implementation. Recorded synthetic/private checks are not personal IBus, real-model, installation or non-Linux acceptance. This does not upgrade the historical isolated F70 cell, permit native CLI scripts or authorize external commits."
+    },
+    {
+      "a": "A09",
+      "f": "F73",
+      "i": "platform_identity_preview",
+      "m": [
+        2,
+        2,
+        null,
+        null
+      ],
+      "evidence": [
+        "E-platform-identity-preview-source",
+        "E-platform-lan-preview-2026-12-02"
+      ],
+      "limit": "Library preview and declared LAN registration only. Process-scoped CA/IP probes and synthetic claims/callback tests do not prove system DNS/CA, browser login, a production BrowserLauncher, GUI/IBus session ownership, test-account access or current server revocation."
+    },
+    {
+      "a": "A04",
+      "f": "F74",
+      "i": "shared_gate",
+      "m": [
+        2,
+        2,
+        null,
+        null
+      ],
+      "evidence": [
+        "E-platform-gateway-preview-source",
+        "E-platform-lan-preview-2026-12-02"
+      ],
+      "limit": "Independent task leases and structured protocol helpers only; not production provider-factory or GUI/IBus wiring. Models remained disabled in recorded handoff checks. Login does not enable tasks, candidate/translation permissions are separate, and no assistant endpoint/permission is accepted."
+    },
+    {
+      "a": "A06",
+      "f": "F75",
+      "i": "leselang_discovery",
+      "m": [
+        2,
+        2,
+        null,
+        null
+      ],
+      "evidence": [
+        "E-leselang-discovery-source",
+        "E-leselang-refresh-2026-12-07",
+        "E-release-0.11.1-source"
+      ],
+      "limit": "Explicit bounded inspection of a caller-selected trusted worker; compatibility is not provenance, authorization or execution. No automatic fallback, native target attachment, published-worker or personal-desktop acceptance is implied."
+    },
+    {
+      "a": "A04",
+      "f": "F71",
+      "i": "assistant_transport",
+      "m": [
+        2,
+        2,
+        null,
+        null
+      ],
+      "evidence": [
+        "E-assistant-transport-source",
+        "E-assistant-window-2026-12-07",
+        "E-release-0.11.1-source",
+        "E-assistant-deadline-retry-2026-12-07",
+        "E-assistant-composer-refocus-2026-12-07"
+      ],
+      "limit": "Independent typed task/session, RAM history, recipient consent and bounded background transport. Synthetic HTTP/private GUI and selected-target checks do not qualify real-model quality, latency, streaming, provider billing, a Silvortex assistant API or a new installed binary."
+    },
+    {
+      "a": "A08",
+      "f": "F71",
+      "i": "assistant_storage",
+      "m": [
+        2,
+        2,
+        null,
+        null
+      ],
+      "evidence": [
+        "E-assistant-storage-source",
+        "E-assistant-persistence-2026-12-07",
+        "E-assistant-storage-recovery-2026-12-07",
+        "E-assistant-composition-2026-12-07",
+        "E-assistant-form-reset-2026-12-07"
+      ],
+      "limit": "Private configuration storage with explicit completion and observed-byte conflicts; Load-only unresolved-path retry and pinned resolved stores. Conversation and grants are not persisted, existing backups exclude this file, and historical Linux synthetic/private checks do not qualify power loss, forced exit or non-Linux ACLs."
+    }
+  ],
+  "relations": [
+    {
+      "id": "R01",
+      "kind": "hard",
+      "scope": "Focused native input admission into an owner-held continuous draft; standalone panel drafts are a different owner.",
+      "functions": [
+        "F08",
+        "F09",
+        "F10",
+        "F14"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Linux IBus bridge and focus/purpose context",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Native IME host and core engine",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.native-input-admission",
+        "version": null,
+        "paths": [
+          "src/linux/ibus_engine_bridge.c",
+          "src/ime_host.rs",
+          "src/ime/core_engine.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "Native host owns the focused input context, draft and revision.",
+        "grant_owner": "IBus focus/purpose and the host admission policy; no model or assistant grant can manufacture focus.",
+        "completion": "An admitted event updates only the current owner's state; neither a draft change nor event consumption proves external text commitment."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-input-ownership-source",
+          "category": "I",
+          "scope": "Code ownership and admission boundary at the declared source."
+        },
+        {
+          "ref": "E-input",
+          "category": "R",
+          "scope": "Older private IBus/GTK keyboard, content-purpose and target tests only."
+        }
+      ],
+      "gaps": [
+        "No fresh physical-keyboard, native-Wayland or arbitrary-application acceptance is added."
+      ],
+      "next_gate": "On a pinned build, exercise normal/private purpose and focus change during a held key; verify stale events cannot mutate the new context and ordinary local input remains usable.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R02",
+      "kind": "hard",
+      "scope": "On the native-input route, local language conversion and word/sentence candidate production remain available without model service or cloud login. This verification plan starts from R01; standalone engines own separate drafts and do not require IBus admission.",
+      "functions": [
+        "F16",
+        "F17",
+        "F18",
+        "F19",
+        "F20",
+        "F27",
+        "F65",
+        "F67"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Core draft and selected language",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Local lexicon providers and bounded candidate mixer",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.local-candidate-projection",
+        "version": null,
+        "paths": [
+          "src/ime/core_engine.rs",
+          "src/ime/candidate_mix.rs",
+          "src/languages/mod.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The owning engine holds draft/revision and the displayed candidate identities.",
+        "grant_owner": "Local language/configuration policy; local lookup grants no cloud permission.",
+        "completion": "A validated candidate list belongs to one draft revision; adopting an item is not external commit."
+      },
+      "prerequisites": [
+        "R01"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-local-candidates-source",
+          "category": "I",
+          "scope": "Current local and merge paths; tests are entry points, not run receipts."
+        },
+        {
+          "ref": "E-current",
+          "category": "R",
+          "scope": "Explicitly historical 2026-10-03 source/private environment record, not this source's acceptance."
+        }
+      ],
+      "gaps": [
+        "Vocabulary coverage and three-language completion quality are not inferred from file registration or maturity labels."
+      ],
+      "next_gate": "Disable every model path on a pinned build; check English, Chinese and Japanese draft/conversion cases, exact candidate identity/budgets and no lost local choices.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R03",
+      "kind": "soft",
+    "scope": "Native-host prediction verification route: optional model work augments local candidates after its own consent, asynchronous admission and stale-result validation. Its R02/R04 prerequisites select native draft/privacy checks; standalone panel prediction has an independent owner and does not require an IBus target.",
+      "functions": [
+        "F22",
+        "F26",
+        "F27",
+        "F28",
+        "F64",
+        "F65"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Prediction request scheduler and configured provider",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Owning engine candidate merge",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.optional-prediction",
+        "version": "1",
+        "paths": [
+          "src/prediction/mod.rs",
+          "src/prediction/policy.rs",
+          "src/model/transport.rs",
+          "src/ime/candidate_mix.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The engine owns the current draft, request generation and final candidate state.",
+        "grant_owner": "Prediction configuration and explicit recipient consent; assistant and platform-preview permissions are independent.",
+        "completion": "Only bounded validated output matching the current request can merge. Cancellation retires local results but does not prove remote non-execution or non-billing."
+      },
+      "prerequisites": [
+        "R02",
+        "R04"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-prediction-boundary-source",
+          "category": "I",
+          "scope": "Current task/transport/admission boundaries."
+        },
+        {
+          "ref": "E-cloud-cancellation-ja-classification",
+          "category": "R",
+          "scope": "Older cancellation/classification runs and separately counted real requests; not current SLA or broad model-quality acceptance."
+        }
+      ],
+      "gaps": [
+        "No current real-model latency, billing, quality or personal IBus measurement is asserted."
+      ],
+      "next_gate": "With a deterministic delayed provider, change the draft, close prediction consent and cancel before completion; require zero late merges while preserving the local fallback list and original deadlines.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R04",
+      "kind": "hard",
+      "scope": "Privacy and focus transitions revoke native input-derived exposure, preference learning and pending result admission.",
+      "functions": [
+        "F08",
+        "F14",
+        "F28",
+        "F29",
+        "F66",
+        "F69"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "IBus purpose/focus transitions",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Host prediction, preference and public-presentation owners",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.privacy-revocation",
+        "version": null,
+        "paths": [
+          "src/linux/ibus_engine_bridge.c",
+          "src/ime_host.rs",
+          "src/ime/core_engine.rs",
+          "src/ime/preferences.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The native host owns privacy state and the current input target.",
+        "grant_owner": "Current focus and content purpose, not a display lease, stored consent or model reply.",
+        "completion": "Revocation invalidates public target/context and pending result admission. Coalesced presentation must not erase the privacy transition; already transmitted data cannot be recalled."
+      },
+      "prerequisites": [
+        "R01"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-input-ownership-source",
+          "category": "I",
+          "scope": "Current focus/purpose and owner-state paths."
+        },
+        {
+          "ref": "E-input",
+          "category": "R",
+          "scope": "Historical content-purpose and target isolation runs only."
+        }
+      ],
+      "gaps": [
+        "This inventory does not prove every application reports the correct content purpose."
+      ],
+      "next_gate": "Send a private transition followed rapidly by a public frame, with prediction in flight; verify no private context, learning update or stale completion becomes visible across the transition.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R05",
+      "kind": "hard",
+      "scope": "Native candidate rendering may temporarily replace the system candidate presentation, but display ownership does not grant edit authority.",
+      "functions": [
+        "F29",
+        "F60",
+        "F61",
+        "F62",
+        "F63",
+        "F65"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Host candidate frame and rendered-version heartbeat",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Native companion presentation lease and IBus fallback",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.rendered-presentation-lease",
+        "version": null,
+        "paths": [
+          "src/bin/panel/native_presentation.rs",
+          "src/bin/panel/native_sync.rs",
+          "src/linux/ibus_presentation.inc.c"
+        ]
+      },
+      "authority": {
+        "state_owner": "The host owns the candidate list; the panel owns what it actually rendered.",
+        "grant_owner": "A valid drawn-version lease and heartbeat authorize presentation only.",
+        "completion": "Only an acknowledged rendered version retains the lease; hide, focus loss, expiry or crash returns presentation to the system. A subscription is not an edit receipt."
+      },
+      "prerequisites": [
+        "R02",
+        "R04"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-native-presentation-source",
+          "category": "I",
+          "scope": "Current rendering/lease distinction."
+        },
+        {
+          "ref": "E-native",
+          "category": "R",
+          "scope": "Historical private X11/native-layout checks with the original limitations."
+        }
+      ],
+      "gaps": [
+        "No fresh physical display, native Wayland or arbitrary monitor-layout acceptance is added."
+      ],
+      "next_gate": "On a private native session, delay rendering and then stop heartbeat or close the panel; assert system candidates recover and stale drawn versions cannot suppress them.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R06",
+      "kind": "soft",
+      "scope": "Assistant conversation uses an independently configured model-neutral task/session and bounded non-streaming worker.",
+      "functions": [
+        "F71",
+        "F22",
+        "F26"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Assistant conversation owner with explicit recipient consent",
+        "revision": null
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Assistant task provider and HTTP worker",
+        "revision": null
+      },
+      "contract": {
+        "id": "suzaku.assistant-task-session",
+        "version": null,
+        "paths": [
+          "src/assistant.rs",
+          "src/assistant/config.rs",
+          "src/assistant/worker.rs",
+          "src/model/assistant.rs",
+          "src/model/connection.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "Assistant session owns RAM history, configuration generation and pending tokens.",
+        "grant_owner": "Assistant recipient consent only; copying connection identity copies neither prediction consent nor native authority.",
+        "completion": "A reply is accepted only for the current session/configuration. Logical cancellation or owner-polled expiry retires acceptance; physical worker drain remains separate. Busy Send/Enter retries preserve the composer and retirement notice. Proposed operations remain unexecuted."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-assistant-transport-source",
+          "category": "I",
+          "scope": "Independent task/configuration/session/transport source."
+        },
+        {
+          "ref": "E-assistant-deadline-retry-2026-12-07",
+          "category": "R",
+          "scope": "Uncommitted working-tree regression record for timeout reporting and disabled keyboard retries; endpoints are not identified by the baseline commit."
+        },
+        {
+          "ref": "E-assistant-composer-refocus-2026-12-07",
+          "category": "R",
+          "scope": "Uncommitted conversation-owner regression for preserved IME ownership on same-field clicks and no early Send intent. No model protocol or native grant change."
+        },
+        {
+          "ref": "E-assistant-window-2026-12-07",
+          "category": "R",
+          "scope": "Historical synthetic HTTP and private GUI window checks."
+        },
+        {
+          "ref": "E-release-0.11.1-source",
+          "category": "R",
+          "scope": "Selected-target source preparation, with no real-model or whole-project claim."
+        }
+      ],
+      "gaps": [
+        "No streaming, persisted conversation, Silvortex assistant entitlement or current real-model quality acceptance."
+      ],
+      "next_gate": "Use a delayed synthetic reply, switch model identity or close the window, then reopen; require retired results to stay absent, one bounded worker to remain controlled and input-engine consent/context to remain unchanged.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R07",
+      "kind": "hard",
+      "scope": "Assistant settings persistence is an independent acknowledged transaction, not conversation persistence or an IME backup extension.",
+      "functions": [
+        "F71",
+        "F43",
+        "F44",
+        "F45"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Assistant settings UI commands",
+        "revision": null
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Private assistant configuration store and single-flight worker",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.assistant-settings-store",
+        "version": null,
+        "paths": [
+          "src/assistant/storage.rs",
+          "src/bin/panel/assistant_settings.rs",
+          "src/bin/panel/assistant_window.rs",
+          "src/data/backup.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The resolved store owns its pinned path and observed-byte baseline; UI owns unapplied fields. Explicit copy/reload/clear replaces those fields even for equal configurations; ordinary synchronization preserves edits and separate chat-owned composition.",
+        "grant_owner": "Explicit Load, Save or confirmed Clear; model proposals do not authorize storage changes.",
+        "completion": "UI acknowledgement follows actual I/O outcome. Only Load retries unresolved storage; resolved stores do not silently rebind. Normal-exit waiting is bounded and is not a power-loss guarantee."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-assistant-storage-source",
+          "category": "I",
+          "scope": "Current independent store and backup exclusion."
+        },
+        {
+          "ref": "E-assistant-persistence-2026-12-07",
+          "category": "R",
+          "scope": "Historical private filesystem and synthetic GPU-window persistence."
+        },
+        {
+          "ref": "E-assistant-storage-recovery-2026-12-07",
+          "category": "R",
+          "scope": "Historical Load-only retry and pinned-store failure/recovery."
+        },
+        {
+          "ref": "E-assistant-composition-2026-12-07",
+          "category": "R",
+          "scope": "Historical initial-Load race and conversation composition ownership."
+        },
+        {
+          "ref": "E-assistant-form-reset-2026-12-07",
+          "category": "R",
+          "scope": "Uncommitted UI-producer regression record for explicit equal-identity and empty-configuration form replacement, preserving the independent chat draft. The store/worker implementation remains at the baseline revision."
+        }
+      ],
+      "gaps": [
+        "Forced termination, power loss and Windows ACLs remain outside recorded acceptance."
+      ],
+      "next_gate": "Use a temporary store: fail initial path resolution, retry by Load, edit bytes externally, and attempt Save/Clear; require conflict rejection, stable pinned path and no overwritten conversation-owned composition.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R08",
+      "kind": "hard",
+      "scope": "Model and local command proposals share immutable static preparation before presentation, without acquiring native authority.",
+      "functions": [
+        "F71",
+        "F72"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Assistant reply or deterministic local command",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Shared operation preparation and panel proposal view",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.assistant-operation-preparation",
+        "version": null,
+        "paths": [
+          "src/assistant/operations.rs",
+          "src/bin/panel/assistant_plan.rs",
+          "src/bin/panel/assistant.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The assistant owns its accepted reply/proposal; the native target remains owned elsewhere.",
+        "grant_owner": "Preparation grants nothing. Model-supplied target, grant and revision are not authoritative.",
+        "completion": "An accepted static shape can be displayed as a proposal only; current target, privacy, index availability and owner revision must still pass at dispatch."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-assistant-preparation-source",
+          "category": "I",
+          "scope": "Current shared immutable preparation and panel adaptation."
+        },
+        {
+          "ref": "E-assistant-preparation-2026-12-07",
+          "category": "R",
+          "scope": "Historical unsupported-shape and impossible-index regression."
+        }
+      ],
+      "gaps": [
+        "Static feasibility is not current-state feasibility or user approval.",
+        "A model-fed verification plan may also select R06; deterministic local proposal preparation does not depend on model transport."
+      ],
+      "next_gate": "Feed malformed shapes, impossible static indices and a formerly valid proposal after a native revision change; reject static errors before history and stale dynamic proposals before dispatch.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R09",
+      "kind": "hard",
+      "scope": "A presented native proposal requires a fresh single-use Read or Edit grant. Reads use the validated current native frame; edits are revision-bound owned operations with same-connection receipts. Edit queue completion is reconciled independently of later presentation frames.",
+      "functions": [
+        "F72",
+        "F71",
+        "F14",
+        "F30"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Panel proposal owner and native session queue",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Validated native-frame read owner and IBus owned-edit receipt target",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.native-owned-edit-receipt",
+        "version": null,
+        "paths": [
+          "src/leselang/authority.rs",
+          "src/leselang/native.rs",
+          "src/leselang/native_session.rs",
+          "src/platform/linux_ime_sync/owned_edit.rs",
+          "src/linux/ibus_companion.inc.c"
+        ]
+      },
+      "authority": {
+        "state_owner": "Native target owns context/revision/effect; panel queue owns in-flight occupancy and completion.",
+        "grant_owner": "Owner-issued presented single-use Read/Edit grant, bound to the current admissible native target.",
+        "completion": "A Read completes from the admitted current native frame without edit IPC. An Edit resolves only through the matching same-connection J receipt; subscription frames are not edit receipts. Original edit deadlines remain fixed. Edit cancellation can leave uncertain outcome; drain precedes rebinding. Busy completion does not need a newer admitted frame."
+      },
+      "prerequisites": [
+        "R01",
+        "R04",
+        "R08"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-leselang-native-source",
+          "category": "I",
+          "scope": "Current owner/grant/receipt and completion boundaries."
+        },
+        {
+          "ref": "E-assistant-busy-2026-12-07",
+          "category": "R",
+          "scope": "Historical synthetic completion orders, other busy barriers and stale-press regression."
+        },
+        {
+          "ref": "E-release-0.11.1-source",
+          "category": "R",
+          "scope": "Scoped selected-target/private GUI source checks, not physical native acceptance."
+        }
+      ],
+      "gaps": [
+        "No native CLI scripts, automatic external commit or whole-desktop control; no fresh personal IBus acceptance."
+      ],
+      "next_gate": "Delay a matching receipt across cancellation, focus change and same-revision frames; verify no target rebinding before drain, no stale effect adoption and correct candidate availability after completion while unrelated barriers remain busy.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R10",
+      "kind": "soft",
+      "scope": "Explicit Lese scalar scripts operate on an isolated draft through host-owned capabilities, separate from native panel attachment.",
+      "functions": [
+        "F70"
+      ],
+      "producer": {
+        "project": "LeseLang",
+        "component": "Trusted scalar worker",
+        "revision": "a7be15b66108fbfe9a6a914cec03f6fb213ae173"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Isolated Lese host",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "lese.operations.scalar-worker",
+        "version": "worker-v4 / transport-1",
+        "paths": [
+          "docs/development/leselang-integration.md",
+          "src/leselang.rs",
+          "src/leselang/transport.rs",
+          "src/leselang/registry.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "Each invocation owns an isolated engine, scope and revision.",
+        "grant_owner": "Suzaku creates explicit per-invocation grants; script source and named string task inputs are not grants.",
+        "completion": "Success requires the exact terminal report, both pipe EOFs and actual zero exit within bounds. An executable is trusted native code, not an OS sandbox; no desktop target or external commit is attached."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-leselang-isolated-source",
+          "category": "I",
+          "scope": "Suzaku consumer boundary at the declared source; upstream revision identifies the recorded worker source."
+        },
+        {
+          "ref": "E-leselang-offline",
+          "category": "D",
+          "scope": "Historical isolated delivery contract; original pinned baseline remains historical."
+        },
+        {
+          "ref": "E-leselang-refresh-2026-12-07",
+          "category": "R",
+          "scope": "Recorded upstream refresh and CLI interoperability only."
+        }
+      ],
+      "gaps": [
+        "Pinned CLI interoperability is not a native GUI joint acceptance or worker provenance verification."
+      ],
+      "next_gate": "Against the explicitly pinned trusted worker, run a named-input task and negative grant/revision cases; require bounded outputs, exact EOF/exit completion and zero native target attachment.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R11",
+      "kind": "soft",
+      "scope": "Explicit worker-check inspects compatibility only and does not automatically run a task or bestow capabilities.",
+      "functions": [
+        "F75",
+        "F70"
+      ],
+      "producer": {
+        "project": "LeseLang",
+        "component": "Explicitly selected discovery executable",
+        "revision": "a7be15b66108fbfe9a6a914cec03f6fb213ae173"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Suzaku bounded worker compatibility inspector",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "lese.scalar-worker-capabilities",
+        "version": "schema-1 / worker-v4",
+        "paths": [
+          "src/leselang/discovery.rs",
+          "src/leselang/transport.rs",
+          "src/bin/suzaku_tool/leselang.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The caller owns trusted executable selection; the inspector owns bounded process lifetime.",
+        "grant_owner": "No grant is created, no source/input text is sent and no native target is attached.",
+        "completion": "Exactly one validated LF-framed descriptor, EOF on both pipes and successful exit establish compatibility only; self-description does not establish provenance or authorization."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-leselang-discovery-source",
+          "category": "I",
+          "scope": "Current explicit discovery and no-execution fallback policy."
+        },
+        {
+          "ref": "E-leselang-refresh-2026-12-07",
+          "category": "R",
+          "scope": "Recorded compatible-worker refresh/discovery checks."
+        },
+        {
+          "ref": "E-release-0.11.1-source",
+          "category": "R",
+          "scope": "Source-only worker check evidence, not a released worker or native runtime certification."
+        }
+      ],
+      "gaps": [
+        "Compatibility can become stale when the selected executable changes; no automatic discovery or provenance chain exists."
+      ],
+      "next_gate": "Test a compatible descriptor, an old worker, duplicate/trailing frames and a process that never reaches EOF; require explicit failure and zero fallback task execution.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R12",
+      "kind": "soft",
+      "scope": "Preview OIDC login consumes the declared LAN registration with a fixed callback; it is not yet a production desktop session.",
+      "functions": [
+        "F73",
+        "F22"
+      ],
+      "producer": {
+        "project": "silvortex-platform",
+        "component": "Declared LAN OIDC deployment",
+        "revision": "790db4f01452ea9aed6d9e33fbf1911c36bf72a0"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Suzaku registration, callback and identity library preview",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "silvortex.suzaku-public-client-login",
+      "version": null,
+        "paths": [
+          "docs/development/silvortex-lan-handoff.md",
+          "src/shared_services/platform.rs",
+          "src/shared_services/platform/login.rs",
+          "src/shared_services/platform/identity.rs",
+          "src/shared_services/platform/callback.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "Platform owns identity and token issuance; a future application session owner must own login generation and in-memory session lifetime.",
+        "grant_owner": "Only openid with registered client svx_client_suzaku_map_desktop and exact http://127.0.0.1:43821/oidc/callback; login is not task consent.",
+        "completion": "A verified library session follows state/nonce/issuer/signature/audience/time checks. Fixed-port conflict fails; no random-port fallback or refresh. A supplied registration receipt is not a completed browser-login receipt."
+      },
+      "prerequisites": [],
+      "state": "preview",
+      "evidence": [
+        {
+          "ref": "E-platform-identity-preview-source",
+          "category": "I",
+          "scope": "Implemented preview helpers, not production BrowserLauncher/session wiring."
+        },
+        {
+          "ref": "E-platform-lan-preview-2026-12-02",
+          "category": "R",
+          "scope": "Historical process-scoped CA/IP probe and synthetic checks; platform revision is handoff-declared, not freshly observed."
+        }
+      ],
+      "gaps": [
+        "System DNS/CA/browser setup, dedicated test account, production browser launch and GUI/IBus session ownership remain unaccepted.",
+        "No current deployed source or server-side revocation behavior was reverified by this calibration."
+      ],
+      "next_gate": "After explicit account/setup authorization, prove exact callback bind precedes browser launch and validate one real login plus wrong-state, expiry and logout late-result rejection without recording tokens.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R13",
+      "kind": "soft",
+    "scope": "Preview candidate/translation gateway calls need independent task consent, a verified session and task-specific platform capability/permission; no assistant permission is implied. A selected native-candidate integration plan additionally requires R04; explicit standalone translation is not dependent on an IBus target.",
+      "functions": [
+        "F74",
+        "F22",
+        "F34",
+        "F28"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Suzaku task gate and structured gateway adapter preview",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "silvortex-platform",
+        "component": "Declared LAN task gateway",
+        "revision": "790db4f01452ea9aed6d9e33fbf1911c36bf72a0"
+      },
+      "contract": {
+        "id": "silvortex.structured-input-tasks",
+      "version": "1.0.0-proposal.1",
+        "paths": [
+          "docs/development/silvortex-service-interface.md",
+          "docs/development/silvortex-lan-handoff.md",
+          "src/shared_services.rs",
+          "src/shared_services/platform/wire.rs",
+          "src/shared_services/platform/https.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The platform owns task entitlement and execution; Suzaku gate owns local consent leases and session epoch, while a future UI owner must own presentation generation.",
+        "grant_owner": "Candidate and translation permissions/consent are independent and default closed; no assistant scope or borrowed prediction consent.",
+        "completion": "Bounded validated output is only proposed text. Dispatch and return recheck leases, with no automatic retry; timeout/cancellation does not establish non-execution or non-billing."
+      },
+      "prerequisites": [
+      "R12"
+      ],
+      "state": "preview",
+      "evidence": [
+        {
+          "ref": "E-platform-gateway-preview-source",
+          "category": "I",
+          "scope": "Implemented gate and task protocol helpers; not provider-factory or GUI/IBus integration."
+        },
+        {
+          "ref": "E-platform-lan-preview-2026-12-02",
+          "category": "R",
+          "scope": "Historical disabled capabilities, anonymous 401 and synthetic boundaries only."
+        }
+      ],
+      "gaps": [
+        "Production factory/session/presentation wiring and independent live task permissions remain missing.",
+        "Real model calls remain outside recorded acceptance; no Silvortex assistant endpoint is qualified."
+      ],
+      "next_gate": "With models disabled, require zero generation by default, independent task permission failures, bounded synthetic success and late-result rejection after logout/consent withdrawal; retain local draft/candidates through timeout and outage before any authorized real-model test.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R14",
+      "kind": "hard",
+    "scope": "Native-host preference learning and persistence preserve local ownership and separately acknowledged clear/write outcomes. This planning route includes R04 native privacy admission; other host and standalone policies require their own scoped verification.",
+      "functions": [
+        "F66",
+        "F69",
+        "F14",
+        "F43"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Owning engine confirmed preference events",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Local preference worker and private store",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.local-preference-store",
+        "version": null,
+        "paths": [
+          "src/ime/preferences.rs",
+          "src/preferences.rs",
+          "src/preferences/persistence.rs",
+          "src/preferences/store.rs",
+          "src/preferences/worker.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The engine owns learning eligibility; the worker/store own durable preference bytes and completion.",
+        "grant_owner": "Current non-private local learning policy; no cloud sync or assistant write authority.",
+        "completion": "In-memory updates and requested clears are distinct from completed durable writes/deletion. Privacy transitions revoke learning; storage failure must not block ordinary local input."
+      },
+      "prerequisites": [
+        "R04"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-preference-store-source",
+          "category": "I",
+          "scope": "Current local learning, store, worker and backup exclusion."
+        },
+        {
+          "ref": "E-preference",
+          "category": "R",
+          "scope": "Historical RAM frequency/model-pool check only; explicitly not persistence acceptance."
+        }
+      ],
+      "gaps": [
+        "No fresh durable deletion, crash recovery or power-loss run is claimed."
+      ],
+      "next_gate": "Use a private temporary profile; record learning, switch to private purpose, clear while I/O is delayed and restart after acknowledged completion; verify no private learning, no falsely reported deletion and uninterrupted local candidates.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R15",
+      "kind": "hard",
+      "scope": "Offline package installation is a data/registry transaction; running language providers consume immutable startup snapshots.",
+      "functions": [
+        "F57",
+        "F58",
+        "F59",
+        "F67"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Validated offline package and registry transaction",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Per-process frozen lexicon catalog",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.offline-pack-runtime-snapshot",
+        "version": null,
+        "paths": [
+          "src/lexicon/packs/format.rs",
+          "src/lexicon/packs/catalog.rs",
+          "src/lexicon/packs/store.rs",
+          "src/lexicon/packs/runtime.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "Package store owns on-disk registration; each process owns its already-initialized runtime catalog.",
+        "grant_owner": "Explicit package installation/removal under existing validation/locks, not model-generated commands or publisher self-assertions.",
+        "completion": "A completed registry transaction affects a later process initialization; it is not a hot-reload acknowledgement for a running engine."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-offline-pack-snapshot-source",
+          "category": "I",
+          "scope": "Current pure-data validation, transaction and startup snapshot boundary."
+        },
+        {
+          "ref": "E-pack-boundaries",
+          "category": "R",
+          "scope": "Historical layering, budget and new-process snapshot checks only."
+        }
+      ],
+      "gaps": [
+        "No third-party publisher trust, cloud distribution or running-process hot reload is established."
+      ],
+      "next_gate": "Install and remove a bounded temporary package while one engine remains active, then start a second process; require the first snapshot unchanged, the next snapshot correct and transaction failures recoverable.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R16",
+      "kind": "hard",
+      "scope": "Historical representative Linux delivery is tied to accepted source 0.11.0/build 59; current 0.11.1 is source-only.",
+      "functions": [
+        "F50",
+        "F51",
+        "F52",
+        "F53"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Exact-source Linux CI and accepted artifact",
+        "revision": "33ad5a878e80c85e6244f2a548a0f021b8a0e595"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Published Linux Alpha 0.11.0 download assets",
+        "revision": "33ad5a878e80c85e6244f2a548a0f021b8a0e595"
+      },
+      "contract": {
+        "id": "suzaku.exact-revision-release",
+        "version": null,
+        "paths": [
+          "docs/releases/0.11.0.md",
+          "docs/history/2026-12/release-0.11.0.md",
+          "docs/releases/0.11.1.md",
+          ".github/workflows/ci.yml"
+        ]
+      },
+      "authority": {
+        "state_owner": "CI owns exact-revision run results; the release operator owns artifact acceptance and publication decisions.",
+        "grant_owner": "Explicit release authorization plus every required exact-source gate; local tests or another commit never substitute.",
+        "completion": "The historical receipt binds accepted package manifests and four remote asset readbacks to 33ad5a8. Current workflow source or a new source-only commit is not a new release receipt."
+      },
+      "prerequisites": [],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-delivery-gates-source",
+          "category": "I",
+        "scope": "Workflow and package source read at the relation's exact historical revision 33ad5a878e80c85e6244f2a548a0f021b8a0e595; not a current run or artifact claim."
+        },
+        {
+          "ref": "E-release-0.11.0-published",
+          "category": "A",
+          "scope": "Exact historical 0.11.0 accepted tar/deb, checksums and remote publication receipt only."
+        },
+        {
+          "ref": "E-release-0.11.1-source",
+          "category": "R",
+          "scope": "Separate source-only preparation boundary, with no 0.11.1 package or release."
+        }
+      ],
+      "gaps": [
+        "This calibration does not query current remote asset availability, rerun CI or qualify any newer binary."
+      ],
+      "next_gate": "For the next explicitly authorized release, lock one source/run, require all exact gates, verify accepted tar/deb and remote bytes, and reject mismatched manifests or assets before publishing; do not reinterpret source-only 0.11.1 as packaged.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R17",
+      "kind": "hard",
+    "scope": "Explicit candidate/text commitment targets the current focused context; adoption, editing, sending and application persistence are distinct events. Native-candidate verification additionally selects R02; an explicitly confirmed standalone text send does not depend on native candidate generation.",
+      "functions": [
+        "F11",
+        "F13",
+        "F14",
+        "F31",
+        "F65"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "User's explicit commit gesture and current candidate identity",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Native host external-text commit boundary",
+        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+      },
+      "contract": {
+        "id": "suzaku.explicit-target-commit",
+        "version": null,
+        "paths": [
+          "src/ime_host.rs",
+          "src/ime/companion.rs",
+          "src/bin/panel/native_sync.rs",
+          "src/linux/ibus_engine_bridge.c"
+        ]
+      },
+      "authority": {
+        "state_owner": "Native host owns the current external input target and commit identity; the application owns its resulting document state.",
+        "grant_owner": "A current explicit commit action passing target/epoch/revision and candidate identity checks; neither model output nor a Lese edit grant supplies this action.",
+        "completion": "Only the exact accepted text is sent to the current target. Draft adoption is not commit, transport ACK is not application persistence, and a stale target must not receive text."
+      },
+      "prerequisites": [
+        "R01",
+        "R04"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-input-ownership-source",
+          "category": "I",
+          "scope": "Current draft/adoption/commit and target isolation boundaries."
+        },
+        {
+          "ref": "E-input",
+          "category": "R",
+          "scope": "Historical private target/commit regression only."
+        }
+      ],
+      "gaps": [
+        "No fresh personal-application persistence or arbitrary focused-app acceptance is claimed."
+      ],
+      "next_gate": "Select a long candidate, change focus or revision before committing, and attempt the stale gesture; require rejection with no text in the new target, then verify a fresh explicit gesture sends the exact full candidate once.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
     }
   ]
 }

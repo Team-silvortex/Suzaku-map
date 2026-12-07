@@ -368,6 +368,13 @@ impl PanelApp {
                 state.assistant_view.as_mut().unwrap().clear_messages();
             }
             self.apply_assistant_config(Default::default(), false)?;
+            if let Some(state) = &mut self.assistant {
+                state
+                    .assistant_view
+                    .as_mut()
+                    .unwrap()
+                    .reset_model_draft(None);
+            }
             if let Some(settings) = &mut self.assistant_settings {
                 let operation = if action == AssistantUiAction::ReloadModelSettings {
                     SettingsOperation::Load
@@ -423,6 +430,15 @@ impl PanelApp {
         }
         config.validate()?;
         self.apply_assistant_config(config, false)?;
+        if action == AssistantUiAction::UseInputConnection
+            && let Some(state) = &mut self.assistant
+        {
+            state
+                .assistant_view
+                .as_mut()
+                .unwrap()
+                .reset_model_draft(self.assistant_model_config.connection.as_ref());
+        }
         // Persist even when unchanged: Apply is also an explicit retry after a
         // transient write failure. Never claim durability before the worker ack.
         if let Some(settings) = &mut self.assistant_settings {

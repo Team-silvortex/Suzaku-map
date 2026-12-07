@@ -65,6 +65,30 @@ class TensorTests(unittest.TestCase):
         with self.assertRaisesRegex(TENSOR.TensorError, pattern):
             TENSOR.validate(self.data, self.root)
 
+    def enable_relations(self):
+        self.data["schema_version"] = 2
+        self.data["relations"] = [{
+            "id": "R01", "kind": "hard", "scope": "Bounded fixture route",
+            "functions": ["F01"],
+            "producer": {"project": "Suzaku-map", "component": "core", "revision": None},
+            "consumer": {"project": "External project", "component": "view", "revision": None},
+            "contract": {"id": "fixture-v1", "version": "1", "paths": ["docs/run.md"]},
+            "authority": {"state_owner": "core", "grant_owner": "user",
+                          "completion": "Explicit result receipt"},
+            "prerequisites": [], "state": "preview",
+            "evidence": [{"ref": "E01", "category": "I", "scope": "Source connection only"}],
+            "gaps": ["No real environment acceptance"], "next_gate": "Review fixture scope",
+            "owner": None, "reviewer": None, "last_verified": None, "adr": [],
+        }]
+        return self.data["relations"][0]
+
+    def add_relation(self, identifier):
+        item = copy.deepcopy(self.data["relations"][0])
+        item["id"] = identifier
+        item["consumer"]["component"] = identifier
+        self.data["relations"].append(item)
+        return item
+
     def test_valid_dirty_snapshot_preserves_null_distinct_from_zero(self):
         TENSOR.validate(self.data, self.root)
         entries = list(TENSOR.coo(self.data))
@@ -282,6 +306,252 @@ class TensorTests(unittest.TestCase):
         with redirect_stderr(io.StringIO()) as error:
             self.assertEqual(TENSOR.main(["--root", str(self.root), "--data", str(path)]), 1)
         self.assertIn("duplicate object field", error.getvalue())
+
+    def test_v2_adds_relations_without_changing_v1_cells_or_digest(self):
+        before = copy.deepcopy(self.data)
+        item = self.enable_relations()
+        TENSOR.validate(self.data, self.root)
+        self.assertEqual(self.data["cells"], before["cells"])
+        self.assertEqual(TENSOR.source_digest(self.data, self.root),
+                         before["snapshot"]["source_sha256"])
+        self.assertIsNone(item["last_verified"])
+        self.assertIsNone(item["owner"])
+        self.assertEqual(TENSOR.relation(self.data, "R01"), item)
+        self.data["relations"] = []
+        TENSOR.validate(self.data, self.root)
+        with self.assertRaisesRegex(TENSOR.TensorError, "unknown relation"):
+            TENSOR.relation(self.data, "R01")
+
+    def test_v2_requires_relations_while_v1_rejects_them(self):
+        self.data["schema_version"] = 2
+        self.invalid("missing fields.*relations")
+        self.data["relations"] = []
+        self.data["schema_version"] = 1
+        self.invalid("unknown fields.*relations")
+        for version in (0, 3, True, "2", 2.0):
+            with self.subTest(version=version):
+                self.data["schema_version"] = version
+                self.invalid("expected integer 1 or 2")
+
+    def test_v2_relation_ids_are_unique_well_formed_and_do_not_collide(self):
+        item = self.enable_relations()
+        for identifier in ("R1", "F01", "R１２", "r01", "R01-extra"):
+            with self.subTest(identifier=identifier):
+                item["id"] = identifier
+                self.invalid("R-number|collides")
+        item["id"] = "R01"
+        self.data["relations"].append(copy.deepcopy(item))
+        self.invalid("duplicate id")
+        self.data["relations"].pop()
+        for catalog, entry in (("architectures", {"id": "R01", "title": "Collision"}),
+                               ("evidence", dict(self.data["evidence"][0], id="R01"))):
+            with self.subTest(catalog=catalog):
+                self.data[catalog].append(entry)
+                self.invalid("collides")
+                self.data[catalog].pop()
+
+    def test_v2_relation_function_refs_are_nonempty_unique_and_known(self):
+        item = self.enable_relations()
+        for functions, error in (([], "must not be empty"), (["F01", "F01"], "duplicate reference"),
+                                 (["F99"], "unknown function"), ([None], "nonempty string")):
+            with self.subTest(functions=functions):
+                item["functions"] = functions
+                self.invalid(error)
+
+    def test_v2_exact_relation_object_fields_reject_omissions_and_extras(self):
+        self.enable_relations()
+        original = copy.deepcopy(self.data)
+        for key, required in ((None, "scope"), ("producer", "revision"),
+                              ("consumer", "project"), ("contract", "version"),
+                              ("authority", "completion"), ("evidence", "scope")):
+            for extra in (False, True):
+                with self.subTest(key=key, extra=extra):
+                    self.data = copy.deepcopy(original)
+                    item = self.data["relations"][0]
+                    target = item if key is None else item[key]
+                    if key == "evidence":
+                        target = target[0]
+                    if extra:
+                        target["unexpected"] = "value"
+                    else:
+                        del target[required]
+                    self.invalid("unknown fields" if extra else "missing fields")
+
+    def test_v2_endpoints_allow_external_components_but_require_full_revisions(self):
+        item = self.enable_relations()
+        for side in ("producer", "consumer"):
+            for revision in ("", "abc123", "A" * 40, "g" * 40, "a" * 39, "a" * 41, 1, True):
+                with self.subTest(side=side, revision=revision):
+                    item[side]["revision"] = revision
+                    self.invalid("revision: expected null or 40 lowercase hex digits")
+            item[side]["revision"] = "1a" * 20
+            TENSOR.validate(self.data, self.root)
+            for field in ("project", "component"):
+                original = item[side][field]
+                item[side][field] = " "
+                self.invalid("nonempty string")
+                item[side][field] = original
+
+    def test_v2_contract_requires_scoped_file_and_optional_version(self):
+        item = self.enable_relations()
+        item["contract"]["version"] = None
+        TENSOR.validate(self.data, self.root)
+        for version in ("", " ", 1, False):
+            item["contract"]["version"] = version
+            self.invalid("contract.version: expected a nonempty string")
+        item["contract"]["version"] = "v1"
+        for paths, error in (([], "must cite a file"), (["missing.md"], "path"),
+                             (["../outside"], "path"), (["docs"], "regular file")):
+            with self.subTest(paths=paths):
+                item["contract"]["paths"] = paths
+                self.invalid(error)
+
+    def test_v2_duplicate_edges_ignore_changes_to_revision_and_description(self):
+        item = self.enable_relations()
+        duplicate = copy.deepcopy(item)
+        duplicate["id"] = "R02"
+        duplicate["scope"] = "Another description of the same edge"
+        duplicate["producer"]["revision"] = "a" * 40
+        self.data["relations"].append(duplicate)
+        self.invalid("duplicate edge")
+        for kind in ("soft", "research"):
+            duplicate["kind"] = kind
+            self.invalid("duplicate edge")
+        duplicate["contract"]["id"] = "another-contract"
+        TENSOR.validate(self.data, self.root)
+        duplicate["contract"]["id"] = item["contract"]["id"]
+        duplicate["producer"], duplicate["consumer"] = duplicate["consumer"], duplicate["producer"]
+        TENSOR.validate(self.data, self.root)
+
+    def test_v2_prerequisites_are_known_unique_and_acyclic(self):
+        first = self.enable_relations()
+        second = self.add_relation("R02")
+        for prerequisites, error in ((["R99"], "unknown prerequisite"),
+                                    (["R01"], "self prerequisite"),
+                                    (["R02", "R02"], "duplicate reference")):
+            first["prerequisites"] = prerequisites
+            self.invalid(error)
+        first["prerequisites"] = ["R02"]
+        second["prerequisites"] = ["R01"]
+        self.invalid("prerequisite cycle")
+        second["prerequisites"] = []
+        third = self.add_relation("R03")
+        third["prerequisites"] = ["R01", "R02"]
+        TENSOR.validate(self.data, self.root)
+
+    def test_v2_evidence_category_kind_matrix(self):
+        item = self.enable_relations()
+        item["state"] = "planned"
+        for side in ("producer", "consumer"):
+            item[side]["revision"] = "a" * 40
+        for kind in sorted(TENSOR.EVIDENCE_KINDS):
+            self.data["evidence"][0]["kind"] = kind
+            for category, kinds in TENSOR.RELATION_CATEGORIES.items():
+                with self.subTest(kind=kind, category=category):
+                    item["evidence"] = [{"ref": "E01", "category": category, "scope": "Fixture"}]
+                    if kind in kinds:
+                        TENSOR.validate(self.data, self.root)
+                    else:
+                        self.invalid(f"category {category} does not allow evidence kind {kind}")
+
+    def test_v2_evidence_refs_scopes_and_bindings_are_checked(self):
+        item = self.enable_relations()
+        original = copy.deepcopy(item["evidence"])
+        for field, value, error in (("ref", "E99", "unknown evidence"),
+                                    ("category", "Z", "unknown evidence category"),
+                                    ("scope", "", "nonempty string")):
+            item["evidence"] = copy.deepcopy(original)
+            item["evidence"][0][field] = value
+            self.invalid(error)
+        item["evidence"] = original + copy.deepcopy(original)
+        self.invalid("duplicate evidence binding")
+
+    def test_v2_nonplanned_states_require_implementation_evidence(self):
+        item = self.enable_relations()
+        for state in ("implemented", "preview"):
+            item["state"] = state
+            item["evidence"] = [{"ref": "E01", "category": "D", "scope": "Design only"}]
+            self.invalid("nonplanned relation requires I evidence")
+            item["evidence"][0]["category"] = "I"
+            TENSOR.validate(self.data, self.root)
+        item["state"] = "planned"
+        item["evidence"] = []
+        TENSOR.validate(self.data, self.root)
+
+    def test_v2_x_and_f_observations_require_both_endpoint_revisions(self):
+        item = self.enable_relations()
+        self.data["evidence"].append({"id": "E02", "kind": "manual_acceptance",
+                                      "paths": ["docs/run.md"], "scope": "Fixture", "note": "History"})
+        for category in ("X", "F"):
+            item["evidence"] = [{"ref": "E01", "category": "I", "scope": "Source"},
+                                {"ref": "E02", "category": category, "scope": "Historical observation"}]
+            for revisions in ((None, None), ("a" * 40, None), (None, "b" * 40)):
+                for side, revision in zip(("producer", "consumer"), revisions):
+                    item[side]["revision"] = revision
+                self.invalid("X/F evidence requires producer and consumer revisions")
+            item["producer"]["revision"], item["consumer"]["revision"] = "a" * 40, "b" * 40
+            TENSOR.validate(self.data, self.root)
+
+    def test_v2_observations_do_not_promote_state_or_scores_or_lift_caps(self):
+        item = self.enable_relations()
+        item["state"] = "planned"
+        item["producer"]["revision"], item["consumer"]["revision"] = "a" * 40, "b" * 40
+        self.data["evidence"].extend([
+            {"id": "E02", "kind": "historical_run", "paths": ["docs/run.md"],
+             "scope": "Fixture", "note": "History"},
+            {"id": "E03", "kind": "manual_acceptance", "paths": ["docs/run.md"],
+             "scope": "Fixture", "note": "History"},
+        ])
+        item["evidence"] = [{"ref": reference, "category": category, "scope": "Historical observation"}
+                            for reference, category in (("E02", "R"), ("E02", "A"),
+                                                        ("E03", "X"), ("E03", "F"))]
+        original = copy.deepcopy(self.data)
+        TENSOR.validate(self.data, self.root)
+        self.assertEqual(self.data, original)
+        for position, value in ((0, 4), (1, 4), (2, 1), (2, 4), (3, 3), (3, 4)):
+            self.data["cells"][0]["m"] = original["cells"][0]["m"][:]
+            self.data["cells"][0]["m"][position] = value
+            self.invalid("schema v2 cannot verify current-snapshot")
+
+    def test_v2_relation_metadata_is_explicit_and_typed(self):
+        self.enable_relations()
+        original = copy.deepcopy(self.data)
+        for field, value in (("scope", ""), ("kind", "unknown"), ("state", "accepted"),
+                             ("next_gate", ""), ("owner", " "), ("reviewer", False),
+                             ("gaps", [None]), ("adr", "not-an-array"),
+                             ("last_verified", "2026-02-30"), ("last_verified", "20261207"),
+                             ("last_verified", 20261207)):
+            with self.subTest(field=field, value=value):
+                self.data = copy.deepcopy(original)
+                self.data["relations"][0][field] = value
+                self.invalid("nonempty string|unknown relation|expected an array|YYYY-MM-DD")
+        self.data = copy.deepcopy(original)
+        item = self.data["relations"][0]
+        item.update(owner="Team owner", reviewer="Named reviewer", last_verified="2026-12-07",
+                    gaps=[], adr=["ADR-fixture"])
+        TENSOR.validate(self.data, self.root)
+
+    def test_v2_relation_cli_queries_are_read_only_and_v1_has_no_relations(self):
+        item = self.enable_relations()
+        path = self.root / "docs/functional-tensor.json"
+        path.write_text(json.dumps(self.data), encoding="utf-8")
+        before = path.read_bytes()
+        for flags, expected in ((["--relations"], [item]), (["--relation", "R01"], item)):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(TENSOR.main(["--root", str(self.root), *flags]), 0)
+            self.assertEqual(json.loads(output.getvalue()), expected)
+            self.assertEqual(path.read_bytes(), before)
+        with redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(TENSOR.main(["--root", str(self.root), "--relation", "R99"]), 1)
+        self.assertIn("unknown relation", error.getvalue())
+        self.data["schema_version"] = 1
+        del self.data["relations"]
+        path.write_text(json.dumps(self.data), encoding="utf-8")
+        before = path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(TENSOR.main(["--root", str(self.root), "--relations"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), [])
+        self.assertEqual(path.read_bytes(), before)
 
 
 class RepositoryArchitectureTests(unittest.TestCase):

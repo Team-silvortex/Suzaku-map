@@ -5,6 +5,7 @@ The digest covers sorted, unique implementation/test paths and their content
 hashes, not evidence documents or Git cleanliness. No commands, network calls
 or writes run. Each record is UTF-8 path + NUL + the file SHA-256 as 64 ASCII hex
 bytes; fixed-width content hashes prevent ambiguous cross-file boundaries.
+Schema v2 adds scoped functional relations, not exact-snapshot acceptance.
 """
 import argparse
 import datetime
@@ -17,6 +18,14 @@ import sys
 
 CRITERIA = ("I", "T", "V", "O")
 EVIDENCE_KINDS = {"source", "historical_run", "manual_acceptance", "delivery_contract"}
+RELATION_CATEGORIES = {
+    "D": {"source", "delivery_contract"},
+    "I": {"source"},
+    "R": {"historical_run"},
+    "A": {"delivery_contract", "historical_run"},
+    "X": {"historical_run", "manual_acceptance"},
+    "F": {"manual_acceptance"},
+}
 
 
 class TensorError(ValueError):
@@ -39,6 +48,15 @@ def object_fields(value, fields, location):
 def string(value, location, allow_empty=False):
     require(isinstance(value, str) and (allow_empty or bool(value.strip())),
             f"{location}: expected a nonempty string")
+
+
+def iso_date(value, location):
+    string(value, location)
+    try:
+        date = datetime.date.fromisoformat(value)
+    except ValueError as error:
+        raise TensorError(f"{location}: expected YYYY-MM-DD") from error
+    require(date.isoformat() == value, f"{location}: expected YYYY-MM-DD")
 
 
 def array(value, location):
@@ -106,20 +124,125 @@ def source_digest(data, root):
     return digest.hexdigest()
 
 
+def validate_relations(data, root, functions, evidence, catalog_ids):
+    """Check declared boundaries and planning dependencies, not acceptance."""
+    fields = ("id", "kind", "scope", "functions", "producer", "consumer", "contract",
+              "authority", "prerequisites", "state", "evidence", "gaps", "next_gate",
+              "owner", "reviewer", "last_verified", "adr")
+    relations = catalog(data, "relations", fields)
+    edges = set()
+    for identifier, item in relations.items():
+        location = f"relations.{identifier}"
+        require(identifier not in catalog_ids,
+                f"{location}: relation id collides with an existing catalog id")
+        require(re.fullmatch(r"R[0-9]{2,}", identifier) is not None,
+                f"{location}: expected an R-number identifier")
+        string(item["kind"], f"{location}.kind")
+        require(item["kind"] in {"hard", "soft", "research"},
+                f"{location}: unknown relation kind {item['kind']!r}")
+        string(item["scope"], f"{location}.scope")
+        ids(item["functions"], f"{location}.functions")
+        require(bool(item["functions"]), f"{location}.functions: must not be empty")
+        for function in item["functions"]:
+            require(function in functions, f"{location}: unknown function {function!r}")
+        endpoints = []
+        for side in ("producer", "consumer"):
+            endpoint = item[side]
+            endpoint_location = f"{location}.{side}"
+            object_fields(endpoint, ("project", "component", "revision"), endpoint_location)
+            for field in ("project", "component"):
+                string(endpoint[field], f"{endpoint_location}.{field}")
+            revision = endpoint["revision"]
+            require(revision is None or isinstance(revision, str)
+                    and re.fullmatch(r"[0-9a-f]{40}", revision) is not None,
+                    f"{endpoint_location}.revision: expected null or 40 lowercase hex digits")
+            endpoints.append((endpoint["project"], endpoint["component"]))
+        contract = item["contract"]
+        object_fields(contract, ("id", "version", "paths"), f"{location}.contract")
+        string(contract["id"], f"{location}.contract.id")
+        if contract["version"] is not None:
+            string(contract["version"], f"{location}.contract.version")
+        paths(root, contract["paths"], f"{location}.contract.paths")
+        require(bool(contract["paths"]), f"{location}.contract.paths: must cite a file")
+        edge = (*endpoints, contract["id"], contract["version"])
+        require(edge not in edges, f"{location}: duplicate edge")
+        edges.add(edge)
+        object_fields(item["authority"], ("state_owner", "grant_owner", "completion"),
+                      f"{location}.authority")
+        for field, value in item["authority"].items():
+            string(value, f"{location}.authority.{field}")
+        ids(item["prerequisites"], f"{location}.prerequisites")
+        for prerequisite in item["prerequisites"]:
+            require(prerequisite in relations,
+                    f"{location}: unknown prerequisite {prerequisite!r}")
+            require(prerequisite != identifier, f"{location}: self prerequisite")
+        string(item["state"], f"{location}.state")
+        require(item["state"] in {"implemented", "preview", "planned"},
+                f"{location}: unknown relation state {item['state']!r}")
+        array(item["evidence"], f"{location}.evidence")
+        bindings, categories = set(), set()
+        for index, binding in enumerate(item["evidence"]):
+            binding_location = f"{location}.evidence[{index}]"
+            object_fields(binding, ("ref", "category", "scope"), binding_location)
+            for field, value in binding.items():
+                string(value, f"{binding_location}.{field}")
+            reference, category = binding["ref"], binding["category"]
+            require(reference in evidence,
+                    f"{binding_location}: unknown evidence {reference!r}")
+            require(category in RELATION_CATEGORIES,
+                    f"{binding_location}: unknown evidence category {category!r}")
+            require(evidence[reference]["kind"] in RELATION_CATEGORIES[category],
+                    f"{binding_location}: category {category} does not allow "
+                    f"evidence kind {evidence[reference]['kind']}")
+            identity = (reference, category, binding["scope"])
+            require(identity not in bindings, f"{binding_location}: duplicate evidence binding")
+            bindings.add(identity)
+            categories.add(category)
+        require(item["state"] == "planned" or "I" in categories,
+                f"{location}: nonplanned relation requires I evidence")
+        if categories & {"X", "F"}:
+            require(all(item[side]["revision"] is not None for side in ("producer", "consumer")),
+                    f"{location}: X/F evidence requires producer and consumer revisions")
+        for field in ("gaps", "adr"):
+            array(item[field], f"{location}.{field}")
+            for value in item[field]:
+                string(value, f"{location}.{field}")
+        string(item["next_gate"], f"{location}.next_gate")
+        for field in ("owner", "reviewer"):
+            if item[field] is not None:
+                string(item[field], f"{location}.{field}")
+        if item["last_verified"] is not None:
+            iso_date(item["last_verified"], f"{location}.last_verified")
+
+    # Runtime routes may loop. Only the separately declared planning graph
+    # must be acyclic; these prerequisites do not authorize execution.
+    visited, pending = set(), set()
+
+    def visit(identifier):
+        require(identifier not in pending, f"relations: prerequisite cycle at {identifier}")
+        if identifier not in visited:
+            pending.add(identifier)
+            for prerequisite in relations[identifier]["prerequisites"]:
+                visit(prerequisite)
+            pending.remove(identifier)
+            visited.add(identifier)
+
+    for identifier in relations:
+        visit(identifier)
+
+
 def validate(data, root, check_digest=True):
     root = Path(root).resolve()
-    object_fields(data, ("schema_version", "snapshot", "semantics", "architectures", "criteria",
-                         "implementations", "functions", "evidence", "cells"), "root")
-    require(type(data["schema_version"]) is int and data["schema_version"] == 1,
-            "schema_version: expected integer 1")
+    require(isinstance(data, dict), "root: expected an object")
+    version = data.get("schema_version")
+    require(type(version) is int and version in (1, 2),
+            "schema_version: expected integer 1 or 2")
+    fields = ("schema_version", "snapshot", "semantics", "architectures", "criteria",
+              "implementations", "functions", "evidence", "cells")
+    object_fields(data, (*fields, "relations") if version == 2 else fields, "root")
     snapshot = data["snapshot"]
     object_fields(snapshot, ("date", "head", "dirty", "source_sha256", "note"), "snapshot")
-    string(snapshot["date"], "snapshot.date")
-    try:
-        date = datetime.date.fromisoformat(snapshot["date"])
-    except ValueError as error:
-        raise TensorError("snapshot.date: expected YYYY-MM-DD") from error
-    require(date.isoformat() == snapshot["date"], "snapshot.date: expected YYYY-MM-DD")
+    iso_date(snapshot["date"], "snapshot.date")
     string(snapshot["head"], "snapshot.head")
     string(snapshot["note"], "snapshot.note")
     require(type(snapshot["dirty"]) is bool, "snapshot.dirty: expected a boolean")
@@ -193,6 +316,10 @@ def validate(data, root, check_digest=True):
         paths(root, item["paths"], f"evidence.{identifier}.paths")
         require(bool(item["paths"]), f"evidence {identifier}: must cite a file")
 
+    if version == 2:
+        validate_relations(data, root, functions, evidence,
+                           set(axis_owners) | set(criteria) | set(evidence))
+
     array(data["cells"], "cells")
     coordinates, covered = set(), set()
     for index, cell in enumerate(data["cells"]):
@@ -219,12 +346,12 @@ def validate(data, root, check_digest=True):
             require(value is None or type(value) is int and 0 <= value <= 4,
                     f"{location}.{criterion}: expected integer 0..4 or null (not boolean)")
         implementation_score, testing, verification, delivery = cell["m"]
-        # v1 evidence has no exact-snapshot identity or structured acceptance
-        # result. A historical run, manual note or delivery contract cannot
-        # certify today's source or artifact merely by being cited in a cell.
+        # Neither schema verifies exact-snapshot acceptance. Relation revisions
+        # identify observations; they do not certify source/artifact results or
+        # promote a maturity score merely by being cited.
         for criterion, value, maximum in zip(CRITERIA, cell["m"], (3, 3, 0, 2)):
             require(value is None or value <= maximum,
-                    f"{location}.{criterion}={value}: schema v1 cannot verify current-snapshot "
+                    f"{location}.{criterion}={value}: schema v{version} cannot verify current-snapshot "
                     "acceptance/delivery; extend the schema with exact snapshot evidence "
                     "before assigning this level")
         if implementation_score is not None and implementation_score > 0:
@@ -281,6 +408,13 @@ def coo(data):
                    "m": criterion, "value": value}
 
 
+def relation(data, identifier):
+    for item in data.get("relations", []):
+        if item["id"] == identifier:
+            return item
+    raise TensorError(f"relation: unknown relation id {identifier!r}")
+
+
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -298,6 +432,8 @@ def main(argv=None):
     mode.add_argument("--digest", action="store_true", help="compute digest, permitting an empty saved hash")
     mode.add_argument("--slice", metavar="ID", help="show cells for a function, architecture or implementation")
     mode.add_argument("--coo", action="store_true", help="emit one JSON coordinate per criterion, including null")
+    mode.add_argument("--relations", action="store_true", help="show declared functional relations (empty for v1)")
+    mode.add_argument("--relation", metavar="ID", help="show one declared functional relation")
     args = parser.parse_args(argv)
     try:
         root = args.root.resolve()
@@ -311,6 +447,10 @@ def main(argv=None):
         elif args.coo:
             for entry in coo(data):
                 print(json.dumps(entry, ensure_ascii=False))
+        elif args.relations:
+            print(json.dumps(data.get("relations", []), ensure_ascii=False, indent=2))
+        elif args.relation:
+            print(json.dumps(relation(data, args.relation), ensure_ascii=False, indent=2))
         else:
             print(f"OK: {len(data['functions'])} functions, {len(data['cells'])} cells; "
                   f"source_sha256={digest}; snapshot dirty={data['snapshot']['dirty']}")

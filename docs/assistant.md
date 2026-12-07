@@ -20,6 +20,12 @@ with no connection.
    edited recipient before granting consent. Changing the connection revokes the
    old consent, including when copying the input connection.
 
+**Use input connection** replaces any unapplied model fields, even when the
+input connection already matches the applied assistant connection. Ordinary
+background status updates preserve those edits instead. An explicit replacement
+clears composition in a replaced model field, but preserves the separate chat
+draft and any composition owned by that draft.
+
 Configuration is saved independently in `assistant.json` beside the selected IME
 settings file (normally `~/.config/suzaku-ime/assistant.json` on Linux). A custom
 `SUZAKU_IME_CONFIG` keeps the assistant in that profile's directory; it must not
@@ -40,10 +46,13 @@ revoke/apply again before restarting.
 **Reload saved settings** discards in-memory settings and reads the saved file.
 **Clear saved settings** asks for a second click, disables the assistant and
 removes only its configuration file. Both retire conversation and pending
-proposals immediately. A failed reload stays disabled; a failed clear does not
+proposals immediately and discard unapplied model fields, even if the current
+configuration is already empty. The unsent chat draft remains separate. A failed
+reload stays disabled; a failed clear does not
 claim that the saved file was removed. Invalid, unsafe or externally changed
 files are not silently overwritten. Reload an external edit, or explicitly clear
 an invalid small JSON file; oversized or unsafe files require manual repair.
+See the scoped [explicit form-reset checks](history/2026-12/assistant-explicit-form-reset.md).
 
 If storage could not be located when the Assistant opened, repair the path or
 access problem and choose **Reload saved settings** to try again without
@@ -92,18 +101,26 @@ input draft, not the assistant conversation. Close the assistant to discard its
 conversation. See [local commands and one-time grants](development/leselang-integration.md#panel-local-operation-assistant).
 
 Background settings loads and status updates preserve any active IME composition
-in the conversation draft. Confirming that composition does not also send the
-message: release Enter before pressing it again to send. A replaced or temporarily
+in the conversation draft. Clicking that same conversation field again also
+preserves composition; it is not a change of input owner. Confirming composition
+does not also send the message: release Enter before pressing it again to send.
+A replaced or temporarily
 locked model-settings field still clears its own preedit. See the scoped
-[composition ownership checks](history/2026-12/assistant-composition-ownership.md).
+[composition ownership checks](history/2026-12/assistant-composition-ownership.md)
+and [same-field click regression](history/2026-12/assistant-composer-refocus.md).
 
 ## Waiting and failure
 
 Only one model task runs at a time. Cancel, close or change configuration to
 invalidate it; late replies cannot become proposals. A cancelled provider may
 still occupy the worker until it returns, so the interface remains busy until
-that slot is drained. No automatic retry is made. Cancellation, timeout or a
+that slot is drained. An expired request reports its timeout on the next owner
+poll, even if the adapter is still blocked; its eventual result is discarded.
+Send and Enter share the same busy guard, preserving an unsent conversation
+draft and the cancellation/timeout notice while old work drains. Local slash
+commands remain available. No automatic retry is made. Cancellation, timeout or a
 lost response does not prove that the provider did not execute or bill a request.
+See the scoped [deadline and retry checks](history/2026-12/assistant-deadline-and-retry.md).
 
 The default assistant policy is 30 seconds and 1024 output tokens. Conversation
 requests contain at most 16 messages and 16 KiB of message text; replies allow

@@ -14,7 +14,7 @@ The requirements baseline is 2026-12-02. P0 describes acceptance targets, not fe
 | Purpose | Local-first continuous writing with English completion, Chinese pinyin, basic Japanese romaji candidates, and explicit text translation |
 | Repository | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
 | Requirements baseline | 0.10.6, build 56, Linux Alpha; later source versions appear in the [release index](../releases/README.md) and do not replace published artifacts |
-| Current source | 0.11.1, build 60, source only; the published Linux Alpha remains 0.11.0. Neither establishes platform login/inference acceptance or production input wiring |
+| Current source | 0.11.2, build 61, source only; the published Linux Alpha remains 0.11.0. Neither establishes platform login/inference acceptance or production input wiring |
 | Initial integration baseline | `5b5d292`; preparation interfaces were added after it |
 | Owner | Team Silvortex / chiharu-kiryu, application and platform maintainer; coordination channel pending |
 

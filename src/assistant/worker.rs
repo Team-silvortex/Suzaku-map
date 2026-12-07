@@ -123,10 +123,18 @@ impl AssistantRuntime {
         }
     }
 
+    /// Report an expired task even if its adapter has not returned. Retiring
+    /// acceptance signals cancellation, but does not free the worker slot; a
+    /// later completion only drains it and cannot report a second outcome.
     pub fn poll(&mut self) -> Option<Result<AssistantResponse, AssistantError>> {
         let completion = match self.completions.try_recv() {
             Ok(completion) => completion,
-            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Empty) => {
+                let pending = self.session.pending.as_ref()?;
+                let error = pending.cancellation.check().err()?;
+                self.session.cancel();
+                return Some(Err(error));
+            }
             Err(TryRecvError::Disconnected) => AssistantCompletion {
                 cancellation: self.running.take()?,
                 result: Err(AssistantError::ProviderUnavailable),
@@ -601,6 +609,84 @@ mod tests {
     }
 
     #[test]
+    fn deadline_reports_once_before_a_blocked_provider_drains() {
+        for late_reply in [Ok("late answer"), Err(AssistantError::ProviderUnavailable)] {
+            let mut config = config();
+            config.policy.timeout_ms = 100;
+            let mut fixture = controlled(config);
+            finish(&mut fixture, "accepted question", "accepted answer");
+            fixture.runtime.begin("expiring question").unwrap();
+            let active = started(&fixture);
+            let deadline = active.cancellation.0.deadline;
+            thread::sleep(
+                deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(1),
+            );
+
+            // The channel gate still holds the adapter. Timeout must be owned
+            // by the caller, not deferred until a noncooperative adapter exits.
+            let result = fixture.runtime.poll();
+            let pending = fixture.runtime.is_pending();
+            let busy = fixture.runtime.is_busy();
+            let signalled = active.cancellation.check();
+            let repeated = fixture.runtime.poll();
+            let replacement = fixture.runtime.begin("must not queue");
+            // Release before asserting so a failed regression never strands
+            // the synthetic adapter or relies on its three-second safety bound.
+            reply(&fixture, late_reply);
+            assert!(matches!(result, Some(Err(AssistantError::Timeout))));
+            assert!(!pending);
+            assert!(busy);
+            assert_eq!(signalled, Err(AssistantError::Cancelled));
+            assert!(repeated.is_none());
+            assert_eq!(replacement, Err(AssistantError::Busy));
+            assert_eq!(fixture.factories.lock().unwrap().len(), 2);
+            assert!(wait_for_idle(&mut fixture.runtime).is_none());
+            assert_eq!(fixture.runtime.history().len(), 2);
+            assert_eq!(fixture.runtime.history()[0].text, "accepted question");
+            assert_eq!(fixture.runtime.history()[1].text, "accepted answer");
+            finish(&mut fixture, "fresh question", "fresh answer");
+            assert_eq!(fixture.runtime.history().len(), 4);
+            assert_eq!(fixture.runtime.history()[2].text, "fresh question");
+        }
+    }
+
+    #[test]
+    fn retired_sessions_do_not_report_timeout_while_the_worker_drains() {
+        for retire in ["cancel", "clear", "connection"] {
+            let mut config = config();
+            config.policy.timeout_ms = 100;
+            let mut fixture = controlled(config);
+            fixture.runtime.begin("retired question").unwrap();
+            let active = started(&fixture);
+            match retire {
+                "cancel" => fixture.runtime.cancel(),
+                "clear" => fixture.runtime.clear(),
+                _ => {
+                    let mut replacement = fixture.runtime.config().clone();
+                    replacement.connection.as_mut().unwrap().model = "replacement".into();
+                    fixture.runtime.set_config(replacement).unwrap();
+                }
+            }
+            thread::sleep(
+                active
+                    .cancellation
+                    .0
+                    .deadline
+                    .saturating_duration_since(Instant::now())
+                    + Duration::from_millis(1),
+            );
+            let result = fixture.runtime.poll();
+            let busy = fixture.runtime.is_busy();
+            reply(&fixture, Ok("retired answer"));
+            assert!(result.is_none());
+            assert!(busy);
+            assert!(!fixture.runtime.is_pending());
+            assert!(wait_for_idle(&mut fixture.runtime).is_none());
+            assert!(fixture.runtime.history().is_empty());
+        }
+    }
+
+    #[test]
     fn factory_wait_counts_against_deadline_and_expired_work_never_calls_provider() {
         let (entered, receive_entered) = mpsc::channel();
         let (release, receive_release) = mpsc::channel();
@@ -631,11 +717,14 @@ mod tests {
         thread::sleep(
             deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(1),
         );
+        let result = runtime.poll();
+        let pending = runtime.is_pending();
+        let busy = runtime.is_busy();
         assert!(release.send(()).is_ok());
-        assert!(matches!(
-            wait_for_idle(&mut runtime),
-            Some(Err(AssistantError::Timeout))
-        ));
+        assert!(matches!(result, Some(Err(AssistantError::Timeout))));
+        assert!(!pending);
+        assert!(busy);
+        assert!(wait_for_idle(&mut runtime).is_none());
         assert_eq!(calls.load(Ordering::SeqCst), 0);
         assert!(!runtime.is_pending());
         assert!(runtime.history().is_empty());
