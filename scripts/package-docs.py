@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Stage and verify the static documentation layout of future Linux packages.
 
-The docs tree copies regular .md/.mmd/.json files, preserving paths and bytes.
+The docs tree copies regular .md/.mmd/.json files and the named demo and theme images.
+Both READMEs use the four guardian SVGs outside that tree.
 Two Chinese pack/SDK reference pages additionally relocate known payload links
 to share/suzaku, preserving every other link and the repository source bytes.
 Symlinks, special files and other extensions are errors, not silently omitted
@@ -23,6 +24,13 @@ FLAT_GUIDES = (
     "translation.md", "interface-languages.md",
 )
 STATIC_SUFFIXES = frozenset((".md", ".mmd", ".json"))
+# Only these captures of the synthetic GTK exercise belong in the offline guide.
+GUARDIANS = ("suzaku", "baihu", "qinglong", "xuanwu")
+README_MEDIA = frozenset((
+    "docs/users/first-draft.png", "docs/users/first-draft.webp",
+    *(f"docs/users/themes/{name}.png" for name in GUARDIANS),
+))
+README_ICONS = tuple(f"src/assets/icons/{name}.svg" for name in ("suzaku-bird", *GUARDIANS[1:]))
 # These portable guides link only to sibling authored payloads. Their original
 # runtime copies stay unchanged; doc-root mirrors point to the existing payloads.
 COMPANION_GUIDES = (
@@ -73,7 +81,8 @@ def source_documents(repo):
             mode = entry.lstat().st_mode
             if stat.S_ISDIR(mode):
                 visit(entry)
-            elif stat.S_ISREG(mode) and entry.suffix in STATIC_SUFFIXES:
+            elif stat.S_ISREG(mode) and (entry.suffix in STATIC_SUFFIXES or
+                                        entry.relative_to(repo).as_posix() in README_MEDIA):
                 selected.append(Document(entry, PurePosixPath(entry.relative_to(repo).as_posix())))
             else:
                 raise ValueError(f"Unexpected documentation input: {entry}")
@@ -81,12 +90,10 @@ def source_documents(repo):
     visit(docs)
     for relative in ROOT_DOCUMENTS:
         selected.append(Document(repo / relative, PurePosixPath(relative)))
-    # Keep the source lexicon guide reachable from source-relative documentation
-    # links. Its JSON resources remain compiled into the binaries, not copied.
-    for parent in (repo / "data", repo / "data/lexicons"):
-        directory(parent)
-    selected.append(Document(repo / "data/lexicons/README.md", PurePosixPath("data/lexicons/README.md")))
-    for relative, _ in COMPANION_GUIDES:
+    # Mirror exact paths needed outside docs/ without walking the source tree.
+    # The lexicon data remains compiled into the binaries.
+    companions = [relative for relative, _ in COMPANION_GUIDES]
+    for relative in (*README_ICONS, "data/lexicons/README.md", *companions):
         path = repo / relative
         for parent in reversed(path.parent.relative_to(repo).parents):
             directory(repo / parent)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static and temporary-tree checks for packaged documentation; no binaries run."""
 import importlib.util
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,22 @@ sys.modules[SPEC.name] = DOCS
 SPEC.loader.exec_module(DOCS)
 
 
+class ReadmeMedia(HTMLParser):
+    """Markdown link checks do not see inline images or picture sources."""
+
+    def __init__(self):
+        super().__init__()
+        self.images = []
+        self.sources = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "img":
+            self.images.append((attrs.get("src"), attrs.get("alt")))
+        if tag == "source":
+            self.sources.append((attrs.get("srcset"), attrs.get("media")))
+
+
 class PackageDocumentation(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="suzaku-package-docs-test-")
@@ -33,6 +50,8 @@ class PackageDocumentation(unittest.TestCase):
         self.write("README.zh-CN.md",
                    "# 中文参考\n\n[English](README.md) [Documentation](docs/zh-CN/README.md).\n")
         self.write("data/lexicons/README.md", "# Lexicons\n")
+        for icon in ("suzaku-bird", "baihu", "qinglong", "xuanwu"):
+            self.write(f"src/assets/icons/{icon}.svg", "<svg/>\n")
         self.write("data/offline-packs/README.md", "# Packs\n\n[Pack](example.json).\n")
         self.write("sdk/offline-packs/README.md", "# SDK\n\n[Tool](suzaku_pack.py) [Example](example.py).\n")
         for name in DOCS.FLAT_GUIDES:
@@ -179,7 +198,11 @@ class PackageDocumentation(unittest.TestCase):
                 shutil.copyfile(source, destination / source.name)
         deb = self.base / "actual-deb/usr"
         shutil.copytree(tar / "share", deb / "share")
-        expected = ["README.zh-CN.md", "docs/documentation.json", "docs/languages.md"]
+        expected = ["README.md", "README.zh-CN.md", "docs/documentation.json", "docs/languages.md",
+                    "docs/users/first-draft.png", "docs/users/first-draft.webp"]
+        icons = [f"src/assets/icons/{name}.svg" for name in ("suzaku-bird", "baihu", "qinglong", "xuanwu")]
+        panels = [f"docs/users/themes/{name}.png" for name in ("suzaku", "baihu", "qinglong", "xuanwu")]
+        expected.extend(icons + panels)
         locale = ROOT / "docs/zh-CN"
         self.assertTrue(locale.is_dir())
         expected.extend(path.relative_to(ROOT).as_posix() for path in locale.rglob("*")
@@ -191,6 +214,21 @@ class PackageDocumentation(unittest.TestCase):
             with self.subTest(layout=layout):
                 DOCS.verify(ROOT, tree, layout)
                 docroot = tree / "share/doc/suzaku"
+                for readme in ("README.md", "README.zh-CN.md"):
+                    media = ReadmeMedia()
+                    text = (docroot / readme).read_text(encoding="utf-8")
+                    media.feed(text)
+                    media.close()
+                    for icon in icons:
+                        self.assertIn((icon, ""), media.images)
+                    for panel in panels:
+                        self.assertRegex(text, r"!\[[^\]]+\]\(" + re.escape(panel) + r"\)")
+                    self.assertTrue(any(path == "docs/users/first-draft.png" and alt
+                                        for path, alt in media.images))
+                    self.assertIn(("docs/users/first-draft.webp", "(prefers-reduced-motion: no-preference)"),
+                                  media.sources)
+                    for path, _ in media.images + media.sources:
+                        self.assertIn(path, expected)
                 for relative in expected:
                     original = (ROOT / relative).read_bytes()
                     intended = original
@@ -378,6 +416,32 @@ class PackageDocumentation(unittest.TestCase):
         (self.repo / "README.md").symlink_to(self.repo / "SECURITY.md")
         with self.assertRaisesRegex(ValueError, "regular file"):
             DOCS.stage(self.repo, self.tree)
+
+    def test_demo_does_not_admit_other_images_or_linked_captures(self):
+        for relative in ("docs/users/other.png", "docs/first-draft.webp", "docs/users/first-draft.gif",
+                         "docs/users/themes/other.png"):
+            with self.subTest(relative=relative):
+                extra = self.write(relative, "unexpected")
+                with self.assertRaisesRegex(ValueError, "Unexpected documentation input"):
+                    DOCS.source_documents(self.repo)
+                extra.unlink()
+        (self.repo / "docs/users/first-draft.png").symlink_to(self.repo / "README.md")
+        with self.assertRaisesRegex(ValueError, "Unexpected documentation input"):
+            DOCS.source_documents(self.repo)
+
+    def test_only_readme_icons_are_mirrored_from_the_source_tree(self):
+        unused = self.write("src/assets/icons/other.svg", "not a README asset")
+        self.assertFalse((self.staged() / unused.relative_to(self.repo)).exists())
+        icon = self.repo / "src/assets/icons/suzaku-bird.svg"
+        icon.unlink()
+        icon.symlink_to(unused)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            DOCS.source_documents(self.repo)
+        icon.unlink()
+        icon.parent.rename(self.repo / "icons")
+        icon.parent.symlink_to(self.repo / "icons", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "directory must not be a symlink"):
+            DOCS.source_documents(self.repo)
 
     def test_unexpected_extension_and_fifo_are_rejected(self):
         script = self.write("docs/do-not-execute.py", "raise SystemExit(99)\n")

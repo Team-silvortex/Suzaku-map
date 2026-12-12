@@ -73,6 +73,10 @@ class DocumentationTests(unittest.TestCase):
         self.write("README.md", "# One\n# One\n# One-1\n<a id='explicit'></a>\n[x](#one-1) [y](#one-1-1) [z](#explicit)\n")
         self.assertEqual(DOCS.check_links(self.root, "README.md"), 3)
 
+    def test_decorative_icon_does_not_change_the_readme_anchor(self):
+        self.write("README.md", '# <img src="logo.svg" alt=""> Suzaku Map\n[Top](#suzaku-map)\n')
+        self.assertEqual(DOCS.check_links(self.root, "README.md"), 1)
+
     def test_percent_encoded_path_query_and_unicode_anchor(self):
         self.write("docs/space name.md", "# 中文\n")
         self.write("README.md", "[x](docs/space%20name.md?plain=1#%E4%B8%AD%E6%96%87)\n")
@@ -190,6 +194,38 @@ class DocumentationTests(unittest.TestCase):
             DOCS.check_release_index(self.root)
         self.write("docs/releases/README.md", "# Versions\n[x](1.0.0.md)\n")
         DOCS.check_release_index(self.root)
+
+    def test_first_run_follows_published_assets_across_languages_even_with_newer_source(self):
+        base = "https://github.com/Team-silvortex/Suzaku-map/releases"
+        tags = f"[Alpha]({base}/tag/v1.2.0) [Rollback]({base}/tag/v1.0.0)\n"
+        package = "suzaku_1.2.0_amd64.deb"
+        entry = tags + (f"[Deb]({base}/download/v1.2.0/{package})\n"
+                        f"[Sum]({base}/download/v1.2.0/{package}.sha256)\n")
+        guide = entry + f"```sh\nsha256sum -c {package}.sha256 &&\n  sudo apt install ./{package}\n```\n"
+        receipt = f"`{package}` and `{package}.sha256`"
+        pages = {
+            "docs/releases/README.md": tags + "[1.3.0 source only](1.3.0.md)\n",
+            "docs/releases/1.2.0.md": receipt, "docs/zh-CN/releases/README.md": tags,
+            "README.md": entry, "README.zh-CN.md": entry,
+            "docs/users/getting-started.md": guide, "docs/zh-CN/users/getting-started.md": guide,
+        }
+        for path, text in pages.items():
+            self.write(path, text)
+        DOCS.check_first_run_downloads(self.root)
+        for path, old, new in (
+                ("docs/zh-CN/releases/README.md", "tag/v1.0.0", "tag/v1.1.0"),
+                ("docs/releases/1.2.0.md", ".deb.sha256", ".tar.gz.sha256"),
+                ("README.zh-CN.md", "download/v1.2.0", "download/v1.3.0"),
+                ("README.md", ".deb.sha256", ".deb"),
+                ("docs/users/getting-started.md", "1.2.0", "1.0.0"),
+                ("docs/zh-CN/users/getting-started.md", "./suzaku_1.2.0", "./suzaku_1.0.0"),
+                ("docs/users/getting-started.md", ".sha256 &&", ".sha256"),
+                ("docs/users/getting-started.md", "sha256sum -c suzaku_1.2.0", "sha256sum -c suzaku_1.0.0")):
+            with self.subTest(path=path, change=old):
+                self.write(path, pages[path].replace(old, new))
+                with self.assertRaises(ValueError):
+                    DOCS.check_first_run_downloads(self.root)
+                self.write(path, pages[path])
 
     def test_older_guides_cannot_keep_removed_entry_anchors(self):
         self.write("docs/older.md", "[x](../DEVELOPMENT.md#old-heading)\n")

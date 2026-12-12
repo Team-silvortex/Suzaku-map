@@ -25,7 +25,7 @@ mod platform {
     use suzaku_map::prediction::PredictionError;
     use suzaku_map::ui::UiLanguage;
 
-    const TRAY_ICON_SIZES: [i32; 4] = [22, 32, 48, 64];
+    const TRAY_ICON_SIZES: [i32; 5] = [16, 22, 32, 48, 64];
 
     pub(crate) struct SystemTray {
         control_tx: Sender<TrayControl>,
@@ -202,6 +202,9 @@ mod platform {
         }
 
         fn observe_native(&mut self, state: NativeImeStatus) {
+            if self.operation_error.as_deref() == Some(crate::input_method::NOT_REGISTERED) {
+                self.operation_error = None;
+            }
             self.preferences.observe(&state.preferences);
             self.native = Some(state);
             self.native_error = None;
@@ -1163,7 +1166,14 @@ mod platform {
                     tray.input_method.busy = false;
                     tray.input_method.operation_error = startup.err();
                     if let Some(error) = &tray.input_method.operation_error {
-                        tray.send(PanelUserEvent::InputMethodError(error.clone()));
+                        // Installation deliberately leaves registration to the user.
+                        // Keep the full diagnosis in the tray. Explicit attempts to
+                        // activate and unexpected service failures still surface.
+                        tray.send(if error == crate::input_method::NOT_REGISTERED {
+                            PanelUserEvent::RegistrationNeeded
+                        } else {
+                            PanelUserEvent::InputMethodError(error.clone())
+                        });
                     }
                 });
                 while let Ok(command) = control_rx.recv() {
@@ -1797,6 +1807,20 @@ mod platform {
                     assert_eq!(state, before, "redrawing must not rewrite the error");
                 }
             }
+        }
+
+        #[test]
+        fn successful_probe_clears_only_the_registration_hint() {
+            use super::*;
+            let mut menu = InputMethodMenuState {
+                operation_error: Some(crate::input_method::NOT_REGISTERED.into()),
+                ..Default::default()
+            };
+            menu.observe_native(preference_status());
+            assert_eq!(menu.operation_error, None);
+            menu.operation_error = Some("activation failed".into());
+            menu.observe_native(preference_status());
+            assert_eq!(menu.operation_error.as_deref(), Some("activation failed"));
         }
 
         #[test]

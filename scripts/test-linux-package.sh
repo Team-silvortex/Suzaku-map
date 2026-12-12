@@ -19,6 +19,19 @@ check_distribution_binaries() {
     }
   done
 }
+check_distribution_icons() {
+  local icons="$1/share/icons/hicolor" source="$suzaku_package_test_scripts/../src/assets/icons"
+  local size asset path
+  for size in 32x32 scalable; do
+    asset=suzaku-bird.svg
+    if [[ $size == 32x32 ]]; then asset=suzaku-small.svg; fi
+    path="$icons/$size/apps/dev.suzaku.Suzaku.svg"
+    if [[ ! -f "$path" || -L "$path" ]] || ! cmp -- "$source/$asset" "$path"; then
+      printf 'Missing or mismatched Suzaku icon: %s\n' "$path" >&2
+      return 1
+    fi
+  done
+}
 suzaku_package_test_pack_names=(
   en-outdoors zh-Hans-outdoors ja-rail en-study zh-Hans-study en-cooking zh-Hans-cooking
   en-travel zh-Hans-travel en-work zh-Hans-work
@@ -64,6 +77,7 @@ for suzaku_package_test_tar in "$suzaku_package_test_output/"*.tar.gz; do
   test -s "$suzaku_package_test_tree/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/LICENSE"
   test -s "$suzaku_package_test_tree/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/NOTICE-SUZAKU.md"
   check_distribution_binaries "$suzaku_package_test_tree/bin"
+  check_distribution_icons "$suzaku_package_test_tree"
   "$suzaku_package_test_tree/bin/suzaku_tool" --version
   test -s "$suzaku_package_test_tree/share/doc/suzaku/model-providers.md"
   test -s "$suzaku_package_test_tree/model-providers.md"
@@ -106,6 +120,7 @@ for suzaku_package_test_deb in "$suzaku_package_test_output/"*.deb; do
   suzaku_package_test_extract=$(mktemp -d "$suzaku_package_test_tmp/deb.XXXXXX")
   dpkg-deb --extract "$suzaku_package_test_deb" "$suzaku_package_test_extract/root"
   check_distribution_binaries "$suzaku_package_test_extract/root/usr/lib/suzaku"
+  check_distribution_icons "$suzaku_package_test_extract/root/usr"
   dpkg-deb --control "$suzaku_package_test_deb" "$suzaku_package_test_extract/control"
   PYTHONDONTWRITEBYTECODE=1 python3 "$suzaku_package_test_scripts/package-docs.py" check \
     --repo "$suzaku_package_test_scripts/.." --tree "$suzaku_package_test_extract/root/usr" --layout deb

@@ -30,8 +30,22 @@
 4. 发布说明和当前下载只在发布真实完成后更新；源码版本不自动代表已发布安装包。
 5. 更新功能证据时用链接定位完整记录，简短说明证据支持的范围；不因整理文档提高评分。
 
+[发布目录](../../releases/README.md)的前两个下载标签依次对应推荐版与回退版。
+两种语言的 README 和入门指南都要与它们保持一致。文档检查会核对推荐版的附件名、
+下载地址和安装命令。仅升级源码版本时保留原下载信息，演示单独标注实录版本。
+
 README 和开发导航应短于 120 行；长命令列表、逐批数量和发布哈希表不回填首页。
 词库 README 只保留当前资源概览与维护导航，原始批次数据留在历史记录。
+
+## 四神兽图形
+
+图形与配色统一在 `src/ime/gpu/guardians.rs` 中维护。小图要在深浅两种托盘上检查 16、22 和 32 像素的效果。
+用 `cargo run --locked --example guardian_assets -- --write` 生成 SVG 和 Android 图标。
+在装有 PyGObject、librsvg 和 Pycairo 的 Linux 上执行 `/usr/bin/python3 -B scripts/export-macos-icon.py` 生成共享 ICNS。
+用 `cargo test --locked --example guardian_assets` 检查图形，再在同一渲染环境中给 Python 命令加上 `--check` 核对 ICNS。
+
+四张面板截图使用相同尺寸和同一段离线示例草稿。旧演示保留原录制版本标注。
+两种语言的首页和离线文档包使用同一组文件。
 
 ## 链接和归档
 

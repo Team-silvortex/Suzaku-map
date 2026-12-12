@@ -6,6 +6,15 @@ Suzaku's Linux IBus shortcuts keep text editable until you explicitly commit it.
 
 Shortcuts act inside the active IBus context or Suzaku's own focused window. They do not install global key grabs, take another application's focus, or change desktop bindings, keyboard mappings, Caps Lock, or Num Lock. Source changes require an updated native host to affect an existing installation.
 
+## Open Quick start
+
+In current source builds, press `Shift+F1` when the standalone main panel has
+keyboard focus and composition is finished. This shortcut is local to the panel.
+On XWayland, prefer **Quick start** (`?` in a narrow window) in the expanded
+keyboard tools. Use `PageUp` and `PageDown` to browse the
+[standalone exercise](users/getting-started.md#try-the-standalone-panel) and
+`Esc` to close the guide. The 0.11.0 package predates this guide and shortcut.
+
 ## Return to the original draft
 
 In the expanded standalone panel, press **F6** to open Assistant, then **Tab** to edit the message. Press **F6** again to continue the panel draft at its original caret. Finish composing a word first. The shortcut stays inside Suzaku and leaves other applications alone.

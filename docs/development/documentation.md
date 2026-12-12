@@ -60,6 +60,12 @@ Existing Chinese heading fragments remain compatibility aliases where linked.
 5. Publish download changes only after publication is actually verified.
 6. Check English/Chinese links, old fragments, package copies and evidence paths.
 
+The [release index](../releases/README.md) lists the primary download and
+rollback tag first, in that order. Keep both languages' README and first-run
+guides aligned with those tags. The documentation check compares the download
+links and install commands with the primary release's asset names. A source-only
+version bump leaves them unchanged. Label any demo with its recording version.
+
 Use repository-relative Markdown links. Source-code links are useful in the
 repository but do not imply that a binary package includes the source tree.
 Packages preserve language navigation. The English and Chinese portable pack/SDK
@@ -67,6 +73,19 @@ guide mirrors rebase only their payload links onto existing runtime resources;
 the raw runtime README copies and historical document bytes remain separate.
 Do not move existing pages just for a neater directory; preserve redirects or aliases
 and update incoming links and package layouts together.
+
+## Guardian artwork
+
+Edit the shapes and colors in `src/ime/gpu/guardians.rs`. Check the small artwork
+on both light and dark trays at 16, 22 and 32 px. Regenerate the SVGs and Android
+drawable with `cargo run --locked --example guardian_assets -- --write`.
+Run `/usr/bin/python3 -B scripts/export-macos-icon.py` for the shared ICNS on
+Linux with PyGObject, librsvg and Pycairo. Verify with `cargo test --locked --example guardian_assets`
+and the same Python command with `--check` on the same renderer versions.
+
+Capture all four panels at the same size using an offline sample draft. Keep the
+recorded build label on older demos. Both READMEs and the offline documentation
+package use the same checked-in files.
 
 ## Checks
 

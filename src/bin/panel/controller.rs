@@ -680,6 +680,7 @@ impl PanelState {
                 if self.native.showing {
                     chrome.input_focused = false;
                 }
+                self.project_intro(&mut chrome, &snapshot.active_language);
                 self.text_input.preview(&mut chrome, false);
                 chrome.settings_open = false;
                 chrome.hovered_interaction = self.interaction.hovered_interaction;
@@ -1432,6 +1433,9 @@ impl PanelState {
                 } else {
                     self.persist_display_settings();
                 }
+            }
+            InteractionKind::OpenQuickStart => {
+                self.intro.requested = self.show_quick_start();
             }
             InteractionKind::SettingsToggle => {
                 self.chrome.settings_open = !self.chrome.settings_open;

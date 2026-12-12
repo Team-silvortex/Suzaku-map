@@ -1680,8 +1680,75 @@ impl ApplicationHandler<PanelUserEvent> for ReportProbe {
         if let Some(held) = self.held.as_mut()
             && held.advance(events)
         {
+            assert_quick_start_handoff(&mut held.app, events);
             self.completed = true;
             events.exit();
         }
     }
+}
+
+// Registration is deliberately a synthetic notification. This fixture owns no
+// systemd unit and must never register a real input method.
+fn assert_quick_start_handoff(app: &mut PanelApp, events: &ActiveEventLoop) {
+    use suzaku_map::ime::gpu::{InputMode, QuickStart};
+    let display = suzaku_map::platform::settings_host::display_settings_path();
+    assert_eq!(config_bytes(&display), None);
+    let panel = app.panel.as_mut().unwrap();
+    panel.chrome.settings_open = false;
+    panel.chrome.compact_mode = false;
+    panel.chrome.input_modes_expanded = true;
+    panel.chrome.active_input_mode = InputMode::VirtualKeyboard;
+    panel.intro = quick_start::Intro::at_launch();
+    panel.reset_after_commit();
+    app.user_event(events, PanelUserEvent::RegistrationNeeded);
+    let panel = app.panel.as_mut().unwrap();
+    let mut preview = panel.chrome.clone();
+    panel.project_intro(&mut preview, "en");
+    assert!(preview.registration_needed);
+    assert_eq!(preview.quick_start, Some(QuickStart::Type('h')));
+    assert_eq!(panel.last_commit_feedback, None);
+    panel.chrome.set_seed_text("hel".into());
+    panel.chrome.move_caret_to_end();
+    panel.refresh_seed();
+    let slot = panel
+        .chrome
+        .next_token_candidates
+        .iter()
+        .position(|word| word == "hello")
+        .unwrap();
+    panel.select_next_token(slot);
+    assert_eq!(panel.chrome.seed_text, "hello");
+    panel.activate_interaction(InteractionKind::OpenQuickStart, false);
+    assert!(std::mem::take(&mut panel.intro.requested));
+    app.show_report_details(events, ReportSnapshot::QuickStart);
+    let settings = app.settings.as_mut().unwrap();
+    present_report(settings);
+    assert_eq!(
+        settings.report_view.as_ref().unwrap().test_snapshot(),
+        &ReportSnapshot::QuickStart
+    );
+
+    // A late, unchanged host acknowledgement must preserve the word adoption
+    // while the guide is open, including the exact draft for a one-step undo.
+    assert!(app.last_native_ime_settings.is_none());
+    app.user_event(
+        events,
+        PanelUserEvent::InputMethodSettingsChanged(Default::default()),
+    );
+    app.close_report_details();
+    let panel = app.panel.as_mut().unwrap();
+    let mut preview = panel.chrome.clone();
+    panel.project_intro(&mut preview, "en");
+    assert!(!preview.registration_needed);
+    assert!(matches!(
+        preview.quick_start,
+        Some(QuickStart::Pick { word: "world", .. })
+    ));
+    assert_eq!(panel.chrome.seed_text, "hello");
+    panel.rewind_next_token();
+    assert_eq!(panel.chrome.seed_text, "hel");
+    assert_eq!(config_bytes(&display), None);
+    println!(
+        "PASS: offline practice, guide and first matching host status preserve word adoption and undo"
+    );
 }

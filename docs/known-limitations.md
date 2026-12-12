@@ -1,12 +1,26 @@
 # Alpha limitations and support
 
-The current representative release is **0.11.0 / build 59 Linux Alpha prerelease**, targeting
-Ubuntu 24.04 amd64, glibc 2.39, IBus and X11 / GNOME XWayland.
-See its [publication receipt](releases/0.11.0.md) for source, CI and package details;
-publication does not update a personal installation.
-Cross-platform architecture does not imply cross-platform stability. Keep another input method available.
-Version-specific preparation results below describe their historical snapshots, not pending
-acceptance of the current release or proof of additional platform/model support.
+## Before your first draft
+
+The [0.11.0 Linux Alpha download](releases/0.11.0.md) targets Ubuntu 24.04 amd64
+(glibc 2.39), IBus and X11 or GNOME/XWayland. Keep a second input method available.
+
+| What you might notice | What to do |
+| --- | --- |
+| The tray icon is missing or the candidate panel appears far from the caret. | Check GNOME tray support. Try a regular GTK editor under X11 or XWayland. Native Wayland positioning is experimental and Fcitx support is incomplete. |
+| The editor stays empty while you type. | Watch the draft in the candidate area. Press the number beside a word to keep editing. Enter or a left click on a candidate commits text. |
+| A draft disappears when you change fields or use the tray to change languages. | Finish the draft before leaving the field. For English ↔ Chinese, use the [language shortcut](shortcuts.md#switch-between-english-and-chinese) to keep the draft. |
+| A word or sentence is missing. | The [offline vocabulary](../data/lexicons/README.md) is finite. You can still type the literal text. Japanese conversion covers basic readings. |
+| An app masks text but still shows candidates. | Stop typing and use a trusted input method. Some apps omit the private-field hint that IBus relies on. See [privacy boundaries](privacy.md). |
+
+To switch back, finish or cancel your draft and choose **Release and restore**
+in the tray. If that fails, select your previous input source from the system menu.
+See [first-run troubleshooting](users/getting-started.md#if-something-goes-wrong)
+for diagnostics and how to report a problem using sample text.
+
+## Feature limits and verification history
+
+The checks below apply to the versions, applications and sessions named in each record.
 
 - **Assistant integration:** the separate conversation model is disabled
   by default and independently configured. Settings persist in their own private

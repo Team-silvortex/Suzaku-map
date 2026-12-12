@@ -1,61 +1,88 @@
-# Suzaku Map 朱雀
+# <img src="src/assets/icons/suzaku-bird.svg" alt="" width="38" height="38" align="top"> Suzaku Map 朱雀
 
-[English source](README.md) · 简体中文参考
+**按数字选词，按回车整句上屏。** 朱雀是基于 IBus 的 Linux 输入法。
+选完词可以接着写，也可以一步撤回。英语、中文拼音和基础日语罗马音都能离线使用，无需账号或模型。
 
-Suzaku 是以本地优先的连续写作输入法，提供词与句子候选、可选模型预测和紧凑伴随面板。
-当前重点是 Linux / IBus。英文文档是维护原文；中文参考单独提供，不改变程序界面语言设置。
+**[下载 Linux Alpha](#下载与开始使用)** · [设置 IBus](docs/zh-CN/users/getting-started.md) · [隐私说明](#模型与隐私) · [English](README.md)
+
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="docs/users/first-draft.webp">
+  <img src="docs/users/first-draft.png" alt="输入 hel，IBus 同时给出 hello 和 hello, how are you?。按 2 采用 hello，退格恢复 hel，再按 2、空格、输入 world，回车一次提交 hello world。">
+</picture>
+
+[重播 11 秒演示](docs/users/first-draft.webp) · [查看静态图](docs/users/first-draft.png) · [跟着练习](docs/zh-CN/users/getting-started.md#写第一段文字)
+
+演示使用 **0.11.5 源码版**离线录制，GTK 测试编辑器显示按键和写入次数。
+可下载的 Alpha 版面板样式较早，按键相同。
+
+## 什么时候才会上屏？
+
+| 在 IBus 英语模式下操作 | 朱雀草稿 | 编辑器 |
+| --- | --- | --- |
+| 输入 `hel`，按 `hello` 旁的数字 | `hello` | 空白 |
+| 立即按 <kbd>Backspace</kbd> | `hel` | 空白 |
+| 再选 `hello`，按空格，输入 `world` | `hello world` | 空白 |
+| 按 <kbd>Enter</kbd> | 已清空 | `hello world` |
+
+**鼠标左键点击 IBus 候选会立即上屏。** 想接着写，请按当前页的 <kbd>1</kbd>–<kbd>6</kbd>。
+候选顺序可能变化。草稿中输入数字请用 <kbd>Alt</kbd> + 数字键或数字小键盘。
 
 ## 下载与开始使用
 
-[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)
-提供 Debian 安装包、二进制 tar 包和对应校验文件。
-基线为 Ubuntu 24.04 amd64、glibc 2.39、IBus、X11 或 GNOME/XWayland；
-这是预发行版，不是稳定版。其他原生平台和完整 Wayland 支持仍属实验范围。
+**[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)** · [Ubuntu amd64 安装包](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb) · [SHA-256 校验文件](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb.sha256)
 
-下载同一版本的安装包与校验文件，先验证再安装：
+适用环境为 **Ubuntu 24.04 amd64**（glibc 2.39）、**IBus** 和 **X11 或 GNOME/XWayland**。
+原生 Wayland 和其他平台仍属实验范围，请先看[已知限制](docs/known-limitations.md)。
 
-```sh
-sha256sum -c suzaku_0.11.0_amd64.deb.sha256
-sudo apt install ./suzaku_0.11.0_amd64.deb
-```
+1. **安装。** 把两个文件放在同一目录，按指南[先校验再安装](docs/zh-CN/users/getting-started.md#安装与升级)。升级前先从托盘完全退出 Suzaku。
+2. **激活。** 用普通用户身份[向 IBus 注册](docs/zh-CN/users/getting-started.md#首次注册与激活)。首次注册会启动 systemd 用户服务并启用登录自启动。打开面板，从托盘选择**激活 Suzaku 输入法**。
+3. **切回原输入法。** 先提交或取消草稿，再选择**释放并恢复**。选择**退出 Suzaku** 还会停止受管服务。
 
-安装不会自动注册、启动个人服务或切换输入法。
-升级前结束草稿并从托盘完全退出 Suzaku。
-之后按[开始使用](docs/zh-CN/users/getting-started.md)完成注册与激活。
-[0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)为直接回退版本，
-[0.10.2](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2)保留为较旧参考。
-必须使用所选版本自身配套的安装包和校验文件。
+发布页另有二进制 tar 包。如需回退，请使用 [0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6) 的配套文件。
+后续源码改动见[发布记录](docs/zh-CN/releases/README.md)。使用源码构建版时，可以先[试用独立面板](docs/zh-CN/users/getting-started.md#试用独立面板)，再注册 IBus。
 
 ## 连续写作
 
-- 英语补全、中文拼音和基础日语罗马音／假名候选。
-- 词与句子候选同时显示，支持分页。
-- 普通草稿中，数字 1–6 采用候选但不提交；Alt+数字或数字小键盘输入数字。
-- 空格和标点延续草稿；回车或无修饰候选点击明确提交。
-- Ctrl+Shift+Space 在英语与中文之间切换并保留草稿。
-- 本地原创词库可独立工作，可选词包通过纯数据 SDK 扩展，不依赖某个模型。
+- **切换语言。** 英语试试 `hel`，中文拼音试试 `nihao`，日语罗马音试试 `nihongo`。按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> 可保留草稿切换中英文。切换到日语前，请先结束草稿，再从托盘切换。
+- **调整面板。** 让面板跟随光标或停在屏幕底部。也可以[自定义快捷键](docs/zh-CN/shortcuts.md)，了解[如何翻页选词](docs/zh-CN/ibus-candidates.md)。
+- **扩充词库。** 浏览[离线词库包](docs/zh-CN/data/offline-packs/README.md)，或按语言、主题[制作自己的词库包](docs/zh-CN/sdk/offline-packs/README.md)。
 
-详细规则见[候选与输入](docs/zh-CN/ibus-candidates.md)和[快捷键](docs/zh-CN/shortcuts.md)。
+## 四神兽主题
+
+在**设置 → 外观 → 主题**中切换，面板、悬浮球和 Linux 托盘图标会一起变化，启动器保留朱雀标识。
+以下是开发版中同一段离线草稿的实拍，图标比上方演示中的版本更新。点图可放大。
+
+| <img src="src/assets/icons/suzaku-bird.svg" width="28" height="28" align="middle" alt=""> **朱雀 · 朱红** | <img src="src/assets/icons/baihu.svg" width="28" height="28" align="middle" alt=""> **白虎 · 米白** |
+| :---: | :---: |
+| [![暖色面板与朱雀标识](docs/users/themes/suzaku.png)](docs/users/themes/suzaku.png) | [![米白面板与白虎标识](docs/users/themes/baihu.png)](docs/users/themes/baihu.png) |
+
+| <img src="src/assets/icons/qinglong.svg" width="28" height="28" align="middle" alt=""> **青龙 · 青紫** | <img src="src/assets/icons/xuanwu.svg" width="28" height="28" align="middle" alt=""> **玄武 · 靛蓝** |
+| :---: | :---: |
+| [![青紫面板与青龙标识](docs/users/themes/qinglong.png)](docs/users/themes/qinglong.png) | [![靛蓝面板与龟蛇相绕的玄武标识](docs/users/themes/xuanwu.png)](docs/users/themes/xuanwu.png) |
 
 ## 模型与隐私
 
-模型建议需明确启用；本地发现只检查已经运行的服务，不安装或启动模型服务器。
-云端发送需要明确同意。Linux 候选偏好默认本地持久化，可从托盘清除；
-摘要仍属敏感数据，不等于匿名化或加密。
+内置词库离线可用。Linux 下默认在本机保存候选偏好的指纹和计数。
+这些属于敏感数据，可从托盘清除。[查看本地数据说明](docs/privacy.md#local-data)。
 
-请阅读[模型配置](docs/zh-CN/model-providers.md)、[隐私英文原文](docs/privacy.md)
-与[已知限制英文原文](docs/known-limitations.md)。
+[模型联想](docs/zh-CN/model-providers.md)默认关闭。开启后，服务商会收到草稿、本地转换结果，
+以及本次聚焦期间最近上屏的最多 160 个字符。云端发送需要明确同意。
+[对话助手](docs/assistant.md)单独配置模型，执行操作前需要你确认。
+朱雀只在内存里保留对话，[服务商可能留存请求](docs/privacy.md#optional-providers)。
 
 ## 文档入口
 
-- [中文文档目录](docs/zh-CN/README.md)与[英文原文目录](docs/README.md)
-- [使用指南](docs/zh-CN/users/README.md)
-- [开发手册](docs/zh-CN/development/README.md)
-- [功能网络](docs/zh-CN/functional-network.md)
-- [发布记录](docs/zh-CN/releases/README.md)与[历史审计](docs/zh-CN/history/README.md)
+[中文使用指南](docs/zh-CN/users/README.md) · [中文目录](docs/zh-CN/README.md) · [英文原文](docs/README.md) · [开发手册](docs/zh-CN/development/README.md) · [功能网络](docs/zh-CN/functional-network.md)
 
-0.11.0 包含独立配置的模型对话助手；应用操作仍需一次性确认，不等于无限制自动化。
-历史说明保留原语言、日期和验收范围，不作为当前安装步骤。
+**缺词，或者想选的词排得太靠后？** 欢迎[提交候选建议](https://github.com/Team-silvortex/Suzaku-map/issues/new?template=candidate_feedback.yml)。
+反馈公开可见，请用虚构的例子说明按了哪些键、希望看到什么结果。
 
-采用 MIT 许可，详见 [LICENSE](LICENSE)。依赖和外部模型的再分发条件各自独立。
+**在 Linux 上试用时遇到了问题？** 请在[问题反馈](https://github.com/Team-silvortex/Suzaku-map/issues/new?template=bug_report.yml)里说明卡在哪一步，
+附上版本、桌面环境、会话类型、IBus 和编辑器信息。请使用示例文字并隐去个人信息。
 安全问题按[安全政策](SECURITY.md)私下报告。
+
+## 构建与贡献
+
+[开发环境](docs/zh-CN/DEVELOPMENT.md) · [测试指南](docs/zh-CN/development/testing.md) · [参与贡献](CONTRIBUTING.md) · [文档维护](docs/zh-CN/development/documentation.md) · [历史记录](docs/zh-CN/history/README.md)
+
+采用 [MIT 许可](LICENSE)。安装包包含依赖的许可声明，外部模型权重另有各自的许可。

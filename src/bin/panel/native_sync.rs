@@ -922,7 +922,16 @@ impl PanelState {
         }
         let visible = frame.as_ref().is_some_and(NativeComposition::visible);
         self.native.prediction = prediction.flatten();
+        let had_help = self.show_quick_start();
         self.native.frame = frame;
+        let registered = self.intro.registration_needed && self.native.frame.is_some();
+        if registered {
+            self.intro.registration_needed = false;
+        }
+        if registered || had_help != self.show_quick_start() {
+            self.last_scene = None;
+            self.window.request_redraw();
+        }
         self.pause_voice_capture_if_target_changed();
         // Keep authority, queue retirement and revision tracking above this
         // boundary. Only suppress entry into native view, never an existing

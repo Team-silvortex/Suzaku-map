@@ -69,10 +69,7 @@ impl<T: Transport> HostService<T> {
             return Ok(());
         }
         if state == UnitState::Missing {
-            return Err(
-                "Suzaku input service is not registered; run suzaku-tool linux-register install first"
-                    .into(),
-            );
+            return Err(super::NOT_REGISTERED.into());
         }
         // Even a command timeout may have queued the start; retain cleanup ownership.
         self.managed = true;

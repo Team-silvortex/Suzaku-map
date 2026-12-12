@@ -10,12 +10,14 @@
     <string>Suzaku Input Method</string>
     <key>CFBundleExecutable</key>
     <string>Suzaku Input Method</string>
+    <key>CFBundleIconFile</key>
+    <string>SuzakuPanel</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.11.5</string>
+    <string>0.11.6</string>
     <key>CFBundleVersion</key>
-    <string>64</string>
+    <string>65</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSBackgroundOnly</key>

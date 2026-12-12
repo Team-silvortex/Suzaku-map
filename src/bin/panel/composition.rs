@@ -390,6 +390,12 @@ impl PanelState {
         self.chrome.set_seed_text(full_seed.clone());
         self.chrome.move_caret_to_end();
         self.refresh_seed_with_text(&full_seed);
+        if self.show_quick_start()
+            && let Some(frame) = &self.local_sentence_frame
+            && self.intro.finish(&self.chrome, &frame.language)
+        {
+            self.remember_first_draft();
+        }
     }
 
     /// Number-key choices are editable replacements; only an explicit send commits.

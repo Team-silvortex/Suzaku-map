@@ -105,9 +105,16 @@ the [language index](languages.md) lists all source/reference pairs.
 Packaging preserves regular `.md`, `.mmd` and `.json` files beneath `docs/`, including
 manuals, archives and source-version notes, with paths intact. Bytes are preserved
 except for payload-link relocation in the two Chinese pack/SDK references below. Source-version
-notes do not establish that a version had public packages. Symlinks, special files and
-other extensions are rejected; packaging does not traverse outside the repository or
-into personal data.
+notes alone do not establish that a version had public packages. The offline README
+includes the four guardian emblems and their panel screenshots, the
+[first draft still](users/first-draft.png) and the [recording](users/first-draft.webp).
+Packaging rejects symlinks, special files and other extensions. It does not
+traverse outside the repository or into personal data.
+
+The launcher ships the [full Suzaku emblem](../src/assets/icons/suzaku-bird.svg)
+and a simplified 32 px version in the hicolor theme. IBus prefers the smaller icon.
+Per-user registration preserves an existing unrelated icon and falls back to
+the keyboard symbol if it cannot use a Suzaku icon.
 
 Five compatibility copies remain at the documentation root: installation/data, models,
 IBus candidates, translation and interface languages. Their relative links are relocated
@@ -121,16 +128,18 @@ layout do not change existing tags or published packages.
 
 ## Install and register Suzaku
 
-For Debian/Ubuntu, check the checksum in the package directory and install explicitly:
+For Debian/Ubuntu, [the first-run guide](users/getting-started.md) gives the
+published filenames and upgrade steps. Replace `VERSION` and `ARCH` with the
+values from your download. Run in the package directory.
 
 ```sh
-sha256sum -c suzaku_VERSION_ARCH.deb.sha256
-sudo apt install ./suzaku_VERSION_ARCH.deb
-/usr/bin/suzaku-panel
-# Register from the current desktop user's session, without sudo.
-/usr/bin/suzaku-tool linux-register install
-/usr/bin/suzaku-tool linux-register verify
+sha256sum -c suzaku_VERSION_ARCH.deb.sha256 &&
+  sudo apt install ./suzaku_VERSION_ARCH.deb
 ```
+
+After installation, follow [Register and activate](users/getting-started.md#register-and-activate)
+from your desktop session. Existing package registrations can skip directly to
+[opening the panel](users/getting-started.md#open-the-panel).
 
 Installing the `.deb` adds an application-menu entry. It does not register an input source,
 start a user service, enable autostart or switch the active engine. Explicit registration
@@ -168,15 +177,20 @@ does not remove them. The absolute `/usr/bin/...` commands select the `.deb` ins
 
 ### Run an extracted tar package
 
+Use your archive's version and target below. Run in a fresh directory
+containing only the archive and its matching checksum.
+
 ```sh
-sha256sum -c suzaku-VERSION-TARGET.tar.gz.sha256
-tar -xzf suzaku-VERSION-TARGET.tar.gz
-cd suzaku-VERSION-TARGET
-sha256sum --quiet -c SHA256SUMS
-./bin/panel
-# Explicit registration copies the host into the user's libexec directory.
-./bin/suzaku_tool linux-register install
+sha256sum -c suzaku-VERSION-TARGET.tar.gz.sha256 &&
+  tar -xzf suzaku-VERSION-TARGET.tar.gz &&
+  cd suzaku-VERSION-TARGET &&
+  sha256sum --quiet -c SHA256SUMS &&
+  ./bin/panel
 ```
+
+Stop if either check fails. For IBus, run `./bin/suzaku_tool linux-register install`
+separately from the verified directory as your desktop user. This copies the host
+into your user libexec directory.
 
 The tar needs no Cargo to run, but does not install menu entries or configure `PATH`.
 Configure model services separately. Suzaku defaults to local LLaMA discovery and supports

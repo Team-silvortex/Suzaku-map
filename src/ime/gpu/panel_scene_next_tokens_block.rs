@@ -5,14 +5,16 @@
         .min(metrics.chip_section_h);
     if section_h > 0.0 {
         let section = [panel_x, suggestions_y, panel_width, section_h];
+        // A continuous band groups reversible edits, distinct from commit cards.
+        let band = if collapsed_daily_mode {
+            surface_alt
+        } else {
+            std::array::from_fn(|i| surface[i] * 0.45 + accent_soft[i] * 0.55)
+        };
         append_soft_card_quads(
             &mut quads,
             section,
-            if collapsed_daily_mode {
-                surface_alt
-            } else {
-                surface
-            },
+            band,
             border_dark,
             soft_shadow,
             shell,
@@ -22,10 +24,10 @@
         let history = !chrome.composed_tokens.is_empty();
         let left = panel_x + 7.0 * unit;
         let right = panel_x + panel_width - 7.0 * unit;
-        let header_h = if chrome.next_token_candidates.is_empty() || collapsed_daily_mode {
+        let header_h = if collapsed_daily_mode {
             section_h
         } else {
-            27.0 * unit
+            (super::theme_metrics::WORD_HEADER_HEIGHT * unit).min(section_h)
         };
         let back_w = if !history {
             0.0
@@ -37,39 +39,6 @@
         let gap = 5.0 * unit;
         let back_x = right - back_w;
 
-        if !collapsed_daily_mode {
-            let caption = if history {
-                ui.message(&format!(
-                    "Word suggestions  |  {}",
-                    chrome.composed_tokens.join(" ")
-                ))
-                .into_owned()
-            } else {
-                ui.tr("Word suggestions").to_string()
-            };
-            let label = TextBlock {
-                text: caption,
-                origin: [0.0; 2],
-                max_width: panel_width,
-                pixel_size: helper_px,
-                letter_spacing: heading_tracking,
-                line_gap: 0.0,
-                max_lines: 1,
-                color: text_secondary,
-                align: TextAlign::Left,
-                role: TextRole::NextTokenLabel,
-            }
-            .layout_in_rect(
-                [left, suggestions_y, back_x - gap - left, header_h],
-                [1.0, 2.0],
-            );
-            text_quads.extend(label.quads.iter().copied());
-            atlas_glyphs.extend(label.atlas_glyphs.iter().cloned());
-            text_sections.push(TextSection {
-                role: TextRole::NextTokenLabel,
-                layouts: vec![label],
-            });
-        }
         if history {
             let h = 22.0 * unit;
             let back = [back_x, suggestions_y + (header_h - h) * 0.5, back_w, h];
@@ -99,13 +68,28 @@
                 kind,
                 rect: cell_target(back, gap, (header_h - h).max(0.0)),
             });
+            let caption = ui.tr("Back");
+            let text_width = measure_text_prefix_width(caption, usize::MAX, micro_px, ui_tracking);
+            let icon_size = 18.0 * unit;
+            let with_icon = !collapsed_daily_mode && text_width + icon_size + 10.0 * unit <= back_w;
+            let mut label_rect = visual;
+            if with_icon {
+                let start = visual[0] + (back_w - text_width - icon_size - 2.0 * unit) * 0.5;
+                append_undo_icon_quads(
+                    &mut quads,
+                    [
+                        start,
+                        visual[1] + (h - icon_size) * 0.5,
+                        icon_size,
+                        icon_size,
+                    ],
+                    accent_text,
+                );
+                label_rect[0] += icon_size + 2.0 * unit;
+                label_rect[2] -= icon_size + 2.0 * unit;
+            }
             let label = TextBlock {
-                text: if collapsed_daily_mode {
-                    "←"
-                } else {
-                    ui.tr("Back")
-                }
-                .into(),
+                text: if collapsed_daily_mode { "←" } else { caption }.into(),
                 origin: [0.0; 2],
                 max_width: back_w,
                 pixel_size: micro_px,
@@ -116,7 +100,7 @@
                 align: TextAlign::Center,
                 role: TextRole::NextTokenChip,
             }
-            .layout_in_rect(visual, [4.0 * unit, 2.0 * unit]);
+            .layout_in_rect(label_rect, [4.0 * unit, 2.0 * unit]);
             text_quads.extend(label.quads.iter().copied());
             atlas_glyphs.extend(label.atlas_glyphs.iter().cloned());
             text_sections.push(TextSection {
@@ -159,6 +143,10 @@
             }
             remaining -= width;
         }
+        let practice_slot = match chrome.quick_start {
+            Some(QuickStart::Pick { slot, .. }) => Some(slot),
+            _ => None,
+        };
         let mut x = left;
         let mut chip_layouts = Vec::new();
         for (index, word) in words.enumerate() {
@@ -170,25 +158,26 @@
             let kind = InteractionKind::SelectNextToken(index);
             let (hovered, pressed) = interaction_state(kind);
             let visual = animated_rect(rect, hovered, pressed);
-            let active = pressed || index == 0;
+            let cue = practice_slot == Some(index) && !pressed;
+            let active = pressed || hovered || (collapsed_daily_mode && index == 0);
             append_soft_card_quads(
                 &mut quads,
                 visual,
-                if active {
+                if cue {
+                    accent_text
+                } else if active {
                     accent_soft
-                } else if hovered {
-                    surface_bright
                 } else {
                     surface
                 },
-                if active || hovered {
-                    accent
-                } else {
-                    border_dark
-                },
+                if active || cue { accent } else { border_dark },
                 animated_shadow(soft_shadow, hovered, pressed),
-                surface,
-                8.4 * unit,
+                band,
+                if collapsed_daily_mode {
+                    8.4 * unit
+                } else {
+                    h * 0.5
+                },
             );
             interactive_targets.push(InteractiveTarget {
                 kind,
@@ -203,7 +192,13 @@
                 letter_spacing: ui_tracking,
                 line_gap: 0.0,
                 max_lines: 1,
-                color: if active { accent_text } else { text_primary },
+                color: if cue {
+                    surface
+                } else if active {
+                    accent_text
+                } else {
+                    text_primary
+                },
                 align: TextAlign::Center,
                 role: TextRole::NextTokenChip,
             };
@@ -228,6 +223,125 @@
             atlas_glyphs.extend(layout.atlas_glyphs.iter().cloned());
             chip_layouts.push(layout);
             x += w + gap;
+        }
+        if !collapsed_daily_mode {
+            // A clipped chip starts a scrolling preview first. Derive its hint
+            // from the same measured truncation and scroll slot as the gesture.
+            let scrolling = next_token_candidate_scroll
+                .map(|&(slot, _)| slot)
+                .filter(|slot| next_token_candidate_truncated.contains(slot));
+            let pointed = chrome
+                .pressed_interaction
+                .or(chrome.hovered_interaction)
+                .filter(|kind| {
+                    matches!(
+                        kind,
+                        InteractionKind::SelectNextToken(_) | InteractionKind::RewindNextToken
+                    )
+                });
+            let edit_hint = match pointed {
+                Some(InteractionKind::RewindNextToken) if history => "Undo last completion",
+                Some(InteractionKind::SelectNextToken(i)) if scrolling == Some(i) => {
+                    "Tap again to edit draft"
+                }
+                Some(InteractionKind::SelectNextToken(i))
+                    if next_token_candidate_truncated.contains(&i) =>
+                {
+                    "Tap to preview"
+                }
+                Some(InteractionKind::SelectNextToken(_)) => "Tap to edit draft",
+                _ if scrolling.is_some() => "Tap again to edit draft",
+                _ if !chip_layouts.is_empty()
+                    && next_token_candidate_truncated.len() == chip_layouts.len() =>
+                {
+                    "Tap to preview"
+                }
+                // Mixed rows have no single first-tap action. Wait for a specific chip.
+                _ if !next_token_candidate_truncated.is_empty() => "",
+                _ => "Tap to edit draft",
+            };
+            let exhausted = chrome.next_token_candidates.is_empty();
+            let caption = if exhausted {
+                ui.tr("Draft updated")
+            } else {
+                ui.tr("Word suggestions")
+            };
+            let hint = if exhausted {
+                ui.tr("Tap {} to undo one step at a time.")
+                    .replace("{}", ui.tr("Back"))
+            } else if edit_hint.is_empty() {
+                String::new()
+            } else {
+                ui.tr(edit_hint).to_owned()
+            };
+            let mut labels = Vec::new();
+            let mut start = left + 3.0 * unit;
+            let end = back_x - gap;
+            if exhausted {
+                crate::ime::icon_path(
+                    &mut quads,
+                    [
+                        start,
+                        suggestions_y + (header_h - 17.0 * unit) * 0.5,
+                        17.0 * unit,
+                        17.0 * unit,
+                    ],
+                    &[[0.14, 0.50], [0.39, 0.75], [0.86, 0.23]],
+                    accent_text,
+                    0.10,
+                );
+                start += 21.0 * unit;
+            }
+            let heading = |copy: &str, x: f32, px, color| {
+                let area = [x, suggestions_y, (end - x).max(0.0), header_h];
+                TextBlock {
+                    text: copy.to_owned(),
+                    origin: [0.0; 2],
+                    max_width: area[2],
+                    pixel_size: px,
+                    letter_spacing: ui_tracking,
+                    line_gap: 0.0,
+                    max_lines: 1,
+                    color,
+                    align: TextAlign::Left,
+                    role: TextRole::NextTokenLabel,
+                }
+                .layout_in_rect(area, [0.0, 2.0 * unit])
+            };
+            let title = heading(caption, start, helper_px, accent_text);
+            let divider = start + title.bounds[2] + 12.0 * unit;
+            let hint_x = divider + 12.0 * unit;
+            let hint_px = micro_px.max(1.84 * unit);
+            if !hint.is_empty()
+                && hint_x + measure_text_prefix_width(&hint, usize::MAX, hint_px, ui_tracking)
+                    <= end
+            {
+                quads.push(CandidateQuad::rounded(
+                    [
+                        divider,
+                        suggestions_y + (header_h - 12.0 * unit) * 0.5,
+                        unit,
+                        12.0 * unit,
+                    ],
+                    border_dark,
+                    unit * 0.5,
+                ));
+                labels.push(title);
+                labels.push(heading(&hint, hint_x, hint_px, text_secondary));
+            } else if !exhausted && (pointed.is_some() || scrolling.is_some()) {
+                let short = heading(&hint, start, hint_px, accent_text);
+                labels.push(if short.truncated { title } else { short });
+            } else {
+                labels.push(title);
+            }
+            for label in &labels {
+                text_quads.extend(label.quads.iter().copied());
+                atlas_glyphs.extend(label.atlas_glyphs.iter().cloned());
+            }
+            text_sections.push(TextSection {
+                role: TextRole::NextTokenLabel,
+                layouts: labels,
+            });
         }
         if !chip_layouts.is_empty() {
             text_sections.push(TextSection {

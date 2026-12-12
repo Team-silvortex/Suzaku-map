@@ -74,6 +74,8 @@ mod prediction_feedback;
 mod prediction_feedback_native_test;
 #[path = "panel/prediction_settings.rs"]
 mod prediction_settings;
+#[path = "panel/quick_start.rs"]
+mod quick_start;
 #[path = "panel/render.rs"]
 mod render;
 #[cfg(all(test, target_os = "linux"))]
@@ -225,6 +227,8 @@ enum PanelUserEvent {
     OpenAssistant,
     ResetPanelPosition,
     InputMethodSettingsChanged(suzaku_map::ime::settings::ImeSettings),
+    #[cfg(target_os = "linux")]
+    RegistrationNeeded,
     InputMethodError(String),
     ShowReportDetails(report_view::ReportSnapshot),
     PanelImeSettingsFinished {
@@ -564,23 +568,24 @@ impl PanelApp {
         write_finished: bool,
     ) {
         let language = ime_settings.language;
-        let configuration_changed = self
-            .last_native_ime_settings
-            .as_ref()
-            .is_none_or(|previous| {
-                previous.language != language
-                    || previous.llm_enabled != ime_settings.llm_enabled
-                    || previous.provider != ime_settings.provider
-            });
-        let context_changed = self
-            .last_native_ime_settings
-            .as_ref()
-            .is_none_or(|previous| {
-                previous.language != language
-                    || !previous.provider.same_identity(&ime_settings.provider)
-            });
-        self.last_native_ime_settings = Some(ime_settings.clone());
+        let previous_settings = self.last_native_ime_settings.replace(ime_settings.clone());
+        let context_changed = previous_settings.as_ref().is_none_or(|previous| {
+            previous.language != language
+                || !previous.provider.same_identity(&ime_settings.provider)
+        });
         if let Some(panel) = self.panel.as_mut() {
+            let active_language = panel.engine.snapshot().active_language;
+            let configuration_changed = prediction_settings::configuration_changed(
+                previous_settings.as_ref(),
+                &ime_settings,
+                &active_language,
+                panel.chrome.llm_enabled,
+                panel.confirmed_model_config.as_ref(),
+            );
+            if std::mem::take(&mut panel.intro.registration_needed) {
+                panel.last_scene = None;
+                panel.window.request_redraw();
+            }
             // Use this acknowledged snapshot, never a separately reread disk configuration.
             let mode_changed = (write_finished
                 || !self.ime_settings_sync.awaiting_completion_ack())
@@ -608,7 +613,6 @@ impl PanelApp {
                     .observe(&ime_settings, &mut panel.chrome);
             }
             if configuration_changed
-                || panel.engine.snapshot().active_language != language.id()
                 || previous != (panel.chrome.llm_enabled, panel.chrome.llm_temperature)
             {
                 if context_changed {
@@ -973,6 +977,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
         );
         let mut state =
             pollster::block_on(PanelState::new(window)).expect("initialize panel state");
+        state.intro = quick_start::Intro::at_launch();
         finish_main_window_creation(&state.window, event_loop);
         self.native_sync = native_sync::start(self.event_proxy.clone());
         if self.native_sync.is_some() {
@@ -1154,6 +1159,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 return;
             }
             let settings_window_request = panel.settings_window_request.take();
+            let open_guide = std::mem::take(&mut panel.intro.requested);
             // Opening settings or taking over the seed is an explicit interaction,
             // not a transient candidate popup. Retain that ownership after editing
             // ends as well, until the user explicitly hides the panel again.
@@ -1195,6 +1201,10 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 return;
             }
 
+            if open_guide {
+                self.show_report_details(event_loop, report_view::ReportSnapshot::QuickStart);
+                return;
+            }
             match settings_window_request {
                 Some(true) => self.open_settings(event_loop),
                 Some(false) => {
@@ -1220,6 +1230,16 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             PanelUserEvent::ResetPanelPosition => self.reset_panel_position(event_loop),
             PanelUserEvent::InputMethodSettingsChanged(ime_settings) => {
                 self.apply_native_settings(ime_settings, false);
+            }
+            #[cfg(target_os = "linux")]
+            PanelUserEvent::RegistrationNeeded => {
+                if let Some(panel) = self.panel.as_mut()
+                    && panel.native.frame.is_none()
+                {
+                    panel.intro.registration_needed = true;
+                    panel.last_scene = None;
+                    panel.window.request_redraw();
+                }
             }
             PanelUserEvent::InputMethodError(error) => {
                 self.show_input_method_error(error);
@@ -1478,6 +1498,7 @@ struct PanelState {
     settings_save_requested: bool,
     /// A main-window command, consumed after auxiliary creation succeeds or fails.
     settings_window_request: Option<bool>,
+    intro: quick_start::Intro,
     report_view: Option<report_view::ReportView>,
     report_return_to_settings: bool,
     report_close_key: Option<winit::keyboard::PhysicalKey>,
@@ -1732,6 +1753,8 @@ impl PanelState {
             });
         let voice: VoiceInputController = VoiceInputController::new();
         let mut chrome = initial_chrome.unwrap_or(PanelChromeState {
+            quick_start: None,
+            registration_needed: false,
             seed_text: String::new(),
             compact_mode: false,
             input_modes_expanded: true,
@@ -1951,6 +1974,7 @@ impl PanelState {
             last_commit_feedback: None,
             settings_save_requested: false,
             settings_window_request: None,
+            intro: Default::default(),
             report_view: None,
             report_return_to_settings: false,
             report_close_key: None,

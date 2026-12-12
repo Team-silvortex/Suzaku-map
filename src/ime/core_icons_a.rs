@@ -79,11 +79,16 @@ pub(crate) fn icon_curve(
     rect: [f32; 4],
     controls: [[f32; 2]; 4],
     color: [f32; 4],
-    start_width: f32,
-    end_width: f32,
+    width: f32,
 ) {
-    // Bounded geometry: smooth cubic centerlines with round caps, never a pixel grid.
-    let steps = (rect[2].min(rect[3]) * 0.65).ceil().clamp(12.0, 48.0) as usize;
+    // Bound work by the control polygon length. Too many overlapping round caps
+    // make short, antialiased strokes visibly heavier in the panel header.
+    let length = controls
+        .windows(2)
+        .map(|s| (s[0][0] - s[1][0]).hypot(s[0][1] - s[1][1]))
+        .sum::<f32>()
+        * rect[2].min(rect[3]);
+    let steps = (length * 0.38).ceil().clamp(3.0, 28.0) as usize;
     let mut previous = controls[0];
     for index in 1..=steps {
         let t = index as f32 / steps as f32;
@@ -94,7 +99,6 @@ pub(crate) fn icon_curve(
                 + 3.0 * u * t * t * controls[2][axis]
                 + t.powi(3) * controls[3][axis]
         });
-        let width = start_width + (end_width - start_width) * t;
         icon_line(quads, rect, previous, next, color, width);
         previous = next;
     }
@@ -150,98 +154,6 @@ pub(crate) fn append_gear_icon_quads(
         color,
         0.065,
     );
-}
-
-pub(crate) fn append_suzaku_bird_icon_quads(
-    quads: &mut Vec<CandidateQuad>,
-    rect: [f32; 4],
-    primary: [f32; 4],
-    secondary: [f32; 4],
-    beak: [f32; 4],
-    eye: [f32; 4],
-) {
-    // A rising phoenix in profile: swept flight feathers, arched neck, three flame tails.
-    for (curve, from, to) in [
-        (
-            [[0.47, 0.51], [0.24, 0.45], [0.16, 0.23], [0.18, 0.09]],
-            0.12,
-            0.015,
-        ),
-        (
-            [[0.44, 0.51], [0.24, 0.50], [0.11, 0.38], [0.08, 0.24]],
-            0.085,
-            0.012,
-        ),
-        (
-            [[0.46, 0.54], [0.22, 0.60], [0.13, 0.48], [0.10, 0.43]],
-            0.070,
-            0.012,
-        ),
-        (
-            [[0.46, 0.50], [0.73, 0.57], [0.64, 0.28], [0.68, 0.29]],
-            0.105,
-            0.065,
-        ),
-        (
-            [[0.45, 0.54], [0.60, 0.77], [0.31, 0.88], [0.14, 0.79]],
-            0.067,
-            0.008,
-        ),
-        (
-            [[0.50, 0.53], [0.79, 0.68], [0.59, 0.88], [0.41, 0.92]],
-            0.063,
-            0.008,
-        ),
-        (
-            [[0.65, 0.28], [0.60, 0.23], [0.64, 0.15], [0.60, 0.11]],
-            0.045,
-            0.006,
-        ),
-    ] {
-        icon_curve(quads, rect, curve, primary, from, to);
-    }
-    icon_curve(
-        quads,
-        rect,
-        [[0.40, 0.46], [0.32, 0.33], [0.28, 0.20], [0.30, 0.16]],
-        secondary,
-        0.045,
-        0.008,
-    );
-    icon_curve(
-        quads,
-        rect,
-        [[0.49, 0.57], [0.54, 0.75], [0.43, 0.81], [0.32, 0.83]],
-        secondary,
-        0.035,
-        0.006,
-    );
-    icon_curve(
-        quads,
-        rect,
-        [[0.69, 0.31], [0.75, 0.30], [0.79, 0.33], [0.83, 0.34]],
-        beak,
-        0.060,
-        0.008,
-    );
-    let head = icon_point(rect, [0.67, 0.30]);
-    let unit = rect[2].min(rect[3]);
-    quads.push(CandidateQuad::rounded(
-        [
-            head[0] - unit * 0.065,
-            head[1] - unit * 0.06,
-            unit * 0.13,
-            unit * 0.12,
-        ],
-        primary,
-        unit,
-    ));
-    let eye_at = icon_point(rect, [0.693, 0.285]);
-    quads.push(CandidateQuad::rounded(
-        [eye_at[0], eye_at[1], unit * 0.021, unit * 0.021],
-        eye,
-        unit,
-    ));
 }
 
 pub(crate) fn append_keyboard_icon_quads(

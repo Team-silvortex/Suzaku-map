@@ -247,8 +247,20 @@ impl SettingsCategory {
     }
 }
 
+/// A visual hint only. The real keyboard and word chips still own every edit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuickStart {
+    Help,
+    Type(char),
+    Pick { slot: usize, word: &'static str },
+    Done,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelChromeState {
+    /// Set only on the standalone panel's render copy.
+    pub quick_start: Option<QuickStart>,
+    pub registration_needed: bool,
     pub seed_text: String,
     pub compact_mode: bool,
     pub input_modes_expanded: bool,
@@ -325,6 +337,8 @@ pub struct PanelChromeState {
 impl Default for PanelChromeState {
     fn default() -> Self {
         Self {
+            quick_start: None,
+            registration_needed: false,
             seed_text: String::new(),
             compact_mode: false,
             input_modes_expanded: false,
@@ -608,6 +622,7 @@ pub enum InteractionKind {
     ApplyTranslation,
     TranslationPage(usize),
     VirtualKeyboardKey(VirtualKeyboardKey),
+    OpenQuickStart,
     SettingsToggle,
     RetrySaveSettings,
     SetSettingsCategory(SettingsCategory),
@@ -751,6 +766,23 @@ pub struct AtlasGlyph {
 }
 
 impl TextLayout {
+    pub(super) fn translate(&mut self, offset: [f32; 2]) {
+        let shift = |rect: &mut [f32; 4]| {
+            rect[0] += offset[0];
+            rect[1] += offset[1];
+        };
+        shift(&mut self.bounds);
+        for quad in &mut self.quads {
+            quad.translate(offset);
+        }
+        for glyph in &mut self.atlas_glyphs {
+            shift(&mut glyph.rect);
+            if let Some(clip) = &mut glyph.clip_rect {
+                shift(clip);
+            }
+        }
+    }
+
     pub(super) fn clip_to_rect(&mut self, viewport: [f32; 4]) {
         self.bounds = intersect_rect(self.bounds, viewport);
         for quad in &mut self.quads {
@@ -794,16 +826,7 @@ impl RenderScene {
         }
         for section in &mut self.text_sections {
             for layout in &mut section.layouts {
-                shift(&mut layout.bounds);
-                for quad in &mut layout.quads {
-                    quad.translate(offset);
-                }
-                for glyph in &mut layout.atlas_glyphs {
-                    shift(&mut glyph.rect);
-                    if let Some(clip) = &mut glyph.clip_rect {
-                        shift(clip);
-                    }
-                }
+                layout.translate(offset);
             }
         }
         for target in &mut self.hit_targets {

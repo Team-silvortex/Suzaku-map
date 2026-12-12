@@ -114,14 +114,16 @@
         let (hovered, pressed) = interaction_state(kind);
         let card = [x, y, card_width, card_height];
         let visual_rect = animated_rect(card, hovered, pressed);
-        // The first slot can be wider, but only the selected source should
-        // look like the choice that Enter will use.
+        // A literal is a commit option, not a second editor. Keep the selection
+        // edge, but let the next editable word carry the strongest emphasis.
+        let quiet = !collapsed_daily_mode
+            && (literal_english || matches!(chrome.quick_start, Some(QuickStart::Pick { .. })));
         append_soft_card_quads(
             &mut quads,
             visual_rect,
             if pressed {
                 press_surface
-            } else if selected {
+            } else if (hovered && !collapsed_daily_mode) || (selected && !quiet) {
                 accent_soft
             } else if is_hero {
                 surface_bright
@@ -134,7 +136,7 @@
             } else {
                 surface
             },
-            if pressed || selected || is_hero {
+            if pressed || selected || (is_hero && !quiet) {
                 accent
             } else if hovered {
                 hover_border
@@ -212,7 +214,8 @@
             visual_rect[0] + left_inset,
             visual_rect[1] + primary_top_padding,
         ];
-        let primary_color = if selected {
+        let primary_color = if selected && !quiet || (!collapsed_daily_mode && (hovered || pressed))
+        {
             accent_text
         } else {
             text_primary
@@ -272,8 +275,8 @@
             );
             primary_layout = build_primary_layout(&scrolled, 1);
         }
-        let mut candidate_layouts = Vec::new();
-        let primary_bottom = primary_layout.bounds[1] + primary_layout.bounds[3];
+        let mut inline_badge = None;
+        let mut candidate_layouts = Vec::with_capacity(2);
         candidate_layouts.push(primary_layout);
 
         if !collapsed_daily_mode {
@@ -288,13 +291,13 @@
             } else if truncated {
                 format!("{style_label} · {action}")
             } else if literal_english {
-                ui.tr("Keep typed text").to_string()
+                ui.tr("Tap to commit as typed").to_string()
             } else if snapshot.active_language == "en" && label.split_whitespace().count() == 1 {
                 ui.tr("Word · tap to commit").to_string()
-            } else if selected && is_hero {
-                ui.tr("primary sentence selected").to_string()
+            } else if selected && snapshot.active_language == "en" {
+                ui.tr("Tap to commit sentence").to_string()
             } else if selected {
-                ui.tr("alternate sentence selected").to_string()
+                action.to_owned()
             } else if is_hero {
                 ui.tr("sentence best match · tap to commit").to_string()
             } else {
@@ -306,28 +309,72 @@
                 ui.tr(template).replace("{}", style_label)
             };
 
-            let meta_px = (helper_px * 0.84).max(1.8 * responsive_scale);
-            let preferred_meta_y =
-                visual_rect[1] + visual_rect[3] - meta_px * 7.0 - 5.0 * responsive_scale;
-            if preferred_meta_y >= primary_bottom + 2.0 * responsive_scale {
-                let mut block = TextBlock {
-                    text: meta_label,
-                    origin: [primary_origin[0], preferred_meta_y],
-                    max_width: (visual_rect[2] - 32.0 * responsive_scale).max(0.0),
-                    pixel_size: meta_px,
-                    letter_spacing: ui_tracking,
-                    line_gap: 0.0,
-                    max_lines: 1,
-                    color: text_secondary,
-                    align: TextAlign::Left,
-                    role: TextRole::CandidateMeta,
-                };
-                let mut caption = block.layout();
-                if caption.truncated {
-                    block.text = action.to_owned();
+            let unit = responsive_scale;
+            let meta_px = (helper_px * 0.84).max(1.8 * unit);
+            let ink = if hovered || pressed {
+                accent_text
+            } else {
+                text_secondary
+            };
+            let mut block = TextBlock {
+                text: meta_label,
+                origin: [primary_origin[0], 0.0],
+                max_width: (visual_rect[2] - left_inset - right_inset).max(0.0),
+                pixel_size: meta_px,
+                letter_spacing: ui_tracking,
+                line_gap: 0.0,
+                max_lines: 1,
+                color: ink,
+                align: TextAlign::Left,
+                role: TextRole::CandidateMeta,
+            };
+            let mut caption = block.layout();
+            if caption.truncated {
+                block.text = action.to_owned();
+                caption = block.layout();
+            }
+
+            // Decide after measuring the original candidate. Never shorten it or
+            // change its preview gesture to make room for a secondary action.
+            let primary = &mut candidate_layouts[0];
+            let center = visual_rect[1] + visual_rect[3] * 0.5;
+            let arrow = 18.0 * unit;
+            let action_right = visual_rect[0] + visual_rect[2] - right_inset;
+            let action_x = action_right - arrow - 5.0 * unit - caption.bounds[2];
+            let primary_end = primary.bounds[0] + primary.bounds[2];
+            let inline = chrome.preview_style == PreviewStyle::Compact
+                && !truncated
+                && primary.lines.len() == 1
+                && primary_end + badge_width + 32.0 * unit <= action_x;
+            if !caption.truncated && inline {
+                primary.translate([0.0, center - primary.bounds[1] - primary.bounds[3] * 0.5]);
+                caption.translate([
+                    action_x - caption.bounds[0],
+                    center - caption.bounds[3] * 0.5,
+                ]);
+                inline_badge = Some([
+                    primary_end + 12.0 * unit,
+                    center - 10.0 * unit,
+                    badge_width,
+                    20.0 * unit,
+                ]);
+                let icon = [action_right - arrow, center - arrow * 0.5, arrow, arrow];
+                append_next_icon_quads(&mut quads, icon, ink);
+                crate::ime::icon_line(&mut quads, icon, [0.94, 0.23], [0.94, 0.77], ink, 0.065);
+                candidate_layouts.push(caption);
+            } else {
+                // At large text sizes the primary can consume most of a compact row.
+                // Keep a readable minimum for the secondary line and never overlap.
+                let gap = 2.0 * unit;
+                let available = visual_rect[3] - primary.bounds[3] - gap - 3.0 * unit;
+                if caption.bounds[3] > available && available >= 7.0 * 1.8 * unit {
+                    block.pixel_size = available / 7.0;
                     caption = block.layout();
                 }
-                if !caption.truncated {
+                if !caption.truncated && caption.bounds[3] <= available + 0.01 {
+                    let top = center - (primary.bounds[3] + gap + caption.bounds[3]) * 0.5;
+                    primary.translate([0.0, top - primary.bounds[1]]);
+                    caption.translate([0.0, top + primary.bounds[3] + gap - caption.bounds[1]]);
                     candidate_layouts.push(caption);
                 }
             }
@@ -358,17 +405,17 @@
             } else {
                 (
                     style_label.to_owned(),
-                    [
+                    inline_badge.unwrap_or([
                         visual_rect[0] + visual_rect[2] - badge_width - 9.0 * unit,
                         visual_rect[1] + 7.0 * unit,
                         badge_width,
                         20.0 * unit,
-                    ],
+                    ]),
                 )
             };
             quads.push(CandidateQuad::rounded(
                 bounds,
-                if selected {
+                if selected && !quiet {
                     accent_text
                 } else {
                     surface_muted
@@ -383,7 +430,11 @@
                 letter_spacing: ui_tracking * 0.7,
                 line_gap: 0.0,
                 max_lines: 1,
-                color: if selected { surface } else { text_primary },
+                color: if selected && !quiet {
+                    surface
+                } else {
+                    text_primary
+                },
                 align: TextAlign::Center,
                 role: TextRole::CandidateMeta,
             }

@@ -7,6 +7,8 @@ use std::time::Duration;
 mod service;
 
 pub(super) const SUZAKU_ENGINE: &str = "dev.suzaku.linux.ime";
+pub(super) const NOT_REGISTERED: &str =
+    "Suzaku input service is not registered; run suzaku-tool linux-register install first";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

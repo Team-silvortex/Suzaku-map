@@ -50,6 +50,9 @@ impl Fixture {
     fn host(&self) -> PathBuf {
         self.home.join(".local/libexec/suzaku/linux_ime_host")
     }
+    fn icon(&self) -> PathBuf {
+        self.host().with_file_name("dev.suzaku.Suzaku.svg")
+    }
     fn marker(&self) -> PathBuf {
         self.root
             .join("data/ibus/component/dev.suzaku.linux.ime.xml")
@@ -122,6 +125,7 @@ impl Fixture {
     }
     fn untouched(&self) {
         assert!(!self.host().exists());
+        assert!(!self.icon().exists());
         assert!(!self.unit().exists());
         assert!(!self.marker().exists());
     }
@@ -183,6 +187,8 @@ fn install_upgrade_verify_and_uninstall_preserve_user_data_and_input_sources() {
     let original = fs::read(&config).unwrap();
     success(f.run(&["linux-register", "install"]));
     assert_eq!(fs::read_to_string(f.host()).unwrap(), "synthetic host v1");
+    let icon = fs::read_to_string(f.icon()).unwrap();
+    assert!(icon.starts_with(include_str!("../src/assets/icons/suzaku-small.svg")));
     assert_eq!(f.desktop()["engine"], "xkb:us::eng");
     assert_eq!(f.desktop()["enabled"], true);
     assert!(success(f.run(&["linux-register", "verify"])).contains("Verdict: PASS"));
@@ -193,6 +199,7 @@ fn install_upgrade_verify_and_uninstall_preserve_user_data_and_input_sources() {
     fs::write(f.source(), "synthetic host v2").unwrap();
     success(f.run(&["linux-register", "install"]));
     assert_eq!(fs::read_to_string(f.host()).unwrap(), "synthetic host v2");
+    assert_eq!(fs::read_to_string(f.icon()).unwrap(), icon);
     assert_eq!(f.desktop()["enabled"], false);
     assert_eq!(f.desktop()["engine"], "xkb:us::eng");
     success(f.run(&["linux-register", "uninstall"]));
@@ -200,6 +207,22 @@ fn install_upgrade_verify_and_uninstall_preserve_user_data_and_input_sources() {
     assert_eq!(fs::read(&config).unwrap(), original);
     assert_eq!(f.desktop()["sources"], "[('xkb', 'us'), ('ibus', 'rime')]");
     assert_eq!(f.desktop()["engine"], "xkb:us::eng");
+}
+
+#[test]
+fn private_icon_collision_does_not_replace_files_or_block_registration() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.icon().parent().unwrap()).unwrap();
+    fs::write(f.icon(), "user file").unwrap();
+    success(f.run(&["linux-register", "install"]));
+    assert!(
+        fs::read_to_string(f.marker())
+            .unwrap()
+            .contains("<icon>input-keyboard</icon>")
+    );
+    assert_eq!(fs::read_to_string(f.icon()).unwrap(), "user file");
+    success(f.run(&["linux-register", "uninstall"]));
+    assert_eq!(fs::read_to_string(f.icon()).unwrap(), "user file");
 }
 
 #[test]
@@ -226,8 +249,8 @@ fn component_and_service_quote_special_install_paths() {
     let f = Fixture::new();
     success(f.run(&["linux-register", "install"]));
     let output = Command::new("/usr/bin/python3")
-        .args(["-c", "import sys,xml.etree.ElementTree as ET; from gi.repository import GLib; assert GLib.shell_parse_argv(ET.parse(sys.argv[1]).findtext('exec'))[1] == [sys.argv[2], '--ibus']"])
-        .arg(f.marker()).arg(f.host()).output().unwrap();
+        .args(["-c", "import sys,xml.etree.ElementTree as ET; from gi.repository import GLib; doc=ET.parse(sys.argv[1]); assert GLib.shell_parse_argv(doc.findtext('exec'))[1] == [sys.argv[2], '--ibus']; assert doc.findtext('engines/engine/icon') == sys.argv[3]"])
+        .arg(f.marker()).arg(f.host()).arg(f.icon()).output().unwrap();
     success(output);
     assert!(
         fs::read_to_string(f.unit())

@@ -237,7 +237,7 @@ def headings(raw):
         match = re.match(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
         if not match:
             continue
-        text = re.sub(r"<[^>]*>", "", match[1]).lower()
+        text = re.sub(r"<[^>]*>", "", match[1]).strip().lower()
         text = re.sub(r"!?\[([^\]]+)\]\([^)]*\)", r"\1", text)
         slug = "".join(char for char in text if char in "-_ " or unicodedata.category(char)[0] in "LN")
         slug = slug.replace(" ", "-")
@@ -285,6 +285,43 @@ def check_release_index(root):
     missing = {path.name for path in (root / "docs/releases").glob("*.md")
                if path.name != "README.md" and path.name not in linked}
     require(not missing, f"Release notes missing from index: {sorted(missing)}")
+
+
+def check_first_run_downloads(root):
+    """Follow the release index's primary and rollback tags, independent of Cargo."""
+    releases = "https://github.com/Team-silvortex/Suzaku-map/releases"
+    tag_prefix = f"{releases}/tag/v"
+
+    def links(raw):
+        return [target.decode().strip("<>") for _, _, target in markdown_targets(raw)]
+
+    def versions(urls):
+        return [url.removeprefix(tag_prefix) for url in urls if url.startswith(tag_prefix)][:2]
+
+    published = versions(links(read_file(root, "docs/releases/README.md")))
+    require(len(set(published)) == 2
+            and all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) for version in published),
+            "Expected distinct primary and rollback releases")
+    current = published[0]
+    package = f"suzaku_{current}_amd64.deb"
+    files = (package, f"{package}.sha256")
+    receipt = read_file(root, f"docs/releases/{current}.md").decode()
+    require(all(f"`{name}`" in receipt for name in files), f"Missing release asset names: {current}")
+    expected = {f"{releases}/download/v{current}/{name}" for name in files}
+    for path in ("docs/zh-CN/releases/README.md", "README.md", "README.zh-CN.md",
+                 "docs/users/getting-started.md", "docs/zh-CN/users/getting-started.md"):
+        raw = read_file(root, path)
+        urls = links(raw)
+        require(versions(urls) == published, f"Primary or rollback release differs: {path}")
+        if path == "docs/zh-CN/releases/README.md":
+            continue
+        downloads = {url for url in urls if "/releases/download/" in url}
+        require(downloads == expected, f"Expected the published .deb and checksum: {path}")
+        if path.endswith("getting-started.md"):
+            lines = [line.strip() for line in raw.decode().splitlines()]
+            installs = [(prev, line) for prev, line in zip(lines, lines[1:]) if line.startswith("sudo apt ")]
+            require(installs == [(f"sha256sum -c {package}.sha256 &&", f"sudo apt install ./{package}")],
+                    f"Check the checksum before installing the published .deb: {path}")
 
 
 def check_moved_backlinks(root):
@@ -419,6 +456,7 @@ def check(root):
         require(not re.search(rb"<!--\s*[^>\n]*:start\s*-->", raw), f"Batch log in current entry: {relative}")
         links += check_links(root, relative, raw)
     check_release_index(root)
+    check_first_run_downloads(root)
     sources, pairs, language_links = check_language_manifest(root)
     backlinks = check_moved_backlinks(root)
     documents, rewrites = check_archive(root)

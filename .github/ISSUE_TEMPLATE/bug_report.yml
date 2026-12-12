@@ -4,13 +4,16 @@ body:
   - type: markdown
     attributes:
       value: |
-        Never attach passwords, tokens, real typing logs or unredacted settings.
-        请使用测试文字，不要提交真实输入记录或密钥。安全问题请先阅读 SECURITY.md。
+        This report is public. Use sample text such as `hel` and remove personal details from screenshots.
+        Keep passwords, tokens, real typing logs and private settings out of the report.
+        For a security issue, follow [SECURITY.md](https://github.com/Team-silvortex/Suzaku-map/blob/main/SECURITY.md) instead.
+        这里的内容会公开。请用示例文字复现，截图先打码。切勿提交真实输入、密钥或私人配置。安全问题请按 SECURITY.md 私下报告。
   - type: input
     id: version
     attributes:
       label: Suzaku version and installation method
-      placeholder: 0.7.0, deb / tar / source
+      description: "For a .deb install, run `/usr/bin/suzaku-tool --version`. If installation failed, include the filename. For source builds, give the commit."
+      placeholder: "Version and .deb, tar or source"
     validations:
       required: true
   - type: textarea
@@ -18,19 +21,21 @@ body:
     attributes:
       label: Environment
       description: OS/version, architecture, desktop, X11/Wayland, IBus version, app/version.
+      placeholder: Ubuntu 24.04 amd64, GNOME, X11, IBus version, editor name and version
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: Reproduction
-      description: Input language, exact synthetic text and keys, panel/native input, model enabled or disabled.
+      description: For setup problems, name the step that failed. For input problems, include the language, exact sample text and keys, panel or IBus, and whether a model was enabled.
+      placeholder: "English, IBus, model off. I typed hel in a blank document, pressed the number next to hello, then pressed Backspace once."
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
       label: Expected and actual behavior
-      description: Redact private information in screenshots.
+      description: What did you expect? What appeared in the panel and in the application? Include any error after removing private details.
     validations:
       required: true

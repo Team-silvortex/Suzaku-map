@@ -1134,8 +1134,9 @@ static void suzaku_ibus_stop_ipc_service(void) {
 }
 
 int suzaku_linux_ibus_run(
-    const char *component_name, const char *engine_name, const char *version) {
-    if (component_name == NULL || engine_name == NULL || version == NULL) {
+    const char *component_name, const char *engine_name, const char *version,
+    const char *icon) {
+    if (component_name == NULL || engine_name == NULL || version == NULL || icon == NULL) {
         return 2;
     }
 
@@ -1176,7 +1177,7 @@ int suzaku_linux_ibus_run(
         version,
         "MIT",
         "Suzaku contributors",
-        "https://github.com/chiharu-kiryu/Suzaku-map",
+        "https://github.com/Team-silvortex/Suzaku-map",
         component_command,
         "suzaku-map");
     IBusEngineDesc *engine_description = ibus_engine_desc_new(
@@ -1186,7 +1187,7 @@ int suzaku_linux_ibus_run(
         "zh",
         "MIT",
         "Suzaku contributors",
-        "input-keyboard",
+        icon,
         "default");
     ibus_component_add_engine(component, engine_description);
     g_object_ref_sink(component);

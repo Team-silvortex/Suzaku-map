@@ -82,12 +82,16 @@
         ];
         let kind = InteractionKind::VirtualKeyboardKey(key);
         let (hovered, pressed) = interaction_state(kind);
-        let selected = pressed || (key == Key::Shift && chrome.keyboard_shifted);
+        let suggested =
+            matches!(chrome.quick_start, Some(QuickStart::Type(ch)) if key == Key::Character(ch));
+        let selected = pressed || suggested || (key == Key::Shift && chrome.keyboard_shifted);
         let special = matches!(
             key,
             Key::Shift | Key::Backspace | Key::ToggleNumeric | Key::ToggleAlphabetic
         );
-        let (fill, ink) = if selected {
+        let (fill, ink) = if suggested && !pressed {
+            (accent_text, surface)
+        } else if selected || (hovered && chrome.quick_start.is_some()) {
             (accent_soft, accent_text)
         } else if special {
             (keyboard_special_surface, keyboard_secondary_text)

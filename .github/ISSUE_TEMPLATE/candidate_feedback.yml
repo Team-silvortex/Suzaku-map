@@ -1,0 +1,49 @@
+name: Candidate feedback / 候选建议 / 候補の改善
+description: Suggest a missing word or sentence, a better ranking, or a spelling correction.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Start with a blank draft and use made-up examples only.
+        Leave out personal text, screenshots, typing logs, settings and API keys.
+        此处公开，请只用虚构示例。公開されます。架空の例だけを使ってください。
+  - type: dropdown
+    id: language
+    attributes:
+      label: Input language
+      options:
+        - English
+        - Chinese / 中文 (Pinyin)
+        - Japanese / 日本語 (Romaji)
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Version and input setup
+      description: Include the Suzaku version or commit, IBus or standalone panel, and whether model suggestions or extra vocabulary packs were enabled.
+      placeholder: "0.11.0, Ubuntu 24.04, IBus, models off, built-in vocabulary only"
+    validations:
+      required: true
+  - type: input
+    id: sample
+    attributes:
+      label: Sample keys in order
+      description: "For example, `hel`, `nihao` or `nihongo`. Include spaces and any choices made along the way."
+      placeholder: "hel → choose hello → Space → w"
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What appeared?
+      description: Give the relevant suggestion, page and position, or say which pages you checked if it was missing.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What would you change?
+      description: Give the exact word or sentence, preferred position or corrected spelling and explain when it fits.
+    validations:
+      required: true

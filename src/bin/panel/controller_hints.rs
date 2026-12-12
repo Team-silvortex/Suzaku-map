@@ -610,6 +610,7 @@ impl PanelState {
             InteractionKind::SetLlmModel(model) => {
                 Some(format!("LLM model: {}", ui.tr(llm_model_label(model))))
             }
+            InteractionKind::OpenQuickStart => Some("Quick start".into()),
             InteractionKind::OpenModelSetup => Some("Configuration path and guide".into()),
             InteractionKind::SetCompletionMode(mode) => {
                 use suzaku_map::prediction::PredictionOutput;
@@ -665,7 +666,7 @@ impl PanelState {
                 .next_token_completions
                 .get(index)
                 .map(|edit| format!("Complete word: {}", edit.seed_after)),
-            InteractionKind::RewindNextToken => Some("Undo last word completion".to_string()),
+            InteractionKind::RewindNextToken => Some("Undo last completion".to_string()),
             InteractionKind::ToggleVoiceCapture => {
                 Some(if self.chrome.voice_state == VoiceCaptureState::Listening {
                     "Stop listening".to_string()

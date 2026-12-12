@@ -133,18 +133,11 @@ impl WgpuCandidateRenderer {
                 orb_size * 0.5,
                 if hovered { 1.6 } else { 0.9 },
             ));
-            append_suzaku_bird_icon_quads(
+            brand::paint_symbol(
                 &mut quads,
-                [
-                    orb_rect[0] + orb_size * 0.12,
-                    orb_rect[1] + orb_size * 0.10,
-                    orb_size * 0.80,
-                    orb_size * 0.80,
-                ],
-                theme.accent,
-                theme.accent_text,
-                srgb_color(0xC79B59),
-                theme.text_primary,
+                orb_rect,
+                guardians::Guardian::Suzaku,
+                [fill, theme.accent_text, theme.accent, theme.text_primary],
             );
         }
         if !snapshot.candidate_labels.is_empty() {

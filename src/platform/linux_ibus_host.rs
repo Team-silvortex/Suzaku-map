@@ -1,12 +1,13 @@
 use std::ffi::CString;
 
-use super::linux_ime::{recommended_component_name, recommended_connection_name};
+use super::linux_ime::{ibus_engine_icon, recommended_component_name, recommended_connection_name};
 
 unsafe extern "C" {
     fn suzaku_linux_ibus_run(
         component_name: *const std::os::raw::c_char,
         engine_name: *const std::os::raw::c_char,
         version: *const std::os::raw::c_char,
+        icon: *const std::os::raw::c_char,
     ) -> std::os::raw::c_int;
     fn suzaku_linux_ibus_probe_roundtrip(
         engine_name: *const std::os::raw::c_char,
@@ -163,6 +164,10 @@ pub fn run() -> Result<(), String> {
         .map_err(|_| "IBus engine name contains a null byte".to_string())?;
     let version = CString::new(env!("CARGO_PKG_VERSION"))
         .map_err(|_| "Package version contains a null byte".to_string())?;
+    let icon = CString::new(ibus_engine_icon(
+        &std::env::current_exe().unwrap_or_default(),
+    ))
+    .map_err(|_| "IBus icon path contains a null byte".to_string())?;
     let _shutdown_signals = ShutdownSignals::install()?;
 
     let code = unsafe {
@@ -170,6 +175,7 @@ pub fn run() -> Result<(), String> {
             component_name.as_ptr(),
             engine_name.as_ptr(),
             version.as_ptr(),
+            icon.as_ptr(),
         )
     };
     if code == 0 {

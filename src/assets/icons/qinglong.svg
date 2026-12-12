@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" width="256" height="256" role="img" aria-labelledby="title" fill="none" stroke-linecap="round">
+  <title id="title">Qinglong — Azure Dragon</title>
+  <path fill="#205963" d="M50 0a50 50 0 1 0 0 100a50 50 0 1 0 0 -100Z"/>
+  <path stroke="#D5B6FA" stroke-width="1.5" d="M50 4.5a45.5 45.5 0 1 0 0 91a45.5 45.5 0 1 0 0 -91Z"/>
+  <path stroke="#C3F8EA" stroke-width="8" d="M65 32C30 9 8 49 39 53"/>
+  <path stroke="#C3F8EA" stroke-width="8" d="M39 53C52 55 72 51 70 67"/>
+  <path stroke="#C3F8EA" stroke-width="8" d="M70 67C69 81 40 85 30 69"/>
+  <path stroke="#C3F8EA" stroke-width="8" d="M63 32L78 38"/>
+  <path fill="#C3F8EA" d="M65 26.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0 -11Z"/>
+  <path stroke="#D5B6FA" stroke-width="4" d="M60 28L57 15"/>
+  <path stroke="#D5B6FA" stroke-width="4" d="M58 20L51 17"/>
+  <path stroke="#D5B6FA" stroke-width="4" d="M67 28L71 21"/>
+  <path stroke="#C3F8EA" stroke-width="4" d="M61 37L69 40"/>
+  <path stroke="#C3F8EA" stroke-width="4" d="M77 36L79 33"/>
+  <path stroke="#D5B6FA" stroke-width="3" d="M36 43C38 34 49 34 55 40"/>
+  <path stroke="#D5B6FA" stroke-width="4" d="M24 60C34 70 46 69 53 64"/>
+  <path stroke="#D5B6FA" stroke-width="3" d="M79 39C75 44 84 44 84 50"/>
+  <path fill="#205963" d="M67 30.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0 -3Z"/>
+  <path fill="#F6FDFF" d="M64 44a3 3 0 1 0 0 6a3 3 0 1 0 0 -6Z"/>
+</svg>

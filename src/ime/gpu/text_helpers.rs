@@ -83,12 +83,7 @@ pub(super) fn sample_stroke_points(stroke: &[[f32; 2]]) -> Vec<[f32; 2]> {
 
 pub(super) fn layout_text_block(block: &TextBlock) -> TextLayout {
     let glyph_advance = text_glyph_advance(block.pixel_size, block.letter_spacing);
-    let mut lines = wrap_text(
-        &block.text,
-        block.max_width,
-        block.pixel_size,
-        glyph_advance,
-    );
+    let mut lines = block.wrapped_lines();
     let force_ellipsis = lines.len() > block.max_lines;
     if force_ellipsis {
         lines.truncate(block.max_lines);
@@ -231,6 +226,17 @@ pub(super) fn layout_input_line(
 }
 
 impl TextBlock {
+    /// Use the current font advances to paginate prose without allocating glyphs
+    /// or truncating it to the current viewport.
+    pub fn wrapped_lines(&self) -> Vec<String> {
+        wrap_text(
+            &self.text,
+            self.max_width,
+            self.pixel_size,
+            text_glyph_advance(self.pixel_size, self.letter_spacing),
+        )
+    }
+
     /// Fit one already-paginated row using this frame's font advances. Unlike
     /// a wrapped label, literal text keeps every space and never gains an ellipsis.
     pub fn layout_literal_line(&self) -> TextLayout {

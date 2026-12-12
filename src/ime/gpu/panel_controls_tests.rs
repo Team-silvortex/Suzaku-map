@@ -182,6 +182,122 @@ fn expanded_tool_tabs_keep_their_edges_and_localized_names_in_both_layouts() {
 }
 
 #[test]
+fn quick_start_has_a_localized_target_between_tools_and_settings() {
+    let snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
+    let guide = InteractionKind::OpenQuickStart;
+    for ui_language in UiLanguage::ALL {
+        for panel_layout_mode in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {
+            for width in [320.0, 420.0, 1000.0] {
+                let chrome = PanelChromeState {
+                    ui_language,
+                    panel_layout_mode,
+                    quick_start: Some(QuickStart::Type('h')),
+                    input_modes_expanded: true,
+                    pointer_target_slop_tenths: 120,
+                    ..Default::default()
+                };
+                let scene = panel(width, &snapshot, &chrome);
+                for kind in [
+                    InteractionKind::InputModeButton(InputMode::VirtualKeyboard),
+                    InteractionKind::InputModeButton(InputMode::Dictation),
+                    InteractionKind::InputModeButton(InputMode::Handwriting),
+                    InteractionKind::InputModeButton(InputMode::Translation),
+                    guide,
+                    InteractionKind::SettingsToggle,
+                    InteractionKind::InputModesToggle,
+                ] {
+                    assert_owned(&scene, kind);
+                }
+                let [x, y, w, h] = target(&scene, guide);
+                let [tx, _, tw, _] = target(
+                    &scene,
+                    InteractionKind::InputModeButton(InputMode::Translation),
+                );
+                assert!(tx + tw < x && x + w < target(&scene, InteractionKind::SettingsToggle)[0]);
+                assert_eq!(
+                    scene.hit_interaction((tx + tw + x) * 0.5, y + h * 0.5),
+                    Some(InteractionKind::DragWindow)
+                );
+                let caption = scene
+                    .text_sections
+                    .iter()
+                    .filter(|section| section.role == TextRole::ToolButton)
+                    .flat_map(|section| &section.layouts)
+                    .find(|layout| {
+                        let [x, y, w, h] = layout.bounds;
+                        scene.hit_interaction(x + w * 0.5, y + h * 0.5) == Some(guide)
+                    })
+                    .expect("visible Quick start label");
+                assert!(!caption.truncated);
+                let full = ui_language.tr("Quick start");
+                assert!(caption.lines == [full] || caption.lines == ["?"]);
+                if width == 1000.0 {
+                    assert_eq!(caption.lines, [full], "{ui_language:?}");
+                }
+                for ch in ['h', 'e', 'l'] {
+                    assert_owned(
+                        &scene,
+                        InteractionKind::VirtualKeyboardKey(VirtualKeyboardKey::Character(ch)),
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn quick_start_highlights_the_requested_word_without_changing_edit_targets() {
+    let snapshot = XRTabletImeEngine::new(Default::default()).seed("hello");
+    for panel_layout_mode in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {
+        for width in [320.0, 1000.0] {
+            let mut chrome = PanelChromeState {
+                panel_layout_mode,
+                input_modes_expanded: true,
+                text_scale: DisplayTextScale::Large,
+                seed_text: snapshot.seed_text.clone(),
+                caret_index: 5,
+                composed_tokens: vec!["hello".into()],
+                next_token_candidates: vec!["there".into(), "world".into()],
+                sentence_candidates: vec!["hello world".into()],
+                sentence_candidate_source_indices: vec![3],
+                quick_start: Some(QuickStart::Help),
+                ..Default::default()
+            };
+            let idle = panel(width, &snapshot, &chrome);
+            chrome.quick_start = Some(QuickStart::Pick {
+                slot: 1,
+                word: "world",
+            });
+            let scene = panel(width, &snapshot, &chrome);
+            assert_eq!(idle.interactive_targets, scene.interactive_targets);
+            for kind in [
+                InteractionKind::OpenQuickStart,
+                InteractionKind::SelectNextToken(0),
+                InteractionKind::SelectNextToken(1),
+                InteractionKind::RewindNextToken,
+                InteractionKind::Candidate(3),
+                InteractionKind::VirtualKeyboardKey(VirtualKeyboardKey::Backspace),
+                InteractionKind::VirtualKeyboardKey(VirtualKeyboardKey::Space),
+            ] {
+                assert_owned(&scene, kind);
+            }
+            let highlight = PanelTheme::for_preset(chrome.theme_preset).accent_text;
+            for (slot, expected) in [(0, false), (1, true)] {
+                let [x, y, w, h] = target(&scene, InteractionKind::SelectNextToken(slot));
+                assert_eq!(
+                    scene
+                        .quads
+                        .iter()
+                        .any(|q| q.color == highlight
+                            && point_in_rect(x + w * 0.5, y + h * 0.5, q.rect)),
+                    expected
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn zoom_drag_is_reachable_on_the_percentage_only() {
     let snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
     for width in [320.0, 420.0, 900.0, 1300.0] {
@@ -211,6 +327,91 @@ fn zoom_drag_is_reachable_on_the_percentage_only() {
             );
             assert!(drag[0] + drag[2] < minus[0]);
             assert!(drag[1] + drag[3] <= target(&scene, InteractionKind::SeedInput)[1] + 0.01);
+        }
+    }
+}
+
+#[test]
+fn last_word_leaves_undo_in_place_with_a_visible_draft_confirmation() {
+    let mut engine = XRTabletImeEngine::new(Default::default());
+    let hello = engine.seed("hello");
+    let world = engine.seed("hello world");
+    for width in [420.0, 585.0, 900.0] {
+        let mut chrome = PanelChromeState {
+            input_modes_expanded: true,
+            ui_language: UiLanguage::English,
+            seed_text: "hello".into(),
+            next_token_candidates: vec!["world".into()],
+            composed_tokens: vec!["hello".into()],
+            sentence_candidates: vec!["hello".into(), "hello world".into()],
+            ..Default::default()
+        };
+        let before = panel(width, &hello, &chrome);
+        chrome.next_token_candidates.clear();
+        chrome.composed_tokens.push("world".into());
+        chrome.seed_text = "hello world".into();
+        chrome.sentence_candidates.remove(0);
+        let after = panel(width, &world, &chrome);
+        let back = InteractionKind::RewindNextToken;
+        assert_owned(&before, back);
+        assert_owned(&after, back);
+        let bounds = target(&after, back);
+        assert_eq!(target(&before, back), bounds);
+        let labels = after
+            .text_sections
+            .iter()
+            .find(|s| s.role == TextRole::NextTokenLabel)
+            .expect("draft feedback");
+        assert_eq!(labels.layouts[0].lines, ["Draft updated"]);
+        for label in &labels.layouts {
+            assert!(!label.truncated);
+            assert!(label.bounds[0] + label.bounds[2] <= bounds[0]);
+        }
+    }
+}
+
+#[test]
+fn word_hint_tracks_the_pointed_chip_and_its_preview_without_moving_controls() {
+    let snapshot = XRTabletImeEngine::new(Default::default()).seed("hel");
+    let mut chrome = PanelChromeState {
+        input_modes_expanded: true,
+        ui_language: UiLanguage::English,
+        next_token_candidates: vec!["hello".into(), "long suggestion ".repeat(40)],
+        composed_tokens: vec!["previous".into()],
+        sentence_candidates: vec!["hello".into()],
+        ..Default::default()
+    };
+    let anchor = panel(900.0, &snapshot, &chrome);
+    let first = InteractionKind::SelectNextToken(0);
+    let second = InteractionKind::SelectNextToken(1);
+    let back = InteractionKind::RewindNextToken;
+    for (hover, preview, hint) in [
+        (InteractionKind::SettingsToggle, None, None),
+        (first, None, Some("Tap to edit draft")),
+        (second, None, Some("Tap to preview")),
+        (second, Some(1), Some("Tap again to edit draft")),
+        (first, Some(1), Some("Tap to edit draft")),
+        (back, Some(1), Some("Undo last completion")),
+    ] {
+        chrome.hovered_interaction = Some(hover);
+        let height = WgpuCandidateRenderer::new(900.0, 1.0).preferred_input_panel_height(&chrome);
+        let scene = WgpuCandidateRenderer::new(900.0, height).build_panel_scene(
+            &snapshot,
+            &chrome,
+            None,
+            preview.map(|i| (i, Instant::now())),
+            None,
+            None,
+        );
+        let labels = scene
+            .text_sections
+            .iter()
+            .find(|s| s.role == TextRole::NextTokenLabel)
+            .expect("word feedback");
+        assert_eq!(labels.layouts[0].lines, ["Word suggestions"]);
+        assert_eq!(labels.layouts.get(1).map(|l| l.lines[0].as_str()), hint);
+        for kind in [first, second, back] {
+            assert_eq!(target(&scene, kind), target(&anchor, kind));
         }
     }
 }

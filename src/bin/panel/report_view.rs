@@ -19,6 +19,7 @@ const LIMIT_NOTICE: &str =
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum ReportSnapshot {
+    QuickStart,
     InputMethodError(String),
     ModelSetup(ModelSetupGuide),
     #[cfg(target_os = "linux")]
@@ -28,6 +29,7 @@ pub(super) enum ReportSnapshot {
 impl ReportSnapshot {
     pub(super) fn render(&self, ui: UiLanguage) -> String {
         match self {
+            Self::QuickStart => quick_start(ui),
             Self::InputMethodError(error) => ui
                 .tr("Input method error: {}")
                 .replace("{}", &ui.diagnostic(error)),
@@ -51,6 +53,7 @@ impl ReportSnapshot {
             raw[..end].to_owned()
         };
         let bounded = match self {
+            Self::QuickStart => Self::QuickStart,
             Self::InputMethodError(error) => Self::InputMethodError(copy(error)),
             Self::ModelSetup(guide) => {
                 let (guide, truncated) = guide.bounded(DISPLAY_LIMIT);
@@ -83,6 +86,58 @@ impl ReportSnapshot {
         };
         (bounded, limited || guide_limited)
     }
+}
+
+fn quick_start(ui: UiLanguage) -> String {
+    let undo = ui
+        .tr("Tap {} to undo one step at a time.")
+        .replace("{}", ui.tr("Back"));
+    let panel = [
+        ui.tr("Standalone panel · English input"),
+        ui.tr("No model needed."),
+        ui.tr("1. Type hel on the on-screen keyboard."),
+        ui.tr("Skip the large cards below. Tapping one tries to send text."),
+        ui.tr("2. In the Word suggestions row, tap hello, then world."),
+        ui.tr("Suzaku adds the space in hello world."),
+        &undo,
+    ]
+    .join("\n");
+
+    #[cfg(target_os = "linux")]
+    let panel = [
+        panel.as_str(),
+        "",
+        ui.tr("Linux · Set up IBus"),
+        ui.tr("Use a desktop terminal as your regular user, without sudo."),
+        ui.tr(
+            "For tar, replace /usr/bin/suzaku-tool with ./bin/suzaku_tool in the extracted folder.",
+        ),
+        ui.tr("First use with the .deb package"),
+        "/usr/bin/suzaku-tool linux-register install",
+        ui.tr("Keep the panel open and check for PASS."),
+        "/usr/bin/suzaku-tool linux-register verify",
+        "",
+        ui.tr("IBus · English input"),
+        &format!(
+            "{} → {}",
+            ui.tr("In the Suzaku tray menu"),
+            ui.tr("Activate Suzaku")
+        ),
+        &format!("{} → {}", ui.tr("Input language"), ui.tr("English")),
+        ui.tr("In a blank text editor, type hel."),
+        ui.tr("Left-clicking a suggestion sends it immediately."),
+        ui.tr("Press the top-row number beside hello."),
+        ui.tr("Press Backspace immediately to return to hel."),
+        ui.tr("Press the number for hello again."),
+        ui.tr("Press Space, type world and press Enter."),
+        &format!(
+            "{} → {}",
+            ui.tr("In the Suzaku tray menu"),
+            ui.tr("Release and restore previous input method")
+        ),
+    ]
+    .join("\n");
+    panel
 }
 
 fn visible_escape(source: &str) -> (String, bool) {
@@ -265,6 +320,7 @@ impl ReportView {
     }
     pub(super) fn title_key(&self) -> &'static str {
         match &self.snapshot {
+            ReportSnapshot::QuickStart => "Quick start",
             ReportSnapshot::ModelSetup(_) => "Configuration path and guide",
             _ => "Operation details",
         }
@@ -391,7 +447,13 @@ impl ReportView {
             return;
         }
         let (bounded, limited) = self.snapshot.bounded();
-        let (escaped, escaped_limit) = visible_escape(&bounded.render(language));
+        let rendered = bounded.render(language);
+        // Only the fixed, parameter-free guide has structural line breaks.
+        // Every report containing external data still escapes all controls.
+        let (escaped, escaped_limit) = match bounded {
+            ReportSnapshot::QuickStart => (rendered, false),
+            _ => visible_escape(&rendered),
+        };
         self.cache = Some(TextCache {
             language,
             escaped,
@@ -449,11 +511,14 @@ impl ReportView {
         };
         let full_controls_y =
             height - margin - full_line * 3.0 - full_gap * 2.0 - (full_line * 2.0 + 12.0 * scale);
-        let full_body_top = margin + full_line * 4.0 + full_warning + full_gap * 2.0;
+        let guide = self.snapshot == ReportSnapshot::QuickStart;
+        let header_lines = if guide { 1.5 } else { 4.0 };
+        let full_body_top = margin + full_line * header_lines + full_warning + full_gap * 2.0;
         // Keep the ordinary help where it fits. Otherwise remove only optional
         // chrome and inter-line gaps, retaining the selected text size, warning,
         // controls and at least one visible body row in valid Settings windows.
-        let compact = full_controls_y - full_gap - full_body_top + 0.0001 < full_line;
+        let min_body = full_line + if guide { 27.0 * scale } else { 0.0 };
+        let compact = full_controls_y - full_gap - full_body_top + 0.0001 < min_body;
         let line_gap = if compact { 0.0 } else { 3.0 * scale };
         let line = px * 7.0 + line_gap;
         let gap = if compact { 4.0 } else { 6.0 } * scale;
@@ -465,8 +530,14 @@ impl ReportView {
             - gap * (if compact { 1.0 } else { 2.0 })
             - button_height)
             .max(margin);
-        let title_lines = if compact { 1.0 } else { 2.0 };
-        let hint_lines = if compact { 0.0 } else { 2.0 };
+        let title_lines = if compact {
+            1.0
+        } else if guide {
+            header_lines
+        } else {
+            2.0
+        };
+        let hint_lines = if compact || guide { 0.0 } else { 2.0 };
         let warning_height = if warning_rows == 0 {
             0.0
         } else {
@@ -481,7 +552,17 @@ impl ReportView {
         ];
         let cell_width = px * 7.0;
         let columns = ((body[2] / cell_width).floor() as usize).min(MAX_COLUMNS);
-        let rows = ((body[3] / line).floor() as usize).min(MAX_ROWS);
+        let padding = if guide && !compact { 12.0 * scale } else { 0.0 };
+        let stride = if guide && !compact {
+            line + gap * 0.5
+        } else {
+            line
+        };
+        let rows = (((body[3] - padding * 2.0) / stride).floor() as usize).min(MAX_ROWS);
+        let prose = guide.then(|| guide_pages(&cache.escaped, body[2] - 2.0 * padding, rows, px));
+        let starts = prose
+            .as_ref()
+            .map(|pages| pages.iter().map(|p| p.offset).collect::<Vec<_>>());
         let key = GridKey {
             width: width.to_bits(),
             height: height.to_bits(),
@@ -490,9 +571,9 @@ impl ReportView {
             language: ui,
             text_scale: chrome.text_scale,
         };
-        if self.key != Some(key) {
+        if self.key != Some(key) || starts.as_ref().is_some_and(|s| *s != self.starts) {
             let anchor = self.starts.get(self.page).copied().unwrap_or(0);
-            self.starts = page_starts(&cache.escaped, columns, rows);
+            self.starts = starts.unwrap_or_else(|| page_starts(&cache.escaped, columns, rows));
             // Keep the old first character reachable in the current page when
             // resizing or learning warning-font metrics changes the row count.
             self.page = self
@@ -509,16 +590,29 @@ impl ReportView {
             0.0,
         ));
         let viewport = [0.0, 0.0, width, height];
-        label(
-            &mut scene,
-            ui.tr(self.title_key()),
-            [margin, margin, usable_width, line * title_lines],
-            px,
-            line_gap,
-            text,
-            viewport,
-        );
-        if !compact {
+        if guide && !compact {
+            let rect = [
+                margin + padding,
+                margin,
+                usable_width - 2.0 * padding,
+                line * title_lines,
+            ];
+            let mut title = guide_block(ui.tr(self.title_key()), rect[2], px * 1.24);
+            title.color = text;
+            let layout = title.layout_in_rect([0.0, 0.0, rect[2], rect[3]], [0.0; 2]);
+            place_notice(&mut scene, layout, rect, title.pixel_size, 0.0, viewport);
+        } else {
+            label(
+                &mut scene,
+                ui.tr(self.title_key()),
+                [margin, margin, usable_width, line * title_lines],
+                px,
+                line_gap,
+                text,
+                viewport,
+            );
+        }
+        if hint_lines > 0.0 {
             label(
                 &mut scene,
                 ui.tr("Control characters are shown as escapes"),
@@ -549,7 +643,21 @@ impl ReportView {
                 viewport,
             );
         }
-        if columns >= 2 && rows > 0 {
+        if let Some(pages) = prose {
+            scene
+                .quads
+                .push(CandidateQuad::rounded(body, surface, 9.0 * scale));
+            for (row, (heading, line_text)) in pages[self.page].lines.iter().enumerate() {
+                let y = body[1] + padding + row as f32 * stride;
+                let rect = [body[0] + padding, y, body[2] - padding * 2.0, stride];
+                let color = if *heading || line_text.starts_with("/usr/bin/") {
+                    border
+                } else {
+                    text
+                };
+                label(&mut scene, line_text, rect, px, 0.0, color, body);
+            }
+        } else if columns >= 2 && rows > 0 {
             let start = self.starts[self.page_index()] as usize;
             let end = self
                 .starts
@@ -586,26 +694,42 @@ impl ReportView {
             if rect[2] <= 0.0 || rect[3] <= 0.0 {
                 continue;
             }
-            scene
-                .quads
-                .push(CandidateQuad::rounded(rect, surface, 5.0 * scale));
-            scene
-                .quads
-                .push(CandidateQuad::outline(rect, border, 5.0 * scale, 1.0));
-            label(
-                &mut scene,
-                ui.tr(button.label()),
-                rect,
-                px,
-                line_gap,
-                text,
-                viewport,
-            );
             let enabled = match button {
                 Button::Previous => self.page_index() > 0,
                 Button::Next => self.page_index() + 1 < self.page_count(),
                 Button::Close => true,
             };
+            let primary = guide
+                && (button == Button::Next && enabled
+                    || button == Button::Close && self.page_index() + 1 == self.page_count());
+            let fill = if primary { border } else { surface };
+            scene
+                .quads
+                .push(CandidateQuad::rounded(rect, fill, 5.0 * scale));
+            if !guide || enabled {
+                scene
+                    .quads
+                    .push(CandidateQuad::outline(rect, border, 5.0 * scale, 1.0));
+            }
+            let caption = ui.tr(if guide && button == Button::Close {
+                "Close guide"
+            } else {
+                button.label()
+            });
+            if guide {
+                let mut ink = if primary { surface } else { text };
+                if !enabled {
+                    ink[3] *= 0.55;
+                }
+                let mut block = guide_block(caption, rect[2], px);
+                block.color = ink;
+                block.align = TextAlign::Center;
+                block.max_lines = 2;
+                let layout = block.layout_in_rect([0.0, 0.0, rect[2], rect[3]], [2.0, 0.0]);
+                place_notice(&mut scene, layout, rect, px, 0.0, viewport);
+            } else {
+                label(&mut scene, caption, rect, px, line_gap, text, viewport);
+            }
             if enabled {
                 targets.push(Target { button, rect });
             }
@@ -647,6 +771,60 @@ impl ReportView {
         });
         scene
     }
+}
+
+struct GuidePage {
+    offset: u32,
+    lines: Vec<(bool, String)>,
+}
+
+fn guide_block(text: &str, width: f32, px: f32) -> TextBlock {
+    TextBlock {
+        text: text.into(),
+        origin: [0.0; 2],
+        max_width: width,
+        pixel_size: px,
+        letter_spacing: 0.0,
+        line_gap: 0.0,
+        max_lines: 1,
+        color: [1.0; 4],
+        align: TextAlign::Left,
+        role: TextRole::HeaderStatus,
+    }
+}
+
+// Only trusted catalog prose comes here. A blank line starts a new task.
+// Count non-space characters for a stable reading position across reflow.
+fn guide_pages(text: &str, width: f32, rows: usize, px: f32) -> Vec<GuidePage> {
+    let mut pages = vec![GuidePage {
+        offset: 0,
+        lines: vec![],
+    }];
+    if rows == 0 || width < px * 7.0 {
+        return pages;
+    }
+    let mut offset = 0;
+    let mut heading = true;
+    for paragraph in text.lines() {
+        if paragraph.is_empty() {
+            heading = true;
+            continue;
+        }
+        let mut new_task = heading && offset > 0;
+        for line in guide_block(paragraph, width, px).wrapped_lines() {
+            if new_task || pages.last().is_some_and(|p| p.lines.len() == rows) {
+                pages.push(GuidePage {
+                    offset,
+                    lines: vec![],
+                });
+                new_task = false;
+            }
+            offset += line.chars().filter(|c| !c.is_whitespace()).count() as u32;
+            pages.last_mut().unwrap().lines.push((heading, line));
+        }
+        heading = false;
+    }
+    pages
 }
 
 fn page_starts(text: &str, columns: usize, rows: usize) -> Vec<u32> {
@@ -1030,6 +1208,80 @@ mod tests {
                     report.render(ui)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn quick_start_localizes_both_exercises_and_preserves_commands() {
+        let snapshot = ReportSnapshot::QuickStart;
+        assert_eq!(snapshot.bounded(), (snapshot.clone(), false));
+        let mut report = ReportView::new(snapshot.clone());
+        assert_eq!(report.title_key(), "Quick start");
+        for ui_language in languages() {
+            let text = snapshot.render(ui_language);
+            assert!(text.contains(ui_language.tr("Word suggestions")));
+            assert!(text.contains(ui_language.tr("Back")));
+            assert!(text.contains("hello world"));
+            assert!(!text.contains("{}"));
+            if ui_language != UiLanguage::English {
+                assert_ne!(ui_language.tr(report.title_key()), report.title_key());
+                assert!(!text.contains("No model needed."));
+            }
+            #[cfg(target_os = "linux")]
+            {
+                for command in [
+                    "/usr/bin/suzaku-tool linux-register install",
+                    "/usr/bin/suzaku-tool linux-register verify",
+                ] {
+                    assert!(text.lines().any(|line| line == command));
+                }
+                for step in [
+                    "./bin/suzaku_tool",
+                    ui_language.tr("Activate Suzaku"),
+                    ui_language.tr("Input language"),
+                    ui_language.tr("English"),
+                    "Backspace",
+                    ui_language.tr("Release and restore previous input method"),
+                ] {
+                    assert!(text.contains(step), "{ui_language:?}: {step}");
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            assert!(!text.contains("linux-register"));
+
+            let chrome = PanelChromeState {
+                ui_language,
+                seed_text: "retained draft".into(),
+                ..Default::default()
+            };
+            let scene = report.scene(&chrome, 400.0, 220.0);
+            assert!(scene.interactive_targets.is_empty());
+            assert!(scene.draft_text.is_empty());
+            assert_eq!(report.cache.as_ref().unwrap().escaped, text);
+            assert_eq!(report.page_index(), 0, "language change starts on page one");
+            assert!(report.last());
+            assert_eq!(report.snapshot, snapshot);
+        }
+    }
+
+    #[test]
+    fn quick_start_wraps_commands_at_spaces_and_honors_steps_on_narrow_pages() {
+        let text = ReportSnapshot::QuickStart.render(UiLanguage::English);
+        let full = guide_pages(&text, 580.0, 16, 1.85);
+        assert_eq!(full.len(), if cfg!(target_os = "linux") { 3 } else { 1 });
+        assert!(full.iter().all(|p| p.lines[0].0));
+        for ui in languages() {
+            let text = ReportSnapshot::QuickStart.render(ui);
+            let pages = guide_pages(&text, 225.0, 3, 2.0);
+            assert!(pages.windows(2).all(|p| p[0].offset < p[1].offset));
+            assert!(pages.iter().all(|p| (1..=3).contains(&p.lines.len())));
+            let visible: String = pages
+                .iter()
+                .flat_map(|p| &p.lines)
+                .flat_map(|(_, s)| s.chars())
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            assert_eq!(visible, text.split_whitespace().collect::<String>());
         }
     }
 

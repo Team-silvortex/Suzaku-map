@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "snapshot": {
-    "date": "2026-12-12",
-    "head": "fd856731fb43dcf8916f4de6509c81a0cb9a90df",
+    "date": "2026-12-13",
+    "head": "c50a360844b88afe8fee2022faa110f28a97fb17",
     "dirty": true,
-    "source_sha256": "d92d27a289b406617fb86189aa4db107a2f97c43edb33a7237819a8e45a750d7",
-    "note": "2026-12-12 source preparation for 0.11.5/build 64, based on 0.11.4/build 63. Private IBus checks now wait for the settings worker to exit after a canceled save. The window and bottom layout paths cover adaptive input tabs, zoom dragging, virtual keys and candidate hit regions. Native paging hints reflect the visible slots, available page shortcuts and read-only host waits. R03 and R05 track mode changes after a choice and prediction status updates that leave the displayed candidates intact. R05–R07 also track local window handoff, editor focus and configuration feedback. R08–R09 cover proposal review and one-time controls. The registered digest identifies source and test files only. R16 retains its 0.11.0 published baseline. No maturity increase, live model, personal desktop, physical touch, remote CI or new delivery acceptance is claimed."
+    "source_sha256": "17032e4ef5e31a2601623ef1f49f06287fc16442e72235fab64067980109ca45",
+    "note": "First-use guidance, guardian artwork and documentation for 0.11.6/build 65, prepared from the 0.11.5 source tree. The standalone panel exercise uses real local word completions on an isolated desktop. Regression checks cover the distinction between draft edits, previews and commits, stable undo placement and large text in eight interface languages. The registered digest covers source and test files, including checks for published download links and packaged README assets (four guardian emblems, four panel screenshots and two first-draft captures). The GTK demonstration uses sample text in a private IBus session. R16 retains its 0.11.0 published baseline. No change in maturity, new package delivery, personal desktop acceptance or live model result is claimed."
   },
   "architectures": [
     {
@@ -1076,6 +1076,8 @@
         "src/bin/panel/keyboard.rs",
         "src/bin/panel/input.rs",
         "src/bin/panel/composition.rs",
+        "src/bin/panel/quick_start.rs",
+        "src/bin/panel/report_view.rs",
         "src/bin/panel/controller.rs",
         "src/bin/panel/translation.rs",
         "src/bin/panel/prediction_feedback.rs",
@@ -1084,6 +1086,9 @@
       "tests": [
         "src/bin/panel/assistant_native_test.rs",
         "src/bin/panel/keyboard_native_test.rs",
+        "src/bin/panel/quick_start.rs",
+        "src/bin/panel/report_native_test.rs",
+        "src/ime/gpu/panel_controls_tests.rs",
         "src/bin/panel/candidates_native_test.rs",
         "src/bin/panel/candidate_keyboard_native_test.rs",
         "src/bin/panel/functional_network_audit_test.rs",
@@ -1170,14 +1175,18 @@
       "id": "theme",
       "a": "A07",
       "title": "主题与精细图标",
-      "scope": "桌面GPU面板/托盘",
+      "scope": "桌面GPU面板、悬浮球、托盘与四神兽图标导出",
       "paths": [
         "src/ime/presentation.rs",
         "src/ime/gpu/brand.rs",
+        "src/ime/gpu/guardians.rs",
+        "src/ime/core_icons_a.rs",
+        "scripts/export-macos-icon.py",
         "src/ime/gpu/theme_metrics.rs",
         "src/bin/panel/tray.rs"
       ],
       "tests": [
+        "examples/guardian_assets.rs",
         "tests/ime_panel_theme.rs",
         "tests/ime_engine_ui_alignment.rs"
       ]
@@ -1442,6 +1451,7 @@
       "title": "安装与用户注册",
       "scope": "Linux包与用户级IBus/systemd",
       "paths": [
+        "src/platform/linux_ime.rs",
         "src/platform/linux_ime_command.rs",
         "src/bin/suzaku_tool.rs",
         "scripts/fixtures/linux-install-container.sh"
@@ -8847,7 +8857,7 @@
     {
       "id": "R16",
       "kind": "hard",
-      "scope": "Historical representative Linux delivery is tied to accepted source 0.11.0/build 59; current 0.11.1 is source-only.",
+      "scope": "Historical representative Linux delivery is tied to accepted source 0.11.0/build 59. The 0.11.1 record covers source preparation only.",
       "functions": [
         "F50",
         "F51",

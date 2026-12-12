@@ -4,6 +4,26 @@ use suzaku_map::ime::settings::{ImeSettings, PanelImeSettingsPatch};
 use suzaku_map::ime::shortcuts::{ShortcutBindings, ShortcutProfile};
 use suzaku_map::prediction::PredictionOutput;
 
+// A delayed first acknowledgement of the offline settings already loaded by
+// the panel must not invalidate typed words, adoption undo or the user's draft.
+pub(super) fn configuration_changed(
+    previous: Option<&ImeSettings>,
+    next: &ImeSettings,
+    language: &str,
+    enabled: bool,
+    provider: Option<&suzaku_map::model::ModelProviderConfig>,
+) -> bool {
+    language != next.language.id()
+        || match previous {
+            Some(old) => {
+                old.language != next.language
+                    || old.llm_enabled != next.llm_enabled
+                    || old.provider != next.provider
+            }
+            None => enabled || next.llm_enabled || provider != Some(&next.provider),
+        }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Controls {
     enabled: bool,
@@ -188,6 +208,39 @@ impl PanelImeSettingsSync {
 mod tests {
     use super::*;
     use suzaku_map::ime::shortcuts::{ShortcutAction, ShortcutChord};
+
+    #[test]
+    fn first_matching_offline_status_preserves_local_word_history() {
+        let settings = ImeSettings::default();
+        let detected = Some(&settings.provider);
+        assert!(!configuration_changed(
+            None, &settings, "en", false, detected
+        ));
+        assert!(configuration_changed(
+            None, &settings, "ja", false, detected
+        ));
+        assert!(configuration_changed(None, &settings, "en", true, detected));
+        assert!(configuration_changed(None, &settings, "en", false, None));
+        let online = ImeSettings {
+            llm_enabled: true,
+            ..settings.clone()
+        };
+        assert!(configuration_changed(None, &online, "en", false, detected));
+        assert!(configuration_changed(
+            Some(&online),
+            &settings,
+            "en",
+            true,
+            detected
+        ));
+        assert!(!configuration_changed(
+            Some(&online),
+            &online,
+            "en",
+            true,
+            detected
+        ));
+    }
 
     fn bindings(chord: &str) -> ShortcutBindings {
         ShortcutBindings::default().with_binding(

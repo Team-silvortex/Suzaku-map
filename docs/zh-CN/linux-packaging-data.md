@@ -16,7 +16,9 @@ Fcitx 目前仍不是完整的原生输入法后端。
 从 **0.8.0（含）**起，每次**明确选定的对外 GitHub Release**都必须附上通过验收的 Linux
 `.deb`、二进制 `.tar.gz` 和各自的 SHA-256 校验文件，四个资产齐全，并提供安装/升级说明及已知限制。
 提交、推送、源码标签或版本号本身不等于对外 Release；会过期的 CI artifact 也不算已发布下载。
-**发布节奏与保留规则更新（2026-10-25）：**不再要求每个源码版本都新建或永久保留 GitHub Release。
+**发布节奏与保留规则更新（2026-10-25）**
+
+不再要求每个源码版本都新建或永久保留 GitHub Release。
 日常词库补充、小型 patch 默认累计到里程碑；重大能力、可靠性改进、安全 hotfix，或用户明确选择时，
 再进行一次对外发布。这改变发布频率和历史保留方式，不降低任何一次选定发布的验收门槛。
 
@@ -101,7 +103,12 @@ bash scripts/package-linux.sh --format tar --output dist-tar
 `share/doc/suzaku/docs/README.md`；`.deb` 的对应位置在 `/usr/share/doc/suzaku/` 下。
 后续打包统一保留 `docs/` 下普通 `.md`、`.mmd`、`.json` 文件的目录和字节，包含使用与开发手册、
 历史归档和全部源码版本说明；源码版本说明不等于该版本曾对外发布安装包。
+离线首页附有四神兽标识及对应面板截图、[第一句输入静态图](../users/first-draft.png)和[实录](../users/first-draft.webp)。
 打包拒绝符号链接、特殊文件和其他扩展名，不遍历仓库外目录或个人数据。
+
+启动器在 hicolor 主题中提供[完整朱雀标识](../../src/assets/icons/suzaku-bird.svg)和 32 像素的简化版。
+IBus 优先使用简化版。用户级注册会保留已有的其他图标，无法使用朱雀标识时回退到通用键盘图标。
+
 根目录的安装、模型、候选、翻译及界面语言五个兼容说明副本继续保留，
 其相对链接按新位置重定位，支持子目录与片段；归档和主文档本身不改写。
 `data/lexicons/README.md` 同时保留在文档根目录的相同相对位置，源码或测试链接仍需源码树。
@@ -113,16 +120,16 @@ bash scripts/package-linux.sh --format tar --output dist-tar
 
 ## 安装和启动
 
-Debian/Ubuntu，先在包所在目录检查校验和，再明确安装：
+Debian/Ubuntu 用户可在[入门指南](users/getting-started.md)查看已发布的文件名和升级步骤。
+将 `VERSION` 和 `ARCH` 换成所下载的版本号和架构，在文件所在目录执行。
 
 ```bash
-sha256sum -c suzaku_VERSION_ARCH.deb.sha256
-sudo apt install ./suzaku_VERSION_ARCH.deb
-/usr/bin/suzaku-panel
-# 需要正式作为输入法使用时，在当前桌面用户会话里执行，不要 sudo：
-/usr/bin/suzaku-tool linux-register install
-/usr/bin/suzaku-tool linux-register verify
+sha256sum -c suzaku_VERSION_ARCH.deb.sha256 &&
+  sudo apt install ./suzaku_VERSION_ARCH.deb
 ```
+
+安装完成后，在当前桌面会话中[首次注册与激活](users/getting-started.md#首次注册与激活)。
+已注册过该安装包的用户可以直接[打开面板](users/getting-started.md#打开面板)。
 
 系统应用菜单会出现 Suzaku。安装 `.deb` 本身不注册输入源、不启动用户服务、不启用
 开机自启，也不切换当前输入法。注册命令会安装用户服务、添加 Suzaku 输入源，并保留
@@ -197,17 +204,19 @@ GNOME 46/X11 的 TERM/KILL、活动草稿重启、两次密码探针及托盘退
 不再改动安装，也未生成新分发包，不代表任意安装会自行升级。详见
 [输入源与密码探针恢复审计](../bug-audit-engine-recovery-2026-09-24.md)。
 
-压缩包解压后可直接运行，无需 Cargo：
+压缩包解压后可直接运行，无需 Cargo。请在只含压缩包和配套校验文件的新目录中操作，
+把下面的版本号和构建目标换成下载文件中的实际值。
 
 ```bash
-sha256sum -c suzaku-VERSION-TARGET.tar.gz.sha256
-tar -xzf suzaku-VERSION-TARGET.tar.gz
-cd suzaku-VERSION-TARGET
-sha256sum --quiet -c SHA256SUMS
-./bin/panel
-# 显式注册宿主时使用以下命令，它会复制到用户 libexec：
-./bin/suzaku_tool linux-register install
+sha256sum -c suzaku-VERSION-TARGET.tar.gz.sha256 &&
+  tar -xzf suzaku-VERSION-TARGET.tar.gz &&
+  cd suzaku-VERSION-TARGET &&
+  sha256sum --quiet -c SHA256SUMS &&
+  ./bin/panel
 ```
+
+任一校验失败都请停止。需要注册为 IBus 输入法时，用桌面用户身份在校验通过的解压目录中
+单独运行 `./bin/suzaku_tool linux-register install`。这会把宿主复制到用户的 libexec 目录。
 
 压缩包不会自动安装菜单项或设置 PATH。桌面启动器由 `.deb` 提供。
 模型服务需另行配置，默认发现本机 LLaMA，也支持其他本地模型和显式授权的 HTTPS 云端服务。

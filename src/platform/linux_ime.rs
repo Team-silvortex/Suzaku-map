@@ -1,4 +1,5 @@
 use super::TargetPlatform;
+use std::path::Path;
 
 #[path = "linux_ime_cache.rs"]
 mod background;
@@ -60,6 +61,56 @@ pub fn recommended_connection_name() -> String {
 
 pub fn recommended_component_name() -> String {
     "org.freedesktop.IBus.Suzaku".to_string()
+}
+
+pub const IBUS_ICON_NAME: &str = "dev.suzaku.Suzaku.svg";
+// Distinguish the managed per-user copy from any pre-existing icon. Do not
+// rely on a tar archive still being present when its installed host starts.
+pub const IBUS_PRIVATE_ICON: &str = concat!(
+    include_str!("../assets/icons/suzaku-small.svg"),
+    "\n<!-- Managed by Suzaku linux-register -->\n"
+);
+
+pub fn is_managed_ibus_icon(path: &Path) -> bool {
+    matches!(
+        crate::data::files::read_optional(path, IBUS_PRIVATE_ICON.len()),
+        Ok(Some(text)) if text == IBUS_PRIVATE_ICON
+    )
+}
+
+/// The component XML and the live IBus registration must agree. Resolve only
+/// known layouts, never directories relative to the caller's working directory.
+pub fn ibus_engine_icon(host: &Path) -> String {
+    fn locate(host: &Path) -> Option<String> {
+        let dir = host.parent().filter(|path| path.is_absolute())?;
+        let icon = if dir.ends_with("libexec/suzaku") {
+            let icon = dir.join(IBUS_ICON_NAME);
+            if !is_managed_ibus_icon(&icon) {
+                return None;
+            }
+            icon
+        } else {
+            let prefix = if dir.ends_with("lib/suzaku") {
+                dir.parent()?.parent()?
+            } else if dir.ends_with("bin") {
+                dir.parent()?
+            } else {
+                return None;
+            };
+            let icons = prefix.join("share/icons/hicolor");
+            // IBus typically shows a small status icon. Older layouts only have
+            // the scalable application icon.
+            ["32x32", "scalable"]
+                .into_iter()
+                .map(|size| icons.join(size).join("apps").join(IBUS_ICON_NAME))
+                .find(|path| {
+                    path.symlink_metadata()
+                        .is_ok_and(|m| m.is_file() && m.len() > 0)
+                })?
+        };
+        Some(icon.to_str()?.to_owned())
+    }
+    locate(host).unwrap_or_else(|| "input-keyboard".into())
 }
 
 #[cfg(test)]

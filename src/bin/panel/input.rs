@@ -48,6 +48,7 @@ pub(super) fn handle_panel_window_event(
         // A direct PanelState consumer may not have an app to handle the previous
         // request. Only a new dispatch may discard it; reentrant calls may not.
         state.settings_window_request = None;
+        state.intro.requested = false;
         if !state.is_focused
             && !event_is_safe_while_unfocused(&event, state.runs_without_window_focus)
         {
@@ -247,6 +248,16 @@ pub(super) fn handle_panel_window_event(
                 }
                 // IME preedit owns its editing keys; do not run panel shortcuts.
                 if state.text_input.composing() {
+                    return;
+                }
+                if event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::F1)
+                    && state.modifiers == winit::keyboard::ModifiersState::SHIFT
+                    && state.show_quick_start()
+                {
+                    if !event.repeat {
+                        state.text_input.hold_panel_command_key(event.physical_key);
+                        state.intro.requested = true;
+                    }
                     return;
                 }
                 if let Some(show_reference) = super::keyboard::settings_shortcut(

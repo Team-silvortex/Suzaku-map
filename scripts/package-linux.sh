@@ -70,6 +70,7 @@ test -s "docs/releases/$suzaku_package_version.md"
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/package-docs.py stage --repo "$suzaku_package_root" \
   --tree "$suzaku_package_tree"
 install -m 644 -- packaging/linux/dev.suzaku.Suzaku.desktop "$suzaku_package_tree/share/applications/"
+install -Dm 644 -- src/assets/icons/suzaku-small.svg "$suzaku_package_tree/share/icons/hicolor/32x32/apps/dev.suzaku.Suzaku.svg"
 install -m 644 -- src/assets/icons/suzaku-bird.svg "$suzaku_package_tree/share/icons/hicolor/scalable/apps/dev.suzaku.Suzaku.svg"
 # Ship only authored SDK/examples, never the installed per-user pack registry.
 mkdir -p -- "$suzaku_package_tree/share/suzaku/offline-pack-sdk" \
@@ -135,7 +136,7 @@ if [[ $suzaku_package_format != tar ]]; then
   suzaku_package_depends=${suzaku_package_depends#shlibs:Depends=}
   # These are runtime-loaded libraries/tools, not all visible to dpkg-shlibdeps.
   # CJK glyph coverage is a core input feature, not an optional recommendation.
-  printf 'Package: suzaku\nVersion: %s\nArchitecture: %s\nSection: utils\nPriority: optional\nMaintainer: Suzaku contributors\nInstalled-Size: %s\nDepends: %s, ibus, systemd, procps, libglib2.0-bin, fontconfig, fonts-dejavu-core, fonts-noto-cjk, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libegl1, libgl1, libvulkan1\nRecommends: mesa-vulkan-drivers\nHomepage: https://github.com/chiharu-kiryu/Suzaku-map\nDescription: Local-first multilingual IBus input method and candidate panel\n English, Chinese and Japanese candidates with optional local or cloud models.\n User registration is explicit; installation never switches the active input method.\n' \
+  printf 'Package: suzaku\nVersion: %s\nArchitecture: %s\nSection: utils\nPriority: optional\nMaintainer: Suzaku contributors\nInstalled-Size: %s\nDepends: %s, ibus, systemd, procps, libglib2.0-bin, fontconfig, fonts-dejavu-core, fonts-noto-cjk, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libegl1, libgl1, libvulkan1\nRecommends: mesa-vulkan-drivers\nHomepage: https://github.com/Team-silvortex/Suzaku-map\nDescription: Local-first multilingual IBus input method and candidate panel\n English, Chinese and Japanese candidates with optional local or cloud models.\n User registration is explicit; installation never switches the active input method.\n' \
     "$suzaku_package_version" "$suzaku_package_arch" "$(du -sk "$suzaku_package_deb/usr" | cut -f1)" "$suzaku_package_depends" > "$suzaku_package_deb/DEBIAN/control"
   SOURCE_DATE_EPOCH="$suzaku_package_epoch" dpkg-deb --root-owner-group --build "$suzaku_package_deb" "$suzaku_package_tmp/suzaku_${suzaku_package_version}_${suzaku_package_arch}.deb"
 fi

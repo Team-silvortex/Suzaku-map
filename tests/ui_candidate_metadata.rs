@@ -294,3 +294,175 @@ fn compact_cards_show_complete_localized_actions_and_distinguish_preview_from_co
         }
     }
 }
+
+#[test]
+fn expanded_cards_distinguish_committing_the_draft_from_the_selected_sentence() {
+    let mut snapshot = XRTabletImeEngine::new(Default::default()).seed("hello");
+    snapshot.selected_index = 2;
+    let typed = (5, "hello", "Tap to commit as typed");
+    let sentence = (2, "hello world", "Tap to commit sentence");
+    let renderer = WgpuCandidateRenderer::new(1000.0, 800.0);
+    for ui in interface_languages() {
+        // Either action can occupy the prominent first card. Keep source indices
+        // distinct from both display slots so a remapped click fails the test.
+        for cards in [[typed, sentence], [sentence, typed]] {
+            let mut chrome = PanelChromeState {
+                ui_language: ui,
+                input_modes_expanded: true,
+                preview_style: PreviewStyle::Compact,
+                seed_text: snapshot.seed_text.clone(),
+                sentence_candidates: cards.map(|(_, text, _)| text.to_owned()).to_vec(),
+                sentence_candidate_source_indices: cards.map(|(index, _, _)| index).to_vec(),
+                ..Default::default()
+            };
+            let idle = renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None);
+            let rows = idle
+                .text_sections
+                .iter()
+                .filter(|s| s.role == TextRole::CandidatePrimary)
+                .collect::<Vec<_>>();
+            assert_eq!(rows.len(), cards.len());
+            assert_eq!(idle.hit_targets.len(), cards.len());
+            for (slot, (index, text, action)) in cards.into_iter().enumerate() {
+                let row = &rows[slot].layouts;
+                assert_eq!(row[0].lines, [text]);
+                let caption = row
+                    .iter()
+                    .find(|l| l.role == TextRole::CandidateMeta)
+                    .unwrap();
+                assert!(!caption.truncated);
+                assert_eq!(caption.lines, [ui.tr(action)], "{ui:?}/{slot}");
+                if ui != UiLanguage::English {
+                    assert_ne!(ui.tr(action), action);
+                }
+                let kind = InteractionKind::Candidate(index);
+                assert_eq!(idle.hit_targets[slot].index, index);
+                let [x, y, w, h] = caption.bounds;
+                assert_eq!(idle.hit_interaction(x + w * 0.5, y + h * 0.5), Some(kind));
+                chrome.hovered_interaction = Some(kind);
+                for pressed in [None, Some(kind)] {
+                    chrome.pressed_interaction = pressed;
+                    let active =
+                        renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None);
+                    assert_eq!(active.hit_targets, idle.hit_targets);
+                    assert_eq!(active.interactive_targets, idle.interactive_targets);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn clipped_typed_and_selected_cards_keep_preview_before_commit() {
+    use std::time::Instant;
+    let mut snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
+    snapshot.seed_text = "a long draft with several more words ".repeat(6);
+    snapshot.selected_index = 2;
+    let renderer = WgpuCandidateRenderer::new(1000.0, 800.0);
+    for ui in interface_languages() {
+        let chrome = PanelChromeState {
+            ui_language: ui,
+            input_modes_expanded: true,
+            preview_style: PreviewStyle::Compact,
+            seed_text: snapshot.seed_text.clone(),
+            sentence_candidates: vec![
+                "short".into(),
+                snapshot.seed_text.clone(),
+                format!("{}to finish the sentence.", snapshot.seed_text),
+            ],
+            sentence_candidate_source_indices: vec![0, 5, 2],
+            ..Default::default()
+        };
+        for scrolling in [None, Some(5), Some(2)] {
+            let scroll = scrolling.map(|index| (index, Instant::now()));
+            let scene = renderer.build_panel_scene(&snapshot, &chrome, scroll, None, None, None);
+            assert_eq!(scene.sentence_candidate_truncated, [5, 2]);
+            let captions = scene
+                .text_sections
+                .iter()
+                .filter(|s| s.role == TextRole::CandidatePrimary)
+                .skip(1)
+                .map(|s| {
+                    s.layouts
+                        .iter()
+                        .find(|l| l.role == TextRole::CandidateMeta)
+                        .unwrap()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(captions.len(), 2);
+            for (index, caption) in [5, 2].into_iter().zip(captions) {
+                let action = if scrolling == Some(index) {
+                    "Tap to commit"
+                } else {
+                    "Tap to preview"
+                };
+                assert!(!caption.truncated);
+                assert!(
+                    caption.lines[0].ends_with(ui.tr(action)),
+                    "{ui:?}/{index}: {:?}",
+                    caption.lines
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn large_text_keeps_short_card_actions_in_the_narrow_keyboard_panel() {
+    let snapshot = XRTabletImeEngine::new(Default::default()).seed("hello");
+    for ui in interface_languages() {
+        for width in [420.0, 585.0, 900.0] {
+            for candidate_density in [CandidateDensity::Cozy, CandidateDensity::Compact] {
+                let chrome = PanelChromeState {
+                    ui_language: ui,
+                    theme_preset: ThemePreset::Qinglong,
+                    input_modes_expanded: true,
+                    seed_text: "hello".into(),
+                    next_token_candidates: vec!["world".into()],
+                    sentence_candidates: ["hello", "hello world", "hello there", "hello everyone"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    candidate_density,
+                    text_scale: DisplayTextScale::Large,
+                    preview_style: PreviewStyle::Compact,
+                    ..Default::default()
+                };
+                let height =
+                    WgpuCandidateRenderer::new(width, 1.0).preferred_input_panel_height(&chrome);
+                let scene = WgpuCandidateRenderer::new(width, height)
+                    .build_panel_scene(&snapshot, &chrome, None, None, None, None);
+                assert_eq!(scene.hit_targets.len(), 4);
+                for (card, section) in scene.hit_targets.iter().zip(
+                    scene
+                        .text_sections
+                        .iter()
+                        .filter(|s| s.role == TextRole::CandidatePrimary),
+                ) {
+                    let primary = &section.layouts[0];
+                    assert!(!primary.truncated);
+                    let Some(caption) = section
+                        .layouts
+                        .iter()
+                        .find(|l| l.role == TextRole::CandidateMeta)
+                    else {
+                        panic!(
+                            "missing action {ui:?}, {width}, {candidate_density:?}, slot {}",
+                            card.index
+                        );
+                    };
+                    assert!(!caption.truncated);
+                    let [x, y, w, h] = caption.bounds;
+                    let [px, py, pw, ph] = primary.bounds;
+                    assert!(
+                        x >= px + pw || y >= py + ph,
+                        "labels overlap {ui:?}/{width}"
+                    );
+                    let [cx, cy, cw, ch] = card.rect;
+                    assert!(
+                        x >= cx && y >= cy && x + w <= cx + cw + 0.01 && y + h <= cy + ch + 0.01
+                    );
+                }
+            }
+        }
+    }
+}

@@ -3,6 +3,8 @@ use super::{
     ThemePreset,
 };
 
+pub(super) const WORD_HEADER_HEIGHT: f32 = 30.0;
+
 /// The same translated header measurement drives natural drawer height and rendering.
 /// Text stays at the chosen size; long labels move below the title instead of
 /// disappearing behind an English-sized status column.
@@ -583,9 +585,8 @@ impl PanelSceneMetrics {
         } else if collapsed_daily_mode {
             32.5 * responsive_scale
         } else if chrome.next_token_candidates.is_empty() {
-            // Keep pending undo even when suggestions are exhausted. Fit the
-            // Large history heading and card insets, without empty chip rows.
-            40.0 * responsive_scale
+            // Retain exactly the heading and undo row as suggestions run out.
+            WORD_HEADER_HEIGHT * responsive_scale
         } else {
             // The label and undo share a line at every width. Keep a complete
             // row of choices underneath, independent of the previous viewport.

@@ -1,7 +1,7 @@
 #![cfg(feature = "gpu")]
 use suzaku_map::ime::gpu::{
     FontFaceChoice, InteractionKind, PanelChromeState, QuadShape, TextSmoothing, ThemePreset,
-    WgpuCandidateRenderer,
+    WgpuCandidateRenderer, theme_badge_quads,
 };
 use suzaku_map::ime::{EngineConfig, XRTabletImeEngine};
 
@@ -20,6 +20,38 @@ fn theme_ids_are_unique_and_old_settings_remain_compatible() {
     );
     assert_eq!(ThemePreset::from_id("unknown"), None);
     assert_eq!(ThemePreset::from_id("BAIHU"), None);
+}
+
+#[test]
+fn small_guardians_keep_visible_strokes_in_the_center_of_a_status_slot() {
+    for preset in ThemePreset::ALL.into_iter().filter(|p| p.is_guardian()) {
+        for size in [16.0, 22.0, 32.0] {
+            // Use the actual tray inset and leave extra horizontal room, as in a header.
+            let margin = size * 0.04;
+            let diameter = size - 2.0 * margin;
+            let slot = [margin, margin, diameter + 8.0, diameter];
+            let quads = theme_badge_quads(preset, slot, false, false);
+            let [x, y, w, h] = quads[0].rect;
+            assert!((x + w * 0.5 - (size * 0.5 + 4.0)).abs() < 0.001);
+            assert!((y + h * 0.5 - size * 0.5).abs() < 0.001);
+            assert_eq!(w, h);
+            let mut segments = 0;
+            for quad in quads {
+                if let QuadShape::Segment { radius, .. } = quad.shape {
+                    segments += 1;
+                    assert!(
+                        radius >= 0.5,
+                        "{preset:?} has a subpixel stroke at {size}px"
+                    );
+                    let [left, top, width, height] = quad.rect;
+                    assert!(
+                        left >= x && top >= y && left + width <= x + w && top + height <= y + h
+                    );
+                }
+            }
+            assert!((1..=80).contains(&segments), "{preset:?} at {size}px");
+        }
+    }
 }
 
 #[test]

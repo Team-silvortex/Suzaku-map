@@ -1,20 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100" fill="none" role="img" aria-labelledby="title">
-  <title id="title">Suzaku — vermilion phoenix</title>
-  <circle cx="50" cy="50" r="46" fill="#B5393F"/>
-  <circle cx="50" cy="50" r="41.3" stroke="#F3CD8A" stroke-opacity=".55" stroke-width="1"/>
-  <g transform="translate(15.04 13.2) scale(.736)" fill="#F3CD8A">
-    <!-- Swept wings and flame-tail ribbons, matching the panel's curved emblem. -->
-    <path d="M50 53C25 48 13 23 18 9C18 31 30 39 46 46Z"/>
-    <path d="M46 55C25 53 11 40 8 24C16 40 29 44 43 47Z"/>
-    <path d="M48 57C24 64 13 50 10 43C25 55 35 49 44 50Z"/>
-    <path d="M44 46C60 51 65 40 63 32C61 21 74 22 74 30C75 35 69 35 69 32C72 53 57 61 43 56Z"/>
-    <path d="M42 52C67 78 34 93 14 79C36 87 53 73 45 59Z"/>
-    <path d="M47 52C82 63 69 87 41 92C61 82 66 66 49 58Z"/>
-    <path d="M63 28C56 21 65 17 60 11C70 17 61 22 67 26Z"/>
-    <path d="M69 28C77 28 80 31 83 34L70 33Z" fill="#FFE5AB"/>
-    <path d="M40 46C32 33 28 20 30 16" stroke="#FFF1D0" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M49 57C54 75 43 81 32 83" stroke="#FFF1D0" stroke-width="1.8" stroke-linecap="round"/>
-    <ellipse cx="67" cy="30" rx="6.5" ry="6"/>
-    <circle cx="70.3" cy="29.5" r="1.05" fill="#70232C"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" width="1024" height="1024" role="img" aria-labelledby="title" fill="none" stroke-linecap="round">
+  <title id="title">Suzaku — Vermilion Bird</title>
+  <path fill="#B33238" d="M50 0a50 50 0 1 0 0 100a50 50 0 1 0 0 -100Z"/>
+  <path stroke="#F4AD5E" stroke-width="1.5" d="M50 4.5a45.5 45.5 0 1 0 0 91a45.5 45.5 0 1 0 0 -91Z"/>
+  <path stroke="#F4AD5E" stroke-width="5" d="M48 53C74 61 68 80 50 84"/>
+  <path stroke="#FFE0A0" stroke-width="7" d="M48 53C63 68 42 81 29 74"/>
+  <path stroke="#FFF5D8" stroke-width="3" d="M42 54C47 66 31 70 23 64"/>
+  <path stroke="#FFE0A0" stroke-width="7" d="M24 25C26 42 41 54 54 53"/>
+  <path stroke="#FFE0A0" stroke-width="5" d="M16 41C22 53 34 57 46 54"/>
+  <path stroke="#FFF5D8" stroke-width="5" d="M38 17C35 36 47 43 54 45"/>
+  <path stroke="#FFE0A0" stroke-width="8" d="M48 52C67 55 70 41 68 34"/>
+  <path stroke="#F4AD5E" stroke-width="3" d="M66 31C65 20 53 27 53 17"/>
+  <path stroke="#F4AD5E" stroke-width="3" d="M67 28C69 21 60 21 61 16"/>
+  <path stroke="#FFF5D8" stroke-width="5" d="M70 32L78 34"/>
+  <path stroke="#FFF5D8" stroke-width="3" d="M77 33L83 36"/>
+  <path fill="#FFE0A0" d="M68 24.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0 -15Z"/>
+  <path fill="#B33238" d="M70 29a2 2 0 1 0 0 4a2 2 0 1 0 0 -4Z"/>
 </svg>

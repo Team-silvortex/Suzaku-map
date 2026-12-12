@@ -594,7 +594,23 @@ impl WgpuCandidateRenderer {
         let (input_layout, input_caret) = layout_input_line(
             &TextBlock {
                 text: if chrome.seed_text.is_empty() {
-                    ui.tr("Type a seed word or phrase").to_string()
+                    if matches!(chrome.quick_start, Some(QuickStart::Type(_))) {
+                        let prompt = ui.tr("Tap h, e, l on the keyboard below");
+                        if measure_text_prefix_width(
+                            prompt,
+                            usize::MAX,
+                            input_value_px,
+                            heading_tracking,
+                        ) <= input_viewport[2]
+                        {
+                            prompt
+                        } else {
+                            ui.tr("Try hel")
+                        }
+                    } else {
+                        ui.tr("Type a seed word or phrase")
+                    }
+                    .to_string()
                 } else {
                     chrome.display_text()
                 },
@@ -620,37 +636,82 @@ impl WgpuCandidateRenderer {
             },
             2.0 * responsive_scale,
         );
-        let title_rect = [
+        // Keep the standalone title in one place across prediction updates.
+        // Narrow panels give the full title area to the text.
+        let draft_header = chrome.quick_start.is_some()
+            && chrome.native_candidate_page.is_none()
+            && chrome.input_modes_expanded;
+        let mut title_rect = [
             panel_x + 16.0 * responsive_scale,
             input_box_y + 6.0 * responsive_scale,
             (panel_width - 244.0 * responsive_scale).max(0.0),
             20.0 * responsive_scale,
         ];
+        if draft_header
+            && chrome.theme_preset.is_guardian()
+            && panel_width >= 520.0 * responsive_scale
+        {
+            let size = 22.0 * responsive_scale;
+            quads.extend(theme_badge_quads(
+                chrome.theme_preset,
+                [title_rect[0], title_rect[1] - responsive_scale, size, size],
+                false,
+                false,
+            ));
+            title_rect[0] += size + 7.0 * responsive_scale;
+            title_rect[2] -= size + 7.0 * responsive_scale;
+        }
         let title_padding = [0.0, responsive_scale];
         // Match layout_in_rect's height cap. A Large setting often reaches it,
         // so using the requested size would discard useful words too early.
         let header_px = title_px.min((title_rect[3] - 2.0 * title_padding[1]) / 7.0);
+        let title_fits = |text: &str| {
+            measure_text_prefix_width(text, usize::MAX, header_px, heading_tracking)
+                <= title_rect[2]
+        };
+        let intro_title = || {
+            let (long, short) = match chrome.quick_start? {
+                QuickStart::Pick { word: "hello", .. } => {
+                    ("Tap hello in Word suggestions", "Tap highlighted hello")
+                }
+                QuickStart::Pick { .. } => {
+                    ("Tap world in Word suggestions", "Tap highlighted world")
+                }
+                QuickStart::Done => ("Your first draft is ready", "hello world"),
+                QuickStart::Type(_) if !chrome.seed_text.is_empty() => ("Try hel", "hel"),
+                _ if chrome.registration_needed && chrome.seed_text.is_empty() => {
+                    ("Set up Suzaku for IBus in Quick start.", "IBus setup")
+                }
+                _ => return None,
+            };
+            [ui.tr(long), ui.tr(short)]
+                .into_iter()
+                .find(|text| title_fits(text))
+                .map(str::to_owned)
+        };
+        let title = if let Some(notice) = &chrome.prediction_notice {
+            notice.title(ui, title_fits)
+        } else if draft_header {
+            let prompt = intro_title().unwrap_or_else(|| ui.tr("Draft").to_owned());
+            let branded = format!("Suzaku · {prompt}");
+            if title_fits(&branded) {
+                branded
+            } else {
+                prompt
+            }
+        } else {
+            ui.tr(match chrome.theme_preset {
+                ThemePreset::Suzaku => "Suzaku · Input",
+                ThemePreset::Baihu => "Baihu · Input",
+                ThemePreset::Qinglong => "Qinglong · Input",
+                ThemePreset::Xuanwu => "Xuanwu · Input",
+                _ => "Seed input",
+            })
+            .to_owned()
+        };
         let header_layouts = vec![
             TextBlock {
-                text: chrome
-                    .prediction_notice
-                    .as_ref()
-                    .map(|notice| {
-                        notice.title(ui, |text| {
-                            measure_text_prefix_width(text, usize::MAX, header_px, heading_tracking)
-                                <= title_rect[2]
-                        })
-                    })
-                    .unwrap_or_else(|| {
-                        ui.tr(match chrome.theme_preset {
-                            ThemePreset::Suzaku => "Suzaku · Input",
-                            ThemePreset::Baihu => "Baihu · Input",
-                            ThemePreset::Qinglong => "Qinglong · Input",
-                            ThemePreset::Xuanwu => "Xuanwu · Input",
-                            _ => "Seed input",
-                        })
-                        .to_string()
-                    }),
+                text: title,
                 origin: [title_rect[0], title_rect[1]],
                 max_width: title_rect[2],
                 pixel_size: header_px,

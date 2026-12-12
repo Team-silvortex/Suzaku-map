@@ -5,6 +5,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, exit};
 use std::time::{Duration, Instant};
+use suzaku_map::platform::linux_ime::{
+    IBUS_ICON_NAME, IBUS_PRIVATE_ICON, ibus_engine_icon, is_managed_ibus_icon,
+};
 
 #[path = "suzaku_tool/model.rs"]
 mod model;
@@ -784,6 +787,12 @@ fn linux_uninstall(framework: LinuxFramework) -> i32 {
                 }
                 println!("Removed installed IBus host: {}", installed_host.display());
             }
+            let icon = installed_host.with_file_name(IBUS_ICON_NAME);
+            if is_managed_ibus_icon(&icon)
+                && let Err(error) = fs::remove_file(&icon)
+            {
+                eprintln!("Could not remove the optional Suzaku icon: {error}");
+            }
         }
         LinuxFramework::Fcitx => {
             for path in fcitx_config_paths(&home) {
@@ -1345,6 +1354,18 @@ fn xml_escape(value: &str) -> String {
 }
 
 fn write_ibus_marker(home: &Path, host_binary: &Path) -> Result<(), String> {
+    if host_binary == installed_linux_ime_host_path(home) {
+        // Only a copied host needs a private icon. A collision or unsupported
+        // filesystem must not prevent registration or replace an existing file.
+        let icon = host_binary.with_file_name(IBUS_ICON_NAME);
+        if !is_managed_ibus_icon(&icon)
+            && let Err(error) =
+                suzaku_map::data::files::StagedFile::new(&icon, IBUS_PRIVATE_ICON.as_bytes())
+                    .and_then(|file| file.create())
+        {
+            eprintln!("Could not install the optional Suzaku icon: {error}");
+        }
+    }
     let path = ibus_component_path(home);
     write_ibus_marker_at(&path, host_binary)
 }
@@ -1357,6 +1378,7 @@ fn write_ibus_marker_at(path: &Path, host_binary: &Path) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
+    let icon = xml_escape(&ibus_engine_icon(host_binary));
     let host_binary = host_binary.to_str().ok_or_else(|| {
         format!(
             "IBus host path is not valid UTF-8: {}",
@@ -1372,7 +1394,7 @@ fn write_ibus_marker_at(path: &Path, host_binary: &Path) -> Result<(), String> {
   <version>{version}</version>
   <author>Suzaku contributors</author>
   <license>MIT</license>
-  <homepage>https://github.com/chiharu-kiryu/Suzaku-map</homepage>
+  <homepage>https://github.com/Team-silvortex/Suzaku-map</homepage>
   <textdomain>suzaku-map</textdomain>
   <engines>
     <engine>
@@ -1383,7 +1405,7 @@ fn write_ibus_marker_at(path: &Path, host_binary: &Path) -> Result<(), String> {
       <license>MIT</license>
       <author>Suzaku contributors</author>
       <layout>default</layout>
-      <icon>input-keyboard</icon>
+      <icon>{icon}</icon>
       <rank>80</rank>
       <symbol>朱</symbol>
     </engine>
@@ -2041,9 +2063,37 @@ mod tests {
         assert!(contents.contains(&format!("<name>{IBUS_COMPONENT_NAME}</name>")));
         assert!(contents.contains(&format!("<name>{CONNECTION_NAME}</name>")));
         assert!(contents.contains("<exec>"));
+        assert!(contents.contains("<icon>input-keyboard</icon>"));
+        assert!(
+            contents.contains("<homepage>https://github.com/Team-silvortex/Suzaku-map</homepage>")
+        );
         assert!(!contents.contains("\\\""));
 
         fs::remove_dir_all(home).expect("remove test home");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ibus_component_uses_the_installed_icon_in_both_package_layouts() {
+        let root = unique_test_dir("ibus-icon");
+        let prefix = root.join("release & 'installer' 朱雀");
+        let marker = root.join("component.xml");
+        for size in ["scalable", "32x32"] {
+            let icon = prefix
+                .join("share/icons/hicolor")
+                .join(size)
+                .join("apps")
+                .join(super::IBUS_ICON_NAME);
+            fs::create_dir_all(icon.parent().unwrap()).unwrap();
+            fs::write(&icon, b"<svg/>").unwrap();
+            for bin in ["lib/suzaku/linux_ime_host", "bin/linux_ime_host"] {
+                write_ibus_marker_at(&marker, &prefix.join(bin)).unwrap();
+                let xml = fs::read_to_string(&marker).unwrap();
+                let expected = xml_escape(icon.to_str().unwrap());
+                assert!(xml.contains(&format!("<icon>{expected}</icon>")));
+            }
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(unix)]

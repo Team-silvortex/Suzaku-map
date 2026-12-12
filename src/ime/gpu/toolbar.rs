@@ -21,7 +21,7 @@ impl Toolbar {
         let mut strip = Self {
             quads: Vec::new(),
             labels: Vec::new(),
-            targets: Vec::with_capacity(6),
+            targets: Vec::with_capacity(7),
         };
         let px = match chrome.text_scale {
             DisplayTextScale::Small => 1.8,
@@ -35,7 +35,14 @@ impl Toolbar {
         let left = metrics.panel_x + 7.0 * scale;
         let right = metrics.panel_x + metrics.panel_width - 7.0 * scale;
         let span = (right - left).max(0.0);
-        let count = if expanded { 6 } else { 2 };
+        let help = expanded && chrome.quick_start.is_some();
+        let count = if help {
+            7
+        } else if expanded {
+            6
+        } else {
+            2
+        };
         let side = (h + 6.0 * scale).min((span / count as f32 - gap).max(0.0));
         let icon = (22.0 * scale).min(side);
         let pad = 8.0 * scale;
@@ -51,7 +58,9 @@ impl Toolbar {
             // Keep every tab stationary when switching tools. Drop decoration
             // before dropping labels, and never show half of a translated name.
             let widths = modes.map(|(_, name)| (measure(name) + 2.0 * pad).max(side));
-            let available = span - 2.0 * side - 5.0 * gap - 28.0 * scale;
+            // Keep a drag gap even when the guide contracts to a question mark.
+            let reserve = if help { side + gap } else { 0.0 };
+            let available = span - 2.0 * side - 5.0 * gap - 28.0 * scale - reserve;
             let text_width = widths.iter().sum::<f32>();
             let labels_fit = text_width <= available;
             let icons_fit = text_width + 4.0 * icon_slot <= available;
@@ -73,6 +82,23 @@ impl Toolbar {
                     chrome.active_input_mode == mode,
                 ));
                 x += w + gap;
+            }
+            if help {
+                let caption = ui.tr("Quick start");
+                let full = measure(caption) + 2.0 * pad;
+                let end = right - 2.0 * (side + gap);
+                let (caption, width) = if x + 28.0 * scale + full <= end {
+                    (caption, full)
+                } else {
+                    ("?", side)
+                };
+                controls.push((
+                    InteractionKind::OpenQuickStart,
+                    [end - width, y, width, h],
+                    Some(caption),
+                    false,
+                    false,
+                ));
             }
         }
         let setting = ui.tr("Settings");
@@ -139,17 +165,22 @@ impl Toolbar {
             });
             let pressed = chrome.pressed_interaction == Some(kind);
             let hovered = chrome.hovered_interaction == Some(kind);
+            let guide = kind == InteractionKind::OpenQuickStart;
             let ink = if selected {
                 theme.surface
+            } else if guide {
+                theme.accent_text
             } else {
                 theme.text_primary
             };
             let radius = 8.0 * scale;
-            if selected || hovered || pressed {
+            if selected || hovered || pressed || guide {
                 let fill = if selected {
                     theme.accent_text
                 } else if pressed {
                     theme.surface_muted
+                } else if guide {
+                    theme.accent_soft
                 } else {
                     theme.surface
                 };

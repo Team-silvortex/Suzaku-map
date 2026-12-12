@@ -141,7 +141,6 @@ pub(crate) fn append_undo_icon_quads(
         [[0.24, 0.38], [0.84, 0.15], [0.95, 0.78], [0.46, 0.77]],
         color,
         0.067,
-        0.067,
     );
     icon_path(
         quads,

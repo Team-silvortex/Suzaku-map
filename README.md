@@ -1,88 +1,101 @@
-# Suzaku Map
+# <img src="src/assets/icons/suzaku-bird.svg" alt="" width="38" height="38" align="top"> Suzaku Map
 
-English source · [简体中文参考](README.zh-CN.md)
+**Pick words with number keys. Press Enter to insert the sentence.**
+Suzaku is a Linux input method for IBus. English, Chinese (Pinyin) and basic Japanese (Romaji)
+work offline without an account or a model.
 
-A local-first input method for continuous writing, with word and sentence candidates,
-optional language models, and a compact companion panel. Suzaku (朱雀) currently
-focuses on Linux and IBus.
+**[Download Linux Alpha](#download)** · [Set up IBus](docs/users/getting-started.md) · [Privacy](#models-and-privacy) · [简体中文](README.zh-CN.md)
+
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="docs/users/first-draft.webp">
+  <img src="docs/users/first-draft.png" alt="IBus offers hello and hello, how are you? for hel. Press 2 to take hello, Backspace to recover hel, then 2, Space, world and Enter to insert hello world once.">
+</picture>
+
+[Replay 11 seconds](docs/users/first-draft.webp) · [Still image](docs/users/first-draft.png) · [Try these keys](docs/users/getting-started.md#write-a-first-draft)
+
+Recorded offline with the **0.11.5 source build**. The GTK test editor shows the
+keys and counts insertions. The downloadable Alpha uses the same keys with an earlier panel design.
+
+## What stays in the draft?
+
+| In English on IBus | Suzaku draft | Your editor |
+| --- | --- | --- |
+| Type `hel` and press the number beside `hello` | `hello` | Empty |
+| Immediately press <kbd>Backspace</kbd> | `hel` | Empty |
+| Choose `hello` again, press <kbd>Space</kbd> and type `world` | `hello world` | Empty |
+| Press <kbd>Enter</kbd> | Cleared | `hello world` |
+
+**A left click on an IBus candidate sends it immediately.** To keep editing, use
+<kbd>1</kbd>–<kbd>6</kbd> on the visible page. Candidate order can change.
+For a literal digit in a draft, use <kbd>Alt</kbd> + digit or the numeric keypad.
 
 ## Download
 
-[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)
-provides a Debian package, a binary tar archive, and matching SHA-256 files.
-The package baseline is **Ubuntu 24.04 amd64, glibc 2.39, IBus,
-X11 or GNOME/XWayland**. This is a prerelease, not a stable release.
-Other native platforms and full native Wayland remain experimental.
+**[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)** · [Ubuntu amd64 .deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb) · [SHA-256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb.sha256)
 
-Download the package and checksum from the same release, then verify before installing:
+The Alpha targets **Ubuntu 24.04 amd64** (glibc 2.39) with **IBus** and **X11 or GNOME/XWayland**.
+Native Wayland and other platforms are experimental. [Check known limitations](docs/known-limitations.md).
 
-```sh
-sha256sum -c suzaku_0.11.0_amd64.deb.sha256
-sudo apt install ./suzaku_0.11.0_amd64.deb
-```
+1. **Install.** Save both files together and [verify the checksum before installing](docs/users/getting-started.md#install-or-upgrade). Quit Suzaku from the tray before upgrading.
+2. **Activate.** [Register with IBus](docs/users/getting-started.md#register-and-activate) as your regular user. First registration starts a systemd user service and enables it at login. Open the panel and choose **Activate Suzaku** in the tray.
+3. **Switch back.** Finish or cancel the draft, then choose **Release and restore**. **Quit Suzaku** also stops the managed service.
 
-Installation does not activate the input method or start a personal service.
-Finish active composition and fully quit Suzaku before upgrading.
-Follow [Getting started](docs/users/getting-started.md) for registration and first use.
-[0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)
-is the direct rollback release;
-[0.10.2](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2)
-remains an older reference. Always use the selected version's matching assets.
+The release page includes a binary tar archive. [0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6) is the rollback release.
+See the [release index](docs/releases/README.md) for newer source changes.
+Building from source? [Try the standalone panel](docs/users/getting-started.md#try-the-standalone-panel) before registering with IBus.
 
 ## Write continuously
 
-- Complete English words, compose Chinese Pinyin, or use basic Japanese Romaji/Kana fallback.
-- Keep word and sentence candidates available together, with paging.
-- Adopt a candidate and continue editing; submit only through an explicit action.
-- Use authored local vocabulary without a model, or opt into a separate local/cloud provider.
-- Choose a floating panel, bottom layout, tray controls and configurable shortcuts.
-- Extend language and topic data with optional offline packs and a small authoring SDK.
-- Configure an independent assistant model for conversation and reviewable, one-operation Suzaku proposals.
+- **Switch languages.** Try `hel` in English, `nihao` in Pinyin or `nihongo` in Romaji. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> switches between English and Chinese with the draft intact. Finish the draft before switching to Japanese in the tray.
+- **Adapt the panel.** Follow the caret or dock at the bottom of the screen. [Customize shortcuts](docs/shortcuts.md) and learn how to [page through candidates](docs/ibus-candidates.md).
+- **Expand the vocabulary.** Browse [offline packs](data/offline-packs/README.md) or [build a pack](sdk/offline-packs/README.md) for a language or topic.
 
-In an ordinary active draft, **1–6** adopt a candidate without submitting;
-**Alt+0–9 / numeric keypad** enter literal digits.
-Space and punctuation continue the draft; Enter or an unmodified candidate click submits it.
-**Ctrl+Shift+Space** switches English ↔ Chinese while preserving the draft.
-See [input behavior](docs/ibus-candidates.md) and [shortcuts](docs/shortcuts.md)
-for selection, privacy-field and focus boundaries.
+## Four guardian themes
+
+Choose **Settings → Appearance → Theme** to change the panel, floating button
+and Linux tray icon. The launcher keeps the vermilion bird. These screenshots
+show the same offline draft on the development build, with newer icons than the video.
+
+| <img src="src/assets/icons/suzaku-bird.svg" width="28" height="28" align="middle" alt=""> **Suzaku** · Vermilion | <img src="src/assets/icons/baihu.svg" width="28" height="28" align="middle" alt=""> **Baihu** · Ivory |
+| :---: | :---: |
+| [![Vermilion bird on a warm cream panel](docs/users/themes/suzaku.png)](docs/users/themes/suzaku.png) | [![White tiger on an ivory panel](docs/users/themes/baihu.png)](docs/users/themes/baihu.png) |
+
+| <img src="src/assets/icons/qinglong.svg" width="28" height="28" align="middle" alt=""> **Qinglong** · Teal & violet | <img src="src/assets/icons/xuanwu.svg" width="28" height="28" align="middle" alt=""> **Xuanwu** · Indigo |
+| :---: | :---: |
+| [![Azure dragon on a teal panel](docs/users/themes/qinglong.png)](docs/users/themes/qinglong.png) | [![Tortoise and snake on an indigo panel](docs/users/themes/xuanwu.png)](docs/users/themes/xuanwu.png) |
 
 ## Models and privacy
 
-Model suggestions are opt-in. Discovery checks already-running local services;
-Suzaku does not install or start a model server. Cloud suggestions require explicit consent.
-Linux candidate preferences persist locally by default and can be cleared from the tray.
-They are sensitive learned data, not anonymized input.
+The built-in vocabulary works offline. On Linux, Suzaku saves candidate preferences
+locally by default as fingerprints and counts. These are sensitive. You can clear
+them from the tray. [See what Suzaku stores](docs/privacy.md#local-data).
 
-Read [model configuration](docs/model-providers.md), [privacy](docs/privacy.md)
-and [limitations](docs/known-limitations.md) before enabling a provider.
+[Model suggestions](docs/model-providers.md) are off by default. When enabled,
+the provider receives your draft, local conversion and up to 160 characters of
+recent text committed in the same focus session. Cloud use requires consent.
+The [Assistant](docs/assistant.md) has its own model settings and asks before acting.
+Suzaku keeps the conversation in memory. [Providers may retain requests](docs/privacy.md#optional-providers).
 
 ## Documentation
 
-English is the maintained source language. Chinese references have a separate entry;
-historical records retain their original language and verification scope.
+[User guide](docs/users/README.md) · [All documentation](docs/README.md) · [Developer handbook](docs/development/README.md) · [Integrations](docs/development/README.md#integrations) · [Functional network](docs/functional-network.md)
 
-- [Documentation](docs/README.md) — choose a guide by task
-- [User guide](docs/users/README.md) — installation, input, shortcuts, models and settings
-- [Developer handbook](docs/development/README.md) — architecture, testing and data contracts
-- [Integrations](docs/development/README.md#integrations) — model providers, Silvortex and LeseLang
-- [Functional network](docs/functional-network.md) — implementation ownership and maturity evidence
-- [Releases](docs/releases/README.md) — source versions, downloads and publication receipts
+**Missing a word or seeing it too far down the list?** [Suggest a candidate](https://github.com/Team-silvortex/Suzaku-map/issues/new?template=candidate_feedback.yml)
+with a made-up example and the result you expected. Reports are public.
 
-The separately configured [Assistant](docs/assistant.md), included in 0.11.0,
-keeps dialogue in memory and requires explicit one-time
-grants for application operations; it is not unrestricted desktop automation.
+**Trying Suzaku on Linux?** [Report a bug](https://github.com/Team-silvortex/Suzaku-map/issues/new?template=bug_report.yml)
+with the step that failed, your version, desktop, session type, IBus and editor.
+Use sample text and remove personal details. Report security issues [privately](SECURITY.md).
 
 ## Build and contribute
+
+Install the [development dependencies](DEVELOPMENT.md), then run from the repository root
 
 ```sh
 cargo build --locked --all-features --bin panel --bin linux_ime_host --bin linux_ime_probe --bin suzaku_tool
 cargo test --locked --all-features -- --test-threads=1
 ```
 
-See [development setup](DEVELOPMENT.md), [testing](docs/development/testing.md)
-and [contributing](CONTRIBUTING.md). Keep batch logs in [history](docs/history/README.md),
-not in current guides; follow the [documentation policy](docs/development/documentation.md).
+[Testing](docs/development/testing.md) · [Contributing](CONTRIBUTING.md) · [Documentation policy](docs/development/documentation.md) · [Project history](docs/history/README.md)
 
-MIT licensed; see [LICENSE](LICENSE). Dependency notices ship with packages.
-External model weights have their own licenses. Report vulnerabilities through the
-[security policy](SECURITY.md).
+[MIT license](LICENSE). Dependency notices ship with packages. External model weights have their own licenses.

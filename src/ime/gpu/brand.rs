@@ -1,6 +1,15 @@
-//! Shared, resolution-independent guardian emblems for the orb and Linux tray.
-use super::{CandidateQuad, ThemePreset, append_suzaku_bird_icon_quads, srgb_color};
-use crate::ime::{icon_curve, icon_line, icon_path};
+//! The GPU orb, draft header and CPU tray rasterizer share the same artwork.
+use super::guardians::{Guardian, Ink, Mark, RIM_INSET, RIM_WIDTH, SMALL_MAX};
+use super::{CandidateQuad, ThemePreset, srgb_color};
+
+fn guardian(preset: ThemePreset) -> Guardian {
+    match preset {
+        ThemePreset::Baihu => Guardian::Baihu,
+        ThemePreset::Qinglong => Guardian::Qinglong,
+        ThemePreset::Xuanwu => Guardian::Xuanwu,
+        _ => Guardian::Suzaku,
+    }
+}
 
 pub fn theme_badge_quads(
     preset: ThemePreset,
@@ -8,267 +17,85 @@ pub fn theme_badge_quads(
     hovered: bool,
     pressed: bool,
 ) -> Vec<CandidateQuad> {
-    let (base, hover, press, ink, detail) = match preset {
-        ThemePreset::Baihu => (0xF8F3E7, 0xFFFAEF, 0xE7DFCD, 0x51564E, 0xA48A5D),
-        ThemePreset::Qinglong => (0x2B6772, 0x357985, 0x22515F, 0xD5F0EB, 0xCFB8EF),
-        ThemePreset::Xuanwu => (0x253258, 0x31426F, 0x1A2443, 0xD5DEF3, 0x95CFD3),
-        _ => return suzaku_badge_quads(rect, hovered, pressed),
-    };
+    let symbol = guardian(preset);
+    let colors = symbol.colors(hovered, pressed).map(srgb_color);
     let [x, y, w, h] = rect;
     let size = w.min(h);
-    let ink = srgb_color(ink);
-    let detail = srgb_color(detail);
-    let mut quads = Vec::with_capacity(400);
+    if size <= 0.0 {
+        return Vec::new();
+    }
+    let x = x + (w - size) * 0.5;
+    let y = y + (h - size) * 0.5;
+    let rect = [x, y, size, size];
+    let mut quads = Vec::with_capacity(if size <= SMALL_MAX { 48 } else { 160 });
     quads.push(CandidateQuad::rounded(
         rect,
-        srgb_color(if pressed {
-            press
-        } else if hovered {
-            hover
-        } else {
-            base
-        }),
+        colors[Ink::Paper as usize],
         size * 0.5,
     ));
-    let rim = size * 0.045;
-    quads.push(CandidateQuad::outline(
-        [x + rim, y + rim, w - rim * 2.0, h - rim * 2.0],
-        [
-            detail[0],
-            detail[1],
-            detail[2],
-            if hovered { 0.9 } else { 0.6 },
-        ],
-        size * 0.5,
-        (size * 0.012).max(0.65),
-    ));
-    let inner = [x + w * 0.10, y + h * 0.10, w * 0.80, h * 0.80];
-    match preset {
-        ThemePreset::Baihu => append_tiger(&mut quads, inner, ink, detail),
-        ThemePreset::Qinglong => append_dragon(&mut quads, inner, ink, detail),
-        ThemePreset::Xuanwu => append_tortoise(&mut quads, inner, ink, detail),
-        _ => unreachable!(),
+    // On a light menu the ivory badge needs an edge even at 16px.
+    let outline = colors[Ink::Accent as usize];
+    if matches!(symbol, Guardian::Baihu) {
+        quads.push(CandidateQuad::outline(
+            rect,
+            outline,
+            size * 0.5,
+            (size * 0.012).max(0.8),
+        ));
     }
+    if size > SMALL_MAX {
+        let inset = size * (RIM_INSET - RIM_WIDTH * 0.5) / 100.0;
+        quads.push(CandidateQuad::outline(
+            [x + inset, y + inset, size - 2.0 * inset, size - 2.0 * inset],
+            outline,
+            size * 0.5,
+            size * RIM_WIDTH / 100.0,
+        ));
+    }
+    paint_symbol(&mut quads, rect, symbol, colors);
     quads
 }
 
-fn append_tiger(quads: &mut Vec<CandidateQuad>, rect: [f32; 4], ink: [f32; 4], detail: [f32; 4]) {
-    // A symmetric mask: curved cheeks, swept ears and restrained forehead stripes.
-    for mirrored in [false, true] {
-        let p = |[x, y]: [f32; 2]| [if mirrored { 1.0 - x } else { x }, y];
-        for controls in [
-            [[0.5, 0.24], [0.39, 0.17], [0.20, 0.22], [0.22, 0.46]],
-            [[0.22, 0.46], [0.17, 0.69], [0.36, 0.80], [0.5, 0.82]],
-        ] {
-            icon_curve(quads, rect, controls.map(p), ink, 0.034, 0.028);
-        }
-        icon_path(
-            quads,
-            rect,
-            &[p([0.25, 0.31]), p([0.19, 0.17]), p([0.34, 0.22])],
-            ink,
-            0.034,
-        );
-        icon_line(quads, rect, p([0.27, 0.43]), p([0.40, 0.48]), ink, 0.033);
-        icon_line(quads, rect, p([0.36, 0.48]), p([0.39, 0.48]), detail, 0.047);
-        icon_path(
-            quads,
-            rect,
-            &[p([0.26, 0.54]), p([0.35, 0.57]), p([0.27, 0.60])],
-            ink,
-            0.032,
-        );
-        icon_line(quads, rect, p([0.28, 0.67]), p([0.39, 0.64]), detail, 0.023);
-        icon_curve(
-            quads,
-            rect,
-            [
-                p([0.5, 0.64]),
-                p([0.49, 0.73]),
-                p([0.41, 0.73]),
-                p([0.38, 0.69]),
-            ],
-            ink,
-            0.024,
-            0.020,
-        );
-    }
-    icon_line(quads, rect, [0.5, 0.29], [0.5, 0.45], detail, 0.035);
-    for (y, half) in [(0.30, 0.065), (0.37, 0.045)] {
-        icon_line(quads, rect, [0.5 - half, y], [0.5 + half, y], ink, 0.032);
-    }
-    icon_path(
-        quads,
-        rect,
-        &[[0.44, 0.59], [0.5, 0.64], [0.56, 0.59], [0.44, 0.59]],
-        ink,
-        0.028,
-    );
-}
-
-fn append_dragon(quads: &mut Vec<CandidateQuad>, rect: [f32; 4], ink: [f32; 4], detail: [f32; 4]) {
-    // An open, coiled body with a violet tail and two antler-like horns.
-    for (controls, start, end) in [
-        (
-            [[0.66, 0.30], [0.40, 0.12], [0.17, 0.29], [0.23, 0.49]],
-            0.055,
-            0.064,
-        ),
-        (
-            [[0.23, 0.49], [0.29, 0.68], [0.73, 0.50], [0.73, 0.70]],
-            0.064,
-            0.05,
-        ),
-        (
-            [[0.73, 0.70], [0.76, 0.88], [0.34, 0.89], [0.32, 0.72]],
-            0.05,
-            0.009,
-        ),
-    ] {
-        icon_curve(quads, rect, controls, ink, start, end);
-    }
-    icon_curve(
-        quads,
-        rect,
-        [[0.35, 0.47], [0.46, 0.59], [0.77, 0.43], [0.82, 0.63]],
-        detail,
-        0.024,
-        0.005,
-    );
-    icon_curve(
-        quads,
-        rect,
-        [[0.76, 0.72], [0.78, 0.86], [0.49, 0.93], [0.36, 0.84]],
-        detail,
-        0.032,
-        0.008,
-    );
-    icon_path(
-        quads,
-        rect,
-        &[[0.59, 0.25], [0.66, 0.12], [0.69, 0.21]],
-        detail,
-        0.027,
-    );
-    icon_path(
-        quads,
-        rect,
-        &[[0.48, 0.23], [0.48, 0.11], [0.54, 0.18]],
-        detail,
-        0.024,
-    );
-    icon_path(
-        quads,
-        rect,
-        &[
-            [0.65, 0.29],
-            [0.76, 0.31],
-            [0.80, 0.39],
-            [0.69, 0.42],
-            [0.62, 0.38],
-        ],
-        ink,
-        0.035,
-    );
-    icon_line(quads, rect, [0.68, 0.33], [0.685, 0.33], detail, 0.034);
-    icon_curve(
-        quads,
-        rect,
-        [[0.73, 0.42], [0.80, 0.50], [0.87, 0.46], [0.87, 0.40]],
-        detail,
-        0.019,
-        0.008,
-    );
-    icon_path(
-        quads,
-        rect,
-        &[[0.34, 0.57], [0.29, 0.65], [0.24, 0.64]],
-        detail,
-        0.025,
-    );
-}
-
-fn append_tortoise(
+pub(super) fn paint_symbol(
     quads: &mut Vec<CandidateQuad>,
     rect: [f32; 4],
-    ink: [f32; 4],
-    detail: [f32; 4],
+    symbol: Guardian,
+    colors: [[f32; 4]; 4],
 ) {
-    // Tortoise shell tessellation with a serpent curling around the right edge.
-    for controls in [
-        [[0.46, 0.29], [0.29, 0.29], [0.22, 0.41], [0.22, 0.54]],
-        [[0.22, 0.54], [0.22, 0.70], [0.33, 0.77], [0.46, 0.77]],
-        [[0.46, 0.77], [0.60, 0.77], [0.68, 0.69], [0.68, 0.54]],
-        [[0.68, 0.54], [0.68, 0.40], [0.61, 0.29], [0.46, 0.29]],
-    ] {
-        icon_curve(quads, rect, controls, ink, 0.032, 0.032);
-    }
-    let hex = [
-        [0.46, 0.39],
-        [0.57, 0.46],
-        [0.57, 0.59],
-        [0.46, 0.66],
-        [0.35, 0.59],
-        [0.35, 0.46],
-        [0.46, 0.39],
-    ];
-    icon_path(quads, rect, &hex, ink, 0.022);
-    for (start, end) in hex.into_iter().take(6).zip([
-        [0.46, 0.30],
-        [0.64, 0.40],
-        [0.65, 0.67],
-        [0.46, 0.76],
-        [0.26, 0.67],
-        [0.26, 0.40],
-    ]) {
-        icon_line(quads, rect, start, end, ink, 0.020);
-    }
-    for path in [
-        [[0.40, 0.29], [0.41, 0.19], [0.50, 0.19], [0.52, 0.29]],
-        [[0.29, 0.36], [0.19, 0.32], [0.16, 0.42], [0.23, 0.47]],
-        [[0.26, 0.64], [0.18, 0.73], [0.25, 0.78], [0.33, 0.74]],
-        [[0.61, 0.66], [0.69, 0.75], [0.62, 0.81], [0.55, 0.76]],
-    ] {
-        icon_path(quads, rect, &path, ink, 0.028);
-    }
-    for controls in [
-        [[0.44, 0.83], [0.75, 0.91], [0.87, 0.67], [0.78, 0.51]],
-        [[0.78, 0.51], [0.72, 0.39], [0.72, 0.23], [0.81, 0.23]],
-        [[0.81, 0.23], [0.90, 0.25], [0.86, 0.36], [0.79, 0.33]],
-    ] {
-        icon_curve(quads, rect, controls, detail, 0.028, 0.028);
-    }
+    use crate::ime::{icon_curve, icon_line};
+    let unit = |v: u8| f32::from(v) * 0.01;
+    let point = |u, v| [unit(u), unit(v)];
+    let small = rect[2].min(rect[3]) <= SMALL_MAX;
+    symbol.paint(small, |mark| match mark {
+        Mark::Line(ink, diameter, [a, b, c, d]) => {
+            icon_line(
+                quads,
+                rect,
+                point(a, b),
+                point(c, d),
+                colors[ink as usize],
+                unit(diameter),
+            );
+        }
+        Mark::Dot(ink, diameter, [a, b]) => {
+            icon_line(
+                quads,
+                rect,
+                point(a, b),
+                point(a, b),
+                colors[ink as usize],
+                unit(diameter),
+            );
+        }
+        Mark::Curve(ink, diameter, [a, b, c, d, e, f, g, h]) => {
+            let curve = [point(a, b), point(c, d), point(e, f), point(g, h)];
+            icon_curve(quads, rect, curve, colors[ink as usize], unit(diameter));
+        }
+    });
 }
 
 pub fn suzaku_badge_quads(rect: [f32; 4], hovered: bool, pressed: bool) -> Vec<CandidateQuad> {
-    let [x, y, w, h] = rect;
-    let size = w.min(h);
-    let mut quads = Vec::with_capacity(400);
-    let red = srgb_color(if pressed {
-        0x942B36
-    } else if hovered {
-        0xC24749
-    } else {
-        0xB5393F
-    });
-    let gold = srgb_color(0xF3CD8A);
-    quads.push(CandidateQuad::rounded(rect, red, size * 0.5));
-    let rim = size * 0.045;
-    quads.push(CandidateQuad::outline(
-        [x + rim, y + rim, w - rim * 2.0, h - rim * 2.0],
-        [gold[0], gold[1], gold[2], if hovered { 0.75 } else { 0.48 }],
-        size * 0.5,
-        (size * 0.012).max(0.65),
-    ));
-    append_suzaku_bird_icon_quads(
-        &mut quads,
-        [x + size * 0.12, y + size * 0.10, size * 0.80, size * 0.80],
-        gold,
-        srgb_color(0xFFF1D0),
-        srgb_color(0xFFE5AB),
-        srgb_color(0x70232C),
-    );
-    quads
+    theme_badge_quads(ThemePreset::Suzaku, rect, hovered, pressed)
 }
 
 /// Bounded 4x supersampling, straight ARGB as required by StatusNotifierItem.
