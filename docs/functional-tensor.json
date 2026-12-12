@@ -2,10 +2,10 @@
   "schema_version": 2,
   "snapshot": {
     "date": "2026-12-12",
-    "head": "ebde9a2700605dc8b96a6ff7121dba33260b2f14",
+    "head": "d260601315efb133b04133db9b0128a6951d7e45",
     "dirty": true,
-    "source_sha256": "2a9c0eb58511d2e977bf82135e80f15abc11de631a85c134fe801e8e7fc8488e",
-    "note": "2026-12-12 source preparation for Suzaku 0.11.3/build 62 based on 0.11.2/build 61 at ebde9a2700605dc8b96a6ff7121dba33260b2f14. R03 adds opt-in sentence continuation. The registered implementation/test digest identifies this source snapshot only. R08–R11 cover completion settings, input language, page selection, translation setup and worker discovery. Changed R03 and R08–R11 application endpoints have null revisions pending a commit. Existing historical evidence, other endpoint baselines and maturity scores remain as recorded. This update adds scoped regression evidence only. No real-model quality, live platform integration, personal desktop, release artifact or remote-CI acceptance is asserted."
+    "source_sha256": "65d58ccbe2245a82609de67fd0a6777bb06dc41f076fc1b6b185558e87753530",
+    "note": "2026-12-12 CI-only correction based on 0.11.3/build 62. The Linux test jobs and PyYAML install use the runner's Ubuntu archive alone. The registered digest covers the updated workflow and graph tests. R16 retains the published 0.11.0 baseline. No scores or release evidence changed. Hosted CI verification is pending."
   },
   "architectures": [
     {

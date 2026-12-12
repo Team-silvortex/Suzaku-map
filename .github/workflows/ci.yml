@@ -77,8 +77,12 @@ jobs:
           persist-credentials: false
       - name: Install Linux test dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
+          # Runner images also register unrelated vendor feeds. Use Ubuntu's
+          # signed archive for this step without changing the runner's sources.
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          apt_sources=(-o Dir::Etc::SourceList=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::SourceParts=-)
+          sudo apt-get "${apt_sources[@]}" update --error-on=any --no-list-cleanup
+          sudo apt-get "${apt_sources[@]}" install --no-install-recommends -y \
             build-essential pkg-config libibus-1.0-dev libglib2.0-dev \
             libx11-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libegl1-mesa-dev libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers \
@@ -102,7 +106,8 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-linux-ci-v2-core-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-
             ${{ runner.os }}-${{ runner.arch }}-linux-ci-v1-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-
       - name: Install source-only workflow guard dependency
-        run: sudo apt-get install --no-install-recommends -y python3-yaml
+        run: |
+          sudo apt-get -o Dir::Etc::SourceList=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::SourceParts=- install --no-install-recommends -y python3-yaml
       - name: Test parallel release graph and unchanged regression gates
         run: /usr/bin/python3 -B scripts/test-ci-release-graph.py
       - name: Lint the native test runner
@@ -184,8 +189,12 @@ jobs:
           persist-credentials: false
       - name: Install Linux test dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
+          # Runner images also register unrelated vendor feeds. Use Ubuntu's
+          # signed archive for this step without changing the runner's sources.
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          apt_sources=(-o Dir::Etc::SourceList=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::SourceParts=-)
+          sudo apt-get "${apt_sources[@]}" update --error-on=any --no-list-cleanup
+          sudo apt-get "${apt_sources[@]}" install --no-install-recommends -y \
             build-essential pkg-config libibus-1.0-dev libglib2.0-dev \
             libx11-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libegl1-mesa-dev libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers \
@@ -265,8 +274,12 @@ jobs:
           persist-credentials: false
       - name: Install Linux test dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
+          # Runner images also register unrelated vendor feeds. Use Ubuntu's
+          # signed archive for this step without changing the runner's sources.
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          apt_sources=(-o Dir::Etc::SourceList=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::SourceParts=-)
+          sudo apt-get "${apt_sources[@]}" update --error-on=any --no-list-cleanup
+          sudo apt-get "${apt_sources[@]}" install --no-install-recommends -y \
             build-essential pkg-config libibus-1.0-dev libglib2.0-dev \
             libx11-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libegl1-mesa-dev libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers \

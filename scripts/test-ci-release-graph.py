@@ -25,6 +25,15 @@ WORKFLOW_PATH = ROOT / ".github/workflows/ci.yml"
 GLOBAL_HASH = "b9f43bed286d9a1ba455e699a24c8fbe995eb97734d76e777561a6aaffb4f90d"
 OTHER_JOBS_HASH = "bd57dd42d070ea155e1434d70cd3df1a88bfd1cba8bab66b5735ee99e66056b0"
 SETUP_HASH = "b45b9c8d207e668254573e6c3bc0acbd1e8e28f2ff263c0dff2aaea2d6a37650"
+UBUNTU_APT = "-o Dir::Etc::SourceList=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::SourceParts=-"
+APT_PREFIX = (
+    "# Runner images also register unrelated vendor feeds. Use Ubuntu's\n"
+    "# signed archive for this step without changing the runner's sources.\n"
+    "test -s /etc/apt/sources.list.d/ubuntu.sources\n"
+    f"apt_sources=({UBUNTU_APT})\n"
+    'sudo apt-get "${apt_sources[@]}" update --error-on=any --no-list-cleanup\n'
+    'sudo apt-get "${apt_sources[@]}" install '
+)
 CORE_HASH = "e124e9c9cc2e48e85686fabb5ab501aac0d14ead49b11b6b8b05600a46b08a86"
 APPS_HASH = "0cafc321218eb95c672819ad77fec4e889ce67ca7464661801b466ef6f18aa66"
 PACKAGE_HASH = "01970cdb144b572fd4e9af7d14b9a1a28aad7e8dbc57afada46bc49fea39ed69"
@@ -153,11 +162,17 @@ def validate(workflow):
         require(job["env"] == {"LIBGL_ALWAYS_SOFTWARE": "1"}, f"{name}: original environment required")
         steps = job["steps"]
         require(len(steps) == count, f"{name}: complete fixed step count required")
-        require(digest(steps[:3]) == SETUP_HASH, f"{name}: unchanged real checkout, dependencies and compiler required")
+        # Pin the new source selection explicitly. Reconstruct only the old
+        # command prefix so the original hash still protects every package.
+        setup = copy.deepcopy(steps[:3])
+        install = setup[1].get("run", "")
+        require(install.startswith(APT_PREFIX), f"{name}: isolated Ubuntu sources required")
+        setup[1]["run"] = "sudo apt-get update\nsudo apt-get install " + install.removeprefix(APT_PREFIX)
+        require(digest(setup) == SETUP_HASH, f"{name}: unchanged real checkout, dependencies and compiler required")
         require(steps[3] == cache_step(role), f"{name}: isolated cache writer with legacy read fallback required")
     core = jobs["linux"]["steps"]
     require(core[4] == {"name": "Install source-only workflow guard dependency",
-                        "run": "sudo apt-get install --no-install-recommends -y python3-yaml"},
+                        "run": f"sudo apt-get {UBUNTU_APT} install --no-install-recommends -y python3-yaml\n"},
             "PyYAML must be explicitly installed for the system interpreter")
     require(core[5] == {"name": "Test parallel release graph and unchanged regression gates",
                         "run": "/usr/bin/python3 -B scripts/test-ci-release-graph.py"},
@@ -206,6 +221,22 @@ class ReleaseGraphTests(unittest.TestCase):
 
     def test_actual_source_preserves_all_old_gates_and_all_success_join(self):
         validate(WORKFLOW)
+
+    def test_ubuntu_setup_requires_isolated_sources_and_the_complete_package_list(self):
+        for name in PRODUCERS:
+            for original, replacement in [
+                ("-o Dir::Etc::SourceParts=-", ""),
+                ("--error-on=any", ""),
+                ("--no-install-recommends", "--allow-unauthenticated"),
+                ("libibus-1.0-dev", ""),
+            ]:
+                with self.subTest(job=name, changed=original):
+                    def change(w):
+                        step = w["jobs"][name]["steps"][1]
+                        step["run"] = step["run"].replace(original, replacement)
+                    self.reject(change)
+        self.reject(lambda w: w["jobs"]["linux"]["steps"][4].__setitem__(
+            "run", "sudo apt-get install --no-install-recommends -y python3-yaml\n"))
 
     def test_headless_gate_cannot_be_removed_skipped_or_weakened(self):
         self.reject(lambda w: w["jobs"]["linux"]["steps"].pop())
