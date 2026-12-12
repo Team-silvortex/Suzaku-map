@@ -550,9 +550,9 @@ That batch's totals were **6,143 English indexed forms / 795 contexts / 1,554 se
 `购买凭证怎么提供`, and `hoshousho` → `保証書`. Existing return, refund, receipt and repair
 vocabulary was already available; explicit Words and authored requests do not determine store
 policies, refund eligibility or real after-sales progress. 包装 deliberately gains an exact Word.
-The [English](../../../../tests/daily_aftercare_english.rs), [Chinese](../../../../tests/daily_aftercare_chinese.rs),
-[Japanese](../../../../tests/daily_aftercare_japanese.rs),
-[baseline compatibility](../../../../tests/daily_aftercare_compatibility.rs) and
+The [English](../../../../tests/daily_english/daily_aftercare_english.rs), [Chinese](../../../../tests/daily_chinese/daily_aftercare_chinese.rs),
+[Japanese](../../../../tests/daily_japanese/daily_aftercare_japanese.rs),
+[baseline compatibility](../../../../tests/daily_compatibility/daily_aftercare_compatibility.rs) and
 [isolated nine-pack](../../../../tests/daily_aftercare_packs.rs) fixtures were fixed before the append.
 Before-data checks confirm the new gaps; the first after-data focused run passes all **23 new
 checks** without changing the five fixtures, including all 18 sampled complete old vectors.
@@ -577,9 +577,9 @@ six contexts / twelve continuations. That batch reached **6,143 English indexed 
 **534 Japanese readings / 268 contexts / 535 continuation records**. Examples include
 `i only just saw your messag` → `i only just saw your message`,
 `gang kan dao ni de xiao x` → `刚看到你的消息`, and `messe-ji` → `メッセージ`.
-The [English](../../../../tests/daily_messaging_english.rs), [Chinese](../../../../tests/daily_messaging_chinese.rs),
-[Japanese](../../../../tests/daily_messaging_japanese.rs) and
-[reviewed compatibility](../../../../tests/daily_messaging_compatibility.rs) tests cover this finite data append;
+The [English](../../../../tests/daily_english/daily_messaging_english.rs), [Chinese](../../../../tests/daily_chinese/daily_messaging_chinese.rs),
+[Japanese](../../../../tests/daily_japanese/daily_messaging_japanese.rs) and
+[reviewed compatibility](../../../../tests/daily_compatibility/daily_messaging_compatibility.rs) tests cover this finite data append;
 they do not certify physical keys, a real model or a new installation. One useful Japanese Word
 addition intentionally enriches an old second page and lowers four existing sentence weights by
 0.5 through the unchanged mixed-index formula; identical weights or rankings are not promised.
@@ -596,9 +596,9 @@ That batch's totals were **6,143 English indexed forms / 789 contexts / 1,542 se
 Appointment, opening-hour and queue vocabulary already existed; some longer text was already
 composable as a Sentence. This adds explicit Word entries and their own authored contexts,
 not the first ability to type those characters, live opening hours or an actual booking service.
-The [English](../../../../tests/daily_appointments_english.rs), [Chinese](../../../../tests/daily_appointments_chinese.rs),
-[Japanese](../../../../tests/daily_appointments_japanese.rs),
-[baseline compatibility](../../../../tests/daily_appointments_compatibility.rs) and
+The [English](../../../../tests/daily_english/daily_appointments_english.rs), [Chinese](../../../../tests/daily_chinese/daily_appointments_chinese.rs),
+[Japanese](../../../../tests/daily_japanese/daily_appointments_japanese.rs),
+[baseline compatibility](../../../../tests/daily_compatibility/daily_appointments_compatibility.rs) and
 [isolated nine-pack](../../../../tests/daily_appointments_packs.rs) tests define the intended scope.
 Before-data runs confirm the language gaps. All **23 new checks** pass unchanged, including the
 two isolated pack workflows. Final scoped regression has **1,348 passes / zero failures / two

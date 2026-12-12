@@ -232,12 +232,157 @@ fn fenced_candidate_reads_at_max_revision_and_empty_pool_never_become_writes() {
 }
 
 #[test]
+fn adopt_selected_keeps_the_full_replacement_editable_and_rejects_old_selections() {
+    let action = "suzaku.candidates.adopt_selected";
+    for (language, seed) in [("en", "say hel"), ("zh-Hans", "nihao"), ("ja", "nihongo")] {
+        let mut state = host(&["suzaku.edit"], language, seed);
+        let index = state
+            .engine
+            .candidates()
+            .iter()
+            .position(|c| c.text != seed)
+            .unwrap();
+        let replacement = state.engine.candidates()[index].text.clone();
+        assert_eq!(
+            state.dispatch(&request(
+                "suzaku.candidates.select",
+                json!({"index":index.to_string(),"revision":"0"})
+            )),
+            Ok(json!("1"))
+        );
+        assert_eq!(
+            state.dispatch(&request(action, json!({"revision":"0"}))),
+            Err("stale_revision")
+        );
+        assert_eq!(
+            state.dispatch(&request(action, json!({"revision":"1","index":"0"}))),
+            Err("invalid_fields")
+        );
+        assert_eq!(state.engine.snapshot().seed_text, seed);
+        assert_eq!((state.revision, state.effects), (1, 1));
+        assert_eq!(
+            state.dispatch(&request(action, json!({"revision":"1"}))),
+            Ok(json!("2"))
+        );
+        assert_eq!(state.engine.snapshot().seed_text, replacement);
+        assert_eq!(
+            state.dispatch(&request(
+                "suzaku.draft.append",
+                json!({"text":"!","revision":"2"})
+            )),
+            Ok(json!("3"))
+        );
+        let snapshot = state.engine.snapshot();
+        assert_eq!(snapshot.seed_text, format!("{replacement}!"));
+        assert!(snapshot.committed_text.is_empty());
+    }
+    let mut empty = host(&["suzaku.edit"], "en", "");
+    assert_eq!(
+        empty.dispatch(&request(action, json!({"revision":"0"}))),
+        Err("no_candidates")
+    );
+    assert_eq!((empty.revision, empty.effects), (0, 0));
+}
+
+#[test]
+fn undo_adoption_restores_only_the_last_replaced_spelling_and_preserves_unrelated_input() {
+    let undo = "suzaku.candidates.undo_adoption";
+    let adopt = "suzaku.candidates.adopt_selected";
+    let at = |name, revision: u64| request(name, json!({"revision":revision.to_string()}));
+    for (lang, seed, target) in [
+        ("en", "say hel", "say hello"),
+        ("zh-Hans", "nihao", "你好"),
+        ("ja", "nihongo", "日本語"),
+    ] {
+        let mut state = host(&["suzaku.edit", "suzaku.read"], lang, seed);
+        let index = state
+            .engine
+            .candidates()
+            .iter()
+            .position(|c| c.text == target)
+            .unwrap();
+        assert_eq!(state.dispatch(&at(undo, 0)), Err("no_adoption"));
+        assert_eq!(
+            state.dispatch(&request(
+                "suzaku.candidates.select",
+                json!({"revision":"0","index":index.to_string()})
+            )),
+            Ok(json!("1"))
+        );
+        assert_eq!(state.dispatch(&at(adopt, 1)), Ok(json!("2")));
+        assert_eq!(
+            state.dispatch(&request("suzaku.seed.read", json!({}))),
+            Ok(json!(target))
+        );
+        assert_eq!(state.dispatch(&at(undo, 1)), Err("stale_revision"));
+        assert_eq!(
+            state.dispatch(&request(undo, json!({"revision":"2","text":"injected"}))),
+            Err("invalid_fields")
+        );
+        assert_eq!(state.engine.snapshot().seed_text, target);
+        assert_eq!(state.dispatch(&at(undo, 2)), Ok(json!("3")));
+        assert_eq!(state.dispatch(&at(undo, 3)), Err("no_adoption"));
+        assert_eq!((state.effects, state.revision), (4, 3));
+        let snapshot = state.engine.snapshot();
+        assert_eq!(snapshot.seed_text, seed);
+        assert!(snapshot.committed_text.is_empty());
+    }
+}
+
+#[test]
+fn unchanged_adoption_preserves_undo_but_a_new_edit_or_selection_retires_it() {
+    let undo = "suzaku.candidates.undo_adoption";
+    let adopt = "suzaku.candidates.adopt_selected";
+    for (operation, arguments, expected) in [
+        (adopt, json!({"revision":"2"}), Some("hel")),
+        (
+            "suzaku.draft.append",
+            json!({"revision":"2","text":"!"}),
+            None,
+        ),
+        (
+            "suzaku.draft.replace",
+            json!({"revision":"2","text":"hello"}),
+            None,
+        ),
+        ("suzaku.candidates.next", json!({"revision":"2"}), None),
+        (
+            "suzaku.language.set",
+            json!({"revision":"2","language":"ja"}),
+            None,
+        ),
+        ("suzaku.draft.clear", json!({"revision":"2"}), None),
+    ] {
+        let mut state = host(&["suzaku.edit", "suzaku.language"], "en", "hel");
+        state
+            .dispatch(&request("suzaku.candidates.next", json!({"revision":"0"})))
+            .unwrap();
+        state
+            .dispatch(&request(adopt, json!({"revision":"1"})))
+            .unwrap();
+        assert_eq!(state.engine.snapshot().seed_text, "hello");
+        assert_eq!(state.engine.selected_completion_text(false), Some("hello"));
+        state.dispatch(&request(operation, arguments)).unwrap();
+        let before = state.engine.snapshot();
+        let result = state.dispatch(&request(undo, json!({"revision":"3"})));
+        if let Some(seed) = expected {
+            assert_eq!(result, Ok(json!("4")));
+            assert_eq!(state.engine.snapshot().seed_text, seed);
+        } else {
+            assert_eq!(result, Err("no_adoption"), "{operation}");
+            assert_eq!(state.engine.snapshot().seed_text, before.seed_text);
+            assert_eq!((state.effects, state.revision), (3, 3));
+        }
+    }
+}
+
+#[test]
 fn discovery_preserves_the_original_seven_and_adds_only_local_scalar_operations() {
     let description = catalog();
     assert_eq!(description["schema_version"], 1);
     assert_eq!(description["profile"], PROFILE);
     let operations = description["operations"].as_array().unwrap();
-    assert_eq!(operations.len(), 25);
+    assert_eq!(operations.len(), 27);
     assert_eq!(
         operations[..7]
             .iter()

@@ -12,11 +12,15 @@ use suzaku_map::{
 };
 use unicode_width::UnicodeWidthChar;
 use winit::event::DeviceId;
+use winit::keyboard::KeyCode;
 
 const MAX_COMPOSER_BYTES: usize = 2048;
 const MAX_COMPOSER_SCALARS: usize = 512;
 const MAX_MESSAGE_BYTES: usize = 8192;
 const MAX_MESSAGE_SCALARS: usize = 2000;
+// A read can return 4096 ASCII bytes plus a "32. " prefix and newline per row.
+// This limit applies only to the local transcript, never to model messages.
+const MAX_NATIVE_RESULT_SCALARS: usize = 4096 + 5 * suzaku_map::ime::companion::MAX_CANDIDATES;
 const MAX_MESSAGES: usize = 16;
 const MAX_HISTORY_PAGE_SCALARS: usize = 512;
 const MAX_HISTORY_COLUMNS: usize = 120;
@@ -46,11 +50,13 @@ const STORAGE_STATUSES: [&str; 13] = [
 ];
 const BOUNDARY: &str = "Return to target field and authorize once in candidate panel";
 const READY: &str = "Ready to prepare a local proposal";
-const QUICK: [(&str, &str); 6] = [
+const QUICK: [(&str, &str); 8] = [
     ("Read draft", "/draft"),
     ("List candidates", "/candidates"),
     ("Next candidate", "/next"),
+    ("Adopt", "/adopt"),
     ("Backspace", "/backspace"),
+    ("Undo choice", "/undo"),
     ("Continue", "/continue"),
     ("Clear draft", "/clear"),
 ];
@@ -76,12 +82,14 @@ impl QuickGroup {
         match self {
             Self::Edit => &QUICK,
             Self::Candidates => &[
-                ("Previous candidate page", "/page previous"),
-                ("List candidates", "/candidates"),
-                ("Next candidate page", "/page next"),
-                ("Previous candidate", "/previous"),
-                ("Count candidates", "/count"),
-                ("Next candidate", "/next"),
+                ("Page back", "/page previous"),
+                ("Previous", "/previous"),
+                ("Next choice", "/next"),
+                ("Page forward", "/page next"),
+                ("List", "/candidates"),
+                ("Count", "/count"),
+                ("Original input", "/seed"),
+                ("Adopt", "/adopt"),
             ],
             Self::Input => &[
                 ("English", "/input en"),
@@ -216,6 +224,39 @@ struct Geometry {
     generation: u64,
     targets: Vec<Target>,
     composer: Option<[f32; 4]>,
+    line: Option<LineGeometry>,
+}
+
+#[derive(Clone)]
+struct LineGeometry {
+    caret: [f32; 4],
+    stops: std::rc::Rc<[f32]>,
+}
+
+impl LineGeometry {
+    fn draw(
+        scene: &mut RenderScene,
+        line: TextBlock,
+        rect: [f32; 4],
+        index: usize,
+        width: f32,
+        accent: [f32; 4],
+    ) -> Self {
+        let (layout, caret, stops) = line.layout_input_line_with_stops(rect, index, width);
+        push_layout(scene, layout, rect);
+        scene.quads.push(CandidateQuad::rounded(caret, accent, 0.0));
+        Self {
+            caret,
+            stops: stops.into(),
+        }
+    }
+
+    fn nearest(&self, x: f32) -> usize {
+        self.stops
+            .windows(2)
+            .take_while(|pair| x >= (pair[0] + pair[1]) * 0.5)
+            .count()
+    }
 }
 
 struct Press {
@@ -263,6 +304,9 @@ struct HistoryPages {
 
 pub(super) struct AssistantView {
     composer: String,
+    // Byte boundaries in committed text. Preedit is a separate render-only span.
+    composer_caret: usize,
+    field_caret: usize,
     preedit: String,
     preedit_cursor: usize,
     /// IME ownership is not inferred from retained preview text: an oversized
@@ -289,6 +333,9 @@ pub(super) struct AssistantView {
     key: Option<SceneKey>,
     prepared: Option<Geometry>,
     visible: Option<Geometry>,
+    // Survives text-only invalidation so fast typing does not wait for a frame.
+    // Reset on surface loss, resize, or a presented layout without an editor.
+    editor_presented: bool,
     press: Option<Press>,
 }
 
@@ -296,6 +343,8 @@ impl AssistantView {
     pub(super) fn new() -> Self {
         Self {
             composer: String::new(),
+            composer_caret: 0,
+            field_caret: 0,
             preedit: String::new(),
             preedit_cursor: 0,
             ime_active: false,
@@ -320,6 +369,7 @@ impl AssistantView {
             key: None,
             prepared: None,
             visible: None,
+            editor_presented: false,
             press: None,
         }
     }
@@ -331,6 +381,7 @@ impl AssistantView {
     pub(super) fn clear_composer_if_matches(&mut self, sent: &str) {
         if self.composer == sent {
             self.composer.clear();
+            self.composer_caret = 0;
             if self.focused_model_field.is_none() {
                 self.clear_preedit();
             }
@@ -400,7 +451,8 @@ impl AssistantView {
         self.reset_clear_confirmation();
         self.model_draft = ModelDraft::from_connection(connection);
         // Only retire composition owned by the replaced settings field.
-        if self.focused_model_field.is_some() {
+        if let Some(field) = self.focused_model_field {
+            self.field_caret = self.model_draft.field(field).len();
             self.clear_preedit();
         }
         self.invalidate();
@@ -440,7 +492,7 @@ impl AssistantView {
             return false;
         }
         if self.model_settings_open {
-            return !self.storage_busy;
+            return !self.storage_busy && self.model_connection_draft().is_ok();
         }
         !self.composer.trim().is_empty()
             && (!self.model_pending || self.composer.trim_start().starts_with('/'))
@@ -509,6 +561,7 @@ impl AssistantView {
     pub(super) fn toggle_model_settings(&mut self) {
         self.reset_clear_confirmation();
         self.clear_preedit();
+        self.editor_presented = false;
         self.model_settings_open = !self.model_settings_open;
         self.focused_model_field = None;
         if self.model_settings_open {
@@ -525,6 +578,7 @@ impl AssistantView {
         if self.model_settings_open && self.focused_model_field != Some(field) {
             self.clear_preedit();
             self.focused_model_field = Some(field);
+            self.field_caret = self.model_draft.field(field).len();
             self.invalidate();
         }
     }
@@ -616,51 +670,94 @@ impl AssistantView {
         }
     }
 
+    fn caret(&self) -> usize {
+        if self.focused_model_field.is_some() {
+            self.field_caret
+        } else {
+            self.composer_caret
+        }
+    }
+
+    fn editor_mut(&mut self) -> (&mut String, &mut usize) {
+        match self.focused_model_field {
+            Some(field) => (self.model_draft.field_mut(field), &mut self.field_caret),
+            None => (&mut self.composer, &mut self.composer_caret),
+        }
+    }
+
+    fn can_edit(&self) -> bool {
+        !self.is_composing()
+            && (!self.model_settings_open
+                || (self.focused_model_field.is_some() && !self.storage_busy))
+    }
+
+    fn preview(&self) -> (String, usize) {
+        let input = self.input().0;
+        let (before, after) = input.split_at(self.caret());
+        let index = before.chars().count() + self.preedit_cursor;
+        (format!("{before}{}{after}", self.preedit), index)
+    }
+
     pub(super) fn append(&mut self, text: &str) -> bool {
         self.reset_clear_confirmation();
         let (input, max_bytes, max_scalars) = self.input();
         if text.is_empty()
-            || self.is_composing()
+            || !self.can_edit()
             || !valid_input(text, max_bytes, max_scalars)
             || input.len() + text.len() > max_bytes
             || input.chars().count() + text.chars().count() > max_scalars
-            || (self.model_settings_open && self.focused_model_field.is_none())
-            || (self.model_settings_open && self.storage_busy)
         {
             return false;
         }
-        match self.focused_model_field {
-            Some(field) => self.model_draft.field_mut(field).push_str(text),
-            None => self.composer.push_str(text),
-        }
+        let (input, caret) = self.editor_mut();
+        input.insert_str(*caret, text);
+        *caret += text.len();
         self.invalidate();
         true
     }
 
     pub(super) fn backspace(&mut self) -> bool {
+        self.edit_key(KeyCode::Backspace)
+    }
+
+    pub(super) fn edit_key(&mut self, key: KeyCode) -> bool {
         self.reset_clear_confirmation();
-        if self.is_composing()
-            || (self.model_settings_open && self.focused_model_field.is_none())
-            || (self.model_settings_open && self.storage_busy)
-        {
+        if !self.can_edit() {
             return false;
         }
-        let popped = match self.focused_model_field {
-            Some(field) => self.model_draft.field_mut(field).pop(),
-            None => self.composer.pop(),
-        };
-        if popped.is_none() {
+        let (input, caret) = self.editor_mut();
+        let old = *caret;
+        match key {
+            KeyCode::Home => *caret = 0,
+            KeyCode::End => *caret = input.len(),
+            KeyCode::ArrowLeft | KeyCode::Backspace if old > 0 => {
+                *caret = input.floor_char_boundary(old - 1);
+                if key == KeyCode::Backspace {
+                    input.replace_range(*caret..old, "");
+                }
+            }
+            KeyCode::ArrowRight if old < input.len() => *caret = input.ceil_char_boundary(old + 1),
+            KeyCode::Delete if old < input.len() => {
+                input.remove(old);
+            }
+            _ => return false,
+        }
+        if old == *caret && key != KeyCode::Delete {
             return false;
         }
         self.invalidate();
         true
     }
 
+    fn reset_preedit(&mut self) {
+        self.preedit.clear();
+        self.preedit_cursor = 0;
+        self.ime_active = false;
+    }
+
     pub(super) fn clear_preedit(&mut self) {
         if self.ime_active || !self.preedit.is_empty() || self.preedit_cursor != 0 {
-            self.preedit.clear();
-            self.preedit_cursor = 0;
-            self.ime_active = false;
+            self.reset_preedit();
             self.invalidate();
         }
     }
@@ -677,8 +774,7 @@ impl AssistantView {
             // Do not retain rejected text, or leave an older visible preview.
             // Its nonempty IME ownership still blocks Enter/Backspace until an
             // explicit empty preedit, Commit, Disabled or focus cleanup.
-            self.preedit.clear();
-            self.preedit_cursor = 0;
+            self.reset_preedit();
             self.ime_active = !text.is_empty();
             self.invalidate();
             return false;
@@ -718,13 +814,18 @@ impl AssistantView {
             "assistant" | "Assistant" => "Assistant",
             _ => "System",
         };
+        self.push_message(role, bounded_body(text, MAX_MESSAGE_SCALARS));
+    }
+
+    pub(super) fn add_native_result(&mut self, text: &str) {
+        self.push_message("Assistant", bounded_body(text, MAX_NATIVE_RESULT_SCALARS));
+    }
+
+    fn push_message(&mut self, role: &'static str, text: String) {
         if self.messages.len() == MAX_MESSAGES {
             self.messages.remove(0);
         }
-        self.messages.push(Message {
-            role,
-            text: bounded_body(text),
-        });
+        self.messages.push(Message { role, text });
         self.history_revision = self.history_revision.wrapping_add(1);
         self.history_focus = Some(HistoryFocus::Message);
         self.invalidate();
@@ -740,7 +841,7 @@ impl AssistantView {
     }
 
     pub(super) fn set_plan(&mut self, plan: Option<&str>) {
-        let plan = plan.map(bounded_body);
+        let plan = plan.map(|text| bounded_body(text, MAX_MESSAGE_SCALARS));
         if self.plan != plan {
             self.plan = plan;
             self.history_revision = self.history_revision.wrapping_add(1);
@@ -758,8 +859,29 @@ impl AssistantView {
         self.press = None;
     }
 
+    pub(super) fn cancel_press(&mut self) {
+        self.press = None;
+    }
+
     pub(super) fn presented(&mut self) {
         self.visible = self.prepared.clone();
+        self.editor_presented = self.visible.as_ref().is_some_and(|geometry| {
+            geometry.targets.iter().any(|target| {
+                matches!(
+                    target.action,
+                    AssistantUiAction::FocusComposer | AssistantUiAction::FocusModelField(_)
+                )
+            })
+        });
+        if !self.editor_presented {
+            // The new frame already omits preedit. Do not invalidate its
+            // remaining controls (especially Close) when retiring IME input.
+            self.reset_preedit();
+        }
+    }
+
+    pub(super) fn editor_presented(&self) -> bool {
+        self.editor_presented
     }
 
     pub(super) fn unpresent(&mut self) {
@@ -767,10 +889,22 @@ impl AssistantView {
         // press. The owner uses invalidate() for a failed surface or content
         // transition. A release without a fresh presentation still fails.
         self.visible = None;
+        self.editor_presented = false;
     }
 
     pub(super) fn composer_rect(&self) -> Option<[f32; 4]> {
         self.visible.as_ref()?.composer
+    }
+
+    pub(super) fn ime_cursor_rect(&self) -> Option<[f32; 4]> {
+        let rect = self.composer_rect()?;
+        Some(
+            self.visible
+                .as_ref()?
+                .line
+                .as_ref()
+                .map_or(rect, |line| line.caret),
+        )
     }
 
     #[cfg(all(test, target_os = "linux"))]
@@ -819,11 +953,36 @@ impl AssistantView {
     ) -> Option<AssistantUiAction> {
         let press = self.press.take()?;
         let geometry = self.visible.as_ref()?;
-        (press.source == source
-            && press.generation == geometry.generation
-            && geometry.targets.contains(&press.target)
-            && inside(point, press.target.rect))
-        .then_some(press.target.action)
+        if press.source != source
+            || press.generation != geometry.generation
+            || !geometry.targets.contains(&press.target)
+            || !inside(point, press.target.rect)
+        {
+            return None;
+        }
+        let action = press.target.action;
+        let current = match self.focused_model_field {
+            Some(field) => AssistantUiAction::FocusModelField(field),
+            None => AssistantUiAction::FocusComposer,
+        };
+        // Only a presented, already editable line has reliable hit positions.
+        // Never reposition the insertion point underneath a live preedit.
+        if action == current
+            && self.can_edit()
+            && let Some(line) = &geometry.line
+        {
+            let index = line.nearest(point[0]);
+            let (input, caret) = self.editor_mut();
+            let offset = input
+                .char_indices()
+                .nth(index)
+                .map_or(input.len(), |(offset, _)| offset);
+            if *caret != offset {
+                *caret = offset;
+                self.invalidate();
+            }
+        }
+        Some(action)
     }
 
     pub(super) fn scene(&mut self, size: [u32; 2], chrome: &PanelChromeState) -> RenderScene {
@@ -993,7 +1152,15 @@ impl AssistantView {
         let mut composer_y = status_y - gap - composer_height;
         let quick_height = row * 2.0 + gap;
         let mut quick_y = composer_y - gap - quick_height;
-        let show_quick = quick_y >= y + gap;
+        let history_px = px * 0.92;
+        // Adding quick actions as the window grows must not take away the
+        // only visible transcript row or the controls for reviewing a plan.
+        let history_min = if self.messages.is_empty() && self.plan.is_none() {
+            0.0
+        } else {
+            row + gap + history_row_height(history_px)
+        };
+        let show_quick = quick_y - gap - y >= history_min;
         if !show_quick {
             composer_height = line + 14.0 * scale;
             composer_y = status_y - gap - composer_height;
@@ -1032,7 +1199,7 @@ impl AssistantView {
             // Keep the two-row action grid anchored above the composer. Short
             // windows retain the original controls and space to review a plan.
             let tabs_y = quick_y - gap - row;
-            let show_tabs = show_quick && tabs_y >= y + line * 2.0 + gap;
+            let show_tabs = show_quick && tabs_y - gap - y >= history_min.max(line * 2.0);
             let history_bottom = if show_tabs {
                 tabs_y - gap
             } else if show_quick {
@@ -1045,7 +1212,7 @@ impl AssistantView {
                 &mut targets,
                 ui,
                 [margin, y, inner, (history_bottom - y).max(0.0)],
-                px * 0.92,
+                history_px,
                 line,
                 row,
                 gap,
@@ -1128,8 +1295,8 @@ impl AssistantView {
                 inner - gap * 2.0,
                 composer_height - gap * 2.0,
             ];
-            let preview = format!("{}{}", self.composer, self.preedit);
-            if preview.is_empty() {
+            let (preview, caret_index) = self.preview();
+            let edit_line = if preview.is_empty() {
                 label(
                     &mut scene,
                     ui.tr("Assistant input"),
@@ -1138,13 +1305,20 @@ impl AssistantView {
                     text,
                     TextRole::InputLabel,
                 );
+                Some(LineGeometry {
+                    caret: [input[0], input[1], 1.2 * scale, input[3]],
+                    stops: std::rc::Rc::from([input[0]]),
+                })
             } else {
-                let caret_index = self.composer.chars().count() + self.preedit_cursor;
-                let (layout, caret) = block(&preview, input, px, text, TextRole::InputValue)
-                    .layout_input_line(input, caret_index, 1.2 * scale);
-                push_layout(&mut scene, layout, input);
-                scene.quads.push(CandidateQuad::rounded(caret, accent, 0.0));
-            }
+                Some(LineGeometry::draw(
+                    &mut scene,
+                    block(&preview, input, px, text, TextRole::InputValue),
+                    input,
+                    caret_index,
+                    1.2 * scale,
+                    accent,
+                ))
+            };
             targets.push(Target {
                 action: AssistantUiAction::FocusComposer,
                 rect: composer_rect,
@@ -1196,6 +1370,7 @@ impl AssistantView {
                 generation: self.generation,
                 targets,
                 composer: Some(composer_rect),
+                line: edit_line,
             });
         } else {
             let rect = [
@@ -1220,6 +1395,7 @@ impl AssistantView {
                 generation: self.generation,
                 targets,
                 composer: None,
+                line: None,
             });
         }
         clip_scene(&mut scene, viewport);
@@ -1245,6 +1421,7 @@ impl AssistantView {
     ) {
         let [left, mut y, inner, available] = rect;
         let mut input_rect = None;
+        let mut edit_line = None;
         let storage_message = if self.clear_confirmation {
             "Clear assistant configuration?"
         } else {
@@ -1379,25 +1556,22 @@ impl AssistantView {
                     inner - gap * 2.0,
                     row - 4.0 * scale,
                 ];
-                let committed = self.model_draft.field(field);
                 let focused = self.focused_model_field == Some(field) && !self.storage_busy;
-                let preview = if focused {
-                    format!("{committed}{}", self.preedit)
-                } else {
-                    committed.into()
-                };
                 if focused {
-                    let caret_index = committed.chars().count() + self.preedit_cursor;
-                    let (layout, caret) =
-                        block(&preview, input, px * 0.86, text, TextRole::InputValue)
-                            .layout_input_line(input, caret_index, 1.2 * scale);
-                    push_layout(scene, layout, input);
-                    scene.quads.push(CandidateQuad::rounded(caret, accent, 0.0));
+                    let (preview, caret_index) = self.preview();
+                    edit_line = Some(LineGeometry::draw(
+                        scene,
+                        block(&preview, input, px * 0.86, text, TextRole::InputValue),
+                        input,
+                        caret_index,
+                        1.2 * scale,
+                        accent,
+                    ));
                     input_rect = Some(field_rect);
                 } else {
                     label(
                         scene,
-                        &preview,
+                        self.model_draft.field(field),
                         input,
                         px * 0.86,
                         text,
@@ -1459,9 +1633,7 @@ impl AssistantView {
         .enumerate()
         {
             let enabled = action == AssistantUiAction::Close
-                || (!self.storage_busy
-                    && available >= form_height
-                    && self.model_connection_draft().is_ok());
+                || (available >= form_height && self.can_prepare());
             button(
                 scene,
                 &mut targets,
@@ -1484,6 +1656,7 @@ impl AssistantView {
             generation: self.generation,
             targets,
             composer: input_rect,
+            line: edit_line,
         });
     }
 
@@ -1542,7 +1715,7 @@ impl AssistantView {
         // paging targets, and never let transcript glyphs enter the composer.
         let navigation_y = rect[1] + rect[3] - row;
         let body = [rect[0], rect[1], rect[2], (rect[3] - row - gap).max(0.0)];
-        let row_height = px * 7.0 + 2.0;
+        let row_height = history_row_height(px);
         // The font metrics contract caps one glyph at 14px per pixel unit.
         // Full-width cells keep even a newly learned wide glyph readable;
         // page boundaries and pointer targets do not shift as fonts populate.
@@ -1677,6 +1850,10 @@ fn append_visible_history(target: &mut String, text: &str) {
     }
 }
 
+fn history_row_height(px: f32) -> f32 {
+    px * 7.0 + 2.0
+}
+
 fn history_page_starts(text: &str, columns: usize, rows: usize) -> Vec<usize> {
     let mut starts = vec![0];
     if columns == 0 || rows == 0 {
@@ -1780,9 +1957,9 @@ fn valid_input(text: &str, max_bytes: usize, max_scalars: usize) -> bool {
         && !text.chars().any(char::is_control)
 }
 
-fn bounded_body(text: &str) -> String {
+fn bounded_body(text: &str, max_scalars: usize) -> String {
     let mut result = String::new();
-    for ch in text.chars().take(MAX_MESSAGE_SCALARS) {
+    for ch in text.chars().take(max_scalars) {
         let ch = if ch.is_control() && ch != '\n' && ch != '\t' {
             ' '
         } else {
@@ -1977,6 +2154,117 @@ mod tests {
             .unwrap()
             .rect;
         [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5]
+    }
+
+    #[test]
+    fn cancelled_pointer_gesture_preserves_the_rendered_line_for_a_fresh_click() {
+        let mut view = prepared();
+        let rect = view.composer_rect().unwrap();
+        let start = [rect[0] + 1.0, rect[1] + rect[3] * 0.5];
+        assert!(view.press(start, PointerSource::Mouse));
+        view.cancel_press();
+        assert_eq!(view.release(start, PointerSource::Mouse), None);
+        assert_eq!(view.caret(), view.composer().len());
+        assert!(view.press(start, PointerSource::Mouse));
+        assert_eq!(
+            view.release(start, PointerSource::Mouse),
+            Some(AssistantUiAction::FocusComposer)
+        );
+        assert_eq!(view.caret(), 0);
+        assert_eq!(view.composer(), "/draft");
+    }
+
+    #[test]
+    fn middle_edits_keep_composition_and_carets_with_their_own_fields() {
+        let mut view = AssistantView::new();
+        assert!(view.append("A🙂日 Z"));
+        assert!(view.edit_key(KeyCode::Home));
+        assert!(!view.backspace());
+        assert!(view.edit_key(KeyCode::ArrowRight));
+        assert!(view.edit_key(KeyCode::Delete));
+        assert_eq!(view.composer(), "A日 Z");
+        assert!(view.set_preedit("拼音", Some((3, 3))));
+        assert_eq!(view.preview(), ("A拼音日 Z".to_owned(), 2));
+        assert!(!view.edit_key(KeyCode::End));
+        assert!(!view.edit_key(KeyCode::Delete));
+        let chrome = PanelChromeState::default();
+        view.scene([640, 560], &chrome);
+        view.presented();
+        let point = point(&view, AssistantUiAction::FocusComposer);
+        assert!(view.press(point, PointerSource::Mouse));
+        assert_eq!(
+            view.release(point, PointerSource::Mouse),
+            Some(AssistantUiAction::FocusComposer)
+        );
+        assert_eq!(view.preview(), ("A拼音日 Z".to_owned(), 2));
+        view.clear_preedit();
+        assert!(view.append("字"));
+        assert!(view.edit_key(KeyCode::ArrowRight));
+        assert!(view.backspace());
+        assert_eq!(view.composer(), "A字 Z");
+
+        view.toggle_model_settings();
+        view.focus_model_field(ModelField::Model);
+        assert!(view.append("model-2"));
+        assert!(view.edit_key(KeyCode::ArrowLeft));
+        assert!(view.edit_key(KeyCode::Delete));
+        assert!(view.append("3"));
+        assert_eq!(view.model_draft.model, "model-3");
+        view.focus_model_field(ModelField::Endpoint);
+        assert!(view.edit_key(KeyCode::Home));
+        assert!(view.edit_key(KeyCode::ArrowRight));
+        view.reset_model_draft(None);
+        assert!(view.append("/v1"));
+        assert_eq!(
+            view.model_draft.endpoint,
+            format!("{DEFAULT_LOCAL_ENDPOINT}/v1")
+        );
+        view.toggle_model_settings();
+        assert!(view.append("あ"));
+        assert_eq!(view.composer(), "A字あ Z");
+        assert!(view.edit_key(KeyCode::End));
+        assert!(!view.edit_key(KeyCode::Delete));
+        view.clear_composer_if_matches("A字あ Z");
+        assert!(view.append("new"));
+        assert_eq!(view.composer(), "new");
+    }
+
+    #[test]
+    fn pointer_edits_follow_visible_unicode_stops_and_retire_stale_presses() {
+        let mut view = AssistantView::new();
+        let chrome = PanelChromeState::default();
+        let seed = "Hello 世界🙂  ".repeat(24);
+        view.append(&seed);
+        view.scene([420, 530], &chrome);
+        view.presented();
+        let line = view.visible.as_ref().unwrap().line.as_ref().unwrap();
+        let index = seed.chars().count() - 3;
+        let p = [line.stops[index], line.caret[1] + 1.0];
+        assert!(line.stops[0] < 0.0, "long prefix must scroll");
+        assert_eq!(line.stops.len(), seed.chars().count() + 1);
+        assert!(view.press(p, PointerSource::Mouse));
+        assert!(view.edit_key(KeyCode::ArrowLeft));
+        assert!(view.release(p, PointerSource::Mouse).is_none());
+        assert!(view.edit_key(KeyCode::End));
+        view.scene([420, 530], &chrome);
+        view.presented();
+        let touch = PointerSource::Touch(DeviceId::dummy(), 7);
+        assert!(view.press(p, touch));
+        assert_eq!(
+            view.release(p, touch),
+            Some(AssistantUiAction::FocusComposer)
+        );
+        assert!(view.append("語"));
+        assert_eq!(
+            view.composer(),
+            format!("{}語🙂  ", seed.strip_suffix("🙂  ").unwrap())
+        );
+        view.scene([420, 530], &chrome);
+        view.presented();
+        let caret = view.ime_cursor_rect().unwrap();
+        let rect = view.composer_rect().unwrap();
+        assert!(caret[0] > rect[0] && caret[0] + caret[2] < rect[0] + rect[2]);
+        assert!(caret[2] < 4.0);
     }
 
     #[test]
@@ -2876,6 +3164,22 @@ mod tests {
         assert_eq!(view.confirm_action(AssistantUiAction::Prepare), None);
         assert!(view.is_composing());
         assert_eq!(view.composer(), "/draft");
+        view.clear_preedit();
+        while view.backspace() {}
+        assert!(view.model_connection_draft().is_err());
+        assert_eq!(
+            view.confirm_action(AssistantUiAction::ClearModelSettings),
+            None
+        );
+        assert!(view.clear_confirmation);
+        view.scene([640, 800], &PanelChromeState::default());
+        view.presented();
+        assert!(
+            view.test_action_rect(AssistantUiAction::ApplyModelSettings)
+                .is_none()
+        );
+        assert_eq!(view.confirm_action(AssistantUiAction::Prepare), None);
+        assert!(!view.clear_confirmation);
     }
 
     #[test]
@@ -2982,6 +3286,31 @@ mod tests {
             ui_language: UiLanguage::English,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn native_read_pages_keep_the_last_numbered_candidate_without_expanding_chat() {
+        let mut view = AssistantView::new();
+        let rows = (1..=32)
+            .map(|i| format!("{i}. {}", "x".repeat(128)))
+            .collect::<Vec<_>>()
+            .join("\n");
+        view.add_message("assistant", &rows);
+        assert_eq!(view.messages[0].text.len(), MAX_MESSAGE_SCALARS);
+        view.clear_messages();
+        view.add_native_result(&rows);
+        assert_eq!(view.messages[0].text, rows);
+        let mut shown = String::new();
+        loop {
+            view.scene([420, 530], &history_chrome());
+            shown.push_str(history_page_text(&view));
+            if !view.next_page() {
+                break;
+            }
+        }
+        assert!(shown.contains(&rows));
+        view.add_native_result(&"界".repeat(MAX_NATIVE_RESULT_SCALARS));
+        assert!(view.messages.last().unwrap().text.len() <= MAX_MESSAGE_BYTES);
     }
 
     #[test]
@@ -3137,6 +3466,44 @@ mod tests {
     }
 
     #[test]
+    fn growing_the_window_never_loses_a_readable_history_row_to_quick_actions() {
+        for text_scale in [
+            DisplayTextScale::Small,
+            DisplayTextScale::Medium,
+            DisplayTextScale::Large,
+        ] {
+            let chrome = PanelChromeState {
+                text_scale,
+                ..Default::default()
+            };
+            let mut view = AssistantView::new();
+            view.add_message("assistant", &"reply 中文 ".repeat(60));
+            let mut readable = false;
+            for height in (220..620).step_by(4) {
+                let scene = view.scene([640, height], &chrome);
+                view.presented();
+                let shown = scene
+                    .text_sections
+                    .iter()
+                    .any(|section| section.role == TextRole::VoiceTranscript);
+                assert!(
+                    !readable || shown,
+                    "history disappeared at {height} for {text_scale:?}"
+                );
+                if shown {
+                    assert!(
+                        view.test_action_rect(AssistantUiAction::PreviousPage)
+                            .is_some()
+                            || view.test_action_rect(AssistantUiAction::NextPage).is_some()
+                    );
+                }
+                readable |= shown;
+            }
+            assert!(readable);
+        }
+    }
+
+    #[test]
     fn tiny_history_viewports_keep_paging_text_and_targets_before_other_controls() {
         for size in [[80, 80], [400, 220], [480, 420], [640, 560]] {
             let mut view = AssistantView::new();
@@ -3288,6 +3655,9 @@ mod tests {
     fn other_actions_and_configuration_changes_cancel_clear_confirmation() {
         let mut view = AssistantView::new();
         view.toggle_model_settings();
+        // Prepare requires a valid editable form, just like the Apply button.
+        view.focus_model_field(ModelField::Model);
+        assert!(view.append("synthetic-model"));
         for action in [
             AssistantUiAction::ReloadModelSettings,
             AssistantUiAction::ToggleModelEnabled,
@@ -3536,6 +3906,16 @@ mod tests {
             "Previous candidate",
             "Select candidate",
             "Adopt candidate",
+            "Adopt highlighted candidate",
+            "Undo adoption",
+            "No active draft",
+            "Undo choice",
+            "Delete last character",
+            "Candidate unavailable",
+            "Highlight a candidate first",
+            "List",
+            "Count",
+            "Original input",
             "Append text",
             "Replace draft",
             "Clear draft",

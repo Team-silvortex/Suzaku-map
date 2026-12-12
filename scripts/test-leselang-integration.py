@@ -23,6 +23,17 @@ READ = "suzaku.read"
 EDIT = "suzaku.edit"
 LANGUAGE = "suzaku.language"
 ALL_GRANTS = (READ, EDIT, LANGUAGE)
+# The official 0.3.7 registration pins 14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d.
+# This assertion belongs to the release trial only. Runtime compatibility uses v4.
+WORKER_VERSION = b"leselang-agent-worker 0.3.7\n"
+ADOPT_SELECTED = {
+    "name": "suzaku.candidates.adopt_selected", "parameters": {"revision": "integer"},
+    "result": "integer", "capability": EDIT,
+}
+UNDO_ADOPTION = {
+    "name": "suzaku.candidates.undo_adoption", "parameters": {"revision": "integer"},
+    "result": "integer", "capability": EDIT,
+}
 # Freeze all four fields of the original declarations, not just their names.
 # Additive discovery must not silently weaken an existing type or capability.
 LEGACY_OPERATIONS = [
@@ -194,18 +205,20 @@ class LeselangIntegrationTests(unittest.TestCase):
         self.assertTrue(catalog.get("schema_version") == 1, "unexpected catalog schema")
         self.assertTrue(catalog.get("profile") == "lese.operations", "unexpected catalog profile")
         operations = catalog.get("operations", [])
-        self.assertTrue(len(operations) == 25, "expected exactly twenty-five local operations")
+        self.assertEqual(len(operations), 27)
         self.assertEqual(operations[:7], LEGACY_OPERATIONS, "original declarations changed")
         self.assertEqual(operations[:18], [*LEGACY_OPERATIONS, *EXTENDED_OPERATIONS],
                          "original eighteen declarations changed")
         self.assertEqual(operations[:21], [
             *LEGACY_OPERATIONS, *EXTENDED_OPERATIONS, *METADATA_OPERATIONS,
         ], "original twenty-one local declarations changed")
-        self.assertEqual(operations[21:], OBSERVATION_OPERATIONS,
+        self.assertEqual(operations[21:25], OBSERVATION_OPERATIONS,
                          "fenced reads were not appended after the existing declarations")
+        self.assertEqual(operations[25:], [ADOPT_SELECTED, UNDO_ADOPTION])
         declarations = {item.get("name"): item for item in operations}
         expected = {item["name"]: item for item in (
             *LEGACY_OPERATIONS, *EXTENDED_OPERATIONS, *METADATA_OPERATIONS, *OBSERVATION_OPERATIONS,
+            ADOPT_SELECTED, UNDO_ADOPTION,
         )}
         self.assertEqual(declarations, expected, "operation signatures or grants differ")
         self.assertTrue(all("commit" not in name for name in declarations), "commit was exposed")
@@ -223,7 +236,7 @@ class LeselangIntegrationTests(unittest.TestCase):
              "result": "integer", "capability": EDIT},
             *METADATA_OPERATIONS,
         ]
-        self.assertEqual(len(native), 27, "expected exactly twenty-seven native operations")
+        self.assertEqual(len(native), 29)
         self.assertEqual(native[:21], native_original, "original native declarations changed")
         self.assertEqual(native[21:25], OBSERVATION_OPERATIONS, "native fenced reads were not appended")
         self.assertEqual(native[25:], [
@@ -231,6 +244,7 @@ class LeselangIntegrationTests(unittest.TestCase):
              "result": "integer", "capability": EDIT},
             {"name": "suzaku.candidates.page_previous", "parameters": {"revision": "integer"},
              "result": "integer", "capability": EDIT},
+            ADOPT_SELECTED, UNDO_ADOPTION,
         ])
         coverage_process = self.invoke(["coverage"])
         self.assertEqual(coverage_process.returncode, 0, "coverage discovery failed")
@@ -250,20 +264,21 @@ class LeselangIntegrationTests(unittest.TestCase):
             {"name": "suzaku.translation.prepare", "parameters": {"target": "string", "revision": "integer"},
              "result": "integer", "capability": "suzaku.translation"},
         ])
-        self.assertEqual(len(coverage.get("operations", [])), 35)
-        for target, count in (("local", 25), ("native", 27), ("settings", 5)):
+        self.assertEqual(len(coverage.get("operations", [])), 37)
+        for target, count in (("local", 27), ("native", 29), ("settings", 5)):
             self.assertEqual(coverage["targets"][target]["operation_count"], count)
         self.assertEqual(coverage["assistant_proposals"], {
-            "operation_count": 31,
+            "operation_count": 33,
             "operations": [item["name"] for item in native[:25]] + [
                 "suzaku.completion.read", "suzaku.completion.set",
                 "suzaku.candidates.page_next", "suzaku.candidates.page_previous",
                 "suzaku.settings.language.set", "suzaku.translation.prepare",
+                ADOPT_SELECTED["name"], UNDO_ADOPTION["name"],
             ],
         })
         support = {operation["name"]: operation for operation in coverage["operations"]}
         published = {operation["name"]: operation for operation in (*operations, *native)}
-        self.assertEqual(len(published), 30, "expected thirty draft operations")
+        self.assertEqual(len(published), 32)
         published.update({operation["name"]: operation for operation in settings})
         self.assertEqual(set(support), set(published), "coverage and executable catalogs differ")
         for name, operation in published.items():
@@ -275,13 +290,22 @@ class LeselangIntegrationTests(unittest.TestCase):
         report = self.success(self.execute("fn main() = 42"), effects=0, revision=0)
         self.result(report, "integer", "42")
 
+    def test_official_worker_reports_the_tested_release(self):
+        process = subprocess.run(
+            [str(WORKER), "--version"], timeout=PROCESS_TIMEOUT_SECONDS,
+            cwd=self.root, env=self.environment, stdin=subprocess.DEVNULL, capture_output=True,
+        )
+        self.assertEqual(process.returncode, 0)
+        self.assertTrue(process.stdout == WORKER_VERSION and not process.stderr,
+                        "this trial requires the official LeseLang 0.3.7 worker")
+
     def test_worker_check_reports_compatible_capacity_without_opening_a_task(self):
         before = set(self.root.rglob("*"))
         process = self.invoke(["worker-check", "--worker", str(WORKER)])
         self.assertEqual(process.returncode, 0, "official worker discovery failed")
         self.assertEqual(process.stderr, b"", "worker discovery emitted diagnostics")
         summary = self.object_json(process.stdout)
-        target = {"operations": 25, "worker_capacity": 32, "remaining": 7}
+        target = {"operations": 27, "worker_capacity": 32, "remaining": 5}
         self.assertEqual(summary, {
             "ok": True,
             "mode": "worker_capabilities_only",
@@ -289,8 +313,9 @@ class LeselangIntegrationTests(unittest.TestCase):
             "agent_worker_version": 4,
             "profile": "lese.operations",
             "entry": {"name": "main", "arguments": "named_strings"},
+            "worker_features": {"compile_diagnostics_v1": True, "execution_profile_v1": True},
             "targets": {"local": target,
-                        "native": {"operations": 27, "worker_capacity": 32, "remaining": 5},
+                        "native": {"operations": 29, "worker_capacity": 32, "remaining": 3},
                         "settings": {"operations": 5, "worker_capacity": 32, "remaining": 27}},
             "host_max_requests": 64,
             "authorization_granted": False,
@@ -685,18 +710,63 @@ class LeselangIntegrationTests(unittest.TestCase):
             body: suzaku.candidates.next(revision: chosen)
         )''', text="hel", grants=(EDIT,)), code="selection_boundary")
 
+    def test_adopt_selected_example_continues_the_actual_highlight_in_three_languages(self):
+        path = Path(__file__).resolve().parent.parent / "examples" / "leselang" / "adopt-selected.lese"
+        for language, text in (("en", "say hel"), ("zh-Hans", "nihao"), ("ja", "nihongo")):
+            with self.subTest(language=language):
+                preview = self.success(self.execute(
+                    "fn main() = suzaku.candidates.list()", language=language, text=text, grants=(READ,),
+                ), effects=1, revision=0)
+                self.assertGreater(len(preview["candidates"]), 1)
+                expected = preview["candidates"][1] + "!"
+                report = self.success(self.execute(
+                    path.read_bytes(), language=language, text=text, grants=(READ, EDIT),
+                ), effects=5, revision=3)
+                self.assertEqual(report["seed"], expected)
+                self.result(report, "string", expected)
+
+    def test_undo_adoption_restores_exact_seed_in_a_single_run(self):
+        path = Path(__file__).resolve().parent.parent / "examples" / "leselang" / "undo-adoption.lese"
+        for language, text in (("en", "say hel"), ("zh-Hans", "nihao"), ("ja", "nihongo")):
+            with self.subTest(language=language):
+                preview = self.success(self.execute(
+                    "fn main() = suzaku.candidates.list()", language=language, text=text, grants=(READ,),
+                ), effects=1, revision=0)
+                self.assertNotEqual(preview["candidates"][1], text)
+                report = self.success(self.execute(
+                    path.read_bytes(), language=language, text=text, grants=(READ, EDIT),
+                ), effects=5, revision=3)
+                self.assertEqual(report["seed"], text)
+                self.assertEqual(report["candidates"], preview["candidates"])
+                self.result(report, "string", text)
+
+    def test_undo_cannot_delete_new_text_replay_or_cross_runs(self):
+        for action in ('suzaku.draft.append(text: "!", revision: adopted)',
+                       'suzaku.candidates.undo_adoption(revision: adopted)'):
+            source = f'''fn main() = bind(moved: suzaku.candidates.next(revision: 0), body:
+                bind(adopted: suzaku.candidates.adopt_selected(revision: moved), body:
+                    bind(changed: {action}, body:
+                        suzaku.candidates.undo_adoption(revision: changed))))'''
+            self.rejected(self.execute(source, text="hel", grants=(EDIT,)), code="no_adoption")
+        self.success(self.execute('''fn main() = bind(moved: suzaku.candidates.next(revision: 0),
+            body: suzaku.candidates.adopt_selected(revision: moved))''',
+            text="hel", grants=(EDIT,)), effects=2, revision=2)
+        self.rejected(self.execute("fn main() = suzaku.candidates.undo_adoption(revision: 0)",
+                                   text="hello", grants=(EDIT,)), code="no_adoption")
+
     def test_empty_observation_and_deletion_fail_with_explicit_codes(self):
         for source, grant, code in (
             ("fn main() = suzaku.candidates.selected()", READ, "no_candidates"),
             ("fn main() = suzaku.candidates.next(revision: 0)", EDIT, "no_candidates"),
             ("fn main() = suzaku.candidates.previous(revision: 0)", EDIT, "no_candidates"),
+            ("fn main() = suzaku.candidates.adopt_selected(revision: 0)", EDIT, "no_candidates"),
             ("fn main() = suzaku.draft.delete_last(revision: 0)", EDIT, "empty_draft"),
         ):
             with self.subTest(source=source):
                 self.rejected(self.execute(source, grants=(grant,)), code=code)
 
     def test_every_new_operation_still_requires_its_declared_capability(self):
-        for operation in EXTENDED_OPERATIONS:
+        for operation in [*EXTENDED_OPERATIONS, ADOPT_SELECTED, UNDO_ADOPTION]:
             arguments = []
             for name, value_type in operation["parameters"].items():
                 arguments.append(f'{name}: "x"' if value_type == "string" else f"{name}: 0")
@@ -711,6 +781,8 @@ class LeselangIntegrationTests(unittest.TestCase):
             "fn main() = suzaku.draft.delete_last(revision: 1)",
             "fn main() = suzaku.candidates.next(revision: 1)",
             "fn main() = suzaku.candidates.previous(revision: 1)",
+            "fn main() = suzaku.candidates.adopt_selected(revision: 1)",
+            "fn main() = suzaku.candidates.undo_adoption(revision: 1)",
         ):
             with self.subTest(source=source):
                 self.rejected(self.execute(source, text="hel", grants=(EDIT,)), code="stale_revision")
@@ -1006,7 +1078,7 @@ class LeselangIntegrationTests(unittest.TestCase):
                 self.assertEqual(process.returncode, 0, "target discovery failed")
                 self.assertEqual(process.stderr, b"", "target discovery emitted diagnostics")
                 operations = self.object_json(process.stdout).get("operations", [])
-                self.assertEqual(len(operations), 25 if target == "local" else 27)
+                self.assertEqual(len(operations), 27 if target == "local" else 29)
                 self.assertEqual(operations[18:21], METADATA_OPERATIONS,
                                  "existing metadata declarations moved or changed")
                 self.assertEqual(operations[21:25], OBSERVATION_OPERATIONS,
@@ -1184,7 +1256,7 @@ def main():
     TOOL, WORKER = arguments.tool, arguments.worker
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LeselangIntegrationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    return 0 if result.wasSuccessful() and result.testsRun == 50 else 1
+    return 0 if result.wasSuccessful() and result.testsRun == 54 else 1
 
 
 if __name__ == "__main__":

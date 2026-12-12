@@ -204,7 +204,7 @@ mod tests {
             .filter(|spec| eligible(spec))
             .collect();
         let actual: Vec<_> = available_operations().collect();
-        assert_eq!(actual.iter().filter(|s| s.native).count(), 27);
+        assert_eq!(actual.iter().filter(|s| s.native).count(), 29);
         assert_eq!(
             actual
                 .iter()

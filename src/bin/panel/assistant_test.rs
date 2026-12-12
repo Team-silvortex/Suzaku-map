@@ -161,6 +161,102 @@ fn preparing_a_local_proposal_never_enables_authority_or_starts_a_session() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn undo_waits_for_an_existing_draft_and_does_not_borrow_backspace_semantics() {
+    let mut control = control();
+    let mut empty = frame();
+    empty.seed.clear();
+    empty.candidates.clear();
+    control.prepare("/undo").unwrap();
+    assert_eq!(control.execute(&empty), Err("No active draft"));
+    assert_eq!(control.plan_label(), Some("Undo adoption"));
+    assert!(control.session.is_none());
+    assert!(control.eligible(&frame()));
+    control.prepare("/backspace").unwrap();
+    // Backspace can still cancel Compose with no visible seed.
+    assert!(control.eligible(&empty));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn unavailable_indices_wait_for_a_new_public_frame_before_single_use_authorization() {
+    use suzaku_map::assistant::AssistantProposal;
+    use suzaku_map::leselang::registry::{self, Target};
+
+    let mut control = control();
+    for spec in registry::OPERATIONS.iter().filter(|spec| {
+        spec.available_for(Target::Native) && spec.parameters.contains(&("index", "integer"))
+    }) {
+        let mut target = frame();
+        control
+            .prepare_model(&AssistantProposal {
+                operation: spec.name.into(),
+                arguments: serde_json::json!({"index":"2"}),
+            })
+            .unwrap();
+        let generation = control.generation;
+        assert_eq!(control.plan.as_ref().unwrap().candidate_index(), Some(2));
+        target.private = true;
+        assert_eq!(control.check_target(&target), Err(RETURN_TO_TARGET));
+        target.private = false;
+        assert_eq!(control.check_target(&target), Err("Candidate unavailable"));
+        assert_eq!(control.execute(&target), Err("Candidate unavailable"));
+        assert_eq!(control.generation, generation);
+        assert!(control.session.is_none() && control.output.is_none());
+        let plan = control.plan.as_ref().unwrap();
+        assert_eq!(plan.operation(), spec.name);
+        target.revision += 1;
+        target.candidates.push(target.candidates[0].clone());
+        assert!(control.eligible(&target), "{}", spec.name);
+        assert_eq!(plan.arguments(target.revision)["index"], "2");
+        if spec.requires_revision() {
+            assert_eq!(plan.arguments(target.revision)["revision"], "42");
+        }
+        target.seed.clear();
+        assert_eq!(control.check_target(&target), Err("Candidate unavailable"));
+    }
+
+    for command in ["/select", "/adopt", "/kind", "/source", "/weight"] {
+        control.prepare(&format!("{command} 3")).unwrap();
+        assert!(!control.eligible(&frame()));
+        control.prepare(&format!("{command} 2")).unwrap();
+        assert!(control.eligible(&frame()));
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn highlighted_adoption_waits_for_a_valid_public_selection_without_consuming_the_plan() {
+    let mut control = control();
+    let mut target = frame();
+    control.prepare("/adopt").unwrap();
+    target.seed.clear();
+    assert!(!control.eligible(&target));
+    target = frame();
+    target.selected = target.candidates.len();
+    assert!(!control.eligible(&target));
+    target.private = true;
+    assert_eq!(control.check_target(&target), Err(RETURN_TO_TARGET));
+    target.private = false;
+    target.candidates.clear();
+    target.selected = 0;
+    assert_eq!(control.execute(&target), Err("Highlight a candidate first"));
+    assert!(control.session.is_none());
+    assert_eq!(control.plan_label(), Some("Adopt highlighted candidate"));
+
+    target = frame();
+    target.revision += 1;
+    target.selected = 1;
+    assert!(control.eligible(&target));
+    assert!(control.session.is_none());
+    presented(&mut control, &target);
+    assert!(control.strip.press(POINT, PointerSource::Mouse));
+    control.prepare("/adopt 1").unwrap();
+    assert!(control.strip.release(POINT, PointerSource::Mouse).is_none());
+    assert_eq!(control.plan_label(), Some("Adopt candidate"));
+}
+
+#[test]
 fn model_proposals_replace_old_gestures_without_granting_execution() {
     let mut control = control();
     let frame = frame();
@@ -235,6 +331,21 @@ fn introspection_and_metadata_proposals_do_not_grant_or_connect_and_old_gestures
             assert!(control.session.is_none());
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn assistant_candidate_numbers_are_one_based_without_changing_text_or_selected_index() {
+    let rows: Vec<_> = (0..32).map(|i| format!(" 候補 {i} ")).collect();
+    let expected = rows
+        .iter()
+        .enumerate()
+        .map(|(index, text)| format!("{}. {text}", index + 1))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(display_result(serde_json::json!(rows)), expected);
+    assert_eq!(display_result(serde_json::json!([])), "");
+    assert_eq!(display_result(serde_json::json!("0")), "0");
 }
 
 #[cfg(target_os = "linux")]

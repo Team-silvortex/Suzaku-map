@@ -181,6 +181,77 @@ def check_semantic_no_commit(fixture, peer):
     assert edit(fixture, peer, "S")["seed"] == " ", "empty S lost literal space"
 
 
+def candidate_index(frame, text):
+    return next(i for i, row in enumerate(frame["candidates"]) if row["text"] == text)
+
+
+def check_undo_adoption(fixture, peer):
+    edit(fixture, peer, "X")
+    rejected(fixture, peer, "U")
+    start = edit(fixture, peer, "Thel")
+    rejected(fixture, peer, "U")
+    adopted = edit(fixture, peer, f'D{candidate_index(start, "hello")}')
+    assert adopted["seed"] == "hello"
+    rejected(fixture, peer, "U", revision=start["revision"])
+    rejected(fixture, peer, "U", context=adopted["context"] + 1)
+    rejected(fixture, peer, "U", host=str(uuid.uuid4()))
+    for invalid in ("U0", "U ", "Uhello", "U\0"):
+        rejected(fixture, peer, invalid)
+    for legacy in ("A", "E"):
+        assert fixture.command(f'{legacy}{adopted["host"]} {adopted["revision"]} U') == b"0"
+        assert fixture.fresh() == adopted, "legacy action consumed an owned undo"
+
+    # Re-adopting a literal must preserve the last meaningful undo.
+    assert edit(fixture, peer, f'D{candidate_index(adopted, "hello")}')["seed"] == "hello"
+    assert edit(fixture, peer, "U")["seed"] == "hel"
+    rejected(fixture, peer, "U")
+    assert edit(fixture, peer, "B")["seed"] == "he", "undo fell through to deletion"
+
+    # Continuing without adoption invalidates undo. Space with an explicit
+    # replacement owns one undo that also removes its added separator.
+    start = edit(fixture, peer, "Thel")
+    edit(fixture, peer, f'D{candidate_index(start, "hello")}')
+    assert edit(fixture, peer, "S")["seed"] == "hello "
+    rejected(fixture, peer, "U")
+    start = edit(fixture, peer, "Thel")
+    edit(fixture, peer, f'N{candidate_index(start, "hello")}')
+    assert edit(fixture, peer, "S")["seed"] == "hello "
+    assert edit(fixture, peer, "U")["seed"] == "hel"
+    rejected(fixture, peer, "U")
+
+
+def check_undo_budget(fixture, peer):
+    # A long spelling can convert to a short enough seed. Only the hidden
+    # undo differs across the 256-scalar boundary. Use the legacy panel to
+    # stage the long source without injecting any keyboard events.
+    edit(fixture, peer, "X")
+    fixture.control("Lzh-Hans")
+    fixture.wait(lambda: fixture.fresh()["language"] == "zh-Hans", "Chinese undo fixture")
+    for length in (256, 257):
+        prefix = "你" * (length - 5)
+        original, completion = prefix + "nihao", prefix + "你好"
+        assert len(original) == length and len(completion) < 256
+        frame = fixture.fresh()
+        assert fixture.command(f'A{frame["host"]} {frame["revision"]} T{original}') == b"1"
+        frame = fixture.fresh()
+        index = candidate_index(frame, completion)
+        frame = edit(fixture, peer, f"D{index}")
+        assert frame["seed"] == completion
+        if length == 256:
+            assert edit(fixture, peer, "U")["seed"] == original
+        else:
+            rejected(fixture, peer, "U")
+            rejected(fixture, peer, "B")
+            # Both rejected J requests must leave ordinary panel undo intact.
+            payload = fixture.command(f'E{frame["host"]} {frame["revision"]} B')
+            assert acknowledged(payload, frame)["seed"] == original
+        assert fixture.fresh()["seed"] == original
+        assert not peer.commits, "undo emitted CommitText"
+    edit(fixture, peer, "X")
+    fixture.control("Len")
+    fixture.wait(lambda: fixture.fresh()["language"] == "en", "English undo fixture restored")
+
+
 def check_literal_unicode(fixture, peer):
     literal = 'suzaku.draft.clear(revision: 0) 日本😀'
     assert edit(fixture, peer, "T" + literal)["seed"] == literal, "literal text was interpreted as a program"
@@ -227,7 +298,7 @@ def check_private_and_bypass(fixture, peer):
     old = edit(fixture, peer, "Thel")
     peer.content(fixture.IBus.InputPurpose.FREE_FORM, 1 << 11)
     fixture.wait(lambda: fixture.fresh()["private"], "private hint acknowledgement")
-    for action in ("N0", "D0", "Tsynthetic", "X", "B", "S"):
+    for action in ("N0", "D0", "Tsynthetic", "X", "B", "S", "U"):
         rejected(fixture, peer, action)
     rejected(fixture, peer, "Tsynthetic", context=old["context"])
     public(fixture, peer)
@@ -237,7 +308,7 @@ def check_private_and_bypass(fixture, peer):
         edit(fixture, peer, "Thel")
         peer.content(purpose, 0)
         fixture.wait(lambda: fixture.fresh()["private"], "bypass metadata acknowledgement")
-        for action in ("Tsynthetic", "X", "B", "S"):
+        for action in ("Tsynthetic", "X", "B", "S", "U"):
             rejected(fixture, peer, action)
         public(fixture, peer)
         assert not fixture.fresh()["seed"], "bypass transition restored a stale draft"
@@ -263,7 +334,8 @@ def check_ack_validation(fixture, peer):
     assert not peer.commits, "receipt checks committed fixture text"
 
 
-CHECKS = (check_semantic_no_commit, check_literal_unicode, check_text_limits,
+CHECKS = (check_semantic_no_commit, check_undo_adoption, check_undo_budget,
+          check_literal_unicode, check_text_limits,
           check_identity_and_forbidden_actions, check_context_boundary,
           check_private_and_bypass, check_ack_validation)
 

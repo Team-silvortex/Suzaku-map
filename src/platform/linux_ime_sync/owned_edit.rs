@@ -49,7 +49,26 @@ pub fn send_native_edit_before(
     deadline
         .send(&mut stream, command.as_bytes())
         .map_err(|_| UNCONFIRMED)?;
-    read_receipt(&mut stream, frame, &deadline)
+    let receipt = read_receipt(&mut stream, frame, &deadline)?;
+    // Only the owning host knows the previous spelling. In particular, an
+    // acknowledgement with an unchanged seed cannot establish an undo.
+    match operation {
+        NativeOperation::UndoAdoption
+            if receipt.seed.is_empty()
+                || receipt.seed == frame.seed
+                || !valid_draft(&receipt.seed) =>
+        {
+            Err(UNCONFIRMED.into())
+        }
+        NativeOperation::Backspace if !valid_draft(&receipt.seed) => Err(UNCONFIRMED.into()),
+        _ => Ok(receipt),
+    }
+}
+
+fn valid_draft(text: &str) -> bool {
+    text.len() <= MAX_DRAFT_BYTES
+        && text.chars().count() <= MAX_DRAFT_SCALARS
+        && !text.chars().any(char::is_control)
 }
 
 fn command(frame: &NativeComposition, operation: &NativeOperation) -> Result<String, String> {
@@ -74,11 +93,14 @@ fn command(frame: &NativeComposition, operation: &NativeOperation) -> Result<Str
                 }
             )
         }
+        NativeOperation::UndoAdoption => {
+            if frame.seed.is_empty() || !valid_draft(&frame.seed) {
+                return Err("Invalid native undo draft".into());
+            }
+            "U".into()
+        }
         NativeOperation::Replace(text) => {
-            if text.len() > MAX_DRAFT_BYTES
-                || text.chars().count() > MAX_DRAFT_SCALARS
-                || text.chars().any(char::is_control)
-            {
+            if !valid_draft(text) {
                 return Err("Invalid native edit draft".into());
             }
             format!("T{text}")
@@ -174,6 +196,7 @@ mod tests {
         for (operation, suffix) in [
             (NativeOperation::Select(0), "N0"),
             (NativeOperation::Adopt(0), "D0"),
+            (NativeOperation::UndoAdoption, "U"),
             (NativeOperation::Replace("  猫😀  ".into()), "T  猫😀  "),
             (NativeOperation::Clear, "X"),
             (NativeOperation::Backspace, "B"),
@@ -211,6 +234,21 @@ mod tests {
             );
         }
         assert!(command(&frame, &NativeOperation::Replace("😀".repeat(256))).is_ok());
+        for seed in [String::new(), "界".repeat(257), "bad\ntext".into()] {
+            let invalid = NativeComposition {
+                seed,
+                ..frame.clone()
+            };
+            assert!(
+                send_native_edit_cancellable(
+                    &endpoint.path,
+                    &invalid,
+                    &NativeOperation::UndoAdoption,
+                    &stop,
+                )
+                .is_err()
+            );
+        }
         for kind in ["private", "focus", "host", "revision"] {
             let mut invalid = frame.clone();
             match kind {

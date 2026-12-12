@@ -393,7 +393,7 @@ accepted `.deb`、`.tar.gz` 及各自 `.sha256` 四资产验收、上传后重�
 词库部分是纯数据的日常表达；后续仅修日语末尾备用候选丢失已有父词的可达性，旧首页/原文/配额受保护。
 不引入第三方语料、园艺科学建议、自动浇水或完整日语转换能力。
 
-四份tests-first入口：[英文](../../../../tests/daily_plants_english.rs)、[中文](../../../../tests/daily_plants_chinese.rs)、
+四份tests-first入口：[英文](../../../../tests/daily_english/daily_plants_english.rs)、[中文](../../../../tests/daily_chinese/daily_plants_chinese.rs)、
 [日语及独立九包](../../../../tests/daily_plants_japanese.rs)、[中英私有包](../../../../tests/daily_plants_packs.rs)。
 真实saved-before分别EN1过5缺、ZH2过4缺、JA2过4缺、packs0过1缺；16包目录的旧controls先通过，
 16不是controls数量，子进程不重复计测试。新四目标共19项；后续结果统一记开发记录，不能借用上一轮全量。
@@ -406,7 +406,7 @@ accepted `.deb`、`.tar.gz` 及各自 `.sha256` 四资产验收、上传后重�
 复用既有既読/未読，共六组双句。阅读、目录、页码、借还图书、浏览器书签栏和学习包词句已有覆盖，
 不重复计作本批新功能；本批不提供书籍原文或实际书签管理。
 
-四份tests-first入口：[英文](../../../../tests/daily_reading_english.rs)、[中文](../../../../tests/daily_reading_chinese.rs)、
+四份tests-first入口：[英文](../../../../tests/daily_english/daily_reading_english.rs)、[中文](../../../../tests/daily_chinese/daily_reading_chinese.rs)、
 [日语及独立九包](../../../../tests/daily_reading_japanese.rs)、[中英私有包](../../../../tests/daily_reading_packs.rs)。
 真实saved-before为EN1过5缺、ZH2过4缺、JA2过4缺、packs0过1缺（先通过16包目录中的旧controls）；
 编译preflight和新oracle复核不算运行通过。最终after/full与静态验收统一见开发记录，
@@ -420,8 +420,8 @@ accepted `.deb`、`.tar.gz` 及各自 `.sha256` 四资产验收、上传后重�
 签字笔和纸张等已有覆盖，不重复新增。日语新增付箋、定規、筆箱、ホチキス四读音，
 复用原鉛筆/消しゴム，共六组双句。仅提供有限输入表达，不识别手写或自动书写/编辑笔记。
 
-五份预先冻结回归：[英文](../../../../tests/daily_stationery_english.rs)、[中文](../../../../tests/daily_stationery_chinese.rs)、
-[日语](../../../../tests/daily_stationery_japanese.rs)、[旧入口](../../../../tests/daily_stationery_compatibility.rs)、
+五份预先冻结回归：[英文](../../../../tests/daily_english/daily_stationery_english.rs)、[中文](../../../../tests/daily_chinese/daily_stationery_chinese.rs)、
+[日语](../../../../tests/daily_stationery_japanese.rs)、[旧入口](../../../../tests/daily_compatibility/daily_stationery_compatibility.rs)、
 [私有包](../../../../tests/daily_stationery_packs.rs)。实际before分别EN1过5缺、ZH2过4缺、JA2过4缺、compat4过、
 packs0过2缺，包内旧controls先通过再检查新内容。英文初版误把仅可选包已有的beside视为builtin，
 保留原fixture/日志，仅换同义next to后重新冻结并重跑同样before，不修改转换规则。
@@ -447,8 +447,8 @@ packs0过2缺，包内旧controls先通过再检查新内容。英文初版误�
 原房间、窗户、窗帘、亮度、屏幕太亮了、有点冷/热等已有覆盖，不能称首次能输入开关窗或调暗文字。
 日语新增照明、カーテン、風通し、室温、エアコン五读音，并复用已有換気扇共六组双句。
 
-新增[英文](../../../../tests/daily_room_comfort_english.rs)、[中文](../../../../tests/daily_room_comfort_chinese.rs)、
-[日语](../../../../tests/daily_room_comfort_japanese.rs)、[旧入口对照](../../../../tests/daily_room_comfort_compatibility.rs)
+新增[英文](../../../../tests/daily_english/daily_room_comfort_english.rs)、[中文](../../../../tests/daily_chinese/daily_room_comfort_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_room_comfort_japanese.rs)、[旧入口对照](../../../../tests/daily_compatibility/daily_room_comfort_compatibility.rs)
 及[私有离线包](../../../../tests/daily_room_comfort_packs.rs)五份冻结测试，补词前分别EN1过5缺口、
 ZH2过4缺口、JA2过4缺口、compat4过、packs0过2缺口。首次补词后23过1失败：
 `kankise`已能补Word換気扇，但第二作者在index8，保留真实失败和冻结断言。
@@ -481,8 +481,8 @@ release-tail8、两套旧四向量golden均通过。首广方案2509过2失败/2
 四读音，并复用原袖/ポケット共六组双句。覆盖罗马音、大小写、假名、支持的异拼与有限尾部补全；
 不扩展转写规则或宣称任意日语词均可转换。直接输入相同日语成词时保留原文候选，不重复造Word。
 
-新增[英文](../../../../tests/daily_dressing_english.rs)、[中文](../../../../tests/daily_dressing_chinese.rs)、
-[日语](../../../../tests/daily_dressing_japanese.rs)、[旧入口对照](../../../../tests/daily_dressing_compatibility.rs)
+新增[英文](../../../../tests/daily_english/daily_dressing_english.rs)、[中文](../../../../tests/daily_chinese/daily_dressing_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_dressing_japanese.rs)、[旧入口对照](../../../../tests/daily_compatibility/daily_dressing_compatibility.rs)
 及[私有离线包](../../../../tests/daily_dressing_packs.rs)共24项专项测试已通过；不与后续全量重复相加。
 三raw资源严格追加，旧flags/作者顺序/英文rank保持。419组原始固定输入向量全字段相同；
 另24组穿衣邻接对照中21组相同，拉链/纽扣/`kutsu`三根合理扩充，旧词及双句仍可选。
@@ -527,8 +527,8 @@ Word和双作者句均在池中时，复用既有两句/原文席位；不改转
 这不限制将未知词按原文输入。原 6,143 词形及首次出现顺序、25 个推荐包、SDK、16 包上限不变，
 数据继续与转换实现、宿主和模型提供器解耦，不做余量探测、清单管理、自动购买或设备操作。
 
-新增测试：[英文](../../../../tests/daily_restock_english.rs)、[中文](../../../../tests/daily_restock_chinese.rs)、
-[日语](../../../../tests/daily_restock_japanese.rs)、[旧候选对照](../../../../tests/daily_restock_compatibility.rs)、
+新增测试：[英文](../../../../tests/daily_english/daily_restock_english.rs)、[中文](../../../../tests/daily_chinese/daily_restock_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_restock_japanese.rs)、[旧候选对照](../../../../tests/daily_compatibility/daily_restock_compatibility.rs)、
 [九日语包](../../../../tests/daily_restock_packs.rs)。五份新增测试共23项原样通过，24组旧候选池和
 419组固定热路原始向量保持全字段/分数/顺序一致；另记录短根yobi对yobidash预编辑显示的影响，
 旧呼び出し仍首页可提交，不宣称所有短前缀显示不变。
@@ -555,8 +555,8 @@ Word和双作者句均在池中时，复用既有两句/原文席位；不改转
 数据与转换实现、宿主、模型提供器继续解耦，原 6,143 英文索引词形及首次出现顺序、
 25 个推荐包、SDK 和 16 包上限不改；只提供输入候选，不会移动物品、文件或操作设备。
 
-新增测试：[英文](../../../../tests/daily_storage_english.rs)、[中文](../../../../tests/daily_storage_chinese.rs)、
-[日语](../../../../tests/daily_storage_japanese.rs)、[旧候选对照](../../../../tests/daily_storage_compatibility.rs)、
+新增测试：[英文](../../../../tests/daily_english/daily_storage_english.rs)、[中文](../../../../tests/daily_chinese/daily_storage_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_storage_japanese.rs)、[旧候选对照](../../../../tests/daily_compatibility/daily_storage_compatibility.rs)、
 [九日语包](../../../../tests/daily_storage_packs.rs)。三语18项及九包2项冻结测试原样通过；
 “收纳”新增袋/箱、日语短前缀的尾选变化以精确tuple与逆投影保护，保留初次失败而非刷新旧指纹。
 扩大本轮定向回归 **1004过、零失败、2原有自选模型诊断忽略，61唯一结果组**，严格Clippy通过。
@@ -583,8 +583,8 @@ Word和双作者句均在池中时，复用既有两句/原文席位；不改转
 听不清、静音、通话断开、回拨和设备词原本已有覆盖；中文互联网包也已有“声音和画面对不上”。
 这是有限输入表达的补强，不是首次支持通话文字，更不会控制通话、音视频、摄像头、权限或设备。
 
-五份新测试：[英文](../../../../tests/daily_call_english.rs)、[中文](../../../../tests/daily_call_chinese.rs)、
-[日语](../../../../tests/daily_call_japanese.rs)、[旧候选对照](../../../../tests/daily_call_compatibility.rs)、
+五份新测试：[英文](../../../../tests/daily_english/daily_call_english.rs)、[中文](../../../../tests/daily_chinese/daily_call_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_call_japanese.rs)、[旧候选对照](../../../../tests/daily_compatibility/daily_call_compatibility.rs)、
 [九日语包](../../../../tests/daily_call_packs.rs)。补词前实际为三语 **1过5缺口、1过5缺口、2过4缺口**，
 兼容 **3过**，九包 **1旧过1新缺口**。三语及兼容四份冻结后未改；首次补词后这些 **21 项通过**，
 24 组采样旧完整向量全等。九包新测试初误期待日语作者句保留阅读分隔空格，已保留原失败与原文件，
@@ -623,10 +623,10 @@ Word和双作者句均在池中时，复用既有两句/原文席位；不改转
 不是首次支持出行文字，也不提供导航、GPS/位置探测、实时路线或交通查询，不会自动发消息。
 “目的地”此前已出现在“下车点离目的地远吗？”中；新增显式 Word 不代表首次支持这个概念。
 
-[英文](../../../../tests/daily_route_english.rs)、[中文](../../../../tests/daily_route_chinese.rs)、
-[日语](../../../../tests/daily_route_japanese.rs)三份语言测试各六项，均先固定再补数据。
+[英文](../../../../tests/daily_english/daily_route_english.rs)、[中文](../../../../tests/daily_chinese/daily_route_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_route_japanese.rs)三份语言测试各六项，均先固定再补数据。
 真实补词前分别为 **1 通过 / 5 缺口失败、1 通过 / 5 缺口失败、2 通过 / 4 缺口失败**。
-[兼容对照](../../../../tests/daily_route_compatibility.rs)补词前 **3 项通过**，
+[兼容对照](../../../../tests/daily_compatibility/daily_route_compatibility.rs)补词前 **3 项通过**，
 保护 **25 组实际旧完整向量（英 9 / 中 8 / 日 8）**及既有会合/出行作者句。
 [九个日语包共存](../../../../tests/daily_route_packs.rs)补词前为
 **1 项旧入口/边界通过、1 项新内容缺口失败**，不重复累计其子进程。
@@ -676,10 +676,10 @@ GPS 或真实模型质量验收，也不承诺任意更短前缀或所有分支�
 部分新长文字此前也可能由 Sentence 组合；本批不是首次支持这些文字，不查询真实售后进度，
 也不判断商家政策、保修权益或退款资格。
 
-[英文](../../../../tests/daily_aftercare_english.rs)、[中文](../../../../tests/daily_aftercare_chinese.rs)、
-[日语](../../../../tests/daily_aftercare_japanese.rs)各六项固定测试，补词前分别为
+[英文](../../../../tests/daily_english/daily_aftercare_english.rs)、[中文](../../../../tests/daily_chinese/daily_aftercare_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_aftercare_japanese.rs)各六项固定测试，补词前分别为
 **1 通过 / 5 缺口失败、1 通过 / 5 缺口失败、2 通过 / 4 缺口失败**。
-[兼容对照](../../../../tests/daily_aftercare_compatibility.rs)补词前 **3 项通过**，固定
+[兼容对照](../../../../tests/daily_compatibility/daily_aftercare_compatibility.rs)补词前 **3 项通过**，固定
 18 组实际旧完整向量，并保护原退货/退款/换货词及作者句、日语收据/退货双句。
 [九个日语包共存](../../../../tests/daily_aftercare_packs.rs)补词前为
 **1 项旧入口/边界通过、1 项新内容缺口失败**；不重复统计子进程。
@@ -718,11 +718,11 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 - 日语增加 `yoyakuhenkou → 予約変更`、`machijikan → 待ち時間`、
   `seiriken → 整理券` 等有限词句，不新增医疗建议、个人预约或实时排队资料。
 
-[英文](../../../../tests/daily_appointments_english.rs)、
-[中文](../../../../tests/daily_appointments_chinese.rs)、
-[日语](../../../../tests/daily_appointments_japanese.rs)三份语言测试各六项，均先冻结再加数据；
+[英文](../../../../tests/daily_english/daily_appointments_english.rs)、
+[中文](../../../../tests/daily_chinese/daily_appointments_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_appointments_japanese.rs)三份语言测试各六项，均先冻结再加数据；
 补词前分别为 **1 通过 / 5 缺口失败、1 通过 / 5 缺口失败、2 通过 / 4 缺口失败**。
-[兼容对照](../../../../tests/daily_appointments_compatibility.rs)补词前三项通过，固定 17 组当前基线完整向量，
+[兼容对照](../../../../tests/daily_compatibility/daily_appointments_compatibility.rs)补词前三项通过，固定 17 组当前基线完整向量，
 并要求原“预约”双句仍在首页、原维修双句仍在两页内，以及日语旧接待 Word 保留；不预设所有丰富后的列表全同。
 [九个日语包的隔离共存](../../../../tests/daily_appointments_packs.rs)补词前为 **1 项旧入口/边界通过、1 项新内容缺口失败**，
 保留 `packs-before.log`，不重复统计其子进程。英/日补词前共用 `english-japanese-before.log`，中文为 `chinese-before.log`。
@@ -756,15 +756,15 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 - 日语 `messe-ji` 补出“メッセージ”及“メッセージを見落としていました。”等续句，
   同时补充“予定の確認／返信不要／連絡漏れ”等有限日用词，不扩展形态分析规则。
 
-[英文专项](../../../../tests/daily_messaging_english.rs)、
-[中文专项](../../../../tests/daily_messaging_chinese.rs)和
-[日语专项](../../../../tests/daily_messaging_japanese.rs)各有六项固定测试。
+[英文专项](../../../../tests/daily_english/daily_messaging_english.rs)、
+[中文专项](../../../../tests/daily_chinese/daily_messaging_chinese.rs)和
+[日语专项](../../../../tests/daily_japanese/daily_messaging_japanese.rs)各有六项固定测试。
 补词前分别为 **1 通过 / 5 缺口失败、1 通过 / 5 缺口失败、2 通过 / 4 缺口失败**；
 追加后这三份冻结测试不改，合计 **18 项通过**。覆盖完整与明确半截输入、字面原文、
 横向空白、采用后重设草稿、一次提交/撤回、未知输入/保护词元/七种行边界，
 以及合成模型不可用、超时和空结果时的本地候选；不等于实体键盘或真实模型验收。
 
-[兼容对照](../../../../tests/daily_messaging_compatibility.rs)独立保护 39 组旧完整候选。
+[兼容对照](../../../../tests/daily_compatibility/daily_messaging_compatibility.rs)独立保护 39 组旧完整候选。
 首次补词后 `renraku` 因新增有用的“連絡漏れ”进入第二页而拒绝全列表等同；原失败和初版冻结文件保留。
 第二次仅删新词后仍未恢复旧指纹：原有 mixed-index 公式让四条旧作者句各降 0.5 分，失败同样保留。
 只在这份新兼容测试中明确接受 **10 项列表、从 0 计数的索引 6、Word / Local / 90 分**的唯一新词；
@@ -1010,8 +1010,8 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 - `kaizoudo` → `解像度` / `解像度が低いので、文字が読みにくいです。`
 
 三份新流程测试先固定预期并复现缺口，再追加数据：
-[英文](../../../../tests/daily_sharing_english.rs)、[中文](../../../../tests/daily_sharing_chinese.rs)、
-[日语](../../../../tests/daily_sharing_japanese.rs)。覆盖整词和选定半截、词句/原文选择、
+[英文](../../../../tests/daily_english/daily_sharing_english.rs)、[中文](../../../../tests/daily_chinese/daily_sharing_chinese.rs)、
+[日语](../../../../tests/daily_japanese/daily_sharing_japanese.rs)。覆盖整词和选定半截、词句/原文选择、
 采用后续写与恢复、提交撤销，以及模型不可用、超时和空回复的本地回退。
 日语复合词只使用现有罗马音规则，并保留共有、再送、写真及可选文件词的旧流程。
 精确追加范围之外的三语资源字节、25 个可选包及 SDK 不变；英文索引仍为 6,143。
@@ -1039,7 +1039,7 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 保留「ほこり」「ほうき」的自然假名写法：罗马音输入时是词候选，输入已与词相同的
 假名时保留唯一原文选项，不重复显示两份相同文本。只追加原创词句，不查询家庭信息、
 不内置各地收集规则，不绑定具体模型。旧内容和可选包保持不变。
-十项[独立测试](../../../../tests/daily_cleaning_japanese.rs)先冻结并复现缺口，
+十项[独立测试](../../../../tests/daily_japanese/daily_cleaning_japanese.rs)先冻结并复现缺口，
 验收包含相邻旧词竞争、采用后续写、明确提交撤回及模型故障回退；准确运行结果见
 [开发记录](development.md)。未提交、推送或重装，已有安装不会自动获得新词库。
 
@@ -1068,7 +1068,7 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 词库内容仍然只追加规范读音及原创固定句，不接入天气服务、读取定位或查询个人物品。
 `kion/kionn`、`hokan/hokann` 沿用末尾鼻音规则；`poketto` 沿用促音规则；
 `reinko-to` 使用 `- → ー`，不把 `reinkooto` 擅自当作相同读音。
-[本批专项](../../../../tests/daily_weather_japanese.rs)在资源之前固定预期，检查新读音、
+[本批专项](../../../../tests/daily_japanese/daily_weather_japanese.rs)在资源之前固定预期，检查新读音、
 双句候选、明确半截、空白、采用后续写、准确提交撤回及模型故障回退，并冻结此前
 438 条读音、220 组语境、439 句。英文、中文、25 个可选包和前批测试均保持字节不变。
 
@@ -1099,7 +1099,7 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 `小包` 的假名是 `こづつみ`，按现有转换表使用 `kodutsumi`；本批没有增加
 `kozutsumi` 别名，也没有修改 `du → づ` / `zu → ず` 的既有规则。
 
-[专项测试](../../../../tests/daily_errands_japanese.rs)冻结新词句与追加窗口，并保留此前
+[专项测试](../../../../tests/daily_japanese/daily_errands_japanese.rs)冻结新词句与追加窗口，并保留此前
 414 条读音、208 组语境及 415 句的完整指纹。覆盖罗马音/假名、选定半截、词句和原文
 选择、采用后续写、提交撤回，以及模型报错或空回复时本地候选仍可用。部分半截可在
 后页选择，不保证任意短前缀或任意活用都有候选；不把核心测试当实体键盘验收。
@@ -1122,8 +1122,8 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 - `juudenki` → `充電器` / `充電器を少し借りてもいいですか。`
 - `zanryou` → `残量` / `残量を確認してから出かけます。`
 
-[英文](../../../../tests/daily_devices_english.rs)、[中文](../../../../tests/daily_devices_chinese.rs)
-和[日语](../../../../tests/daily_devices_japanese.rs)先冻结预期并运行缺口测试，再追加资源。
+[英文](../../../../tests/daily_english/daily_devices_english.rs)、[中文](../../../../tests/daily_chinese/daily_devices_chinese.rs)
+和[日语](../../../../tests/daily_japanese/daily_devices_japanese.rs)先冻结预期并运行缺口测试，再追加资源。
 检查词句并列、明确半截、拼写/空白保真、采用后续写、一次提交与撤回，以及模型报错或
 空回复时保留本地候选。日语保留旧 `juuden → 充電` 及其续句；部分有歧义的半截可分页选择，
 不承诺任意短前缀首屏齐全，也不扩展任意日语长句转换。
@@ -1149,8 +1149,8 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 - `sentakumono` → `洗濯物` / `洗濯物を取り込んでおきます。`
 - `heyaboshi` → `部屋干し` / `部屋干しにしておきます。`
 
-[英文](../../../../tests/daily_laundry_english.rs)、[中文](../../../../tests/daily_laundry_chinese.rs)
-与[日语](../../../../tests/daily_laundry_japanese.rs)固定预期先确认缺口，再追加数据。
+[英文](../../../../tests/daily_english/daily_laundry_english.rs)、[中文](../../../../tests/daily_chinese/daily_laundry_chinese.rs)
+与[日语](../../../../tests/daily_japanese/daily_laundry_japanese.rs)固定预期先确认缺口，再追加数据。
 保留此前全部内容和英文 6,143 个首次索引位置；中文检查 24 个完整读音和 20 个明确半截。
 日语检查 12 个完整词及 12 个半截；`sentakumon` 同时涉及旧“選択”转换，第二条句子
 在后页选择，不把所有歧义结果强行挤进首屏。
@@ -1181,8 +1181,8 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 - `mizumore` → `水漏れ` / `水漏れを見てもらえますか。`
 - `tenken` → `点検` / `点検に来てもらえますか。`
 
-[英文](../../../../tests/daily_repairs_english.rs)、[中文](../../../../tests/daily_repairs_chinese.rs)
-和[日语](../../../../tests/daily_repairs_japanese.rs)先固定预期并验证缺口，再追加数据。
+[英文](../../../../tests/daily_english/daily_repairs_english.rs)、[中文](../../../../tests/daily_chinese/daily_repairs_chinese.rs)
+和[日语](../../../../tests/daily_japanese/daily_repairs_japanese.rs)先固定预期并验证缺口，再追加数据。
 保留此前全部三语记录及英文 6,143 个首次索引位置，包括尚未提交的来访、餐桌、收件数据。
 中文明确验证 24 个完整读音、22 个半截；宽前缀不承诺全部新词首屏可见，
 `baoxiu` 仍保持“保修”先于“报修”，两者都可选。日语保留旧同音排序、语法补尾和长稿限制。
@@ -1208,7 +1208,7 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 - `wo xia lou q` → `我下楼取` / `我下楼取快递，马上就回来。`
 - `我下楼取  kuai d` → `我下楼取  快递，马上就回来。`
 
-[英文](../../../../tests/daily_delivery_english.rs)与[中文](../../../../tests/daily_delivery_chinese.rs)
+[英文](../../../../tests/daily_english/daily_delivery_english.rs)与[中文](../../../../tests/daily_chinese/daily_delivery_chinese.rs)
 固定预期先验证缺口，再追加数据。锁定此前全部英文 33 层及 6,143 个索引首次位置、
 中文 2,994 条读音和 711 组语境，包括上一轮尚未提交的来访数据。中文完整 24 词和
 22 个明确半截有独立检查；`mianda`、`kuaidida` 保留已有匹配，完整 `miandan`、
@@ -1241,8 +1241,8 @@ SDK 和最多安装 16 包的限制不改。仍为 **0.9.1/41**，本轮不提�
 不承诺所有短前缀都显示新词。英文原文恰好是已知词（如 `win`）时，可能去重为
 Word 候选，仍可原样提交。日语仅补规范读音与固定续句，不引入任意活用推断。
 
-[英文](../../../../tests/daily_visits_english.rs)、[中文](../../../../tests/daily_visits_chinese.rs)和
-[日文](../../../../tests/daily_mealtime_japanese.rs)固定回归先确认缺口；另由
+[英文](../../../../tests/daily_english/daily_visits_english.rs)、[中文](../../../../tests/daily_chinese/daily_visits_chinese.rs)和
+[日文](../../../../tests/daily_japanese/daily_mealtime_japanese.rs)固定回归先确认缺口；另由
 [十四包组合回归](../../../../tests/offline_pack_quality.rs)检查旧推荐包共存。
 准确执行结果与首次失败保留在[开发记录](development.md)。词库与模型、宿主和
 算法仍解耦，不下载第三方语料或读取个人输入记录；未替换日常安装，须重建/重装才生效。
@@ -1263,7 +1263,7 @@ Word 候选，仍可原样提交。日语仅补规范读音与固定续句，不
 打包盒等常用词。“盛饭”“帮我盛一碗”使用 `cheng` 读音，“剩饭”使用 `sheng`。
 这些是原创输入预设，不查询菜单或个人饮食记录，也不是食品保存建议。
 
-[英文](../../../../tests/daily_mealtime_english.rs)和[中文](../../../../tests/daily_mealtime_chinese.rs)
+[英文](../../../../tests/daily_english/daily_mealtime_english.rs)和[中文](../../../../tests/daily_chinese/daily_mealtime_chinese.rs)
 各七项固定回归先验证缺口，再补独立数据。旧 31 层英文、全部 6,143 项索引位置，
 旧 2,946 条中文读音/695 组语境的内容与顺序保持；现有半截拼写、字面空白、
 长稿、选词续写和提交撤回规则不变。新增表达也进入
@@ -1289,8 +1289,8 @@ Word 候选，仍可原样提交。日语仅补规范读音与固定续句，不
 新“衣夹”作为可选同音词。有限原创 fallback 与模型、词包加载器和输入实现解耦。
 没有提高英文 6,144 项预算、候选容量，或改动旧词优先级、模型接口。
 
-[英文固定回归](../../../../tests/daily_household_english.rs)及
-[中文固定回归](../../../../tests/daily_household_chinese.rs)先确认缺口，再追加数据；
+[英文固定回归](../../../../tests/daily_english/daily_household_english.rs)及
+[中文固定回归](../../../../tests/daily_chinese/daily_household_chinese.rs)先确认缺口，再追加数据；
 锁定此前 30 层英文及全部 6,143 项索引位置、2,922 条中文读音/687 组语境的完整内容和顺序。
 检查完整/半截拼写、大小写/空白、字面输入、选词后续写、精确提交/撤回及模型不可用时的候选。
 [组合词包回归](../../../../tests/offline_pack_quality.rs)另确认新表达可与全部十四个推荐包共存。
@@ -1328,8 +1328,8 @@ Word 候选，仍可原样提交。日语仅补规范读音与固定续句，不
 
 独立固定预期先复现缺口；旧 29 层英文、685 组搭配、1,334 句及全部旧索引位置，
 旧 2,896 条中文读音/679 组语境、354 条日语读音/178 组语境的内容、标记和顺序保留。
-回归入口是 [英文](../../../../tests/daily_care_english.rs)、
-[中文](../../../../tests/daily_care_chinese.rs)、[日文](../../../../tests/daily_care_japanese.rs)。
+回归入口是 [英文](../../../../tests/daily_english/daily_care_english.rs)、
+[中文](../../../../tests/daily_chinese/daily_care_chinese.rs)、[日文](../../../../tests/daily_japanese/daily_care_japanese.rs)。
 日语 `片付け` 保留规范读音 `かたづけ`，现有输入为 `kataduke`，本轮不伪造
 `かたずけ` 或承诺新的罗马音别名。候选容量、十四个推荐包和模型协议不变。
 修复了中文整词已补出、但前五条转换路径未包含它时丢失固定续句的问题：
@@ -1360,8 +1360,8 @@ Word 候选，仍可原样提交。日语仅补规范读音与固定续句，不
 固定预期先真实复现缺口；旧 28 层英文、677 组搭配、1,318 句和全部旧词首次位置，
 旧 2,872 条中文读音/671 组语境、342 条日语读音/172 组语境的内容、标记和顺序保留。
 英文仍严格小于 6,144 项预算，旧 `glass` 不改标记、不降权；新增 `glasse` 可补 `glasses`。
-回归入口是 [英文](../../../../tests/daily_carry_english.rs)、
-[中文](../../../../tests/daily_carry_chinese.rs)、[日文](../../../../tests/daily_carry_japanese.rs)。
+回归入口是 [英文](../../../../tests/daily_english/daily_carry_english.rs)、
+[中文](../../../../tests/daily_chinese/daily_carry_chinese.rs)、[日文](../../../../tests/daily_japanese/daily_carry_japanese.rs)。
 词库、模型、宿主与算法仍解耦，十四个推荐包不变；这些只是有限原创日用文本，
 不会读取随身物品或个人历史。准确验证范围见 [开发记录](development.md)。
 本轮没有升级个人安装，嵌入词库仍需重建/重装后才生效。
@@ -1382,8 +1382,8 @@ Word 候选，仍可原样提交。日语仅补规范读音与固定续句，不
 
 独立固定预期先复现缺口；旧 27 层英文、669 组搭配、1,302 句及全部旧索引位置，
 旧 2,848 条中文读音/663 组语境、330 条日语读音/166 组语境的内容、标志和顺序保留。
-回归入口是 [英文](../../../../tests/daily_requests_english.rs)、
-[中文](../../../../tests/daily_requests_chinese.rs)、[日文](../../../../tests/daily_requests_japanese.rs)。
+回归入口是 [英文](../../../../tests/daily_english/daily_requests_english.rs)、
+[中文](../../../../tests/daily_chinese/daily_requests_chinese.rs)、[日文](../../../../tests/daily_japanese/daily_requests_japanese.rs)。
 词库仍与模型、宿主和算法分离；候选容量、6,144 项英文索引预算和十四个推荐包不变。
 这些是有限原创输入示例，不寻找真实物品、读取历史、执行请求或承诺任意日语活用。
 准确验证范围见 [开发记录](development.md)；未升级个人安装，需重建/重装才生效。
@@ -1408,8 +1408,8 @@ Word 候选，仍可原样提交。日语仅补规范读音与固定续句，不
 的后页选择有独立检查。不是把所有匹配强挤进首屏，也不扩大候选容量或英文索引上限。
 
 独立固定预期在补数据前运行，旧英文全部索引位置及三语历史内容、类型、标志和顺序
-由指纹锁定。测试入口是 [英文](../../../../tests/daily_routine_english.rs)、
-[中文](../../../../tests/daily_routine_chinese.rs)、[日文](../../../../tests/daily_routine_japanese.rs)；
+由指纹锁定。测试入口是 [英文](../../../../tests/daily_english/daily_routine_english.rs)、
+[中文](../../../../tests/daily_chinese/daily_routine_chinese.rs)、[日文](../../../../tests/daily_japanese/daily_routine_japanese.rs)；
 实际验证范围及首轮失败保存在 [开发记录](development.md)。这是有限原创预设，
 不读取个人作息或输入历史，不做健康建议，也不承诺开放式句子生成。
 本轮没有升级日常安装；嵌入词库需重建/重装后才生效。

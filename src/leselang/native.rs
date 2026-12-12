@@ -235,9 +235,19 @@ impl NativeOperationBridge {
                 super::valid_draft(&text)?;
                 NativeOperation::Replace(text)
             }
-            OperationId::CandidatesSelect | OperationId::CandidatesAdopt => {
-                let index = usize::try_from(super::integer(&arguments["index"])?)
-                    .map_err(|_| "invalid_candidate_index")?;
+            OperationId::CandidatesSelect
+            | OperationId::CandidatesAdopt
+            | OperationId::CandidatesAdoptSelected => {
+                let index = if specification.id == OperationId::CandidatesAdoptSelected {
+                    if frame.candidates.is_empty() {
+                        return Err("no_candidates");
+                    }
+                    // The validated frame stores an absolute index across all pages.
+                    frame.selected
+                } else {
+                    usize::try_from(super::integer(&arguments["index"])?)
+                        .map_err(|_| "invalid_candidate_index")?
+                };
                 let candidate = frame
                     .candidates
                     .get(index)
@@ -245,11 +255,11 @@ impl NativeOperationBridge {
                 if frame.seed.is_empty() {
                     return Err("no_candidates");
                 }
-                if specification.id == OperationId::CandidatesAdopt {
+                if specification.id == OperationId::CandidatesSelect {
+                    NativeOperation::Select(index)
+                } else {
                     super::valid_draft(&candidate.text)?;
                     NativeOperation::Adopt(index)
-                } else {
-                    NativeOperation::Select(index)
                 }
             }
             OperationId::CandidatesNext | OperationId::CandidatesPrevious => {
@@ -274,6 +284,13 @@ impl NativeOperationBridge {
                 let page = NativeCandidatePage::new(frame.selected, frame.candidates.len(), false);
                 let next = specification.id == OperationId::CandidatesPageNext;
                 NativeOperation::Select(page.target(next).ok_or("selection_boundary")?)
+            }
+            OperationId::CandidatesUndoAdoption => {
+                if frame.seed.is_empty() {
+                    return Err("empty_draft");
+                }
+                super::valid_draft(&frame.seed)?;
+                NativeOperation::UndoAdoption
             }
             OperationId::DraftBackspace => NativeOperation::Backspace,
             OperationId::CompositionContinue => {
@@ -429,8 +446,11 @@ impl NativeOperationBridge {
                 .is_some_and(|candidate| receipt.seed == candidate.text),
             // These are host-owned semantic edits (Compose, explicit choice,
             // adoption undo). Do not invent their text from an old frame.
-            NativeOperation::Backspace => true,
-            NativeOperation::Continue => {
+            NativeOperation::UndoAdoption => {
+                super::valid_draft(&receipt.seed)?;
+                !receipt.seed.is_empty() && receipt.seed != self.observed.seed
+            }
+            NativeOperation::Backspace | NativeOperation::Continue => {
                 // An owner with additional Compose state may produce more
                 // than the visible seed/candidates predicted. Never publish
                 // an over-budget semantic result as a successful Lese edit.
@@ -1204,6 +1224,7 @@ mod tests {
         let frame = frame();
         for (operation, expected) in [
             ("suzaku.candidates.adopt", "adopt"),
+            ("suzaku.candidates.undo_adoption", "undo"),
             ("suzaku.draft.backspace", "backspace"),
             ("suzaku.composition.continue", "continue"),
             ("suzaku.draft.clear", "clear"),
@@ -1218,12 +1239,148 @@ mod tests {
             assert!(matches!(
                 (expected, prepared.operation()),
                 ("adopt", NativeOperation::Adopt(1))
+                    | ("undo", NativeOperation::UndoAdoption)
                     | ("backspace", NativeOperation::Backspace)
                     | ("continue", NativeOperation::Continue)
                     | ("clear", NativeOperation::Clear)
             ));
             assert!(bridge.has_pending_edit());
             assert_eq!(frame.seed, "hel");
+        }
+    }
+
+    #[test]
+    fn undo_adoption_requires_a_current_nonempty_draft_and_never_takes_replacement_text() {
+        let name = "suzaku.candidates.undo_adoption";
+        let args = json!({"revision":"41"});
+        let initial = frame();
+        let mut denied = NativeOperationBridge::new(&initial, &["suzaku.read".into()]).unwrap();
+        assert_eq!(
+            error(denied.dispatch(name, &args, &initial)),
+            "capability_denied"
+        );
+        let mut owner = bridge(&initial);
+        for (arguments, code) in [
+            (json!({"revision":"40"}), "stale_revision"),
+            (json!({"revision":"41","text":"guessed"}), "invalid_fields"),
+        ] {
+            assert_eq!(error(owner.dispatch(name, &arguments, &initial)), code);
+        }
+        assert!(!owner.has_pending_edit());
+        for (seed, code) in [
+            (String::new(), "empty_draft"),
+            ("界".repeat(257), "invalid_draft"),
+        ] {
+            let current = NativeComposition {
+                seed,
+                candidates: vec![],
+                ..frame()
+            };
+            let mut owner = bridge(&current);
+            assert_eq!(error(owner.dispatch(name, &args, &current)), code);
+            assert!(!owner.has_pending_edit());
+        }
+    }
+
+    #[test]
+    fn undo_adoption_rejects_a_noop_or_wrong_target_and_bounds_hidden_backspace_results() {
+        let initial = frame();
+        let undo = "suzaku.candidates.undo_adoption";
+        for (name, seed, context, code) in [
+            (undo, initial.seed.clone(), 12, "native_receipt_mismatch"),
+            (undo, String::new(), 12, "native_receipt_mismatch"),
+            (undo, "other".into(), 13, "native_target_changed"),
+            (undo, "界".repeat(257), 12, "invalid_draft"),
+            (
+                "suzaku.draft.backspace",
+                "界".repeat(257),
+                12,
+                "invalid_draft",
+            ),
+        ] {
+            let mut owner = bridge(&initial);
+            let prepared = edit(
+                owner
+                    .dispatch(name, &json!({"revision":"41"}), &initial)
+                    .unwrap(),
+            );
+            let receipt = NativeComposition {
+                seed,
+                context,
+                revision: initial.revision + 1,
+                candidates: vec![],
+                ..initial.clone()
+            };
+            assert_eq!(error(owner.accept(&prepared, &receipt)), code);
+            assert!(owner.is_uncertain());
+        }
+    }
+
+    #[test]
+    fn adopt_selected_binds_the_absolute_highlight_and_requires_its_text_in_the_receipt() {
+        let name = "suzaku.candidates.adopt_selected";
+        let args = json!({"revision":"41"});
+        for selected in [0, 6, 31] {
+            let frame = paged_frame(32, selected);
+            let mut bridge = bridge(&frame);
+            let prepared = edit(bridge.dispatch(name, &args, &frame).unwrap());
+            assert!(matches!(prepared.operation(), NativeOperation::Adopt(i) if *i == selected));
+            let mut receipt = frame.clone();
+            receipt.revision += 1;
+            receipt.seed = frame.candidates[selected].text.clone();
+            receipt.selected = 0;
+            receipt.candidates.clear();
+            assert_eq!(bridge.accept(&prepared, &receipt).unwrap(), json!("42"));
+            assert_eq!(
+                error(bridge.dispatch(name, &args, &receipt)),
+                "stale_revision"
+            );
+        }
+
+        let frame = paged_frame(7, 6);
+        let mut bridge = bridge(&frame);
+        let prepared = edit(bridge.dispatch(name, &args, &frame).unwrap());
+        let mut receipt = frame.clone();
+        receipt.revision += 1;
+        receipt.seed = frame.candidates[0].text.clone();
+        assert_eq!(
+            error(bridge.accept(&prepared, &receipt)),
+            "native_receipt_mismatch"
+        );
+        assert!(bridge.is_uncertain());
+    }
+
+    #[test]
+    fn adopt_selected_refuses_missing_invalid_or_over_budget_rows_before_preparation() {
+        let name = "suzaku.candidates.adopt_selected";
+        let args = json!({"revision":"41"});
+        let frame = paged_frame(7, 6);
+        let mut denied = NativeOperationBridge::new(&frame, &["suzaku.read".into()]).unwrap();
+        assert_eq!(
+            error(denied.dispatch(name, &args, &frame)),
+            "capability_denied"
+        );
+        let mut owner = bridge(&frame);
+        assert_eq!(
+            error(owner.dispatch(name, &json!({"revision":"41","index":"0"}), &frame)),
+            "invalid_fields"
+        );
+        assert!(!owner.has_pending_edit());
+
+        let mut oversized = frame.clone();
+        oversized.candidates[6].text = "界".repeat(257);
+        for (mut changed, reason) in [
+            (paged_frame(0, 0), "no_candidates"),
+            (oversized, "invalid_draft"),
+            (paged_frame(7, 7), "invalid_native_frame"),
+        ] {
+            let mut owner = bridge(&frame);
+            changed.revision += 1;
+            assert_eq!(
+                error(owner.dispatch(name, &json!({"revision":"42"}), &changed)),
+                reason
+            );
+            assert!(!owner.has_pending_edit());
         }
     }
 

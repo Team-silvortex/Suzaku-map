@@ -604,6 +604,107 @@ fn clicking_the_active_composer_preserves_ime_until_commit(
     }
 }
 
+fn hidden_assistant_editors_preserve_drafts_until_visible(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    use super::assistant_view::ModelField;
+
+    fn tap(state: &mut PanelState, code: KeyCode, text: Option<&str>) {
+        let key = PhysicalKey::Code(code);
+        state.handle_assistant_key(key, ElementState::Pressed, false, text);
+        state.handle_assistant_key(key, ElementState::Released, false, None);
+    }
+
+    app.open_assistant(events);
+    wait_settings(app, before);
+    focus_composer(app, events);
+    for (editor, submit) in [
+        (AssistantUiAction::FocusComposer, AssistantUiAction::Prepare),
+        (
+            AssistantUiAction::FocusModelField(ModelField::Model),
+            AssistantUiAction::ApplyModelSettings,
+        ),
+    ] {
+        let chat = editor == AssistantUiAction::FocusComposer;
+        if !chat {
+            click_assistant_action(app, events, AssistantUiAction::ToggleModelSettings);
+            click_assistant_action(app, events, editor);
+        }
+        let state = app.assistant.as_mut().unwrap();
+        state.handle_assistant_ime(Ime::Commit("dr🙂ft".into()));
+        tap(state, KeyCode::Home, None);
+        tap(state, KeyCode::ArrowRight, None);
+        tap(state, KeyCode::ArrowRight, None);
+        tap(state, KeyCode::Delete, None);
+        state.handle_assistant_ime(Ime::Preedit("あ".into(), Some((3, 3))));
+        tap(state, KeyCode::End, None);
+        state.handle_assistant_ime(Ime::Commit("a".into()));
+        tap(state, KeyCode::End, None);
+        tap(state, KeyCode::ArrowLeft, None);
+        tap(state, KeyCode::Backspace, None);
+        tap(state, KeyCode::KeyF, Some("f"));
+        tap(state, KeyCode::End, None);
+        present(state, PhysicalSize::new(640, 560));
+        let view = state.assistant_view.as_ref().unwrap();
+        assert!(view.test_action_rect(submit).is_some());
+        assert!(state.assistant_composer_focused);
+        assert!(state.text_input.ime_allowed());
+        assert!(view.ime_cursor_rect().unwrap()[2] < 4.0);
+        if chat {
+            assert_eq!(view.composer(), "draft");
+        } else {
+            assert_eq!(view.model_connection_draft().unwrap().model, "draft");
+        }
+
+        state.handle_assistant_ime(Ime::Preedit("拼".into(), Some((3, 3))));
+        assert!(state.assistant_view.as_ref().unwrap().is_composing());
+        present(state, PhysicalSize::new(960, 220));
+        assert!(!state.text_input.ime_allowed());
+        let view = state.assistant_view.as_ref().unwrap();
+        assert!(!view.is_composing());
+        assert!(view.test_action_rect(AssistantUiAction::Close).is_some());
+        assert!(view.composer_rect().is_none());
+        assert!(view.test_action_rect(editor).is_none());
+        assert!(view.test_action_rect(submit).is_none());
+        for enter in [KeyCode::Enter, KeyCode::NumpadEnter] {
+            tap(state, enter, None);
+            assert!(state.assistant_request.is_none(), "hidden {editor:?}");
+        }
+        tap(state, KeyCode::Backspace, None);
+        tap(state, KeyCode::KeyX, Some("x"));
+        state.handle_assistant_ime(Ime::Preedit("拼".into(), Some((3, 3))));
+        assert!(!state.assistant_view.as_ref().unwrap().is_composing());
+        state.handle_assistant_ime(Ime::Commit("拼音".into()));
+
+        // Reopen the same editor and type without any intervening render.
+        // Inspect requests locally, without sending chat or saving settings.
+        click_assistant_action(app, events, editor);
+        let state = app.assistant.as_mut().unwrap();
+        tap(state, KeyCode::KeyA, Some("a"));
+        tap(state, KeyCode::KeyB, Some("b"));
+        tap(state, KeyCode::Enter, None);
+        let request = state.assistant_request.take();
+        let view = state.assistant_view.as_ref().unwrap();
+        assert_eq!(view.composer(), "draftab");
+        if chat {
+            assert!(matches!(request, Some(AssistantRequest::Prepare(text)) if text == "draftab"));
+        } else {
+            assert_eq!(view.model_connection_draft().unwrap().model, "draftab");
+            assert!(matches!(
+                request,
+                Some(AssistantRequest::ModelSettings(
+                    AssistantUiAction::ApplyModelSettings
+                ))
+            ));
+        }
+        assert!(app.assistant_model.is_none());
+        assert_main(app, before);
+    }
+    app.close_assistant();
+}
+
 fn explicit_settings_actions_replace_unapplied_model_fields(
     app: &mut PanelApp,
     events: &ActiveEventLoop,
@@ -928,10 +1029,11 @@ fn completion_settings_round_trip(app: &mut PanelApp, events: &ActiveEventLoop) 
     wait_settings(app, &before);
     let window = focus_composer(app, events);
     app.tray = Some(tray);
-    for (command, choice) in [
-        ("/completion", None),
-        ("/completion deep", Some("deep")),
-        ("/completion standard", Some("standard")),
+    for (command, choice, readback_after_error) in [
+        ("/completion", None, false),
+        ("/completion deep", Some("deep"), false),
+        ("/completion standard", Some("standard"), false),
+        ("/completion standard", Some("standard"), true),
     ] {
         app.assistant.as_mut().unwrap().assistant_request =
             Some(AssistantRequest::Prepare(command.into()));
@@ -973,13 +1075,24 @@ fn completion_settings_round_trip(app: &mut PanelApp, events: &ActiveEventLoop) 
             );
             if mode == "deep" {
                 confirmed.completion_mode = PredictionOutput::SentenceContinuation;
-                app.finish_panel_ime_settings(Some(confirmed.clone()));
+                app.finish_panel_ime_settings(Some(confirmed.clone()), true);
                 assert_eq!(
                     app.panel.as_ref().unwrap().assistant_control.status,
                     Some("Deep completion")
                 );
             } else {
-                app.finish_panel_ime_settings(None);
+                // A lost reply can be followed by either no host state or a
+                // matching readback. Neither is evidence of a successful write.
+                if readback_after_error {
+                    confirmed.completion_mode = PredictionOutput::CompleteDraftReplacement;
+                }
+                app.user_event(
+                    events,
+                    PanelUserEvent::PanelImeSettingsFinished {
+                        settings: readback_after_error.then(|| confirmed.clone()),
+                        acknowledged: false,
+                    },
+                );
                 assert_eq!(
                     app.panel.as_ref().unwrap().assistant_control.status,
                     Some("Operation unconfirmed; prepare again")
@@ -990,9 +1103,11 @@ fn completion_settings_round_trip(app: &mut PanelApp, events: &ActiveEventLoop) 
         }
         let panel = app.panel.as_ref().unwrap();
         assert_eq!(panel.chrome.completion_mode, confirmed.completion_mode);
+        assert_eq!(panel.confirmed_completion_mode, confirmed.completion_mode);
         assert!(!panel.chrome.completion_pending);
         assert!(!panel.chrome.llm_enabled);
         assert_eq!(MainEditing::from(panel), before);
+        app.push_panel_ime_settings();
         assert!(take_patch().is_none());
     }
     app.tray = None;
@@ -1190,6 +1305,7 @@ fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before:
         assert_eq!(messages.len(), 2);
         assert_eq!(messages[1]["content"], "Please prepare an append proposal.");
         assert!(!body.to_string().contains("assistant main draft"));
+        assert!(!body.to_string().contains("synthetic preview"));
         let content = serde_json::json!({"message":reply,"proposal":{
             "operation":"suzaku.draft.append", "arguments":{"text":"日常のテスト"}
         }})
@@ -1485,6 +1601,7 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
         settings_resolution_recovers_only_after_explicit_reload(&mut app, events, &before);
         initial_settings_load_preserves_conversation_ime(&mut app, events, &before);
         clicking_the_active_composer_preserves_ime_until_commit(&mut app, events, &before);
+        hidden_assistant_editors_preserve_drafts_until_visible(&mut app, events, &before);
         explicit_settings_actions_replace_unapplied_model_fields(&mut app, events, &before);
         retired_worker_retries_preserve_conversation_and_status(&mut app, events, &before);
         app.open_assistant(events);
@@ -1571,6 +1688,21 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
             window,
             WindowEvent::Ime(Ime::Commit("late before explicit field focus".into())),
         );
+        assert_eq!(composer(&app), "local text@");
+        assert_main(&app, &before);
+
+        // A candidate shortcut prepares a proposal without taking the
+        // unfinished conversation text or editing the main draft.
+        click_assistant_action(
+            &mut app,
+            events,
+            AssistantUiAction::ChooseGroup(crate::assistant_view::QuickGroup::Candidates),
+        );
+        click_assistant_action(&mut app, events, AssistantUiAction::Quick("/adopt"));
+        let control = &app.panel.as_ref().unwrap().assistant_control;
+        assert_eq!(control.plan_label(), Some("Adopt highlighted candidate"));
+        assert_eq!(control.status, Some("Proposal ready"));
+        assert!(!control.pending());
         assert_eq!(composer(&app), "local text@");
         assert_main(&app, &before);
 
@@ -1688,9 +1820,31 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
                 .is_none()
         );
         assert_main(&app, &before);
+        // There is just one candidate. The user sees the requested number,
+        // while the missing row has no actionable approval rectangle.
+        let panel = app.panel.as_mut().unwrap();
+        panel.assistant_control.prepare("/adopt 2").unwrap();
+        present(panel, PhysicalSize::new(900, 480));
+        strip_point(panel, "#2 Adopt candidate");
+        let disabled = strip_point(panel, "Candidate unavailable");
+        assert!(
+            !panel.assistant_strip_press(disabled, crate::assistant_view::PointerSource::Mouse)
+        );
+        assert_eq!(
+            panel.assistant_control.plan_label(),
+            Some("Adopt candidate")
+        );
+        panel.assistant_control.prepare("/adopt").unwrap();
+        present(panel, PhysicalSize::new(900, 480));
+        strip_point(panel, "#1 Adopt highlighted candidate");
+        authorization_point(panel);
+        assert!(!panel.assistant_control.pending());
+        assert_main(&app, &before);
+
         for (command, expected) in [
             ("/revision", "41"),
             ("/count", "1"),
+            ("/candidates", "1. synthetic preview"),
             ("/selected", "0"),
             ("/mode", "composing"),
             ("/kind 1", "sentence"),
@@ -1735,7 +1889,7 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
         completion_settings_round_trip(&mut app, events);
         self.completed = true;
         println!(
-            "PASS: private assistant surfaces isolate RAM composer, IME/AltGr/late commits, eight one-shot reads, synthetic HTTP conversation/proposals and model revocation; no native subscription, J edit or external model call"
+            "PASS: private assistant surfaces isolate RAM composer, IME/AltGr/late commits, nine one-shot reads, synthetic HTTP conversation/proposals and model revocation; no native subscription, J edit or external model call"
         );
         events.exit();
     }

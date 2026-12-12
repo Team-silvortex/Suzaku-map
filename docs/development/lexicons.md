@@ -119,12 +119,19 @@ Run from the repository root:
 
 ```sh
 cargo test --locked --all-features --test lexicon_resources -- --test-threads=1
+cargo test --locked --all-features --test daily_english --test daily_chinese --test daily_japanese --test daily_compatibility -- --test-threads=1
 cargo test --locked --all-features --test english_completion_quality --test chinese_completion_quality --test offline_vocabulary_quality -- --test-threads=1
 cargo test --locked --all-features --test fallback_vocabulary --test long_draft_completion -- --test-threads=1
 cargo test --locked --all-features --test offline_packs --test offline_pack_quality -- --test-threads=1
 cargo test --locked --all-features --test work_clarification_dialogue --test day_coordination_followup -- --test-threads=1
 python3 -B scripts/test-offline-pack-shipping.py
 ```
+
+Daily cases share four test executables. To run one former target, use its module
+name as a filter, for example `cargo test --test daily_english daily_care_english::`.
+For `--exact`, include the module prefix. Register new case files in their suite's
+`main.rs` and the [functional tensor](../functional-tensor.json). Keep fixtures that
+relaunch themselves or change process-wide pack settings as standalone targets.
 
 These are common entry points, not an exhaustive inventory. Run each added batch's
 integration suite while retaining frozen baselines; use the [full testing workflow](testing.md)

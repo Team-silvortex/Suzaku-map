@@ -442,7 +442,7 @@ mod tests {
             Command::Describe(Target::Native)
         ));
         let coverage = dispatch(&args(&["coverage"])).unwrap();
-        assert_eq!(coverage["operations"].as_array().unwrap().len(), 35);
+        assert_eq!(coverage["operations"].as_array().unwrap().len(), 37);
         assert_eq!(coverage["settings_execution"], "isolated_settings_preview");
         assert_eq!(coverage["local_execution"], "isolated_local");
         assert_eq!(coverage["assistant_ui"], cfg!(feature = "gpu"));
@@ -451,7 +451,7 @@ mod tests {
             cfg!(all(target_os = "linux", feature = "gpu"))
         );
         assert_eq!(coverage["assistant_model"], true);
-        assert_eq!(coverage["assistant_proposals"]["operation_count"], 31);
+        assert_eq!(coverage["assistant_proposals"]["operation_count"], 33);
         assert_eq!(coverage["native_cli_scripts"], false);
         assert_eq!(coverage["native_queue"], cfg!(target_os = "linux"));
         assert_eq!(coverage["native_default_attachment"], false);
@@ -464,7 +464,7 @@ mod tests {
             }
         );
         let native = dispatch(&args(&["describe", "--target", "native"])).unwrap();
-        assert_eq!(native["operations"].as_array().unwrap().len(), 27);
+        assert_eq!(native["operations"].as_array().unwrap().len(), 29);
         assert!(
             !native["operations"]
                 .as_array()

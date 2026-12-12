@@ -89,14 +89,15 @@ fn worker_discovery_reports_separate_target_capacity_without_input_or_authority(
         json!({
             "ok":true,"mode":"worker_capabilities_only","schema_version":1,"agent_worker_version":4,
             "profile":"lese.operations","entry":{"name":"main","arguments":"named_strings"},
-            "targets":{"local":{"operations":25,"worker_capacity":32,"remaining":7},"native":{"operations":27,"worker_capacity":32,"remaining":5},
+            "worker_features":{"compile_diagnostics_v1":false,"execution_profile_v1":false},
+            "targets":{"local":{"operations":27,"worker_capacity":32,"remaining":5},"native":{"operations":29,"worker_capacity":32,"remaining":3},
                        "settings":{"operations":5,"worker_capacity":32,"remaining":27}},
             "host_max_requests":64,"authorization_granted":false,"worker_origin_verified":false,"native_attached":false
         })
     );
     let mut minimal = capabilities();
-    minimal["catalog"]["max_operations"] = json!(27);
-    minimal["catalog"]["min_operations"] = json!(25);
+    minimal["catalog"]["max_operations"] = json!(29);
+    minimal["catalog"]["min_operations"] = json!(27);
     minimal["limits"]["max_requests"] = json!(64);
     let bounded = check_capabilities(&minimal).unwrap();
     assert_eq!(bounded["targets"]["local"]["remaining"], 2);
@@ -109,6 +110,20 @@ fn worker_discovery_reports_separate_target_capacity_without_input_or_authority(
     extended["private_diagnostic"] = json!("not-for-output");
     extended["entry"]["extra"] = json!("not-for-output");
     assert_eq!(check_capabilities(&extended).unwrap(), summary);
+}
+
+#[test]
+fn worker_discovery_reports_optional_features_independently_without_echoing_metadata() {
+    let mut description = capabilities();
+    let mut expected = check_capabilities(&description).unwrap();
+    description["compile_diagnostics"] = json!(["v1", "not-for-output"]);
+    description["execution_profile"] = json!(["v1", false]);
+    expected["worker_features"]["compile_diagnostics_v1"] = json!(true);
+    assert_eq!(check_capabilities(&description).unwrap(), expected);
+
+    description["execution_profile"] = json!(["v1"]);
+    expected["worker_features"]["execution_profile_v1"] = json!(true);
+    assert_eq!(check_capabilities(&description).unwrap(), expected);
 }
 
 #[test]
@@ -126,10 +141,12 @@ fn worker_discovery_rejects_missing_wrongly_typed_and_incompatible_fields() {
         ("/entry/arguments", json!("typed")),
         ("/entry/allow_nul", json!(true)),
         ("/catalog/min_operations", json!(0)),
-        ("/catalog/min_operations", json!(26)),
+        ("/catalog/min_operations", json!(28)),
         ("/catalog/max_operations", json!(24)),
         ("/catalog/max_operations", json!(25)),
         ("/catalog/max_operations", json!(26)),
+        ("/catalog/max_operations", json!(27)),
+        ("/catalog/max_operations", json!(28)),
         ("/catalog/max_operations", json!(32.0)),
         ("/scalar_encodings/integer", json!("number")),
         ("/limits/initial_fuel", json!(10001)),
@@ -141,8 +158,8 @@ fn worker_discovery_rejects_missing_wrongly_typed_and_incompatible_fields() {
         let error = check_capabilities(&description).unwrap_err();
         assert!(!error.contains("private"), "{pointer}");
     }
-    // Every advertised schema field is required, including defaults and all
-    // scalar encodings; neither null nor an absent object gains a fallback.
+    // The baseline fixture contains only required fields, including defaults
+    // and all scalar encodings. Missing values must not gain a fallback.
     let original = capabilities();
     for (top, value) in original.as_object().unwrap() {
         let mut description = original.clone();

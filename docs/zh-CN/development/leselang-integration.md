@@ -8,15 +8,15 @@
 每次运行都单独创建临时草稿或设置预演。脚本无法通过 Suzaku 接触日常 IBus 会话、
 面板、模型服务、云账号或个人配置。
 
-统一目录共有 **35 项不同的操作**。两种草稿目标共用 22 项，隔离草稿另有 3 项，原生桥另有 5 项。设置目标独占另外 5 项。
+统一目录共有 **37 项不同的操作**。两种草稿目标共用 24 项，隔离草稿另有 3 项，原生桥另有 5 项。设置目标独占另外 5 项。
 
 | 目标 | 操作数 | CLI | 面板 |
 | --- | ---: | --- | --- |
-| `local` | 25 | 默认目标，可在独立草稿里试用英中日候选 | 无 |
-| `native` | 27 | 仅列出声明 | 在聚焦的公开输入框上执行一次获授权的操作 |
+| `local` | 27 | 默认目标，可在独立草稿里试用英中日候选 | 无 |
+| `native` | 29 | 仅列出声明 | 在聚焦的公开输入框上执行一次获授权的操作 |
 | `settings` | 5 | 从标准补全开始，在内存预演 | 在助手内确认补全模式、输入语言或翻译目标 |
 
-助手可准备 **31 项**操作，包括全部 27 项原生操作和 4 项设置操作。
+助手可准备 **33 项**操作，包括全部 29 项原生操作和 4 项设置操作。
 可在 `leselang coverage` 的 `assistant_proposals.operations` 中查看允许的提案名称。
 设置版本由面板管理。预演脚本可以读取自己的设置版本，助手不接受读取设置版本的提案或模型自行指定的版本号。
 
@@ -35,18 +35,16 @@ target/debug/suzaku_tool leselang describe --target native
 target/debug/suzaku_tool leselang describe --target settings
 ```
 
-当前适配使用上游完整提交
-[`a7be15b66108fbfe9a6a914cec03f6fb213ae173`](https://github.com/Team-silvortex/leselang/tree/a7be15b66108fbfe9a6a914cec03f6fb213ae173)。
-提交标题为 `0.3.1`，但上游正式版本记录和 worker 仍标为 `0.3.0`，不能只靠版本号确认来源。
-在独立 LeseLang checkout 核对提交，再按其工具链说明构建 worker：
+本轮采用 [LeseLang 0.3.7 的官方登记](https://github.com/Team-silvortex/leselang/blob/44935320c39014c1539dbe724053b4e7dcb72a0d/project/version.json)。
+构建请使用登记指定的源码提交 [`14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d`](https://github.com/Team-silvortex/leselang/tree/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d)。
+登记记录位于后续提交。请在独立的 LeseLang 工作区核对源码提交和工作区状态，再构建 worker。
 
 ```sh
 git rev-parse HEAD
-cargo build --locked --manifest-path hosts/registered/Cargo.toml --profile lean --bin leselang-agent-worker
+cargo +1.98.0 build --locked --manifest-path hosts/registered/Cargo.toml --profile lean --bin leselang-agent-worker
 ```
 
-官方工作区固定 Rust 1.98.0；此提交没有声明 MSRV。本机额外用 1.95.0 编译验证了该独立
-worker，但不据此改变上游工具链政策。示例中的路径需要替换为自己构建产物的绝对路径：
+以下示例需要替换为用 Rust 1.98.0 构建的 worker 绝对路径。
 
 ```sh
 target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
@@ -60,6 +58,10 @@ target/debug/suzaku_tool leselang run examples/leselang/compose.lese \
 target/debug/suzaku_tool leselang run examples/leselang/controls.lese \
   --worker /absolute/path/to/leselang-agent-worker \
   --allow suzaku.read --allow suzaku.edit
+
+target/debug/suzaku_tool leselang run examples/leselang/adopt-selected.lese \
+  --worker /absolute/path/to/leselang-agent-worker \
+  --text hel --allow suzaku.read --allow suzaku.edit
 ```
 
 首个例子返回本地候选；第二个切到简体中文、输入 `nihao`、选择第 0 项，再读取草稿。
@@ -112,7 +114,10 @@ target/debug/suzaku_tool leselang worker-check \
 ```
 
 该命令使用 `--describe-operations` 核对 worker v4 的标量协议，不发送源码、草稿、参数或授权。
-当前 worker 每个目标最多容纳 32 项。隔离草稿余 7 项，原生桥余 5 项，设置目标余 27 项。
+当前 worker 每个目标最多容纳 32 项。隔离草稿余 5 项，原生桥余 3 项，设置目标余 27 项。
+`worker_features.compile_diagnostics_v1` 与 `worker_features.execution_profile_v1`
+分别表示上游是否声明支持编译诊断和执行分析。版本列表缺失或格式不正确时，对应项为
+`false`。正常运行不启用这两项功能。
 如果 worker 规定的目录最小规模超过 5 项，即使两种草稿都可用，
 `targets.settings.supported` 也会显示为 `false`。检查成功不能证明可执行文件的来源。
 `run` 不会自动执行此检查，旧 worker 的独立运行路径保持兼容。
@@ -122,9 +127,9 @@ target/debug/suzaku_tool leselang worker-check \
 [统一目录](../../../src/leselang/registry.rs)同时定义参数、结果、权限、是否编辑和可用目标，
 派发与发现共用这份定义。传给官方 worker 的声明严格保留协议允许的四个字段；
 `coverage` 单独返回各目标可用性、`mutates` 和 `requires_revision`。
-两个草稿目录原有 25 项操作的名称、签名及顺序保持不变。
+高亮采用和单次撤回操作追加在原有 25 项隔离草稿操作和 27 项原生操作之后。原有名称、签名及顺序保持不变。
 
-以下 22 项同时用于隔离草稿与原生桥。
+以下 24 项同时用于隔离草稿与原生桥。
 
 | 操作 | 结果 | 所需权限 |
 | --- | --- | --- |
@@ -150,6 +155,16 @@ target/debug/suzaku_tool leselang worker-check \
 | `suzaku.candidates.select(index, revision)` | 选择后的 revision，integer | `suzaku.edit` |
 | `suzaku.candidates.next(revision)` | 选择下一项后的 revision，integer | `suzaku.edit` |
 | `suzaku.candidates.previous(revision)` | 选择上一项后的 revision，integer | `suzaku.edit` |
+| `suzaku.candidates.adopt_selected(revision)` | 将高亮候选作为可编辑草稿后的 revision，integer | `suzaku.edit` |
+| `suzaku.candidates.undo_adoption(revision)` | 恢复上次选词前原文后的 revision，integer | `suzaku.edit` |
+
+[示例脚本](../../../examples/leselang/adopt-selected.lese)先移动到下一项，再采用整条候选并追加 `!`。
+每次编辑都使用上一步返回的版本。候选为空或版本过期时，脚本会停止，不会向应用上屏。
+
+[撤回示例](../../../examples/leselang/undo-adoption.lese)使用 `--text hel` 和
+`suzaku.read`、`suzaku.edit`，在选词后立即恢复输入。隔离草稿只在本次运行的内存中
+保留一次撤回。读取、拒绝编辑或重复采用相同文字不会消耗记录。其他成功的编辑、移动高亮
+或切换语言会清空或替换记录。没有记录时返回 `no_adoption`，不会退格。
 
 以下三项只用于隔离草稿：
 
@@ -241,7 +256,11 @@ CLI 使用自己的请求预算，草稿运行和设置预演都不进入该队�
 请求同时绑定 host、context、revision。C 宿主在 IBus 主上下文复核请求，执行既有语义后
 立即冻结 `1 + 单个 JSON 帧 + 换行`，再由现有非阻塞 IPC 写出。客户端要求同连接 EOF、
 新 revision、同一公开上下文及无重复 JSON 字段；不使用订阅帧补全成功字节。
-旧宿主不认识 `J` 时失败，不退回 `A`、`E` 或系统文本提交。旧面板的 `A`/`E` 行为不变。
+旧宿主不认识 `J` 时失败，不退回 `A`、`E` 或系统文本提交。
+`J` 中的 `U` 只向当前宿主请求撤回选词，不接受替换文字。没有记录、Compose 尚未结束或
+原文超出预算时拒绝恢复。客户端检查回执中的草稿非空且确实改变。旧宿主不支持该操作，
+不会降级为退格。`J` 退格恢复原文前同样检查大小。用数字键或面板再次采用相同文字时
+保留已有撤回记录。
 
 `J` 的继续输入在未完成 Compose 时拒绝且不取消 Compose，避免隐藏状态一次生成多个标量
 而绕过长度预算；原生桥也拒绝超预算的 Continue 回执。取消、超时或失去回执都只说明
@@ -286,13 +305,20 @@ Linux 面板经独立通道请求宿主保留草稿并切换语言，等待宿�
 | `/kind N`、`/source N`、`/weight N` | 读取候选类型、来源或权重，界面索引 `N` 从 1 开始 |
 | `/next`、`/previous`、`/select N` | 导航或选择候选，界面索引 `N` 从 1 开始 |
 | `/page next`、`/page previous` | 选中相邻页第一项。`/select N` 仍从整个列表的第一项计数 |
-| `/adopt N` | 将候选采用为可编辑草稿，不提交到应用 |
+| `/adopt` | 采用高亮候选继续编辑，翻页后无需换算编号 |
+| `/adopt N` | 采用整个列表中的第 N 项继续编辑，编号从 1 开始 |
+| `/undo` | 如果上一笔选词仍可撤回，恢复选词前的原文 |
 | `/append TEXT`、`/replace TEXT` | 追加或替换为字面文本 |
 | `/clear`、`/backspace`、`/continue` | 清草稿、宿主退格、延续输入流 |
 
 命令不隐式 trim、拼接执行或解析 shell/JSON/Lese。`TEXT` 保留命令后第一个分隔空格之外
 的所有空白；最多 1024 字节、256 个 Unicode 标量，不含控制字符。
-输入框当前支持末尾输入和退格，预编辑只预览，确认预编辑的 Enter 不准备操作提案。
+确认预编辑的 Enter 不准备操作提案。在“候选”组选择“原始输入”可准备查看草稿，
+选择“采纳续写”可准备 `/adopt`。回到目标输入框并单次授权后，采用的内容仍可编辑。
+显示的候选清单和授权条都从 1 编号，`/selected` 仍返回从 0 开始的索引。候选不存在时保留提案并禁用授权。
+完整的 4096 字节候选正文和编号可分页查看，不会发给助手模型。
+在“编辑”中选择“撤回选词”请求单次撤回。面板无法提前看到宿主是否保留了原文。
+如果撤回未获确认，请先检查当前草稿。
 
 进入任一应用编辑窗口、隐私变化、失焦、断线、草稿更新、缩放或关闭窗口都会撤销
 旧目标或旧手势；断线边界即使被最新帧邮箱合并也保留。自己输入框的已知上下文不会
@@ -306,6 +332,12 @@ Linux 面板经独立通道请求宿主保留草稿并切换语言，等待宿�
 助手使用当前主题、字体和界面语言。底部布局为授权条预留空间，短屏容不下时隐藏该条，
 不覆盖屏幕键盘。只有支持不抢焦点主面板的 Linux 路径开放原生授权，其他平台不执行原生操作。
 多步骤 Lese 脚本、云账号控制和自动提交不属于本轮入口。
+
+助手消息和已聚焦的模型字段支持点按定位、方向键、Home、End、Backspace 和 Delete。
+每次移动或删除一个 Unicode 标量，组合字符可能需要多次操作。预编辑文字在光标处显示，
+不会覆盖后面的内容。窗口缩小到看不见输入框时，已确认的文字保留，未确认的预编辑清除，
+回车不会发送消息或保存设置。需要查看对话时，正文和翻页优先于快捷按钮。
+如果补全设置的写入回执丢失，读回同一个值只能更新显示，助手仍会提示未确认，不自动重发。
 
 ## 执行与失败边界
 
@@ -356,7 +388,9 @@ cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 CI 另行执行 `--no-default-features` 的严格 Clippy、库与工具回归及工具构建，
 保留完整特性的原有门禁；共享主题、字体和语音状态类型不要求 GPU，旧 GPU 类型路径继续兼容。
 
-真实 evaluator 互操作需显式指定两个已构建的程序，不在缺失依赖时跳过或下载：
+[0.3.7 联调](../../history/2026-12/leselang-037-highlighted-candidate.md)检查 worker 报告的版本，
+需要显式提供两个已构建的程序。该版本检查仅用于联调。日常 `run` 与 `worker-check`
+仍按各自的协议要求判断兼容性。
 
 ```sh
 python3 -B scripts/test-leselang-integration.py \
@@ -401,7 +435,7 @@ GPU 窗口呈现和生产事件路由，使用合成 IME/窗口事件及原生�
 的私有 IBus 测试覆盖。首轮 UI 发现无助手状态仍触发清理/尺寸调整，修为无操作后，
 原始完整门禁独立通过，未放宽呈现断言或期限。
 
-源码级参考：[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/a7be15b66108fbfe9a6a914cec03f6fb213ae173/docs/operations-host-protocol.md)、
+源码级参考：[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d/docs/operations-host-protocol.md)、
 [应用接线](../../../src/leselang.rs)、[CLI](../../../src/bin/suzaku_tool/leselang.rs)。
 
 直接 Rust 嵌入目前被两项目的 Serde 约束冲突阻断：Suzaku 为 `^1.0.229`，该 LeseLang

@@ -21,6 +21,7 @@ const MAX_COMMAND_BYTES: usize = 1040;
 pub(super) struct AssistantPlan {
     prepared: PreparedAssistantOperation,
     task: Option<SettingsTask>,
+    candidate_index: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +67,19 @@ impl SettingsTask {
 impl AssistantPlan {
     fn new(prepared: PreparedAssistantOperation) -> Self {
         let task = Self::decode_settings(&prepared);
-        Self { prepared, task }
+        // The shared contract has already checked the canonical decimal string
+        // and the native index bound. Decode once for the strip and admission.
+        let candidate_index = prepared.data_arguments().get("index").map(|index| {
+            index
+                .as_str()
+                .and_then(|s| s.parse().ok())
+                .expect("prepared candidate index fits the native catalog")
+        });
+        Self {
+            prepared,
+            task,
+            candidate_index,
+        }
     }
 
     pub(super) fn settings_task(&self) -> Option<SettingsTask> {
@@ -105,6 +118,21 @@ impl AssistantPlan {
         self.prepared.operation()
     }
 
+    pub(super) fn needs_highlight(&self) -> bool {
+        self.prepared.operation_id() == OperationId::CandidatesAdoptSelected
+    }
+
+    pub(super) fn requires_existing_draft(&self) -> bool {
+        matches!(
+            self.prepared.operation_id(),
+            OperationId::CandidatesUndoAdoption | OperationId::DraftDeleteLast
+        )
+    }
+
+    pub(super) fn candidate_index(&self) -> Option<usize> {
+        self.candidate_index
+    }
+
     /// Revision comes from the owner's execution target, never command text.
     /// Only operations that declare a revision receive that field, including
     /// revision-fenced reads.
@@ -136,11 +164,13 @@ impl AssistantPlan {
             OperationId::CandidatesPagePrevious => "Previous candidate page",
             OperationId::CandidatesSelect => "Select candidate",
             OperationId::CandidatesAdopt => "Adopt candidate",
+            OperationId::CandidatesAdoptSelected => "Adopt highlighted candidate",
+            OperationId::CandidatesUndoAdoption => "Undo adoption",
             OperationId::DraftAppend => "Append text",
             OperationId::DraftReplace => "Replace draft",
             OperationId::DraftClear => "Clear draft",
             OperationId::DraftBackspace => "Backspace",
-            OperationId::DraftDeleteLast => "Backspace",
+            OperationId::DraftDeleteLast => "Delete last character",
             OperationId::CompositionContinue => "Continue input",
             OperationId::LanguageRead => "Read language",
             OperationId::Revision => "Read revision",
@@ -223,6 +253,8 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
         "/previous" => Some(OperationId::CandidatesPrevious),
         "/page next" => Some(OperationId::CandidatesPageNext),
         "/page previous" => Some(OperationId::CandidatesPagePrevious),
+        "/adopt" => Some(OperationId::CandidatesAdoptSelected),
+        "/undo" => Some(OperationId::CandidatesUndoAdoption),
         "/clear" => Some(OperationId::DraftClear),
         "/backspace" => Some(OperationId::DraftBackspace),
         "/continue" => Some(OperationId::CompositionContinue),
@@ -274,7 +306,7 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
     }
     match input {
         "/append" | "/replace" => Err("assistant_text_required"),
-        "/select" | "/adopt" | "/kind" | "/source" | "/weight" => Err("assistant_invalid_index"),
+        "/select" | "/kind" | "/source" | "/weight" => Err("assistant_invalid_index"),
         _ => Err("assistant_unknown_command"),
     }
 }
@@ -559,6 +591,8 @@ mod tests {
         for (command, operation) in [
             ("/next", "suzaku.candidates.next"),
             ("/previous", "suzaku.candidates.previous"),
+            ("/adopt", "suzaku.candidates.adopt_selected"),
+            ("/undo", "suzaku.candidates.undo_adoption"),
             ("/clear", "suzaku.draft.clear"),
             ("/backspace", "suzaku.draft.backspace"),
             ("/continue", "suzaku.composition.continue"),
@@ -568,6 +602,74 @@ mod tests {
             assert_eq!(plan.capability(), "suzaku.edit");
             assert_eq!(plan.arguments(41), json!({"revision":"41"}));
             assert_eq!(plan.arguments(42), json!({"revision":"42"}));
+        }
+    }
+
+    #[test]
+    fn model_deletion_cannot_be_presented_as_backspace_or_undo() {
+        let deletion = from_proposal(&AssistantProposal {
+            operation: "suzaku.draft.delete_last".into(),
+            arguments: json!({}),
+        })
+        .unwrap();
+        assert_eq!(deletion.label(), "Delete last character");
+        assert_eq!(deletion.arguments(41), json!({"revision":"41"}));
+        let backspace = parse("/backspace").unwrap();
+        let undo = parse("/undo").unwrap();
+        for ui in UiLanguage::ALL {
+            let label = ui.tr(deletion.label());
+            assert_ne!(label, ui.tr(backspace.label()));
+            assert_ne!(label, ui.tr(undo.label()));
+        }
+    }
+
+    #[test]
+    fn undo_adoption_is_an_exact_edit_distinct_from_backspace() {
+        let plan = parse("/undo").unwrap();
+        assert_eq!(plan.label(), "Undo adoption");
+        assert!(!plan.needs_highlight());
+        assert_eq!(plan.candidate_index(), None);
+        assert!(plan != parse("/backspace").unwrap());
+        let proposal = |arguments| AssistantProposal {
+            operation: "suzaku.candidates.undo_adoption".into(),
+            arguments,
+        };
+        assert!(plan == from_proposal(&proposal(json!({}))).unwrap());
+        for arguments in [
+            json!({"index":"0"}),
+            json!({"revision":"1"}),
+            json!({"text":"seed"}),
+        ] {
+            assert!(from_proposal(&proposal(arguments)).is_err());
+        }
+        for malformed in [
+            "/undo ",
+            "/undo 1",
+            "/undo revision=41",
+            " /undo",
+            "/undo\n/clear",
+        ] {
+            assert!(parse(malformed).is_err(), "{malformed}");
+        }
+    }
+
+    #[test]
+    fn adopting_the_highlight_is_distinct_from_an_index_and_never_accepts_a_target() {
+        let plan = parse("/adopt").unwrap();
+        assert!(plan.needs_highlight());
+        assert_eq!(plan.label(), "Adopt highlighted candidate");
+        assert_eq!(plan.preview(), "suzaku.candidates.adopt_selected {}");
+        assert!(!parse("/adopt 1").unwrap().needs_highlight());
+        let proposal = |arguments| AssistantProposal {
+            operation: "suzaku.candidates.adopt_selected".into(),
+            arguments,
+        };
+        assert!(plan == from_proposal(&proposal(json!({}))).unwrap());
+        for data in [json!({"index":"0"}), json!({"revision":"41"})] {
+            assert!(from_proposal(&proposal(data)).is_err());
+        }
+        for malformed in ["/adopt ", "/adopt revision=41", " /adopt", "/adopt\n/clear"] {
+            assert!(parse(malformed).is_err(), "{malformed}");
         }
     }
 
@@ -766,7 +868,9 @@ mod tests {
             "/page next",
             "/page previous",
             "/select 1",
+            "/adopt",
             "/adopt 1",
+            "/undo",
             "/append text",
             "/replace text",
             "/clear",

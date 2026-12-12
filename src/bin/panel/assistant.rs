@@ -13,6 +13,8 @@ use suzaku_map::languages::BuiltinLanguage;
 use suzaku_map::leselang::settings::SettingsPreview;
 use suzaku_map::prediction::PredictionOutput;
 
+const RETURN_TO_TARGET: &str = "Return to a public target field";
+
 #[derive(Clone, PartialEq, Eq)]
 struct Target {
     host: String,
@@ -296,25 +298,46 @@ impl AssistantControl {
     }
 
     fn eligible(&self, frame: &NativeComposition) -> bool {
-        cfg!(target_os = "linux")
-            && self.enabled
-            && self.settings_task().is_none()
-            && !self.owned_input
-            && !self.pending()
-            && frame.focused
-            && !frame.private
-            && !self
+        self.check_target(frame).is_ok()
+    }
+
+    fn check_target(&self, frame: &NativeComposition) -> Result<(), &'static str> {
+        if !cfg!(target_os = "linux")
+            || !self.enabled
+            || self.settings_task().is_some()
+            || self.owned_input
+            || self.pending()
+            || !frame.focused
+            || frame.private
+            || self
                 .owned_context
                 .as_ref()
                 .is_some_and(|(host, context)| *host == frame.host && frame.context <= *context)
+        {
+            return Err(RETURN_TO_TARGET);
+        }
+        if let Some(plan) = &self.plan {
+            // The undo buffer stays private to the input engine. A nonempty
+            // seed is necessary, but only that owner can confirm an undo.
+            if plan.requires_existing_draft() && frame.seed.is_empty() {
+                return Err("No active draft");
+            }
+            let unavailable =
+                |index: usize| frame.seed.is_empty() || index >= frame.candidates.len();
+            if plan.needs_highlight() && unavailable(frame.selected) {
+                return Err("Highlight a candidate first");
+            }
+            if plan.candidate_index().is_some_and(unavailable) {
+                return Err("Candidate unavailable");
+            }
+        }
+        Ok(())
     }
 
     #[cfg(target_os = "linux")]
     fn execute(&mut self, frame: &NativeComposition) -> Result<(), &'static str> {
         use suzaku_map::leselang::native_session::{NativeDispatch, NativeSession};
-        if !self.eligible(frame) {
-            return Err("Return to a public target field");
-        }
+        self.check_target(frame)?;
         let Some(plan) = self.plan.take() else {
             return Err("Proposal cancelled");
         };
@@ -323,8 +346,7 @@ impl AssistantControl {
         // Each authorization is single-use, including a rejected operation.
         // Script/model text cannot supply grants or choose a different target.
         self.session = None;
-        let path = suzaku_map::platform::linux_ime_sync::socket_path()
-            .ok_or("Return to a public target field")?;
+        let path = suzaku_map::platform::linux_ime_sync::socket_path().ok_or(RETURN_TO_TARGET)?;
         let mut session = NativeSession::new_at(&path, frame, &[plan.capability().into()])
             .map_err(|_| "Operation unconfirmed; prepare again")?;
         let outcome = session
@@ -385,7 +407,10 @@ fn display_result(value: serde_json::Value) -> String {
         serde_json::Value::String(text) => text,
         serde_json::Value::Array(values) => values
             .into_iter()
-            .filter_map(|value| value.as_str().map(str::to_owned))
+            .enumerate()
+            .filter_map(|(index, value)| {
+                value.as_str().map(|text| format!("{}. {text}", index + 1))
+            })
             .collect::<Vec<_>>()
             .join("\n"),
         _ => String::new(),
@@ -540,16 +565,17 @@ impl PanelState {
             (width * 0.36).min(185.0),
             height - 2.0 * pad,
         ];
-        let can_run = !self.native_candidates_busy()
-            && !self.is_focused
-            && self.runs_without_window_focus
-            && self
-                .native
-                .frame
-                .as_ref()
-                .is_some_and(|frame| self.assistant_control.eligible(frame));
+        let available =
+            !self.native_candidates_busy() && !self.is_focused && self.runs_without_window_focus;
         let control = &mut self.assistant_control;
-        let target = can_run.then(|| Target::from(self.native.frame.as_ref().unwrap()));
+        let approval = self
+            .native
+            .frame
+            .as_ref()
+            .filter(|_| available)
+            .ok_or(RETURN_TO_TARGET)
+            .and_then(|frame| control.check_target(frame).map(|()| frame));
+        let target = approval.ok().map(Target::from);
         let mut rectangles = vec![(Button::Open, open)];
         if control.pending() {
             rectangles.push((Button::Cancel, run));
@@ -583,16 +609,25 @@ impl PanelState {
             "Cancel assistant action"
         } else if control.plan.is_none() {
             "Prepare proposal"
-        } else if control.plan.is_some() && can_run {
-            "Authorize once"
         } else {
-            "Return to a public target field"
+            approval.err().unwrap_or("Authorize once")
         };
         button_scene(scene, run, ui.tr(label), &self.chrome, text, border);
         let summary = control
             .plan_label()
             .or(control.status)
             .unwrap_or("Model not connected");
+        // Match the one-based /adopt N command. Only an eligible public frame
+        // can supply a live highlight. No candidate text enters this label.
+        let index = control.plan.as_ref().and_then(|plan| {
+            if plan.needs_highlight() {
+                approval.ok().map(|frame| frame.selected)
+            } else {
+                plan.candidate_index()
+            }
+        });
+        let label = ui.tr(summary);
+        let numbered = index.map(|index| format!("#{} {label}", index + 1));
         text_scene(
             scene,
             [
@@ -601,7 +636,7 @@ impl PanelState {
                 (run[0] - open[0] - open[2] - 2.0 * pad).max(0.0),
                 height - 2.0 * pad,
             ],
-            ui.tr(summary),
+            numbered.as_deref().unwrap_or(label),
             &self.chrome,
             text,
         );
@@ -663,11 +698,11 @@ impl PanelState {
             || self.is_focused
             || !self.runs_without_window_focus
         {
-            Err("Return to a public target field")
+            Err(RETURN_TO_TARGET)
         } else if let Some(frame) = &self.native.frame {
             self.assistant_control.execute(frame)
         } else {
-            Err("Return to a public target field")
+            Err(RETURN_TO_TARGET)
         };
         if let Err(code) = result {
             self.assistant_control.status = Some(code);

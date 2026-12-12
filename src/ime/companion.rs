@@ -97,6 +97,8 @@ pub enum NativeOperation {
     Commit(usize),
     Select(usize),
     Adopt(usize),
+    /// Restore the host's last adoption only. Requires an owned edit receipt.
+    UndoAdoption,
     Replace(String),
     Clear,
     /// Resolve Compose cancellation/adoption undo in the owning native host.

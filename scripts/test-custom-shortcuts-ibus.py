@@ -723,6 +723,22 @@ def run_long_checks(fixture):
             navigation(ibus.KEY_b, alt | shift, 0)
             assert peer.key(ibus.KEY_BackSpace)
             wait(lambda: watch.latest["seed"] == raw, "long custom paged adoption full undo")
+
+            # Choosing the same literal by number must keep the original
+            # spelling available for one undo, including the entire prefix.
+            adopt(expected, "word")
+            adopted = ready()
+            literal = next(i for i, row in enumerate(adopted["candidates"]) if row["text"] == expected)
+            assert adopted["selected"] < PAGE_SIZE and literal < PAGE_SIZE
+            number = ibus.KEY_1 + literal
+            assert peer.key(number, code=10 + literal)
+            assert not peer.key(number, release, code=10 + literal)
+            wait(lambda: watch.latest["revision"] > adopted["revision"] and
+                 watch.latest["seed"] == expected, "literal number choice acknowledged")
+            assert peer.key(ibus.KEY_BackSpace)
+            assert fixture.fresh()["seed"] == raw, "literal number choice lost the adoption undo"
+            wait(lambda: watch.latest["seed"] == raw, "literal number choice preserves full spelling")
+            assert peer.commits == commits
             adopt(expected, "word")
             finish(expected, commits)
             checked += 1

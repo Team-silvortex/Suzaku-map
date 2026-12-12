@@ -563,6 +563,20 @@ class RepositoryArchitectureTests(unittest.TestCase):
         cls.data = json.loads((cls.root / "docs/functional-tensor.json").read_text(encoding="utf-8"))
         cls.document = (cls.root / "docs/functional-network.md").read_text(encoding="utf-8")
 
+    def test_daily_suites_compile_every_registered_fixture(self):
+        # Cargo discovers each suite's main.rs. Rust needs an explicit module
+        # declaration for every child, including newly added vocabulary cases.
+        inventory = {name for item in self.data["implementations"] for name in item["tests"]}
+        for language in ("english", "chinese", "japanese", "compatibility"):
+            suite = self.root / "tests" / f"daily_{language}"
+            with self.subTest(suite=suite.name):
+                entry = suite / "main.rs"
+                modules = re.findall(r"^mod (\w+);$", entry.read_text(encoding="utf-8"), re.M)
+                sources = set(suite.glob("*.rs"))
+                self.assertCountEqual(modules, [p.stem for p in sources if p != entry])
+                self.assertTrue(any(name.startswith("daily_") for name in modules))
+                self.assertLessEqual({p.relative_to(self.root).as_posix() for p in sources}, inventory)
+
     def test_current_architecture_counts_match_the_inventory(self):
         match = re.search(
             r"The tensor contains (\d+) architecture domains,\s+(\d+) features,\s+"

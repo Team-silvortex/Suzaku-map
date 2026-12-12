@@ -22,7 +22,7 @@ while (($#)); do
 done
 [[ $(uname -s) == Linux ]] || { printf 'Linux is required.\n' >&2; exit 1; }
 [[ $suzaku_package_format =~ ^(tar|deb|all)$ ]] || { printf 'Invalid format.\n' >&2; exit 1; }
-for suzaku_package_command in cargo rustc jq tar gzip sha256sum readelf python3; do
+for suzaku_package_command in cargo rustc jq tar gzip sha256sum readelf strip python3; do
   command -v "$suzaku_package_command" >/dev/null || { printf 'Missing tool: %s\n' "$suzaku_package_command" >&2; exit 1; }
 done
 if [[ $suzaku_package_format != tar ]]; then
@@ -58,7 +58,10 @@ mkdir -p -- "$suzaku_package_tree/bin" "$suzaku_package_tree/share/doc/suzaku/li
 for suzaku_package_bin in panel linux_ime_host linux_ime_probe suzaku_tool; do
   [[ -x "$suzaku_package_bins/$suzaku_package_bin" ]] || { printf 'Missing release binary: %s\n' "$suzaku_package_bin" >&2; exit 1; }
   readelf -h "$suzaku_package_bins/$suzaku_package_bin" >/dev/null
-  install -m 755 -- "$suzaku_package_bins/$suzaku_package_bin" "$suzaku_package_tree/bin/$suzaku_package_bin"
+  # Only the distribution copy loses its static symbols. Keep Cargo's original
+  # intact for local backtraces and symbolization using the same build ID.
+  strip --strip-unneeded -o "$suzaku_package_tree/bin/$suzaku_package_bin" -- "$suzaku_package_bins/$suzaku_package_bin"
+  chmod 755 -- "$suzaku_package_tree/bin/$suzaku_package_bin"
 done
 install -m 644 -- LICENSE Cargo.lock "$suzaku_package_tree/share/doc/suzaku/"
 test -s "docs/releases/$suzaku_package_version.md"
@@ -105,23 +108,24 @@ jq -n --arg version "$suzaku_package_version" --arg target "$suzaku_package_targ
   --arg libc "$(getconf GNU_LIBC_VERSION)" --argjson epoch "$suzaku_package_epoch" \
   '{format:1, version:$version, target:$target, revision:$revision, source_dirty:($dirty != ""), build_libc:$libc, source_date_epoch:$epoch, models_bundled:false, user_data_bundled:false}' \
   > "$suzaku_package_tree/manifest.json"
-(
-  cd -- "$suzaku_package_tree"
-  # SHA256SUMS is explicitly excluded from find's inputs.
-  # shellcheck disable=SC2094
-  find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
-)
 if [[ $suzaku_package_format != deb ]]; then
+  (
+    cd -- "$suzaku_package_tree"
+    # SHA256SUMS is explicitly excluded from find's inputs.
+    # shellcheck disable=SC2094
+    find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+  )
   tar --sort=name --mtime="@$suzaku_package_epoch" --owner=0 --group=0 --numeric-owner \
     -C "$suzaku_package_tmp" -cf - "$suzaku_package_name" | gzip -n > "$suzaku_package_tmp/$suzaku_package_name.tar.gz"
 fi
 if [[ $suzaku_package_format != tar ]]; then
   suzaku_package_arch=$(dpkg-architecture -qDEB_BUILD_ARCH)
   suzaku_package_deb="$suzaku_package_tmp/deb"
-  mkdir -p -- "$suzaku_package_deb/DEBIAN" "$suzaku_package_deb/usr/lib/suzaku" "$suzaku_package_deb/usr/bin" "$suzaku_package_tmp/debian"
-  cp -R -- "$suzaku_package_tree/share" "$suzaku_package_deb/usr/"
-  cp -- "$suzaku_package_tree/bin/"* "$suzaku_package_deb/usr/lib/suzaku/"
-  cp -- "$suzaku_package_tree/manifest.json" "$suzaku_package_deb/usr/share/doc/suzaku/manifest.json"
+  mkdir -p -- "$suzaku_package_deb/DEBIAN" "$suzaku_package_deb/usr/lib" "$suzaku_package_deb/usr/bin" "$suzaku_package_tmp/debian"
+  # The optional tar is complete. Reuse its staging files on the same filesystem.
+  mv -- "$suzaku_package_tree/share" "$suzaku_package_deb/usr/"
+  mv -- "$suzaku_package_tree/bin" "$suzaku_package_deb/usr/lib/suzaku"
+  mv -- "$suzaku_package_tree/manifest.json" "$suzaku_package_deb/usr/share/doc/suzaku/manifest.json"
   ln -s ../lib/suzaku/panel "$suzaku_package_deb/usr/bin/suzaku-panel"
   ln -s ../lib/suzaku/suzaku_tool "$suzaku_package_deb/usr/bin/suzaku-tool"
   printf 'Source: suzaku\nSection: utils\nPriority: optional\nMaintainer: Suzaku contributors\n\nPackage: suzaku\nArchitecture: any\nDescription: Local multilingual input method\n' > "$suzaku_package_tmp/debian/control"

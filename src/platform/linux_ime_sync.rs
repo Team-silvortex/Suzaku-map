@@ -125,6 +125,9 @@ pub fn action_command(
                 }
             )
         }
+        NativeOperation::UndoAdoption => {
+            return Err("Undo adoption requires an owned edit receipt".into());
+        }
         NativeOperation::Replace(text) => {
             if text.len() > MAX_TEXT_BYTES || text.chars().any(char::is_control) {
                 return Err("Invalid preedit".into());
@@ -396,6 +399,8 @@ mod tests {
             format!("A{} 4 D0", frame.host)
         );
         assert!(action_command(&frame, &NativeOperation::Adopt(1)).is_err());
+        assert!(action_command(&frame, &NativeOperation::UndoAdoption).is_err());
+        assert!(keyboard_target(&format!("E{} 4 U", frame.host)).is_err());
         assert!(action_command(&frame, &NativeOperation::Replace("bad\ntext".into())).is_err());
         frame.seed.clear();
         frame.candidates.clear();

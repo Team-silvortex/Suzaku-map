@@ -35,20 +35,11 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
     {
         return Err("unsupported_worker_capabilities");
     }
-    let profiles = description["profiles"]
-        .as_array()
-        .ok_or("invalid_worker_capabilities")?;
-    let mut seen = HashSet::new();
-    for profile in profiles {
-        let profile = profile.as_str().ok_or("invalid_worker_capabilities")?;
-        if profile.is_empty() || !seen.insert(profile) {
-            return Err("invalid_worker_capabilities");
-        }
-    }
-    if !seen.contains(PROFILE)
+    let profiles = unique_strings(&description["profiles"]).ok_or("invalid_worker_capabilities")?;
+    if !profiles.contains(PROFILE)
         || !description["default_profile"]
             .as_str()
-            .is_some_and(|profile| seen.contains(profile))
+            .is_some_and(|profile| profiles.contains(profile))
     {
         return Err("incompatible_worker_profile");
     }
@@ -120,6 +111,10 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
         "schema_version": 1,
         "agent_worker_version": 4,
         "profile": PROFILE,
+        "worker_features": {
+            "compile_diagnostics_v1": advertises_v1(&description["compile_diagnostics"]),
+            "execution_profile_v1": advertises_v1(&description["execution_profile"]),
+        },
         "entry": {"name": "main", "arguments": "named_strings"},
         "targets": {"local": local, "native": native, "settings": settings},
         "host_max_requests": MAX_EFFECTS,
@@ -127,6 +122,23 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
         "worker_origin_verified": false,
         "native_attached": false
     }))
+}
+
+fn unique_strings(value: &Value) -> Option<HashSet<&str>> {
+    let mut seen = HashSet::new();
+    for item in value.as_array()? {
+        let name = item.as_str()?;
+        if name.is_empty() || !seen.insert(name) {
+            return None;
+        }
+    }
+    Some(seen)
+}
+
+// These optional announcements never select a session feature. Older v4
+// workers omit both fields, and malformed metadata cannot establish support.
+fn advertises_v1(value: &Value) -> bool {
+    unique_strings(value).is_some_and(|versions| versions.contains("v1"))
 }
 
 fn minimum(value: &Value, field: &str, required: u64) -> Result<u64, &'static str> {
@@ -169,4 +181,26 @@ fn target_capacity(catalog: &Value, target: registry::Target) -> Result<Value, &
         )?;
     }
     Ok(json!({"operations": count, "worker_capacity": capacity, "remaining": capacity - count}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_v1_requires_an_exact_version_in_a_well_formed_list() {
+        assert!(advertises_v1(&json!(["v1"])));
+        assert!(advertises_v1(&json!(["v2", "v1"])));
+        for invalid in [
+            json!(null),
+            json!("v1"),
+            json!([]),
+            json!(["V1", "v1 ", "v10"]),
+            json!(["v1", null]),
+            json!(["", "v1"]),
+            json!(["v1", "v1"]),
+        ] {
+            assert!(!advertises_v1(&invalid), "{invalid}");
+        }
+    }
 }

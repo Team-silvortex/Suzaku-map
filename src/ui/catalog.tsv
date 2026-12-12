@@ -103,6 +103,15 @@ Next candidate	下一个候选	次の候補	다음 후보	Candidato siguiente	Ca
 Previous candidate	上一个候选	前の候補	이전 후보	Candidato anterior	Candidat précédent	Vorheriger Kandidat	Candidato anterior
 Select candidate	选择候选	候補を選択	후보 선택	Seleccionar candidato	Sélectionner un candidat	Kandidaten auswählen	Selecionar candidato
 Adopt candidate	采用候选并继续编辑	候補を採用して編集を続ける	후보 채택 후 편집 계속	Adoptar candidato y seguir editando	Adopter le candidat et poursuivre l’édition	Kandidaten übernehmen und weiter bearbeiten	Adotar candidato e continuar editando
+Adopt highlighted candidate	采用高亮候选继续编辑	選択中の候補を採用して編集を続ける	선택한 후보로 편집 계속	Adoptar el candidato resaltado	Adopter le candidat en surbrillance	Markierten Kandidaten übernehmen	Adotar o candidato destacado
+Highlight a candidate first	请先选择候选	先に候補を選択してください	먼저 후보를 선택하세요	Selecciona un candidato primero	Sélectionnez d’abord un candidat	Zuerst Kandidaten auswählen	Selecione um candidato primeiro
+Candidate unavailable	该候选不可用	候補がありません	해당 후보 없음	Candidato no disponible	Candidat indisponible	Kandidat nicht verfügbar	Candidato indisponível
+No active draft	当前没有草稿	入力中の下書きなし	작성 중인 초안 없음	Sin borrador activo	Aucun brouillon actif	Kein aktiver Entwurf	Sem rascunho ativo
+Undo adoption	撤回上次采纳	直前の候補採用を取り消す	마지막 후보 채택 취소	Deshacer la última selección	Annuler le dernier choix	Letzte Übernahme rückgängig machen	Desfazer a última escolha
+Delete last character	删除末尾字符	末尾の文字を削除	마지막 문자 삭제	Borrar el último carácter	Supprimer le dernier caractère	Letztes Zeichen löschen	Apagar o último caractere
+List	列出候选	候補一覧	후보 목록	Lista	Liste	Liste	Lista
+Count	候选数量	候補数	후보 수	Cantidad	Nombre	Anzahl	Quantidade
+Original input	原始输入	元の入力	원본 입력	Texto original	Texte initial	Eingabe	Texto original
 Append text	追加文本	テキストを追加	텍스트 덧붙이기	Añadir texto	Ajouter du texte	Text anhängen	Acrescentar texto
 Replace draft	替换草稿	下書きを置換	초안 바꾸기	Reemplazar borrador	Remplacer le brouillon	Entwurf ersetzen	Substituir rascunho
 Clear draft	清空草稿	下書きを消去	초안 지우기	Borrar borrador	Effacer le brouillon	Entwurf leeren	Limpar rascunho

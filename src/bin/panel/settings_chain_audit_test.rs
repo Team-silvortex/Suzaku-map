@@ -150,7 +150,7 @@ fn audit_first_status_must_preserve_a_startup_ui_edit() {
             assert_eq!(patch.temperature_tenths, Some(selected.tenths()));
             let mut acknowledged = native.clone();
             patch.apply(&mut acknowledged).unwrap();
-            app.finish_panel_ime_settings(Some(acknowledged));
+            app.finish_panel_ime_settings(Some(acknowledged), true);
             assert_eq!(app.panel.as_ref().unwrap().chrome.llm_temperature, selected);
             assert!(
                 app.ime_settings_sync

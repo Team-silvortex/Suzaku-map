@@ -1409,6 +1409,33 @@ mod platform {
         Assistant(u64, BuiltinLanguage),
     }
 
+    impl SettingsOwner {
+        fn event(
+            &self,
+            settings: Option<suzaku_map::ime::settings::ImeSettings>,
+            write_error: Option<&str>,
+        ) -> Option<PanelUserEvent> {
+            // The same snapshot can come from the write reply or a follow-up
+            // status read. Only the former acknowledges the requested change.
+            let acknowledged = write_error.is_none() && settings.is_some();
+            match *self {
+                Self::Tray => settings.map(PanelUserEvent::InputMethodSettingsChanged),
+                Self::Panel => Some(PanelUserEvent::PanelImeSettingsFinished {
+                    settings,
+                    acknowledged,
+                }),
+                Self::Assistant(sequence, language) => {
+                    Some(PanelUserEvent::AssistantLanguageApplied {
+                        sequence,
+                        language,
+                        settings,
+                        acknowledged,
+                    })
+                }
+            }
+        }
+    }
+
     fn publish_native_settings(handle: &TrayHandle, result: Result<NativeImeStatus, String>) {
         publish_settings_result(handle, result, SettingsOwner::Tray);
     }
@@ -1448,13 +1475,13 @@ mod platform {
         owner: SettingsOwner,
     ) {
         // A timed-out write may have succeeded. Reconcile before rolling the companion UI back.
-        let (confirmed, error) = match result {
+        let (observed, error) = match result {
             Ok(state) => (Some(state), None),
             Err(error) => (linux_ime_control::status().ok(), Some(error)),
         };
         let _ = handle.update(|tray| {
             tray.input_method.busy = false;
-            if let Some(state) = confirmed {
+            if let Some(state) = observed {
                 tray.input_method.observe_native(state);
             } else {
                 tray.input_method.native = None;
@@ -1465,23 +1492,8 @@ mod platform {
                 .native
                 .as_ref()
                 .map(|state| state.settings.clone());
-            match owner {
-                SettingsOwner::Tray => {
-                    if let Some(settings) = settings {
-                        tray.send(PanelUserEvent::InputMethodSettingsChanged(settings));
-                    }
-                }
-                SettingsOwner::Panel => {
-                    tray.send(PanelUserEvent::PanelImeSettingsApplied(settings))
-                }
-                SettingsOwner::Assistant(sequence, language) => {
-                    tray.send(PanelUserEvent::AssistantLanguageApplied {
-                        sequence,
-                        language,
-                        settings,
-                        acknowledged: error.is_none(),
-                    });
-                }
+            if let Some(event) = owner.event(settings, error.as_deref()) {
+                tray.send(event);
             }
             tray.input_method.operation_error = error;
             if matches!(owner, SettingsOwner::Panel)
@@ -1512,6 +1524,41 @@ mod platform {
             InputMethodMenuState, InputMethodState, TRAY_ICON_SIZES, menu_label, suzaku_icon,
         };
         use crate::input_method::SUZAKU_ENGINE;
+
+        #[test]
+        fn settings_readback_cannot_acknowledge_a_lost_write_reply() {
+            use super::{PanelUserEvent, SettingsOwner};
+            use suzaku_map::prediction::PredictionOutput;
+
+            let mut settings = preference_status().settings;
+            settings.completion_mode = PredictionOutput::SentenceContinuation;
+            for (snapshot, error, acknowledged) in [
+                (Some(settings.clone()), None, true),
+                (Some(settings.clone()), Some("timeout"), false),
+                (None, Some("unavailable"), false),
+            ] {
+                assert_eq!(
+                    SettingsOwner::Panel.event(snapshot.clone(), error),
+                    Some(PanelUserEvent::PanelImeSettingsFinished {
+                        settings: snapshot.clone(),
+                        acknowledged,
+                    })
+                );
+                assert_eq!(
+                    SettingsOwner::Assistant(7, settings.language).event(snapshot.clone(), error),
+                    Some(PanelUserEvent::AssistantLanguageApplied {
+                        sequence: 7,
+                        language: settings.language,
+                        settings: snapshot.clone(),
+                        acknowledged,
+                    })
+                );
+                assert_eq!(
+                    SettingsOwner::Tray.event(snapshot.clone(), error),
+                    snapshot.map(PanelUserEvent::InputMethodSettingsChanged)
+                );
+            }
+        }
 
         fn preference_status() -> super::NativeImeStatus {
             use super::*;

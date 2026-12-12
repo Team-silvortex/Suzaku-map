@@ -144,7 +144,10 @@ fn assert_completion_preferences(
         assert!(panel.chrome.completion_pending);
         app.user_event(
             event_loop,
-            PanelUserEvent::PanelImeSettingsApplied(succeeds.then(|| native.clone())),
+            PanelUserEvent::PanelImeSettingsFinished {
+                settings: succeeds.then(|| native.clone()),
+                acknowledged: succeeds,
+            },
         );
         for state in [app.panel.as_ref().unwrap(), app.settings.as_ref().unwrap()] {
             assert_eq!(state.chrome.completion_mode, native.completion_mode);
@@ -220,7 +223,10 @@ fn assert_shortcut_preferences(
         }
         app.user_event(
             event_loop,
-            PanelUserEvent::PanelImeSettingsApplied(Some(native.clone())),
+            PanelUserEvent::PanelImeSettingsFinished {
+                settings: Some(native.clone()),
+                acknowledged: succeeds,
+            },
         );
         for state in [app.panel.as_ref().unwrap(), app.settings.as_ref().unwrap()] {
             assert_eq!(state.chrome.shortcut_profile, native.shortcut_profile);
@@ -401,7 +407,10 @@ fn assert_custom_shortcut_controls(
         patch.apply(native).unwrap();
         app.user_event(
             event_loop,
-            PanelUserEvent::PanelImeSettingsApplied(Some(native.clone())),
+            PanelUserEvent::PanelImeSettingsFinished {
+                settings: Some(native.clone()),
+                acknowledged: true,
+            },
         );
         for state in [app.panel.as_ref().unwrap(), app.settings.as_ref().unwrap()] {
             assert_eq!(state.chrome.shortcut_bindings, native.shortcut_bindings);
@@ -585,7 +594,10 @@ impl ApplicationHandler<PanelUserEvent> for SettingsProbe {
             }
             app.user_event(
                 event_loop,
-                PanelUserEvent::PanelImeSettingsApplied(Some(native.clone())),
+                PanelUserEvent::PanelImeSettingsFinished {
+                    settings: Some(native.clone()),
+                    acknowledged: succeeds,
+                },
             );
             assert_controls(
                 &app,

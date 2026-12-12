@@ -1,44 +1,5 @@
 {
                     let header = super::theme_metrics::ToolHeaderLayout::new(chrome, panel_width, responsive_scale);
-                    let scroll_text_for_candidate = |text: &str,
-                                                    started_at: Instant,
-                                                    pixel_size: f32,
-                                                    letter_spacing: f32,
-                                                    max_width: f32| {
-                        let chars: Vec<char> = text.chars().collect();
-                        if chars.is_empty() || max_width <= 0.0 {
-                            return "…".to_string();
-                        }
-
-                        let glyph_advance = text_glyph_advance(pixel_size, letter_spacing);
-                        let width_for_char = |ch: char| {
-                            text_char_advance(ch, pixel_size, letter_spacing)
-                        };
-
-                        let doubled: Vec<char> = chars.iter().chain(chars.iter()).cloned().collect();
-                        let cycle_step = (started_at.elapsed().as_millis() as f32 / 220.0).floor() as usize;
-                        let start = cycle_step % chars.len();
-                        let viewport_capacity = ((max_width / glyph_advance).floor() as usize).max(1);
-
-                        let mut text = String::new();
-                        let mut width = 0.0_f32;
-
-                        for (offset, ch) in doubled.iter().skip(start).take(chars.len()).enumerate() {
-                            if width_for_char(*ch) + width > max_width && !text.is_empty() {
-                                break;
-                            }
-                            if text.is_empty() {
-                                text.push(*ch);
-                                width = width_for_char(*ch);
-                            } else if offset < viewport_capacity {
-                                text.push(*ch);
-                                width += width_for_char(*ch);
-                            }
-                        }
-
-                        text
-                    };
-
                     // Width controls typography; growing the drawer must not enlarge its text again.
                     let handwriting_scale = (drawer_rect[2] / (640.0 * responsive_scale)).clamp(0.9, 1.1);
                     let handwriting_title_px = (title_px * handwriting_scale).max(2.4 * responsive_scale);
@@ -327,9 +288,9 @@
                                 && scroll_index == index
                                 && layout.truncated
                             {
-                                final_text = scroll_text_for_candidate(
+                                final_text = scrolling_text(
                                     &final_text,
-                                    started_at,
+                                    started_at.elapsed(),
                                     (helper_px * 0.9).max(2.2 * responsive_scale),
                                     ui_tracking * handwriting_scale,
                                     (visual_rect[2] - 16.0 * responsive_scale * handwriting_scale)

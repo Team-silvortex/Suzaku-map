@@ -43,6 +43,8 @@ pub enum OperationId {
     CandidatesPagePrevious,
     InputLanguageSet,
     TranslationPrepare,
+    CandidatesAdoptSelected,
+    CandidatesUndoAdoption,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -473,6 +475,26 @@ pub const OPERATIONS: &[OperationSpec] = &[
         local: false,
         native: false,
     },
+    OperationSpec {
+        id: OperationId::CandidatesAdoptSelected,
+        name: "suzaku.candidates.adopt_selected",
+        parameters: &[("revision", "integer")],
+        result: "integer",
+        capability: Capability::Edit,
+        mutates: true,
+        local: true,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesUndoAdoption,
+        name: "suzaku.candidates.undo_adoption",
+        parameters: &[("revision", "integer")],
+        result: "integer",
+        capability: Capability::Edit,
+        mutates: true,
+        local: true,
+        native: true,
+    },
 ];
 
 pub fn find(name: &str) -> Option<&'static OperationSpec> {
@@ -588,7 +610,7 @@ mod tests {
             let operations = catalog["operations"].as_array().unwrap();
             assert_eq!(
                 operations.len(),
-                if target == Target::Native { 27 } else { 25 }
+                if target == Target::Native { 29 } else { 27 }
             );
             assert_eq!(&operations[18..21], expected.as_array().unwrap());
             for name in [
@@ -642,7 +664,7 @@ mod tests {
             let operations = catalog["operations"].as_array().unwrap();
             assert_eq!(
                 operations.len(),
-                if target == Target::Native { 27 } else { 25 }
+                if target == Target::Native { 29 } else { 27 }
             );
             assert_eq!(&operations[21..25], expected.as_array().unwrap());
             for declaration in expected.as_array().unwrap() {
@@ -673,7 +695,7 @@ mod tests {
 
     #[test]
     fn registry_is_unique_bounded_and_mutations_are_revision_fenced() {
-        assert_eq!(OPERATIONS.len(), 35);
+        assert_eq!(OPERATIONS.len(), 37);
         let mut names = HashSet::new();
         let mut ids = HashSet::new();
         let scalar_types = [
@@ -726,8 +748,8 @@ mod tests {
     #[test]
     fn target_catalogs_are_exact_and_never_advertise_unsupported_handlers() {
         for (target, count) in [
-            (Target::Local, 25),
-            (Target::Native, 27),
+            (Target::Local, 27),
+            (Target::Native, 29),
             (Target::Settings, 5),
         ] {
             let catalog = catalog_for(target);
@@ -776,8 +798,8 @@ mod tests {
     fn coverage_is_separate_and_derived_from_the_same_specs() {
         let description = coverage();
         assert_eq!(description["kind"], "suzaku_leselang_coverage");
-        assert_eq!(description["targets"]["local"]["operation_count"], 25);
-        assert_eq!(description["targets"]["native"]["operation_count"], 27);
+        assert_eq!(description["targets"]["local"]["operation_count"], 27);
+        assert_eq!(description["targets"]["native"]["operation_count"], 29);
         assert_eq!(description["targets"]["settings"]["operation_count"], 5);
         let operations = description["operations"].as_array().unwrap();
         assert_eq!(operations.len(), OPERATIONS.len());

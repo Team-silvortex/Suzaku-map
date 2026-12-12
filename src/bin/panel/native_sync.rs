@@ -1125,9 +1125,9 @@ impl PanelState {
         }
         if matches!(
             operation,
-            NativeOperation::Backspace | NativeOperation::Continue
+            NativeOperation::Backspace | NativeOperation::Continue | NativeOperation::UndoAdoption
         ) {
-            return false; // Semantic keys require their authoritative-frame reply.
+            return false; // Semantic keys and undo require an authoritative-frame reply.
         }
         #[cfg(target_os = "linux")]
         if !self.is_focused
@@ -1163,7 +1163,9 @@ impl PanelState {
                         NativeOperation::Commit(_) | NativeOperation::Clear => String::new(),
                         // Selection changes the highlighted candidate, not the seed.
                         NativeOperation::Select(_) => frame.seed.clone(),
-                        NativeOperation::Backspace | NativeOperation::Continue => unreachable!(),
+                        NativeOperation::Backspace
+                        | NativeOperation::Continue
+                        | NativeOperation::UndoAdoption => unreachable!(),
                     };
                     if let NativeOperation::Select(selected) = &operation {
                         typing.sent_selection(frame.revision, *selected);

@@ -5,6 +5,20 @@ suzaku_package_test_output=$(realpath -- "${1:?Usage: test-linux-package.sh OUTP
 suzaku_package_test_tmp=$(mktemp -d /tmp/suzaku-package-test.XXXXXX)
 trap 'rm -r -- "$suzaku_package_test_tmp"' EXIT
 shopt -s nullglob
+check_distribution_binaries() {
+  local directory=$1 binary
+  for binary in panel linux_ime_host linux_ime_probe suzaku_tool; do
+    if [[ ! -f "$directory/$binary" || -L "$directory/$binary" || ! -x "$directory/$binary" ]]; then
+      printf 'Expected an executable regular file: %s/%s\n' "$directory" "$binary" >&2
+      return 1
+    fi
+    readelf -h "$directory/$binary" >/dev/null
+    readelf -SW "$directory/$binary" | awk '/[[:space:]]\.symtab[[:space:]]/ {found=1} END {exit found}' || {
+      printf 'Cannot verify stripped executable: %s/%s\n' "$directory" "$binary" >&2
+      return 1
+    }
+  done
+}
 suzaku_package_test_pack_names=(
   en-outdoors zh-Hans-outdoors ja-rail en-study zh-Hans-study en-cooking zh-Hans-cooking
   en-travel zh-Hans-travel en-work zh-Hans-work
@@ -49,10 +63,7 @@ for suzaku_package_test_tar in "$suzaku_package_test_output/"*.tar.gz; do
   suzaku_package_test_winit=$(jq -r '.[] | select(.name == "winit") | .version' "$suzaku_package_test_tree/share/doc/suzaku/dependencies.json")
   test -s "$suzaku_package_test_tree/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/LICENSE"
   test -s "$suzaku_package_test_tree/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/NOTICE-SUZAKU.md"
-  for suzaku_package_test_bin in panel linux_ime_host linux_ime_probe suzaku_tool; do
-    test -x "$suzaku_package_test_tree/bin/$suzaku_package_test_bin"
-    readelf -h "$suzaku_package_test_tree/bin/$suzaku_package_test_bin" >/dev/null
-  done
+  check_distribution_binaries "$suzaku_package_test_tree/bin"
   "$suzaku_package_test_tree/bin/suzaku_tool" --version
   test -s "$suzaku_package_test_tree/share/doc/suzaku/model-providers.md"
   test -s "$suzaku_package_test_tree/model-providers.md"
@@ -94,6 +105,7 @@ for suzaku_package_test_deb in "$suzaku_package_test_output/"*.deb; do
   dpkg-deb --info "$suzaku_package_test_deb"
   suzaku_package_test_extract=$(mktemp -d "$suzaku_package_test_tmp/deb.XXXXXX")
   dpkg-deb --extract "$suzaku_package_test_deb" "$suzaku_package_test_extract/root"
+  check_distribution_binaries "$suzaku_package_test_extract/root/usr/lib/suzaku"
   dpkg-deb --control "$suzaku_package_test_deb" "$suzaku_package_test_extract/control"
   PYTHONDONTWRITEBYTECODE=1 python3 "$suzaku_package_test_scripts/package-docs.py" check \
     --repo "$suzaku_package_test_scripts/.." --tree "$suzaku_package_test_extract/root/usr" --layout deb

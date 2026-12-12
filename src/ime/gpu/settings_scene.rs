@@ -823,43 +823,6 @@ impl WgpuCandidateRenderer {
         let notice_height =
             |text: &str| (notice_block(text).layout().bounds[3] + 6.0 * ui_scale).max(row_height);
 
-        let scroll_text_for_option = |text: &str,
-                                      started_at: Instant,
-                                      pixel_size: f32,
-                                      letter_spacing: f32,
-                                      max_width: f32| {
-            let chars: Vec<char> = text.chars().collect();
-            if chars.is_empty() || max_width <= 0.0 {
-                return "…".to_string();
-            }
-
-            let glyph_advance = text_glyph_advance(pixel_size, letter_spacing);
-            let width_for_char = |ch: char| text_char_advance(ch, pixel_size, letter_spacing);
-
-            let doubled: Vec<char> = chars.iter().chain(chars.iter()).cloned().collect();
-            let cycle_step = (started_at.elapsed().as_millis() as f32 / 220.0).floor() as usize;
-            let start = cycle_step % chars.len();
-            let viewport_capacity = ((max_width / glyph_advance).floor() as usize).max(1);
-
-            let mut text = String::new();
-            let mut width = 0.0_f32;
-
-            for (offset, ch) in doubled.iter().skip(start).take(chars.len()).enumerate() {
-                if width_for_char(*ch) + width > max_width && !text.is_empty() {
-                    break;
-                }
-                if text.is_empty() {
-                    text.push(*ch);
-                    width = width_for_char(*ch);
-                } else if offset < viewport_capacity {
-                    text.push(*ch);
-                    width += width_for_char(*ch);
-                }
-            }
-
-            text
-        };
-
         // Labels share the first option row; estimation and drawing must use the same flow.
         let section_height_for = |options: &[(InteractionKind, &str, bool)], collapsed: bool| {
             if !collapsed
@@ -1709,9 +1672,9 @@ impl WgpuCandidateRenderer {
                             && *scroll_kind == *kind
                             && base_layout.truncated
                         {
-                            option_text = scroll_text_for_option(
+                            option_text = scrolling_text(
                                 &option_text,
-                                *started_at,
+                                started_at.elapsed(),
                                 chip_px,
                                 ui_tracking,
                                 (visual_rect[2] - 20.0 * ui_scale).max(14.0),

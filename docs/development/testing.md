@@ -39,6 +39,12 @@ needed executables, then rebuild. It is not version-aware release retirement.
 Do not clear third-party caches, release backups, failure logs or personal data
 to make a development build smaller.
 
+For a quick disk inventory, run `du -sh .git target/debug target/release` and
+`git count-objects -vH`. Cargo links each top-level integration target separately.
+Keep ordinary daily vocabulary fixtures in the [four shared suites](lexicons.md#run-vocabulary-regressions).
+When switching from the previous layout, a package-scoped cleanup before switching
+can find old targets by name. Recheck disk use after rebuilding the profiles you use.
+
 ## Run the Rust gates
 
 ```sh

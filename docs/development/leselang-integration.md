@@ -4,15 +4,15 @@ English source · [简体中文参考](../zh-CN/development/leselang-integration
 
 `suzaku_tool leselang` runs bounded scripts on Linux through LeseLang's official `lese.operations` protocol. Each run owns either a temporary draft or a fresh settings preview. CLI scripts have no access to your everyday IBus session, panel, model services, cloud accounts or personal configuration through Suzaku.
 
-The typed registry defines **35 distinct operations**. The two draft targets share 22. The local draft adds three, the native bridge adds five, and the settings target has five separate operations.
+The typed registry defines **37 distinct operations**. The two draft targets share 24. The local draft adds three, the native bridge adds five, and the settings target has five separate operations.
 
 | Target | Operations | CLI execution | Panel use |
 | --- | ---: | --- | --- |
-| `local` | 25 | Default. Isolated English, Chinese or Japanese draft | None |
-| `native` | 27 | Discovery only | One authorized operation on a focused public input field |
+| `local` | 27 | Default. Isolated English, Chinese or Japanese draft | None |
+| `native` | 29 | Discovery only | One authorized operation on a focused public input field |
 | `settings` | 5 | Isolated preview starting in standard mode | Review completion, input language or translation target in Assistant |
 
-The assistant can prepare **31** of these operations, comprising all 27 native operations and four settings operations. The settings revision belongs to the owner. It is available to settings scripts in their own preview and excluded from model proposals.
+The assistant can prepare **33** of these operations, comprising all 29 native operations and four settings operations. The settings revision belongs to the owner. It is available to settings scripts in their own preview and excluded from model proposals.
 
 `leselang coverage` lists the proposal names in `assistant_proposals.operations`.
 The `assistant_ui` flag requires the GPU
@@ -35,14 +35,19 @@ target/debug/suzaku_tool leselang describe --target native
 target/debug/suzaku_tool leselang describe --target settings
 ```
 
-The current tested source is upstream commit [`a7be15b66108fbfe9a6a914cec03f6fb213ae173`](https://github.com/Team-silvortex/leselang/tree/a7be15b66108fbfe9a6a914cec03f6fb213ae173). Its commit title is `0.3.1`, but the registered project baseline and worker package still identify themselves as **0.3.0**. The full source SHA, not that title or `--version` alone, identifies this integration trial. Suzaku does not bundle or automatically download the worker. Verify that exact clean commit in a separate LeseLang checkout, then follow its toolchain instructions to build it:
+Suzaku targets the official [LeseLang 0.3.7 registration](https://github.com/Team-silvortex/leselang/blob/44935320c39014c1539dbe724053b4e7dcb72a0d/project/version.json).
+Build the worker from its designated source commit
+[`14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d`](https://github.com/Team-silvortex/leselang/tree/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d).
+The registration lives in a later commit. Verify the source revision and a clean
+working tree in a separate LeseLang checkout. Suzaku leaves worker installation
+and selection to the caller.
 
 ```sh
 git rev-parse HEAD
-cargo build --locked --manifest-path hosts/registered/Cargo.toml --profile lean --bin leselang-agent-worker
+cargo +1.98.0 build --locked --manifest-path hosts/registered/Cargo.toml --profile lean --bin leselang-agent-worker
 ```
 
-The upstream workspace pins Rust 1.98.0 and declares no MSRV at this commit. A local check also built this standalone worker with 1.95.0; that result does not change upstream toolchain policy. Replace the example worker path with the absolute path of your build:
+Supply the absolute path of the worker you built with the pinned Rust 1.98.0 toolchain.
 
 ```sh
 target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
@@ -56,6 +61,10 @@ target/debug/suzaku_tool leselang run examples/leselang/compose.lese \
 target/debug/suzaku_tool leselang run examples/leselang/controls.lese \
   --worker /absolute/path/to/leselang-agent-worker \
   --allow suzaku.read --allow suzaku.edit
+
+target/debug/suzaku_tool leselang run examples/leselang/adopt-selected.lese \
+  --worker /absolute/path/to/leselang-agent-worker \
+  --text hel --allow suzaku.read --allow suzaku.edit
 ```
 
 The first example returns local candidates. The second switches to Simplified Chinese, enters `nihao`, selects index 0, and reads the draft. A successful report includes the evaluator's return value and Suzaku's observed `seed`, `draft`, `language`, `revision`, candidate text, and operation count. Selection changes only this run's draft. The third example demonstrates replacement, append, Unicode scalar deletion, and candidate navigation, ending with the raw seed `hell`.
@@ -102,7 +111,10 @@ registered-object catalog returned by `--describe`. It validates discovery
 schema 1, worker v4, the `lese.operations` profile, `main` with named string
 inputs, scalar encodings, execution defaults, and sufficient limits for both
 draft catalogs. The pinned worker has a capacity of 32 per target, leaving
-seven local slots, five native slots and 27 settings slots.
+five local slots, three native slots and 27 settings slots.
+`worker_features.compile_diagnostics_v1` and `worker_features.execution_profile_v1`
+report optional upstream support. A missing or malformed version list yields
+`false` for that feature. Both features stay disabled during normal runs.
 If a worker requires a larger minimum catalog, discovery can report
 `targets.settings.supported=false` while both draft targets remain compatible.
 Larger advertised capacities do not
@@ -173,7 +185,7 @@ inputs and selectable entries available through LeseLang's embedding API.
 
 ## Operation catalog and targets
 
-The [shared registry](../../src/leselang/registry.rs) defines parameters, results, capabilities, mutation status, and target availability for discovery and dispatch. Declarations sent to the official worker contain exactly the protocol's four allowed fields. `coverage` reports target support, `mutates` and `requires_revision` separately. Candidate metadata appended three declarations after each draft target's original eighteen. Four revision-fenced reads followed. The first 25 names, signatures and positions are preserved on both draft targets. The native catalog appends two page operations.
+The [shared registry](../../src/leselang/registry.rs) defines parameters, results, capabilities, mutation status, and target availability for discovery and dispatch. Declarations sent to the official worker contain exactly the protocol's four allowed fields. `coverage` reports target support, `mutates` and `requires_revision` separately. Candidate metadata appended three declarations after each draft target's original eighteen. Four revision-fenced reads followed. Highlight adoption and one-step undo follow all 25 earlier local declarations and all 27 earlier native declarations, including native page navigation. Their names, signatures and order are unchanged.
 
 The private [authority module](../../src/leselang/authority.rs) applies the same
 grant, target, argument and revision admission rules to all three targets. It does not
@@ -181,7 +193,7 @@ execute operations. Native frame/pending checks, mutations and authoritative
 receipts remain with their existing owners; see the
 [architecture boundary](architecture.md#lese-operation-admission-and-execution).
 
-These 22 operations work with both isolated drafts and the native bridge:
+Isolated drafts and the native bridge share 24 operations.
 
 | Operation | Result | Required capability |
 | --- | --- | --- |
@@ -207,6 +219,20 @@ These 22 operations work with both isolated drafts and the native bridge:
 | `suzaku.candidates.select(index, revision)` | Revision after selection, integer | `suzaku.edit` |
 | `suzaku.candidates.next(revision)` | Revision after selecting the next candidate, integer | `suzaku.edit` |
 | `suzaku.candidates.previous(revision)` | Revision after selecting the previous candidate, integer | `suzaku.edit` |
+| `suzaku.candidates.adopt_selected(revision)` | Revision after making the highlighted candidate the editable seed, integer | `suzaku.edit` |
+| `suzaku.candidates.undo_adoption(revision)` | Revision after restoring the spelling replaced by the last adoption, integer | `suzaku.edit` |
+
+The [highlight example](../../examples/leselang/adopt-selected.lese) moves one
+row, adopts the full replacement and appends `!`. Each edit uses the revision
+returned by the previous operation. An empty list or stale revision stops the
+script before adoption. Nothing is committed to an application.
+
+The [undo example](../../examples/leselang/undo-adoption.lese) uses the
+same first two edits and then restores the spelling. Run it with `--text hel`
+and grants for `suzaku.read` and `suzaku.edit`. The isolated draft keeps one
+previous spelling in memory for the current run. Reads, failed operations and
+adopting identical text preserve it. Any other successful mutation consumes
+or replaces it. An unavailable undo returns `no_adoption` with no deletion.
 
 These three operations are available only for isolated drafts:
 
@@ -306,7 +332,16 @@ A fixed 350 ms absolute deadline covers preparation, queueing, connection, writi
 
 The owner must call `observe_frame` for every subscription, focus, privacy, and context update, and `cancel` on disconnect. Preparation and background execution share a revocable lease. Revocation, cancellation, rebinding, and destruction invalidate old jobs. A session cannot rebind while a task remains in flight: even after cancellation, drain its completion, resolve possible effects, and recover explicitly. Dropping the session cancels work, closes the queue, and joins its sole thread.
 
-The [`J` edit transport](../../src/platform/linux_ime_sync/owned_edit.rs) accepts typed non-Commit operations bound to host, context, and revision. The C host rechecks them in the IBus main context, applies existing semantics, and immediately freezes `1 + one JSON frame + newline` for the existing nonblocking IPC writer. The client requires EOF on the same connection, an advanced revision, the same public context, and no duplicate JSON fields. Subscription frames cannot fill in missing success bytes. An older host that does not recognize `J` fails; there is no fallback to `A`, `E`, or system text commits. Existing panel `A`/`E` behavior is unchanged.
+The [`J` edit transport](../../src/platform/linux_ime_sync/owned_edit.rs) accepts typed non-Commit operations bound to host, context, and revision. The C host rechecks them in the IBus main context, applies existing semantics, and immediately freezes `1 + one JSON frame + newline` for the existing nonblocking IPC writer. The client requires EOF on the same connection, an advanced revision, the same public context, and no duplicate JSON fields. Subscription frames cannot fill in missing success bytes. An unsupported edit fails without switching protocols.
+
+The `U` action inside `J` requests one undo from the focused engine. It carries
+no replacement text. Only the host can see the saved spelling. A missing record,
+an unfinished Compose sequence or an out-of-budget spelling blocks restoration.
+The client requires a changed, nonempty seed in the matching receipt. Older
+hosts cannot perform this action. There is no fallback to Backspace, `A` or
+`E`. The engine also checks the hidden spelling before honoring an adoption
+undo via `J` Backspace. Choosing the same literal again by number or through
+the panel preserves an existing undo.
 
 `J` rejects continuation during an unfinished Compose sequence without cancelling Compose. This prevents hidden state from producing multiple scalars and bypassing the budget. The bridge also rejects over-budget Continue receipts. Cancellation, timeout, and lost receipts mean execution was unconfirmed, not that no edit happened. Late success is not adopted automatically; there is no retry or rollback.
 
@@ -340,13 +375,23 @@ A read or a request for the current mode displays the confirmed mode without wri
 | `/kind N`, `/source N`, `/weight N` | Read one candidate's metadata; the canonical one-based UI index `N` (1–32) is translated to wire index `N - 1` |
 | `/next`, `/previous`, `/select N` | Navigate or select candidates; `N` is a canonical decimal UI index from 1 to 32 and must identify an available candidate |
 | `/page next`, `/page previous` | Select the first row of the adjacent candidate page. `/select N` still counts from the start of the list |
-| `/adopt N` | Adopt a candidate as an editable draft without committing to the application |
+| `/adopt` | Continue from the highlighted candidate, including after changing pages |
+| `/adopt N` | Continue from candidate N, counting from 1 across the full list |
+| `/undo` | Restore the spelling replaced by the last adoption if still available |
 | `/append TEXT`, `/replace TEXT` | Append or replace with literal text |
 | `/clear`, `/backspace`, `/continue` | Clear, invoke host backspace, or continue input |
 
-Commands do not trim text implicitly, chain execution, or parse shell, JSON, or Lese. `TEXT` preserves all whitespace after the first separating space and is limited to 1024 UTF-8 bytes and 256 Unicode scalars, with no control characters. The input field currently supports typing and backspace at the end. IME preedit is a preview; Enter that confirms preedit does not prepare an operation.
+Commands do not trim text implicitly, chain execution, or parse shell, JSON, or Lese. `TEXT` preserves all whitespace after the first separating space and is limited to 1024 UTF-8 bytes and 256 Unicode scalars, with no control characters. See [editing a message](../assistant.md#while-composing) for caret movement and deletion. Enter confirms an active IME preview without preparing a proposal.
 
-All reads still require a presented one-time `suzaku.read` grant. `/selected` reports a zero-based index: a result of `0` is the candidate addressed by `/kind 1` or `/select 1`. Metadata proposals carry no revision argument; the grant remains bound to the observed revision like other reads. The six quick-action buttons are unchanged; the extra commands are typed into the assistant.
+All reads still require a presented one-time `suzaku.read` grant. `/selected` reports a zero-based index: a result of `0` is the candidate addressed by `/kind 1` or `/select 1`. Metadata proposals carry no revision argument; the grant remains bound to the observed revision like other reads. In **Candidates**, choose **Original input** to review the seed or **Adopt** to prepare `/adopt`. Adoption needs a separate edit grant against the current highlight. Both forms keep the draft editable.
+
+The displayed candidate list and the authorization strip use one-based
+positions. An unavailable candidate keeps its proposal pending and disables
+approval. A local read can display the full 4096-byte list plus numbering,
+across multiple pages. The assistant model receives none of this output.
+Use **Edit → Undo choice** for a one-step undo. A native frame does not tell
+the panel whether a spelling is still available. If the action is unconfirmed,
+check the draft before doing anything else.
 
 Entering any application editing window, privacy changes, focus loss, disconnects, draft updates, scaling, or closing the window invalidates old targets or gestures. Disconnect boundaries survive mailbox coalescing. The assistant's known input contexts cannot become native targets. Native session sends and the old panel `A`/`E` path are mutually exclusive; assistant actions do not clear existing typing queues. The 350 ms confirmation deadline continues while the main panel is hidden. Cancellation and timeout establish only missing confirmation.
 
@@ -405,7 +450,10 @@ cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 
 CI also runs strict Clippy, library and tool regressions, and the tool build with `--no-default-features`, retaining the existing full-feature gates. Shared theme, font, and speech state need no GPU; existing GPU type paths remain compatible.
 
-Real evaluator interoperability requires two explicitly supplied built programs. Missing dependencies cause failure rather than a skip or download:
+The [0.3.7 interoperability trial](../history/2026-12/leselang-037-highlighted-candidate.md)
+checks the worker's reported version and requires both built executables. This
+test pin leaves normal `run` and `worker-check` compatible with other workers
+that meet their respective contracts.
 
 ```sh
 python3 -B scripts/test-leselang-integration.py \
@@ -448,6 +496,6 @@ The [December follow-up feedback](../history/2026-12/leselang-consumer-feedback-
 separates resolved upstream requests from new conformance, discovery-policy,
 upgrade-receipt and diagnostics proposals, with native-assistant limits explicit.
 
-Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/a7be15b66108fbfe9a6a914cec03f6fb213ae173/docs/operations-host-protocol.md), [upstream version policy](https://github.com/Team-silvortex/leselang/blob/a7be15b66108fbfe9a6a914cec03f6fb213ae173/docs/versioning.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
+Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d/docs/operations-host-protocol.md), [upstream version policy](https://github.com/Team-silvortex/leselang/blob/44935320c39014c1539dbe724053b4e7dcb72a0d/docs/versioning.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
 
 Direct Rust embedding is currently blocked by incompatible Serde requirements: Suzaku uses `^1.0.229`; this LeseLang commit pins `=1.0.228`. Each project retains its own dependencies and lockfile, communicating through the official process protocol without copying or modifying the language runtime. The separate assistant model adapter proposes typed operations rather than executing Lese scripts; CLI isolation and native script restrictions remain intact.

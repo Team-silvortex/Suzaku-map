@@ -1,8 +1,7 @@
-"""Exact source-only projection of the additive owned J edit protocol.
+"""Exact source-only projection of owned J edits and literal re-adoption.
 
-The real J entry and helper must both be present, unchanged and in place. Only
-their fixed added bytes may be removed before checking legacy physical-input
-sources. This does not run C, open IBus or establish native/UI acceptance.
+Verify the exact J entry, helper and two bounded undo changes before checking
+both pre-J source hashes. This does not run C or open IBus.
 """
 import hashlib
 from pathlib import Path
@@ -65,6 +64,26 @@ static gboolean suzaku_companion_owned_host(const gchar *host) {
     return TRUE;
 }
 
+static gboolean suzaku_companion_owned_text(const gchar *text) {
+    if (strlen(text) > SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES ||
+        !g_utf8_validate(text, -1, NULL) ||
+        g_utf8_strlen(text, -1) > SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS) { return FALSE; }
+    for (const gchar *p = text; *p != '\0'; p = g_utf8_next_char(p)) {
+        if (g_unichar_iscntrl(g_utf8_get_char(p))) { return FALSE; }
+    }
+    return TRUE;
+}
+
+/* The previous seed belongs to the focused engine and can be longer than
+ * an owned edit permits. Never expose it or consume it on rejection. */
+static gboolean suzaku_companion_can_undo_adoption(SuzakuIBusEngine *engine) {
+    return engine->input->len > 0 &&
+        !suzaku_ibus_engine_is_composing(engine) &&
+        engine->completion_undo != NULL && engine->completion_undo[0] != '\0' &&
+        strcmp(engine->completion_undo, engine->input->str) != 0 &&
+        suzaku_companion_owned_text(engine->completion_undo);
+}
+
 /* Called only from the same main-context IPC dispatch as physical input.
  * Validation happens before selection/Compose/adoption state can be touched.
  * Reuse owning-engine semantics; do not synthesize keys or output a commit. */
@@ -87,20 +106,21 @@ static gboolean suzaku_companion_owned_action(const char *request) {
     if (valid) {
         const gchar *action = parts[3];
         guint64 index = 0;
-        gboolean keyboard = strcmp(action, "B") == 0 || strcmp(action, "S") == 0;
+        gboolean undo = strcmp(action, "U") == 0;
+        gboolean backspace = strcmp(action, "B") == 0;
+        gboolean keyboard = backspace || strcmp(action, "S") == 0;
         gboolean allowed = keyboard || strcmp(action, "X") == 0;
         if (action[0] == 'N' || action[0] == 'D') {
             allowed = engine->input->len > 0 &&
                 suzaku_companion_owned_u64(action + 1, &index) &&
                 index < suzaku_host_ime_candidate_count();
         } else if (action[0] == 'T') {
-            const gchar *text = action + 1;
-            allowed = strlen(text) <= SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES &&
-                g_utf8_validate(text, -1, NULL) &&
-                g_utf8_strlen(text, -1) <= SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS;
-            for (const gchar *p = text; allowed && *p != '\0'; p = g_utf8_next_char(p)) {
-                if (g_unichar_iscntrl(g_utf8_get_char(p))) { allowed = FALSE; }
-            }
+            allowed = suzaku_companion_owned_text(action + 1);
+        } else if (undo || (backspace && engine->completion_undo != NULL &&
+                            !suzaku_ibus_engine_is_composing(engine))) {
+            /* B cancels Compose before considering undo. U must do neither
+             * that nor ordinary character deletion when undo is unavailable. */
+            allowed = suzaku_companion_can_undo_adoption(engine);
         }
         if (allowed && strcmp(action, "S") == 0) {
             /* A pending Compose sequence can emit several scalars on Space,
@@ -117,10 +137,16 @@ static gboolean suzaku_companion_owned_action(const char *request) {
             }
         }
         if (allowed) {
-            gchar *legacy = g_strdup_printf("%s %s %s", parts[0], parts[2], action);
-            applied = keyboard ? suzaku_companion_keyboard_action(legacy) :
-                suzaku_companion_action(legacy);
-            g_free(legacy);
+            if (undo) {
+                g_string_assign(engine->input, engine->completion_undo);
+                suzaku_ibus_engine_sync_input(engine);
+                applied = TRUE;
+            } else {
+                gchar *legacy = g_strdup_printf("%s %s %s", parts[0], parts[2], action);
+                applied = keyboard ? suzaku_companion_keyboard_action(legacy) :
+                    suzaku_companion_action(legacy);
+                g_free(legacy);
+            }
             /* Do not claim a receipt if the target retired while executing.
              * Failure is uncertain, not a promise that no edit occurred. */
             GObject *current = g_weak_ref_get(&suzaku_last_focused_engine);
@@ -161,7 +187,18 @@ def project_reviewed_language(source):
 
 
 def project_bridge(source):
-    """Remove K and the sole exact J branch between its unchanged V/E neighbours."""
+    """Restore literal-number handling and remove the verified K/J additions."""
+    number = """                /* complete() replaces the undo only when the spelling changes.
+                 * A second choice of the literal row must preserve it. */
+                suzaku_host_ime_select_candidate(index);
+                return suzaku_ibus_engine_complete(self, FALSE);
+"""
+    if source.count(number) != 1:
+        raise AssertionError("Expected the exact literal number adoption path")
+    source = source.replace(number, """                g_clear_pointer(&self->completion_undo, g_free);
+                suzaku_host_ime_select_candidate(index);
+                return suzaku_ibus_engine_complete(self, FALSE);
+""", 1)
     source = project_reviewed_language(source)
     framed = BRIDGE_ANCHOR + OWNED_DISPATCH + BRIDGE_SUCCESSOR
     if source.count(OWNED_DISPATCH) != 1 or source.count(framed) != 1:
@@ -170,10 +207,20 @@ def project_bridge(source):
 
 
 def project_companion(source):
-    """Remove only the exact appended validators/action, including its bounds."""
+    """Verify the entire J helper and the exact preservation of undo on D."""
     if source.count(COMPANION_ADDITION) != 1 or not source.endswith(COMPANION_ADDITION):
         raise AssertionError("Owned edit projection requires the exact appended J helper")
-    return source[:-len(COMPANION_ADDITION)]
+    source = source[:-len(COMPANION_ADDITION)]
+    adoption = """            /* A literal D re-adoption can leave the seed unchanged. Only a
+             * replacement in complete() should supersede the previous undo. */
+            if (action[0] != 'D') { g_clear_pointer(&engine->completion_undo, g_free); }
+            suzaku_ibus_engine_reset_compose(engine);
+"""
+    if source.count(adoption) != 1:
+        raise AssertionError("Expected the exact literal companion adoption path")
+    return source.replace(adoption, """            g_clear_pointer(&engine->completion_undo, g_free);
+            suzaku_ibus_engine_reset_compose(engine);
+""", 1)
 
 
 def checked_projection(bridge, companion):

@@ -1052,6 +1052,7 @@ impl PanelState {
         }
         if let Some(view) = self.assistant_view.as_mut() {
             view.presented();
+            self.sync_text_input_permission();
         }
         self.assistant_strip_presented();
         self.note_native_frame_presented();

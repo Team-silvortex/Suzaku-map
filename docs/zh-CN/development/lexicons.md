@@ -106,12 +106,18 @@
 
 ```sh
 cargo test --locked --all-features --test lexicon_resources -- --test-threads=1
+cargo test --locked --all-features --test daily_english --test daily_chinese --test daily_japanese --test daily_compatibility -- --test-threads=1
 cargo test --locked --all-features --test english_completion_quality --test chinese_completion_quality --test offline_vocabulary_quality -- --test-threads=1
 cargo test --locked --all-features --test fallback_vocabulary --test long_draft_completion -- --test-threads=1
 cargo test --locked --all-features --test offline_packs --test offline_pack_quality -- --test-threads=1
 cargo test --locked --all-features --test work_clarification_dialogue --test day_coordination_followup -- --test-threads=1
 python3 -B scripts/test-offline-pack-shipping.py
 ```
+
+日用词库按英、中、日和兼容性分为四个测试程序。用原文件名筛选一组用例，例如
+`cargo test --test daily_english daily_care_english::`。精确筛选时保留模块前缀。
+新增用例文件需在对应的 `main.rs` 和[功能张量](../../functional-tensor.json)中登记。
+需要重新启动自身或改变进程级词包设置的测试继续使用独立程序。
 
 这些是常用入口，不是所有场景的测试清单。补充哪一批内容，就运行对应 integration suite，
 并保留原有冻结基线；准备版本时用 [完整测试流程](testing.md)覆盖全部回归。

@@ -419,9 +419,7 @@ fn fenced_candidate_session_owner_updates_and_cancellation_never_connect() {
     endpoint.assert_no_connection();
 }
 
-#[test]
-fn native_pages_send_one_absolute_select_and_preserve_the_uncommitted_seed() {
-    let endpoint = Endpoint::new();
+fn paged_frame(selected: usize) -> NativeComposition {
     let mut current = frame();
     current.candidates = (0..13)
         .map(|index| NativeCandidate {
@@ -430,7 +428,14 @@ fn native_pages_send_one_absolute_select_and_preserve_the_uncommitted_seed() {
             ..Default::default()
         })
         .collect();
-    current.selected = 5;
+    current.selected = selected;
+    current
+}
+
+#[test]
+fn native_pages_send_one_absolute_select_and_preserve_the_uncommitted_seed() {
+    let endpoint = Endpoint::new();
+    let mut current = paged_frame(5);
     let mut session = NativeSession::new_at(&endpoint.path, &current, &grants()).unwrap();
     for (operation, index) in [
         ("suzaku.candidates.page_next", 6),
@@ -472,6 +477,93 @@ fn native_pages_send_one_absolute_select_and_preserve_the_uncommitted_seed() {
         "selection_boundary"
     );
     endpoint.assert_no_connection();
+}
+
+#[test]
+fn native_adopt_selected_sends_one_absolute_edit_after_the_highlight_changes() {
+    let endpoint = Endpoint::new();
+    let mut current = paged_frame(5);
+    let mut session =
+        NativeSession::new_at(&endpoint.path, &current, &["suzaku.edit".into()]).unwrap();
+    let name = "suzaku.candidates.adopt_selected";
+    current.selected = 6;
+    current.revision += 1;
+    assert_eq!(
+        error(session.dispatch(name, &json!({"revision":"41"}), &current)),
+        "stale_revision"
+    );
+    assert!(!session.is_pending());
+    endpoint.assert_no_connection();
+
+    assert!(matches!(
+        session
+            .dispatch(name, &json!({"revision":"42"}), &current)
+            .unwrap(),
+        NativeDispatch::Queued
+    ));
+    let mut peer = endpoint.accept();
+    let mut command = String::new();
+    peer.read_to_string(&mut command).unwrap();
+    assert_eq!(command, format!("J{} 12 42 D6", current.host));
+    current.revision += 1;
+    current.seed = "word6".into();
+    current.selected = 0;
+    current.candidates.clear();
+    writeln!(peer, "1{}", current.to_json()).unwrap();
+    drop(peer);
+    let receipt = finish(&mut session).unwrap();
+    assert_eq!(receipt.frame, current);
+    assert_eq!(receipt.result, "43");
+    endpoint.assert_no_connection();
+}
+
+#[test]
+fn undo_adoption_requires_a_changed_owned_receipt_and_never_retries_as_backspace() {
+    let name = "suzaku.candidates.undo_adoption";
+    let initial = NativeComposition {
+        seed: "hello".into(),
+        ..frame()
+    };
+    let restored = NativeComposition {
+        revision: initial.revision + 1,
+        seed: "hel".into(),
+        ..initial.clone()
+    };
+    let unchanged = NativeComposition {
+        revision: restored.revision,
+        ..initial.clone()
+    };
+    for (reply, accepted) in [
+        (format!("1{}\n", restored.to_json()), true),
+        (format!("1{}\n", unchanged.to_json()), false),
+        ("1".into(), false),
+        ("0".into(), false),
+    ] {
+        let endpoint = Endpoint::new();
+        let mut session =
+            NativeSession::new_at(&endpoint.path, &initial, &["suzaku.edit".into()]).unwrap();
+        assert!(matches!(
+            session
+                .dispatch(name, &json!({"revision":"41"}), &initial)
+                .unwrap(),
+            NativeDispatch::Queued
+        ));
+        let mut peer = endpoint.accept();
+        let mut request = String::new();
+        peer.read_to_string(&mut request).unwrap();
+        assert_eq!(request, format!("J{} 12 41 U", initial.host));
+        peer.write_all(reply.as_bytes()).unwrap();
+        drop(peer);
+        if accepted {
+            let receipt = finish(&mut session).unwrap();
+            assert_eq!(receipt.frame, restored);
+            assert_eq!(receipt.result, "42");
+        } else {
+            assert_eq!(error(finish(&mut session)), "native_edit_unconfirmed");
+            assert!(session.is_uncertain());
+        }
+        endpoint.assert_no_connection();
+    }
 }
 
 #[test]

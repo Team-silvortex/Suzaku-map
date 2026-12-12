@@ -38,6 +38,7 @@ UNCHANGED_NATIVE_HASHES = {
     "EnginePeer": "151b908eb61809773a5a4914e19066eca71fa16c8896bb85203a7abb30f6defc",
 }
 DIGIT_REGION_HASH = "03b6ab2968d7973f99151c3cc0b0eab1e396267ff1eb0badbf20f3b14ba21043"
+DIGIT_WITH_LITERAL_UNDO_HASH = "7ab454b2272bb4c06e39951728f96f53b7bffa5cbf66edf151652e052e7f08b1"
 BRIDGE_BEFORE_HASH = "04a6651dd86b7af615b352515df3052d23900dbc522aa9199a7d2f6436e63787"
 KEYVALS = ["KP_Up", "KP_Down", "KP_Left", "KP_Right", "KP_Prior", "KP_Next"]
 NATIVE_CASES = """[
@@ -193,11 +194,17 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(digest(definition(NATIVE, name)), expected)
 
-    def test_top_row_digit_selection_and_unicode_keypad_digit_path_are_unchanged(self):
+    def test_digit_selection_preserves_literal_undo_and_the_historical_keypad_path(self):
         body = c_process_body(BRIDGE)
         start = body.index("    if (self->input->len > 0 && suzaku_host_ime_candidate_count() > 0 &&\n")
         end = body.index("\n    gunichar character", start)
-        self.assertEqual(hashlib.sha256(body[start:end].encode()).hexdigest(), DIGIT_REGION_HASH)
+        region = body[start:end]
+        self.assertNotIn("g_clear_pointer(&self->completion_undo", region)
+        self.assertEqual(hashlib.sha256(region.encode()).hexdigest(), DIGIT_WITH_LITERAL_UNDO_HASH)
+        # Only the exact removal of the premature undo reset may differ.
+        historical = c_process_body(project_bridge(BRIDGE))
+        old_end = historical.index("\n    gunichar character", start)
+        self.assertEqual(hashlib.sha256(historical[start:old_end].encode()).hexdigest(), DIGIT_REGION_HASH)
         self.assertIn("gunichar character = ibus_keyval_to_unicode(keyval);", body)
         self.assertIn("if (self->input->len == 0 && g_unichar_isdigit(character)) { return FALSE; }", body)
 
@@ -278,6 +285,10 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
                 ('gboolean allowed = keyboard || strcmp(action, "X") == 0;',
                  'gboolean allowed = keyboard || strcmp(action, "X") == 0 || strcmp(action, "K") == 0;'),
                 ("allowed = !suzaku_ibus_engine_is_composing(engine);", "allowed = TRUE;"),
+                ('gboolean undo = strcmp(action, "U") == 0;', 'gboolean undo = TRUE;'),
+                ("suzaku_companion_owned_text(engine->completion_undo);", "TRUE;"),
+                ("!suzaku_ibus_engine_is_composing(engine) &&", "TRUE &&"),
+                ("g_string_assign(engine->input, engine->completion_undo);", "g_string_truncate(engine->input, 0);"),
                 ("#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1105", "#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1106"),
                 ("#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 1024", "#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 2048"),
                 ("#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 256", "#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 257"),
@@ -298,6 +309,8 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
         companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
         for bridge, helper in (
                 (BRIDGE.replace("    gboolean delivered = FALSE;", "    gboolean delivered = TRUE;", 1), companion),
+                (BRIDGE.replace("/* complete() replaces the undo", "g_clear_pointer(&self->completion_undo, g_free); /* complete() replaces the undo", 1), companion),
+                (BRIDGE, companion.replace("if (action[0] != 'D')", "if (action[0] == 'D')", 1)),
                 (BRIDGE, companion.replace("subscribers->len >= 8", "subscribers->len >= 9", 1)),
                 (BRIDGE, companion.replace("action[0] == 'T' && strlen(action + 1) <= 8192",
                                           "action[0] == 'T' && strlen(action + 1) <= 16384", 1))):

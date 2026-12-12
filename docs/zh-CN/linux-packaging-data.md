@@ -84,6 +84,9 @@ bash scripts/package-linux.sh --format tar --output dist-tar
 已有同名产物不会被覆盖；重建时使用新的 `--output` 目录。
 `--skip-build` 供 CI 在完成四个发布程序的构建后复用，不能用来打包过期二进制。
 
+打包脚本仅从暂存副本移除不必要的符号。需要分析详细调用栈时，请保留对应的 Cargo 构建。
+同时生成两种格式时，先完成 tar 归档，再把同一批文件移到 Debian 目录，只需一份未压缩的暂存文件。
+
 需要现有 Linux 构建依赖，以及 `jq`、`tar`、`gzip`、`binutils`、`python3`；生成 `.deb` 另需
 `dpkg-dev`。`.deb` 的链接库依赖由 `dpkg-shlibdeps` 从 ELF 推导，另外声明通过
 运行时加载的图形库和 IBus 工具。CI 在 Ubuntu 24.04 上构建；在更新的系统本机构建

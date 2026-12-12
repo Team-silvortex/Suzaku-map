@@ -78,6 +78,10 @@ configuration, models, caches or input. Existing output names are never overwrit
 choose a new `--output` directory to rebuild. `--skip-build` is for CI after all four
 release binaries have been built from that source, not for reusing stale binaries.
 
+The packager removes unneeded symbols from each staged executable. Keep the matching
+Cargo build for detailed stack traces. When building both formats, it archives the tar
+first and moves the same files into the Debian layout, so only one unpacked copy is needed.
+
 In addition to Linux build dependencies, packaging needs `jq`, `tar`, `gzip`, `binutils`
 and `python3`; `.deb` generation also needs `dpkg-dev`. `dpkg-shlibdeps` derives ELF
 dependencies and the package explicitly declares runtime-loaded graphics libraries,

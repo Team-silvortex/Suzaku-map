@@ -1,0 +1,5 @@
+fn main() = bind(before: suzaku.revision(), body:
+    bind(moved: suzaku.candidates.next(revision: before), body:
+        bind(adopted: suzaku.candidates.adopt_selected(revision: moved), body:
+            bind(edited: suzaku.draft.append(text: "!", revision: adopted), body:
+                suzaku.seed.read()))))

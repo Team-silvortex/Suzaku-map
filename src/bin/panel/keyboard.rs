@@ -21,6 +21,11 @@ pub(super) struct TextInputState {
 }
 
 impl TextInputState {
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn ime_allowed(&self) -> bool {
+        self.allowed
+    }
+
     pub(super) fn composing(&self) -> bool {
         !self.preedit.is_empty()
     }
@@ -320,7 +325,8 @@ impl PanelState {
     /// measuring can clamp navigation before its ordinary frame is requested.
     pub(super) fn sync_text_input_permission(&mut self) -> bool {
         if let Some(view) = self.assistant_view.as_mut() {
-            let allowed = self.is_focused && self.assistant_composer_focused;
+            let allowed =
+                self.is_focused && self.assistant_composer_focused && view.editor_presented();
             if self.text_input.allowed != allowed {
                 self.text_input.allowed = allowed;
                 self.text_input.cursor_area = None;

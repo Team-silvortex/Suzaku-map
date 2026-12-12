@@ -449,6 +449,8 @@ fn valid_draft(text: &str) -> Result<(), &'static str> {
 
 struct LocalHost {
     engine: XRTabletImeEngine,
+    // Only the spelling replaced by the most recent adoption in this run.
+    adoption_undo: Option<String>,
     revision: u64,
     effects: u64,
     grants: HashSet<String>,
@@ -466,6 +468,7 @@ impl LocalHost {
         engine.seed(&options.draft);
         Ok(Self {
             engine,
+            adoption_undo: None,
             revision: 0,
             effects: 0,
             grants,
@@ -599,6 +602,26 @@ impl LocalHost {
                 self.engine.select_candidate(index);
                 json!(next_revision.to_string())
             }
+            OperationId::CandidatesAdoptSelected => {
+                // Keep the full replacement, including any already composed prefix.
+                let text = self
+                    .engine
+                    .selected_completion_text(false)
+                    .ok_or("no_candidates")?;
+                valid_draft(text)?;
+                let previous = self.engine.snapshot().seed_text;
+                if text != previous {
+                    let replacement = text.to_owned();
+                    self.engine.seed(replacement);
+                    self.adoption_undo = Some(previous);
+                }
+                json!(next_revision.to_string())
+            }
+            OperationId::CandidatesUndoAdoption => {
+                let previous = self.adoption_undo.take().ok_or("no_adoption")?;
+                self.engine.seed(previous);
+                json!(next_revision.to_string())
+            }
             OperationId::CandidatesNext | OperationId::CandidatesPrevious => {
                 if self.engine.candidates().is_empty() {
                     return Err("no_candidates");
@@ -628,6 +651,10 @@ impl LocalHost {
                 return Err("operation_unavailable");
             }
         };
+        // Reads and rejected edits do not consume the one-step undo.
+        if declaration.mutates && declaration.id != OperationId::CandidatesAdoptSelected {
+            self.adoption_undo = None;
+        }
         self.revision = next_revision;
         self.effects += 1;
         Ok(result)

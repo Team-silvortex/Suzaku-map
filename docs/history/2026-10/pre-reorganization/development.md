@@ -674,8 +674,8 @@ SHA256 `f71f93ceb4193762888fcfe37d89f584eda343360f574c31b03ab194c1ad6970`.
   runtime/model algorithms, candidate/source/pack budgets and version0.9.5/build45 stay fixed.
   Finite input expressions do not provide municipal sorting rules, live collection services,
   device actions or a blanket guarantee that all bounded short-prefix pools/scores stay equal.
-- Four tests-first targets are frozen: [English](../../../../tests/daily_recycling_english.rs)
-  `e469f0c5…`, [Chinese](../../../../tests/daily_recycling_chinese.rs)`8a0316a0…`,
+- Four tests-first targets are frozen: [English](../../../../tests/daily_english/daily_recycling_english.rs)
+  `e469f0c5…`, [Chinese](../../../../tests/daily_chinese/daily_recycling_chinese.rs)`8a0316a0…`,
   [Japanese](../../../../tests/daily_recycling_japanese.rs)`40a459db…` and
   [private sixteen-pack](../../../../tests/daily_recycling_packs.rs)`152eaae4…`.
   The actual before invocation finishes with tool exit101: each language has2pass/4missing;
@@ -821,8 +821,8 @@ kitchen work, not clean HEAD or a personal installation. The unchanged source he
   runtime conversion/ranking logic, source/pack/candidate budgets and version remain unchanged.
   This is finite input fallback, not medical advice, sleep-effect claims, alarm scheduling or
   household-device control. No commit, CI query, installation or cancelled-release restart.
-- Four tests-first targets are frozen: [English](../../../../tests/daily_bedding_english.rs)`9efaae46…`,
-  [Chinese](../../../../tests/daily_bedding_chinese.rs)`49ead3b2…`,
+- Four tests-first targets are frozen: [English](../../../../tests/daily_english/daily_bedding_english.rs)`9efaae46…`,
+  [Chinese](../../../../tests/daily_chinese/daily_bedding_chinese.rs)`49ead3b2…`,
   [Japanese](../../../../tests/daily_bedding_japanese.rs)`74f3154a…` and
   [private sixteen-pack](../../../../tests/daily_bedding_packs.rs)`dbd2f5be…`.
   Actual saved-before runs record EN2pass/4missing, ZH2pass/4missing and JA2pass/4missing,
@@ -899,8 +899,8 @@ This finite data-only batch starts from clean `d2b0a1a458a47054a94a2eb55afa23971
   fixed. These are everyday input expressions, not recipes, health advice, appliance control
   or an open-ended model substitute. No commit, CI query, installation, version change or
   restart of the cancelled publication automation is authorized by this vocabulary work.
-- Freeze the new [English](../../../../tests/daily_kitchen_english.rs),
-  [Chinese](../../../../tests/daily_kitchen_chinese.rs), [Japanese](../../../../tests/daily_kitchen_japanese.rs) and
+- Freeze the new [English](../../../../tests/daily_english/daily_kitchen_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_kitchen_chinese.rs), [Japanese](../../../../tests/daily_kitchen_japanese.rs) and
   [private sixteen-pack](../../../../tests/daily_kitchen_packs.rs) targets before data. Actual saved-before
   library runs record EN1pass/5missing (`english-before.log`), ZH2pass/4missing
   (`chinese-before.log`) and JA2pass/4missing (`japanese-before.log`). The private-pack harness
@@ -1010,7 +1010,7 @@ Version/build remains **0.9.3/43**; published0.9.3 assets and the personal insta
   is limited as described below; no third-party corpus,25 pack JSON/SDK change, new pack/work/
   candidate budget or runtime route is introduced. The authored examples are everyday
   observations and requests, not plant-care science, recommendations, diagnosis, sensors or water controls.
-- Freeze [English](../../../../tests/daily_plants_english.rs), [Chinese](../../../../tests/daily_plants_chinese.rs),
+- Freeze [English](../../../../tests/daily_english/daily_plants_english.rs), [Chinese](../../../../tests/daily_chinese/daily_plants_chinese.rs),
   [Japanese, including isolated nine-pack checks](../../../../tests/daily_plants_japanese.rs) and
   [English/Chinese private packs](../../../../tests/daily_plants_packs.rs) before the append.
   Actual saved-before logs record **EN1pass/5missing, ZH2pass/4missing, JA2pass/4missing,
@@ -1154,7 +1154,7 @@ Version/build remains **0.9.3/43**; published0.9.3 assets and the personal insta
   can change short-root choices. No decoder, ranking, model protocol, data schema,25 pack JSONs/SDK,
   installed-pack/work/candidate budget or runtime route changes. These suggestions do not retrieve
   book text, save a bookmark, track reading progress or operate files.
-- Freeze [English](../../../../tests/daily_reading_english.rs), [Chinese](../../../../tests/daily_reading_chinese.rs),
+- Freeze [English](../../../../tests/daily_english/daily_reading_english.rs), [Chinese](../../../../tests/daily_chinese/daily_reading_chinese.rs),
   [Japanese, including isolated nine-pack checks](../../../../tests/daily_reading_japanese.rs) and
   [English/Chinese private packs](../../../../tests/daily_reading_packs.rs) before the append.
   Saved-before runs record **EN1pass/5missing, ZH2pass/4missing, JA2pass/4missing,
@@ -1238,8 +1238,8 @@ Version/build stays **0.9.3/43**; the published0.9.3 assets and personal install
   This batch changes no decoder/ranking/model/host behavior, data schema,25 pack JSONs/SDK,
   installed-pack/work/candidate budgets, or runtime routes. It does not recognize handwriting,
   write notes, edit files or operate stationery.
-- Freeze [English](../../../../tests/daily_stationery_english.rs), [Chinese](../../../../tests/daily_stationery_chinese.rs),
-  [Japanese](../../../../tests/daily_stationery_japanese.rs), [old-entry compatibility](../../../../tests/daily_stationery_compatibility.rs)
+- Freeze [English](../../../../tests/daily_english/daily_stationery_english.rs), [Chinese](../../../../tests/daily_chinese/daily_stationery_chinese.rs),
+  [Japanese](../../../../tests/daily_stationery_japanese.rs), [old-entry compatibility](../../../../tests/daily_compatibility/daily_stationery_compatibility.rs)
   and [private pack collections](../../../../tests/daily_stationery_packs.rs) before the append.
   Real before: **EN1pass/5missing, ZH2pass/4missing, JA2pass/4missing, compatibility4/4pass,
   packs0pass/2missing**. Pack old controls are checked before the new-content marker fails.
@@ -1327,9 +1327,9 @@ SHA256 `ab91737d6bc77c97b9457f9605b9c28bfbfd367fe3dab1094347fa60363943cd`.
   These are finite input expressions, not ventilation/temperature advice, environmental sensing,
   lighting/HVAC/window controls or automatic messages. Data/schema,25recommended packs/SDK,
   16-installed-pack limit, model protocol and existing6/12/256 budgets are unchanged.
-- Freeze five new fixtures before data: [English](../../../../tests/daily_room_comfort_english.rs),
-  [Chinese](../../../../tests/daily_room_comfort_chinese.rs), [Japanese](../../../../tests/daily_room_comfort_japanese.rs),
-  [old-entry compatibility](../../../../tests/daily_room_comfort_compatibility.rs) and
+- Freeze five new fixtures before data: [English](../../../../tests/daily_english/daily_room_comfort_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_room_comfort_chinese.rs), [Japanese](../../../../tests/daily_japanese/daily_room_comfort_japanese.rs),
+  [old-entry compatibility](../../../../tests/daily_compatibility/daily_room_comfort_compatibility.rs) and
   [private nine-JA/sixteen-EN+ZH packs](../../../../tests/daily_room_comfort_packs.rs).
   Actual before results: EN1pass/5missing, ZH2pass/4missing, JA2pass/4missing;
   compatibility4/4pass, packs0/2missing. First data-after run has **23pass/1fail**, not all green.
@@ -2251,10 +2251,10 @@ and do not describe the broader regression as green.
   `henkin` previously only had a Kana fallback; it now gains the independent
   common Word 返金, without an authored context of its own. This intentional
   enrichment is distinct from the protected old return/receipt choices.
-- Freeze [English](../../../../tests/daily_aftercare_english.rs),
-  [Chinese](../../../../tests/daily_aftercare_chinese.rs),
-  [Japanese](../../../../tests/daily_aftercare_japanese.rs),
-  [compatibility](../../../../tests/daily_aftercare_compatibility.rs) and
+- Freeze [English](../../../../tests/daily_english/daily_aftercare_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_aftercare_chinese.rs),
+  [Japanese](../../../../tests/daily_japanese/daily_aftercare_japanese.rs),
+  [compatibility](../../../../tests/daily_compatibility/daily_aftercare_compatibility.rs) and
   [nine-pack](../../../../tests/daily_aftercare_packs.rs) fixtures before the data append.
   Their respective SHA256 values are:
   `20089c1f78964560a4d031d1e1da29bd1ba01b2b2ea1cf8c1f3099c0a501c898`,
@@ -2361,9 +2361,9 @@ and do not describe the broader regression as green.
   were already covered. Some longer text could already compose as Sentence;
   new explicit Word classification and own-context continuations must not be
   described as the first ability to enter those characters or new segmentation.
-- Freeze six tests each in [English](../../../../tests/daily_appointments_english.rs),
-  [Chinese](../../../../tests/daily_appointments_chinese.rs) and
-  [Japanese](../../../../tests/daily_appointments_japanese.rs). Unchanged SHA256 values:
+- Freeze six tests each in [English](../../../../tests/daily_english/daily_appointments_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_appointments_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_appointments_japanese.rs). Unchanged SHA256 values:
   `88f75b56182661b0ed443b7801cd96156ff39ab4c29ae3a4bf0063cce4ab14fd`,
   `938cce647e03ab29e20c2a55d985f71eebfadbcf1406eb5a42bfdfbf858e4deb`,
   `46ff636ae16daadcb2334936796ed535f98a1653e0e202bb28c3e7211fa49edf`.
@@ -2372,7 +2372,7 @@ and do not describe the broader regression as green.
   the combined EN/JA `english-japanese-before.log`, ZH `chinese-before.log`
   and frozen files under `/tmp/suzaku-service-vocabulary.3cG9EV/`; there are
   no separate EN and JA before logs for this batch. Data is now appended.
-- The new [compatibility target](../../../../tests/daily_appointments_compatibility.rs)
+- The new [compatibility target](../../../../tests/daily_compatibility/daily_appointments_compatibility.rs)
   passes **3/3 before data**, preserving **17 sampled complete vectors** from
   the actual current baseline (9 EN / 4 ZH / 4 JA, including messaging).
   Separately require old 预约 primary/Word order and both old appointment
@@ -2462,9 +2462,9 @@ and do not describe the broader regression as green.
   finite fallback examples, not message delivery, personal-history inference,
   a complete dictionary or real-model quality acceptance. No new independent
   Chinese character mapping, including 里/那, is added.
-- Freeze six tests each in [English](../../../../tests/daily_messaging_english.rs),
-  [Chinese](../../../../tests/daily_messaging_chinese.rs) and
-  [Japanese](../../../../tests/daily_messaging_japanese.rs) before appending data. SHA256:
+- Freeze six tests each in [English](../../../../tests/daily_english/daily_messaging_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_messaging_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_messaging_japanese.rs) before appending data. SHA256:
   `75dab625bff760b15a37a7f0fc9f7bd875c2deb8de9028ee3364797c498a114a`,
   `95fdf00c55e6c6743c7ceb3ab899a56773d09379bf68ad0ffa81acb510bcdfbc`,
   `f702befea8b205302c06b23e9c3ac863add476d75d91da67064d3ad7f596801d`.
@@ -2473,7 +2473,7 @@ and do not describe the broader regression as green.
   passes** after the append. Preserve the before and after logs under
   `/tmp/suzaku-message-vocabulary.03kIAi/`, including `english-before.log`,
   `chinese-before.log`, `japanese-before.log` and the focused after-data runs.
-- Separately freeze [39 old complete vectors](../../../../tests/daily_messaging_compatibility.rs):
+- Separately freeze [39 old complete vectors](../../../../tests/daily_compatibility/daily_messaging_compatibility.rs):
   11 English, 16 Chinese and 12 Japanese. The first after-data run rejects
   `renraku` full-vector equality because the useful new Word 連絡漏れ enters
   index 6, the second page; retain that failed run and the initial frozen
@@ -6252,9 +6252,9 @@ and do not describe the broader regression as green.
   JA 366 readings / 184 contexts / 367 continuation records. The existing
   English index guard stays strictly below 6,144; further word growth needs
   separate capacity work rather than silently raising this guard.
-- Independent [English](../../../../tests/daily_care_english.rs),
-  [Chinese](../../../../tests/daily_care_chinese.rs) and
-  [Japanese](../../../../tests/daily_care_japanese.rs) expectations precede data.
+- Independent [English](../../../../tests/daily_english/daily_care_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_care_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_care_japanese.rs) expectations precede data.
   Actual unchanged-data RED passes six tests and fails 22 missing-candidate
   expectations (`red.log`). No third-party corpus or personal history is used.
   Read-only append audit confirms every old top-level field, nested value,
@@ -6367,9 +6367,9 @@ and do not describe the broader regression as green.
   679 contexts / 1,356 sentences; JA 354 readings / 178 contexts / 355
   continuation records. No decoder, model protocol, candidate capacity or
   index-budget change; 6,140 remains strictly below 6,144.
-- Independent [English](../../../../tests/daily_carry_english.rs),
-  [Chinese](../../../../tests/daily_carry_chinese.rs) and
-  [Japanese](../../../../tests/daily_carry_japanese.rs) fixed expectations run before data:
+- Independent [English](../../../../tests/daily_english/daily_carry_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_carry_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_carry_japanese.rs) fixed expectations run before data:
   actual unchanged-data RED has six passes and 21 missing-data failures
   (`red.log`). English and Chinese/Japanese data are authored independently,
   with no third-party corpus or personal history.
@@ -6463,9 +6463,9 @@ and do not describe the broader regression as green.
   1,318 sentences; ZH 2,872 readings / 671 contexts / 1,340 sentences;
   JA 342 readings / 172 contexts / 343 continuation records. English has
   zero index growth; no decoder, model protocol, capacity or budget change.
-- Independent [English](../../../../tests/daily_requests_english.rs),
-  [Chinese](../../../../tests/daily_requests_chinese.rs) and
-  [Japanese](../../../../tests/daily_requests_japanese.rs) expectations are fixed before
+- Independent [English](../../../../tests/daily_english/daily_requests_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_requests_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_requests_japanese.rs) expectations are fixed before
   data. Actual unchanged-data RED passes eight tests and fails 19 missing-data
   expectations (`red.log`); after appending, all 27 new tests pass.
   The complete focused run passes 84 tests, including prior routine fixtures,
@@ -6545,9 +6545,9 @@ and do not describe the broader regression as green.
   663 contexts / 1,324 sentences; JA 330 readings / 166 contexts /
   331 continuation records. English reuses existing forms: zero index growth.
   No model protocol, decoder, candidate capacity or 6,144-form limit changes.
-- Independent [English](../../../../tests/daily_routine_english.rs),
-  [Chinese](../../../../tests/daily_routine_chinese.rs) and
-  [Japanese](../../../../tests/daily_routine_japanese.rs) fixtures precede the data append.
+- Independent [English](../../../../tests/daily_english/daily_routine_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_routine_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_routine_japanese.rs) fixtures precede the data append.
   The actual unchanged-data RED has six passes and 23 failures (`red.log`):
   22 missing-data expectations and one incorrect new legacy-sentence fixture.
   That fixture is corrected to the existing `i'll be home late tonight.`;
@@ -6844,9 +6844,9 @@ is implied; all 77 maturity scores remain unchanged.
   zero growth preserves the strict 6,144-form budget and all 6,139 old ranks.
   These are finite presets, not contact/message-history access, calls,
   message delivery, connectivity probes or network configuration.
-- Independent [English](../../../../tests/daily_contact_english.rs),
-  [Chinese](../../../../tests/daily_contact_chinese.rs) and
-  [Japanese](../../../../tests/daily_contact_japanese.rs) expectations run against the exact
+- Independent [English](../../../../tests/daily_english/daily_contact_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_contact_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_contact_japanese.rs) expectations run against the exact
   saved pre-contact data first: five passes / 22 expected missing-data failures
   (`contact-red.log`). All three JSON files are byte-identical to those saved
   copies before and after RED. Fingerprints lock every old entry/flag/order:
@@ -6954,9 +6954,9 @@ is implied; all 77 maturity scores remain unchanged.
   zero index growth still preserves the strict 6,144-form budget.
   This is authored fallback, not location access, live routes, timetables,
   fares, arrival alarms or ticket purchasing.
-- Independent [English](../../../../tests/daily_transit_english.rs),
-  [Chinese](../../../../tests/daily_transit_chinese.rs) and
-  [Japanese](../../../../tests/daily_transit_japanese.rs) expectations run before appending
+- Independent [English](../../../../tests/daily_english/daily_transit_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_transit_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_transit_japanese.rs) expectations run before appending
   data: six passes / 21 expected missing-data failures (`transit-red.log`).
   All three production JSON files match their saved pre-transit copies
   both before and after this run. Full historic fingerprints protect
@@ -7063,9 +7063,9 @@ is implied; all 77 maturity scores remain unchanged.
   first-index ranks stay intact. The fourteen recommended pack files are
   byte-identical to HEAD. No decoder rule, model protocol, ranking quota
   or index capacity changes in this batch.
-- Independent [English](../../../../tests/daily_shopping_english.rs),
-  [Chinese](../../../../tests/daily_shopping_chinese.rs) and
-  [Japanese](../../../../tests/daily_shopping_japanese.rs) tests run before the append:
+- Independent [English](../../../../tests/daily_english/daily_shopping_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_shopping_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_shopping_japanese.rs) tests run before the append:
   five historical/boundary checks pass and 19 missing-data checks fail
   (`shopping-red.log`). All three JSON files match their exact saved
   pre-shopping copies before and after that RED run. New tests cover
@@ -7161,9 +7161,9 @@ is implied; all 77 maturity scores remain unchanged.
   JA 266 readings / 134 contexts / 267 continuation records.
   All fourteen recommended pack files are byte-identical to HEAD.
   No decoder rules, model protocol, ranking quota or index capacity change.
-- Fixed independent [English](../../../../tests/daily_time_english.rs),
-  [Chinese](../../../../tests/daily_time_chinese.rs) and
-  [Japanese](../../../../tests/daily_time_japanese.rs) expectations first run against
+- Fixed independent [English](../../../../tests/daily_english/daily_time_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_time_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_time_japanese.rs) expectations first run against
   unchanged data: each has two passing historical/boundary checks and six
   expected missing-data failures (six passes / 18 failures, `time-red.log`).
   Preserve every old layer, reading flag, context, sentence and item order,
@@ -7253,9 +7253,9 @@ is implied; all 77 maturity scores remain unchanged.
   JA 250 readings / 126 contexts / 251 continuation records. All fourteen
   optional packs remain unchanged. This is authored input fallback, not
   location collection, navigation or general model-generated language quality.
-- Fix independent [English](../../../../tests/daily_location_english.rs),
-  [Chinese](../../../../tests/daily_location_chinese.rs) and
-  [Japanese](../../../../tests/daily_location_japanese.rs) expectations before adding data.
+- Fix independent [English](../../../../tests/daily_english/daily_location_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_location_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_location_japanese.rs) expectations before adding data.
   The baseline has six passing old-content/boundary checks and 23 expected
   missing-data failures (`location-red.log`). Appended data passes all 29
   new tests and the 29 previous courtesy tests (`location-and-courtesy-green.log`).
@@ -7371,9 +7371,9 @@ is implied; all 77 maturity scores remain unchanged.
   24 sentences. Current totals: EN 6,134 indexed words / 593 contexts / 1,150
   sentences; ZH 2,640 readings / 587 contexts / 1,172 sentences; JA 226 readings /
   114 contexts / 227 continuation records. All fourteen optional packs stay unchanged.
-- Fixed [English](../../../../tests/daily_courtesy_english.rs),
-  [Chinese](../../../../tests/daily_courtesy_chinese.rs) and
-  [Japanese](../../../../tests/daily_courtesy_japanese.rs) expectations first reproduce the
+- Fixed [English](../../../../tests/daily_english/daily_courtesy_english.rs),
+  [Chinese](../../../../tests/daily_chinese/daily_courtesy_chinese.rs) and
+  [Japanese](../../../../tests/daily_japanese/daily_courtesy_japanese.rs) expectations first reproduce the
   missing vocabulary against unchanged data: 1/7, 2/9 and 2/10 tests pass,
   respectively; 21 expected semantic failures remain in `courtesy-red.log`.
   Before appending data, add two English shape/old-priority checks and one

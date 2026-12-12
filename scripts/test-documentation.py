@@ -104,6 +104,19 @@ class DocumentationTests(unittest.TestCase):
     def test_valid_history_roundtrip(self):
         self.assertEqual(DOCS.verify_record(self.row, self.archived), self.raw)
 
+    def test_archive_follows_grouped_fixtures_and_preserves_standalone_links(self):
+        fixture = "tests/daily_chinese/daily_care_chinese.rs"
+        self.write(fixture, "// grouped")
+        self.write("tests/daily_care_packs.rs", "// separate process")
+        raw = b"[care](tests/daily_care_chinese.rs#L15) [packs](tests/daily_care_packs.rs)"
+        moved, _ = DOCS.relocate(raw, "README.md", DOCS.MAPPING["README.md"],
+                                 DOCS.daily_test_moves(self.root))
+        self.assertIn((fixture + "#L15").encode(), moved)
+        self.assertIn(b"/tests/daily_care_packs.rs)", moved)
+        self.write("tests/daily_care_chinese.rs", "// ambiguous")
+        with self.assertRaisesRegex(ValueError, "Ambiguous daily fixture"):
+            DOCS.daily_test_moves(self.root)
+
     def test_changed_archived_bytes_rejected(self):
         with self.assertRaisesRegex(ValueError, "Archive hash"):
             DOCS.verify_record(self.row, self.archived.replace(b"guide", b"Guide", 1))

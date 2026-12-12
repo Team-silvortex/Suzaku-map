@@ -8,9 +8,9 @@
       "original_path": "README.md",
       "archive_path": "docs/history/2026-10/pre-reorganization/project-readme.md",
       "source_sha256": "542a4ac6267c7b12463c5c77c03d336519949b7a0e169929cbcd67493a64c3ff",
-      "archive_sha256": "679e49a4ff4bcf8e772d307cac6a65886d29180de3eeab8adb2c55c5fc367c32",
+      "archive_sha256": "ecc79fb7a4df533af19f9c212176b0ad8dc657e9abf5e6545d857275979d0f38",
       "source_bytes": 86597,
-      "archive_bytes": 86875,
+      "archive_bytes": 87064,
       "link_rewrites": [
         {
           "at": 651,
@@ -190,200 +190,200 @@
         {
           "at": 70946,
           "old": "tests/daily_aftercare_english.rs",
-          "new": "../../../../tests/daily_aftercare_english.rs"
+          "new": "../../../../tests/daily_english/daily_aftercare_english.rs"
         },
         {
-          "at": 71003,
+          "at": 71017,
           "old": "tests/daily_aftercare_chinese.rs",
-          "new": "../../../../tests/daily_aftercare_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_aftercare_chinese.rs"
         },
         {
-          "at": 71061,
+          "at": 71089,
           "old": "tests/daily_aftercare_japanese.rs",
-          "new": "../../../../tests/daily_aftercare_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_aftercare_japanese.rs"
         },
         {
-          "at": 71134,
+          "at": 71177,
           "old": "tests/daily_aftercare_compatibility.rs",
-          "new": "../../../../tests/daily_aftercare_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_aftercare_compatibility.rs"
         },
         {
-          "at": 71211,
+          "at": 71274,
           "old": "tests/daily_aftercare_packs.rs",
           "new": "../../../../tests/daily_aftercare_packs.rs"
         },
         {
-          "at": 71962,
+          "at": 72025,
           "old": "DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 73257,
+          "at": 73320,
           "old": "tests/daily_messaging_english.rs",
-          "new": "../../../../tests/daily_messaging_english.rs"
+          "new": "../../../../tests/daily_english/daily_messaging_english.rs"
         },
         {
-          "at": 73314,
+          "at": 73391,
           "old": "tests/daily_messaging_chinese.rs",
-          "new": "../../../../tests/daily_messaging_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_messaging_chinese.rs"
         },
         {
-          "at": 73372,
+          "at": 73463,
           "old": "tests/daily_messaging_japanese.rs",
-          "new": "../../../../tests/daily_messaging_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_messaging_japanese.rs"
         },
         {
-          "at": 73448,
+          "at": 73554,
           "old": "tests/daily_messaging_compatibility.rs",
-          "new": "../../../../tests/daily_messaging_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_messaging_compatibility.rs"
         },
         {
-          "at": 74936,
+          "at": 75062,
           "old": "tests/daily_appointments_english.rs",
-          "new": "../../../../tests/daily_appointments_english.rs"
+          "new": "../../../../tests/daily_english/daily_appointments_english.rs"
         },
         {
-          "at": 74996,
+          "at": 75136,
           "old": "tests/daily_appointments_chinese.rs",
-          "new": "../../../../tests/daily_appointments_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_appointments_chinese.rs"
         },
         {
-          "at": 75057,
+          "at": 75211,
           "old": "tests/daily_appointments_japanese.rs",
-          "new": "../../../../tests/daily_appointments_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_appointments_japanese.rs"
         },
         {
-          "at": 75133,
+          "at": 75302,
           "old": "tests/daily_appointments_compatibility.rs",
-          "new": "../../../../tests/daily_appointments_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_appointments_compatibility.rs"
         },
         {
-          "at": 75213,
+          "at": 75402,
           "old": "tests/daily_appointments_packs.rs",
           "new": "../../../../tests/daily_appointments_packs.rs"
         },
         {
-          "at": 75642,
+          "at": 75831,
           "old": "DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 77706,
+          "at": 77895,
           "old": "docs/releases/0.9.2.md",
           "new": "../../../releases/0.9.2.md"
         },
         {
-          "at": 77751,
+          "at": 77940,
           "old": "data/lexicons/README.md",
           "new": "lexicons.md"
         },
         {
-          "at": 77788,
+          "at": 77977,
           "old": "docs/known-limitations.md",
           "new": "../../../known-limitations.md"
         },
         {
-          "at": 78505,
+          "at": 78694,
           "old": "docs/linux-packaging-data.md#从-080-开始的发布要求",
           "new": "../../../linux-packaging-data.md#从-080-开始的发布要求"
         },
         {
-          "at": 79841,
+          "at": 80030,
           "old": "docs/linux-packaging-data.md",
           "new": "../../../linux-packaging-data.md"
         },
         {
-          "at": 81695,
+          "at": 81884,
           "old": "docs/shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 81968,
+          "at": 82157,
           "old": "docs/ibus-candidates.md",
           "new": "../../../ibus-candidates.md"
         },
         {
-          "at": 83846,
+          "at": 84035,
           "old": "docs/model-providers.md",
           "new": "../../../model-providers.md"
         },
         {
-          "at": 84896,
+          "at": 85085,
           "old": "docs/ibus-candidates.md#偏好频率缓存",
           "new": "../../../ibus-candidates.md#偏好频率缓存"
         },
         {
-          "at": 84970,
+          "at": 85159,
           "old": "docs/privacy.md",
           "new": "../../../privacy.md"
         },
         {
-          "at": 85155,
+          "at": 85344,
           "old": "CONTRIBUTING.md",
           "new": "../../../../CONTRIBUTING.md"
         },
         {
-          "at": 85723,
+          "at": 85912,
           "old": "SECURITY.md",
           "new": "../../../../SECURITY.md"
         },
         {
-          "at": 85850,
+          "at": 86039,
           "old": "docs/functional-network.md#当前-rust-模块与职责",
           "new": "functional-network.md#当前-rust-模块与职责"
         },
         {
-          "at": 86047,
+          "at": 86236,
           "old": "docs/functional-network.md",
           "new": "functional-network.md"
         },
         {
-          "at": 86164,
+          "at": 86353,
           "old": "docs/ibus-candidates.md",
           "new": "../../../ibus-candidates.md"
         },
         {
-          "at": 86214,
+          "at": 86403,
           "old": "docs/model-providers.md",
           "new": "../../../model-providers.md"
         },
         {
-          "at": 86278,
+          "at": 86467,
           "old": "docs/shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 86386,
+          "at": 86575,
           "old": "docs/translation.md",
           "new": "../../../translation.md"
         },
         {
-          "at": 86436,
+          "at": 86625,
           "old": "docs/interface-languages.md",
           "new": "../../../interface-languages.md"
         },
         {
-          "at": 86497,
+          "at": 86686,
           "old": "docs/linux-packaging-data.md",
           "new": "../../../linux-packaging-data.md"
         },
         {
-          "at": 86554,
+          "at": 86743,
           "old": "docs/known-limitations.md",
           "new": "../../../known-limitations.md"
         },
         {
-          "at": 86609,
+          "at": 86798,
           "old": "docs/releases/0.9.1.md",
           "new": "../../../releases/0.9.1.md"
         },
         {
-          "at": 86679,
+          "at": 86868,
           "old": "DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 86724,
+          "at": 86913,
           "old": "LICENSE",
           "new": "../../../../LICENSE"
         }
@@ -393,9 +393,9 @@
       "original_path": "DEVELOPMENT.md",
       "archive_path": "docs/history/2026-10/pre-reorganization/development.md",
       "source_sha256": "625eae98b838772202de04fe829b56d2c31c6a884c46154600776517340147a6",
-      "archive_sha256": "3929dc5a6d27c2dfd0616904d496d61c22f77bd4cf94e2cb454d291fe1954ae6",
+      "archive_sha256": "1296e9fc4d3724cd214bb1c160b8f35f1a27f1cf022dc915229113f83aa75dcf",
       "source_bytes": 897287,
-      "archive_bytes": 899215,
+      "archive_bytes": 900085,
       "link_rewrites": [
         {
           "at": 578,
@@ -460,1015 +460,1015 @@
         {
           "at": 151773,
           "old": "tests/daily_recycling_english.rs",
-          "new": "../../../../tests/daily_recycling_english.rs"
+          "new": "../../../../tests/daily_english/daily_recycling_english.rs"
         },
         {
-          "at": 151846,
+          "at": 151860,
           "old": "tests/daily_recycling_chinese.rs",
-          "new": "../../../../tests/daily_recycling_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_recycling_chinese.rs"
         },
         {
-          "at": 151919,
+          "at": 151947,
           "old": "tests/daily_recycling_japanese.rs",
           "new": "../../../../tests/daily_recycling_japanese.rs"
         },
         {
-          "at": 152008,
+          "at": 152036,
           "old": "tests/daily_recycling_packs.rs",
           "new": "../../../../tests/daily_recycling_packs.rs"
         },
         {
-          "at": 154044,
+          "at": 154072,
           "old": "tests/support/daily_recycling_replay.rs",
           "new": "../../../../tests/support/daily_recycling_replay.rs"
         },
         {
-          "at": 161768,
+          "at": 161796,
           "old": "docs/releases/0.9.5.md",
           "new": "../../../releases/0.9.5.md"
         },
         {
-          "at": 164228,
+          "at": 164256,
           "old": "tests/daily_bedding_english.rs",
-          "new": "../../../../tests/daily_bedding_english.rs"
+          "new": "../../../../tests/daily_english/daily_bedding_english.rs"
         },
         {
-          "at": 164298,
+          "at": 164340,
           "old": "tests/daily_bedding_chinese.rs",
-          "new": "../../../../tests/daily_bedding_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_bedding_chinese.rs"
         },
         {
-          "at": 164369,
+          "at": 164425,
           "old": "tests/daily_bedding_japanese.rs",
           "new": "../../../../tests/daily_bedding_japanese.rs"
         },
         {
-          "at": 164456,
+          "at": 164512,
           "old": "tests/daily_bedding_packs.rs",
           "new": "../../../../tests/daily_bedding_packs.rs"
         },
         {
-          "at": 170669,
+          "at": 170725,
           "old": "tests/daily_kitchen_english.rs",
-          "new": "../../../../tests/daily_kitchen_english.rs"
+          "new": "../../../../tests/daily_english/daily_kitchen_english.rs"
         },
         {
-          "at": 170726,
+          "at": 170796,
           "old": "tests/daily_kitchen_chinese.rs",
-          "new": "../../../../tests/daily_kitchen_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_kitchen_chinese.rs"
         },
         {
-          "at": 170782,
+          "at": 170866,
           "old": "tests/daily_kitchen_japanese.rs",
           "new": "../../../../tests/daily_kitchen_japanese.rs"
         },
         {
-          "at": 170856,
+          "at": 170940,
           "old": "tests/daily_kitchen_packs.rs",
           "new": "../../../../tests/daily_kitchen_packs.rs"
         },
         {
-          "at": 177638,
+          "at": 177722,
           "old": "docs/releases/0.9.4.md",
           "new": "../../../releases/0.9.4.md"
         },
         {
-          "at": 179969,
+          "at": 180053,
           "old": "tests/daily_plants_english.rs",
-          "new": "../../../../tests/daily_plants_english.rs"
+          "new": "../../../../tests/daily_english/daily_plants_english.rs"
         },
         {
-          "at": 180023,
+          "at": 180121,
           "old": "tests/daily_plants_chinese.rs",
-          "new": "../../../../tests/daily_plants_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_plants_chinese.rs"
         },
         {
-          "at": 180117,
+          "at": 180229,
           "old": "tests/daily_plants_japanese.rs",
           "new": "../../../../tests/daily_plants_japanese.rs"
         },
         {
-          "at": 180199,
+          "at": 180311,
           "old": "tests/daily_plants_packs.rs",
           "new": "../../../../tests/daily_plants_packs.rs"
         },
         {
-          "at": 185595,
+          "at": 185707,
           "old": "tests/japanese_spare_parent_words.rs",
           "new": "../../../../tests/japanese_spare_parent_words.rs"
         },
         {
-          "at": 192752,
+          "at": 192864,
           "old": "tests/daily_reading_english.rs",
-          "new": "../../../../tests/daily_reading_english.rs"
+          "new": "../../../../tests/daily_english/daily_reading_english.rs"
         },
         {
-          "at": 192807,
+          "at": 192933,
           "old": "tests/daily_reading_chinese.rs",
-          "new": "../../../../tests/daily_reading_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_reading_chinese.rs"
         },
         {
-          "at": 192902,
+          "at": 193042,
           "old": "tests/daily_reading_japanese.rs",
           "new": "../../../../tests/daily_reading_japanese.rs"
         },
         {
-          "at": 192985,
+          "at": 193125,
           "old": "tests/daily_reading_packs.rs",
           "new": "../../../../tests/daily_reading_packs.rs"
         },
         {
-          "at": 198350,
+          "at": 198490,
           "old": "tests/support/daily_reading_replay.rs",
           "new": "../../../../tests/support/daily_reading_replay.rs"
         },
         {
-          "at": 200362,
+          "at": 200502,
           "old": "tests/daily_stationery_english.rs",
-          "new": "../../../../tests/daily_stationery_english.rs"
+          "new": "../../../../tests/daily_english/daily_stationery_english.rs"
         },
         {
-          "at": 200420,
+          "at": 200574,
           "old": "tests/daily_stationery_chinese.rs",
-          "new": "../../../../tests/daily_stationery_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_stationery_chinese.rs"
         },
         {
-          "at": 200481,
+          "at": 200649,
           "old": "tests/daily_stationery_japanese.rs",
           "new": "../../../../tests/daily_stationery_japanese.rs"
         },
         {
-          "at": 200556,
+          "at": 200724,
           "old": "tests/daily_stationery_compatibility.rs",
-          "new": "../../../../tests/daily_stationery_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_stationery_compatibility.rs"
         },
         {
-          "at": 200642,
+          "at": 200830,
           "old": "tests/daily_stationery_packs.rs",
           "new": "../../../../tests/daily_stationery_packs.rs"
         },
         {
-          "at": 208564,
+          "at": 208752,
           "old": "tests/daily_room_comfort_english.rs",
-          "new": "../../../../tests/daily_room_comfort_english.rs"
+          "new": "../../../../tests/daily_english/daily_room_comfort_english.rs"
         },
         {
-          "at": 208626,
+          "at": 208828,
           "old": "tests/daily_room_comfort_chinese.rs",
-          "new": "../../../../tests/daily_room_comfort_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_room_comfort_chinese.rs"
         },
         {
-          "at": 208687,
+          "at": 208903,
           "old": "tests/daily_room_comfort_japanese.rs",
-          "new": "../../../../tests/daily_room_comfort_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_room_comfort_japanese.rs"
         },
         {
-          "at": 208766,
+          "at": 208997,
           "old": "tests/daily_room_comfort_compatibility.rs",
-          "new": "../../../../tests/daily_room_comfort_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_room_comfort_compatibility.rs"
         },
         {
-          "at": 208865,
+          "at": 209116,
           "old": "tests/daily_room_comfort_packs.rs",
           "new": "../../../../tests/daily_room_comfort_packs.rs"
         },
         {
-          "at": 209377,
+          "at": 209628,
           "old": "tests/japanese_nasal_completion_slots.rs",
           "new": "../../../../tests/japanese_nasal_completion_slots.rs"
         },
         {
-          "at": 211074,
+          "at": 211325,
           "old": "tests/japanese_nasal_stem_boundaries.rs",
           "new": "../../../../tests/japanese_nasal_stem_boundaries.rs"
         },
         {
-          "at": 211684,
+          "at": 211935,
           "old": "tests/offline_pack_layer_budgets.rs",
           "new": "../../../../tests/offline_pack_layer_budgets.rs"
         },
         {
-          "at": 224037,
+          "at": 224288,
           "old": "docs/linux-packaging-data.md",
           "new": "../../../linux-packaging-data.md"
         },
         {
-          "at": 237894,
+          "at": 238145,
           "old": "tests/japanese_progress_sentence_slots.rs",
           "new": "../../../../tests/japanese_progress_sentence_slots.rs"
         },
         {
-          "at": 243605,
+          "at": 243856,
           "old": "tests/input_catalog_index_equivalence.rs",
           "new": "../../../../tests/input_catalog_index_equivalence.rs"
         },
         {
-          "at": 244228,
+          "at": 244479,
           "old": "tests/input_hotpath_equivalence.rs",
           "new": "../../../../tests/input_hotpath_equivalence.rs"
         },
         {
-          "at": 244804,
+          "at": 245055,
           "old": "examples/input_hotpath_bench.rs",
           "new": "../../../../examples/input_hotpath_bench.rs"
         },
         {
-          "at": 278683,
+          "at": 278934,
           "old": "examples/input_hotpath_bench.rs",
           "new": "../../../../examples/input_hotpath_bench.rs"
         },
         {
-          "at": 280176,
+          "at": 280427,
           "old": "tests/input_hotpath_equivalence.rs",
           "new": "../../../../tests/input_hotpath_equivalence.rs"
         },
         {
-          "at": 285606,
+          "at": 285857,
           "old": "tests/daily_aftercare_english.rs",
-          "new": "../../../../tests/daily_aftercare_english.rs"
+          "new": "../../../../tests/daily_english/daily_aftercare_english.rs"
         },
         {
-          "at": 285665,
+          "at": 285930,
           "old": "tests/daily_aftercare_chinese.rs",
-          "new": "../../../../tests/daily_aftercare_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_aftercare_chinese.rs"
         },
         {
-          "at": 285725,
+          "at": 286004,
           "old": "tests/daily_aftercare_japanese.rs",
-          "new": "../../../../tests/daily_aftercare_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_aftercare_japanese.rs"
         },
         {
-          "at": 285791,
+          "at": 286085,
           "old": "tests/daily_aftercare_compatibility.rs",
-          "new": "../../../../tests/daily_aftercare_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_aftercare_compatibility.rs"
         },
         {
-          "at": 285861,
+          "at": 286175,
           "old": "tests/daily_aftercare_packs.rs",
           "new": "../../../../tests/daily_aftercare_packs.rs"
         },
         {
-          "at": 293444,
+          "at": 293758,
           "old": "tests/daily_appointments_english.rs",
-          "new": "../../../../tests/daily_appointments_english.rs"
+          "new": "../../../../tests/daily_english/daily_appointments_english.rs"
         },
         {
-          "at": 293506,
+          "at": 293834,
           "old": "tests/daily_appointments_chinese.rs",
-          "new": "../../../../tests/daily_appointments_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_appointments_chinese.rs"
         },
         {
-          "at": 293572,
+          "at": 293914,
           "old": "tests/daily_appointments_japanese.rs",
-          "new": "../../../../tests/daily_appointments_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_appointments_japanese.rs"
         },
         {
-          "at": 294276,
+          "at": 294633,
           "old": "tests/daily_appointments_compatibility.rs",
-          "new": "../../../../tests/daily_appointments_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_appointments_compatibility.rs"
         },
         {
-          "at": 295186,
+          "at": 295563,
           "old": "tests/daily_appointments_packs.rs",
           "new": "../../../../tests/daily_appointments_packs.rs"
         },
         {
-          "at": 300919,
+          "at": 301296,
           "old": "tests/daily_messaging_english.rs",
-          "new": "../../../../tests/daily_messaging_english.rs"
+          "new": "../../../../tests/daily_english/daily_messaging_english.rs"
         },
         {
-          "at": 300978,
+          "at": 301369,
           "old": "tests/daily_messaging_chinese.rs",
-          "new": "../../../../tests/daily_messaging_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_messaging_chinese.rs"
         },
         {
-          "at": 301041,
+          "at": 301446,
           "old": "tests/daily_messaging_japanese.rs",
-          "new": "../../../../tests/daily_messaging_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_messaging_japanese.rs"
         },
         {
-          "at": 301753,
+          "at": 302173,
           "old": "tests/daily_messaging_compatibility.rs",
-          "new": "../../../../tests/daily_messaging_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_messaging_compatibility.rs"
         },
         {
-          "at": 550917,
+          "at": 551357,
           "old": "scripts/test-held-language-coverage.py",
           "new": "../../../../scripts/test-held-language-coverage.py"
         },
         {
-          "at": 556560,
+          "at": 557000,
           "old": "scripts/test-keypad-navigation-coverage.py",
           "new": "../../../../scripts/test-keypad-navigation-coverage.py"
         },
         {
-          "at": 561121,
+          "at": 561561,
           "old": "scripts/test-language-workflow-coverage.py",
           "new": "../../../../scripts/test-language-workflow-coverage.py"
         },
         {
-          "at": 564757,
+          "at": 565197,
           "old": "tests/chinese_mixed_boundary.rs",
           "new": "../../../../tests/chinese_mixed_boundary.rs"
         },
         {
-          "at": 569158,
+          "at": 569598,
           "old": "tests/chinese_function_words.rs",
           "new": "../../../../tests/chinese_function_words.rs"
         },
         {
-          "at": 575097,
+          "at": 575537,
           "old": "tests/chinese_partial_sentence_probe.rs",
           "new": "../../../../tests/chinese_partial_sentence_probe.rs"
         },
         {
-          "at": 576143,
+          "at": 576583,
           "old": "tests/chinese_partial_continuation.rs",
           "new": "../../../../tests/chinese_partial_continuation.rs"
         },
         {
-          "at": 580852,
+          "at": 581292,
           "old": "tests/daily_care_english.rs",
-          "new": "../../../../tests/daily_care_english.rs"
+          "new": "../../../../tests/daily_english/daily_care_english.rs"
         },
         {
-          "at": 580906,
+          "at": 581360,
           "old": "tests/daily_care_chinese.rs",
-          "new": "../../../../tests/daily_care_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_care_chinese.rs"
         },
         {
-          "at": 580964,
+          "at": 581432,
           "old": "tests/daily_care_japanese.rs",
-          "new": "../../../../tests/daily_care_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_care_japanese.rs"
         },
         {
-          "at": 589421,
+          "at": 589904,
           "old": "tests/daily_carry_english.rs",
-          "new": "../../../../tests/daily_carry_english.rs"
+          "new": "../../../../tests/daily_english/daily_carry_english.rs"
         },
         {
-          "at": 589476,
+          "at": 589973,
           "old": "tests/daily_carry_chinese.rs",
-          "new": "../../../../tests/daily_carry_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_carry_chinese.rs"
         },
         {
-          "at": 589535,
+          "at": 590046,
           "old": "tests/daily_carry_japanese.rs",
-          "new": "../../../../tests/daily_carry_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_carry_japanese.rs"
         },
         {
-          "at": 596443,
+          "at": 596969,
           "old": "tests/daily_requests_english.rs",
-          "new": "../../../../tests/daily_requests_english.rs"
+          "new": "../../../../tests/daily_english/daily_requests_english.rs"
         },
         {
-          "at": 596501,
+          "at": 597041,
           "old": "tests/daily_requests_chinese.rs",
-          "new": "../../../../tests/daily_requests_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_requests_chinese.rs"
         },
         {
-          "at": 596563,
+          "at": 597117,
           "old": "tests/daily_requests_japanese.rs",
-          "new": "../../../../tests/daily_requests_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_requests_japanese.rs"
         },
         {
-          "at": 598730,
+          "at": 599299,
           "old": "scripts/test-vocabulary-partitions.py",
           "new": "../../../../scripts/test-vocabulary-partitions.py"
         },
         {
-          "at": 602419,
+          "at": 602988,
           "old": "tests/daily_routine_english.rs",
-          "new": "../../../../tests/daily_routine_english.rs"
+          "new": "../../../../tests/daily_english/daily_routine_english.rs"
         },
         {
-          "at": 602476,
+          "at": 603059,
           "old": "tests/daily_routine_chinese.rs",
-          "new": "../../../../tests/daily_routine_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_routine_chinese.rs"
         },
         {
-          "at": 602537,
+          "at": 603134,
           "old": "tests/daily_routine_japanese.rs",
-          "new": "../../../../tests/daily_routine_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_routine_japanese.rs"
         },
         {
-          "at": 613417,
+          "at": 614029,
           "old": "docs/shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 617495,
+          "at": 618107,
           "old": "docs/install-audit-0.8.6-2026-10-11.md",
           "new": "../../../install-audit-0.8.6-2026-10-11.md"
         },
         {
-          "at": 618397,
+          "at": 619009,
           "old": "tests/release_japanese_tail.rs",
           "new": "../../../../tests/release_japanese_tail.rs"
         },
         {
-          "at": 622957,
+          "at": 623569,
           "old": "docs/install-audit-0.8.6-2026-10-11.md",
           "new": "../../../install-audit-0.8.6-2026-10-11.md"
         },
         {
-          "at": 623926,
+          "at": 624538,
           "old": "tests/daily_contact_english.rs",
-          "new": "../../../../tests/daily_contact_english.rs"
+          "new": "../../../../tests/daily_english/daily_contact_english.rs"
         },
         {
-          "at": 623983,
+          "at": 624609,
           "old": "tests/daily_contact_chinese.rs",
-          "new": "../../../../tests/daily_contact_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_contact_chinese.rs"
         },
         {
-          "at": 624044,
+          "at": 624684,
           "old": "tests/daily_contact_japanese.rs",
-          "new": "../../../../tests/daily_contact_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_contact_japanese.rs"
         },
         {
-          "at": 631505,
+          "at": 632160,
           "old": "tests/daily_transit_english.rs",
-          "new": "../../../../tests/daily_transit_english.rs"
+          "new": "../../../../tests/daily_english/daily_transit_english.rs"
         },
         {
-          "at": 631562,
+          "at": 632231,
           "old": "tests/daily_transit_chinese.rs",
-          "new": "../../../../tests/daily_transit_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_transit_chinese.rs"
         },
         {
-          "at": 631623,
+          "at": 632306,
           "old": "tests/daily_transit_japanese.rs",
-          "new": "../../../../tests/daily_transit_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_transit_japanese.rs"
         },
         {
-          "at": 639146,
+          "at": 639844,
           "old": "tests/daily_shopping_english.rs",
-          "new": "../../../../tests/daily_shopping_english.rs"
+          "new": "../../../../tests/daily_english/daily_shopping_english.rs"
         },
         {
-          "at": 639204,
+          "at": 639916,
           "old": "tests/daily_shopping_chinese.rs",
-          "new": "../../../../tests/daily_shopping_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_shopping_chinese.rs"
         },
         {
-          "at": 639266,
+          "at": 639992,
           "old": "tests/daily_shopping_japanese.rs",
-          "new": "../../../../tests/daily_shopping_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_shopping_japanese.rs"
         },
         {
-          "at": 645762,
+          "at": 646503,
           "old": "tests/daily_time_english.rs",
-          "new": "../../../../tests/daily_time_english.rs"
+          "new": "../../../../tests/daily_english/daily_time_english.rs"
         },
         {
-          "at": 645816,
+          "at": 646571,
           "old": "tests/daily_time_chinese.rs",
-          "new": "../../../../tests/daily_time_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_time_chinese.rs"
         },
         {
-          "at": 645874,
+          "at": 646643,
           "old": "tests/daily_time_japanese.rs",
-          "new": "../../../../tests/daily_time_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_time_japanese.rs"
         },
         {
-          "at": 652118,
+          "at": 652902,
           "old": "tests/daily_location_english.rs",
-          "new": "../../../../tests/daily_location_english.rs"
+          "new": "../../../../tests/daily_english/daily_location_english.rs"
         },
         {
-          "at": 652176,
+          "at": 652974,
           "old": "tests/daily_location_chinese.rs",
-          "new": "../../../../tests/daily_location_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_location_chinese.rs"
         },
         {
-          "at": 652238,
+          "at": 653050,
           "old": "tests/daily_location_japanese.rs",
-          "new": "../../../../tests/daily_location_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_location_japanese.rs"
         },
         {
-          "at": 654007,
+          "at": 654834,
           "old": "tests/japanese_completion_boundaries.rs",
           "new": "../../../../tests/japanese_completion_boundaries.rs"
         },
         {
-          "at": 660838,
+          "at": 661665,
           "old": "tests/daily_courtesy_english.rs",
-          "new": "../../../../tests/daily_courtesy_english.rs"
+          "new": "../../../../tests/daily_english/daily_courtesy_english.rs"
         },
         {
-          "at": 660896,
+          "at": 661737,
           "old": "tests/daily_courtesy_chinese.rs",
-          "new": "../../../../tests/daily_courtesy_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_courtesy_chinese.rs"
         },
         {
-          "at": 660958,
+          "at": 661813,
           "old": "tests/daily_courtesy_japanese.rs",
-          "new": "../../../../tests/daily_courtesy_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_courtesy_japanese.rs"
         },
         {
-          "at": 734464,
+          "at": 735334,
           "old": "docs/releases/0.8.3.md",
           "new": "../../../releases/0.8.3.md"
         },
         {
-          "at": 741038,
+          "at": 741908,
           "old": "docs/model-providers.md",
           "new": "../../../model-providers.md"
         },
         {
-          "at": 755579,
+          "at": 756449,
           "old": "docs/releases/0.8.2.md",
           "new": "../../../releases/0.8.2.md"
         },
         {
-          "at": 793984,
+          "at": 794854,
           "old": "data/lexicons/README.md",
           "new": "lexicons.md"
         },
         {
-          "at": 794014,
+          "at": 794884,
           "old": "docs/linux-packaging-data.md#离线词库包与制包-sdk",
           "new": "../../../linux-packaging-data.md#离线词库包与制包-sdk"
         },
         {
-          "at": 797867,
+          "at": 798737,
           "old": "docs/releases/0.8.1.md",
           "new": "../../../releases/0.8.1.md"
         },
         {
-          "at": 799698,
+          "at": 800568,
           "old": "docs/releases/0.8.0.md",
           "new": "../../../releases/0.8.0.md"
         },
         {
-          "at": 799755,
+          "at": 800625,
           "old": "docs/linux-packaging-data.md#离线词库包与制包-sdk",
           "new": "../../../linux-packaging-data.md#离线词库包与制包-sdk"
         },
         {
-          "at": 801326,
+          "at": 802196,
           "old": "docs/releases/0.7.5.md",
           "new": "../../../releases/0.7.5.md"
         },
         {
-          "at": 801389,
+          "at": 802259,
           "old": "docs/bug-audit-sentence-progress-2026-09-27.md",
           "new": "../../../bug-audit-sentence-progress-2026-09-27.md"
         },
         {
-          "at": 801469,
+          "at": 802339,
           "old": "docs/bug-audit-english-context-2026-09-28.md",
           "new": "../../../bug-audit-english-context-2026-09-28.md"
         },
         {
-          "at": 802768,
+          "at": 803638,
           "old": "docs/releases/0.7.4.md",
           "new": "../../../releases/0.7.4.md"
         },
         {
-          "at": 802826,
+          "at": 803696,
           "old": "docs/ibus-candidates.md#模型不可用时的本地兜底词库",
           "new": "../../../ibus-candidates.md#模型不可用时的本地兜底词库"
         },
         {
-          "at": 802928,
+          "at": 803798,
           "old": "docs/bug-audit-preference-model-2026-09-27.md",
           "new": "../../../bug-audit-preference-model-2026-09-27.md"
         },
         {
-          "at": 804338,
+          "at": 805208,
           "old": "docs/releases/0.7.3.md",
           "new": "../../../releases/0.7.3.md"
         },
         {
-          "at": 804389,
+          "at": 805259,
           "old": "data/lexicons/README.md",
           "new": "lexicons.md"
         },
         {
-          "at": 804435,
+          "at": 805305,
           "old": "docs/ibus-candidates.md#偏好频率缓存",
           "new": "../../../ibus-candidates.md#偏好频率缓存"
         },
         {
-          "at": 805646,
+          "at": 806516,
           "old": "docs/releases/0.7.2.md",
           "new": "../../../releases/0.7.2.md"
         },
         {
-          "at": 805696,
+          "at": 806566,
           "old": "docs/shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 805748,
+          "at": 806618,
           "old": "docs/bug-audit-settings-io-2026-09-27.md",
           "new": "../../../bug-audit-settings-io-2026-09-27.md"
         },
         {
-          "at": 806720,
+          "at": 807590,
           "old": "docs/releases/0.7.1.md",
           "new": "../../../releases/0.7.1.md"
         },
         {
-          "at": 806772,
+          "at": 807642,
           "old": "docs/ci-activation-followup-2026-09-27.md",
           "new": "../../../ci-activation-followup-2026-09-27.md"
         },
         {
-          "at": 806844,
+          "at": 807714,
           "old": "docs/install-audit-0.7.0-2026-09-27.md",
           "new": "../../../install-audit-0.7.0-2026-09-27.md"
         },
         {
-          "at": 807220,
+          "at": 808090,
           "old": "docs/bug-audit-adopted-continuation-2026-09-27.md",
           "new": "../../../bug-audit-adopted-continuation-2026-09-27.md"
         },
         {
-          "at": 807562,
+          "at": 808432,
           "old": "docs/bug-audit-continuation-threshold-2026-09-27.md",
           "new": "../../../bug-audit-continuation-threshold-2026-09-27.md"
         },
         {
-          "at": 808190,
+          "at": 809060,
           "old": "docs/releases/0.7.0.md",
           "new": "../../../releases/0.7.0.md"
         },
         {
-          "at": 809177,
+          "at": 810047,
           "old": "docs/bug-audit-long-draft-window-2026-09-25.md",
           "new": "../../../bug-audit-long-draft-window-2026-09-25.md"
         },
         {
-          "at": 809548,
+          "at": 810418,
           "old": "docs/ergonomics-audit-2026-09-25.md",
           "new": "../../../ergonomics-audit-2026-09-25.md"
         },
         {
-          "at": 809965,
+          "at": 810835,
           "old": "docs/releases/0.6.9.md",
           "new": "../../../releases/0.6.9.md"
         },
         {
-          "at": 810347,
+          "at": 811217,
           "old": "docs/releases/0.6.8.md",
           "new": "../../../releases/0.6.8.md"
         },
         {
-          "at": 811519,
+          "at": 812389,
           "old": "docs/bug-audit-editor-save-2026-09-24.md",
           "new": "../../../bug-audit-editor-save-2026-09-24.md"
         },
         {
-          "at": 812383,
+          "at": 813253,
           "old": "docs/bug-audit-english-next-word-2026-09-24.md",
           "new": "../../../bug-audit-english-next-word-2026-09-24.md"
         },
         {
-          "at": 813090,
+          "at": 813960,
           "old": "docs/bug-audit-pinyin-tone-punctuation-2026-09-24.md",
           "new": "../../../bug-audit-pinyin-tone-punctuation-2026-09-24.md"
         },
         {
-          "at": 813823,
+          "at": 814693,
           "old": "docs/bug-audit-model-prefix-spacing-2026-09-25.md",
           "new": "../../../bug-audit-model-prefix-spacing-2026-09-25.md"
         },
         {
-          "at": 814518,
+          "at": 815388,
           "old": "docs/bug-audit-long-pinyin-continuation-2026-09-25.md",
           "new": "../../../bug-audit-long-pinyin-continuation-2026-09-25.md"
         },
         {
-          "at": 815225,
+          "at": 816095,
           "old": "docs/shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 815504,
+          "at": 816374,
           "old": "docs/bug-audit-shortcut-repeat-2026-09-24.md",
           "new": "../../../bug-audit-shortcut-repeat-2026-09-24.md"
         },
         {
-          "at": 815796,
+          "at": 816666,
           "old": "docs/bug-audit-shortcut-focus-2026-09-24.md",
           "new": "../../../bug-audit-shortcut-focus-2026-09-24.md"
         },
         {
-          "at": 816460,
+          "at": 817330,
           "old": "docs/bug-audit-chinese-literal-boundaries-2026-09-24.md",
           "new": "../../../bug-audit-chinese-literal-boundaries-2026-09-24.md"
         },
         {
-          "at": 816554,
+          "at": 817424,
           "old": "docs/releases/0.6.7.md",
           "new": "../../../releases/0.6.7.md"
         },
         {
-          "at": 817742,
+          "at": 818612,
           "old": "docs/releases/0.6.6.md",
           "new": "../../../releases/0.6.6.md"
         },
         {
-          "at": 818771,
+          "at": 819641,
           "old": "docs/releases/0.6.5.md",
           "new": "../../../releases/0.6.5.md"
         },
         {
-          "at": 819507,
+          "at": 820377,
           "old": "docs/releases/0.6.4.md",
           "new": "../../../releases/0.6.4.md"
         },
         {
-          "at": 820206,
+          "at": 821076,
           "old": "docs/releases/0.6.3.md",
           "new": "../../../releases/0.6.3.md"
         },
         {
-          "at": 821060,
+          "at": 821930,
           "old": "docs/releases/0.6.2.md",
           "new": "../../../releases/0.6.2.md"
         },
         {
-          "at": 821878,
+          "at": 822748,
           "old": "docs/releases/0.6.1.md",
           "new": "../../../releases/0.6.1.md"
         },
         {
-          "at": 822657,
+          "at": 823527,
           "old": "docs/releases/0.6.0.md",
           "new": "../../../releases/0.6.0.md"
         },
         {
-          "at": 823402,
+          "at": 824272,
           "old": "docs/releases/0.5.9.md",
           "new": "../../../releases/0.5.9.md"
         },
         {
-          "at": 824019,
+          "at": 824889,
           "old": "docs/releases/0.5.8.md",
           "new": "../../../releases/0.5.8.md"
         },
         {
-          "at": 824283,
+          "at": 825153,
           "old": "docs/releases/0.5.7.md",
           "new": "../../../releases/0.5.7.md"
         },
         {
-          "at": 824542,
+          "at": 825412,
           "old": "docs/releases/0.5.6.md",
           "new": "../../../releases/0.5.6.md"
         },
         {
-          "at": 825997,
+          "at": 826867,
           "old": "docs/interface-languages.md",
           "new": "../../../interface-languages.md"
         },
         {
-          "at": 826729,
+          "at": 827599,
           "old": "docs/translation.md",
           "new": "../../../translation.md"
         },
         {
-          "at": 834253,
+          "at": 835123,
           "old": "docs/model-providers.md",
           "new": "../../../model-providers.md"
         },
         {
-          "at": 834913,
+          "at": 835783,
           "old": "docs/ibus-candidates.md",
           "new": "../../../ibus-candidates.md"
         },
         {
-          "at": 836433,
+          "at": 837303,
           "old": "docs/linux-packaging-data.md",
           "new": "../../../linux-packaging-data.md"
         },
         {
-          "at": 852731,
+          "at": 853601,
           "old": "docs/model-providers.md",
           "new": "../../../model-providers.md"
         },
         {
-          "at": 868826,
+          "at": 869696,
           "old": "src/ime.rs",
           "new": "../../../../src/ime.rs"
         },
         {
-          "at": 868893,
+          "at": 869763,
           "old": "src/ime_host.rs",
           "new": "../../../../src/ime_host.rs"
         },
         {
-          "at": 868958,
+          "at": 869828,
           "old": "src/platform",
           "new": "../../../../src/platform"
         },
         {
-          "at": 869028,
+          "at": 869898,
           "old": "src/bin/panel.rs",
           "new": "../../../../src/bin/panel.rs"
         },
         {
-          "at": 869087,
+          "at": 869957,
           "old": "android",
           "new": "../../../../android"
         },
         {
-          "at": 869329,
+          "at": 870199,
           "old": "src/ime/core_engine.rs",
           "new": "../../../../src/ime/core_engine.rs"
         },
         {
-          "at": 869390,
+          "at": 870260,
           "old": "src/languages/mod.rs",
           "new": "../../../../src/languages/mod.rs"
         },
         {
-          "at": 869453,
+          "at": 870323,
           "old": "src/languages/english.rs",
           "new": "../../../../src/languages/english.rs"
         },
         {
-          "at": 869516,
+          "at": 870386,
           "old": "src/languages/llm.rs",
           "new": "../../../../src/languages/llm.rs"
         },
         {
-          "at": 869577,
+          "at": 870447,
           "old": "src/languages/llama.rs",
           "new": "../../../../src/languages/llama.rs"
         },
         {
-          "at": 869767,
+          "at": 870637,
           "old": "src/ime_host.rs",
           "new": "../../../../src/ime_host.rs"
         },
         {
-          "at": 869867,
+          "at": 870737,
           "old": "src/platform/ime_host_adapter.rs",
           "new": "../../../../src/platform/ime_host_adapter.rs"
         },
         {
-          "at": 869968,
+          "at": 870838,
           "old": "src/platform/mod.rs",
           "new": "../../../../src/platform/mod.rs"
         },
         {
-          "at": 870038,
+          "at": 870908,
           "old": "src/platform/ime_host_adapter.rs",
           "new": "../../../../src/platform/ime_host_adapter.rs"
         },
         {
-          "at": 870122,
+          "at": 870992,
           "old": "src/platform/ime_host_dispatch.rs",
           "new": "../../../../src/platform/ime_host_dispatch.rs"
         },
         {
-          "at": 870206,
+          "at": 871076,
           "old": "src/platform/ime_host_runtime.rs",
           "new": "../../../../src/platform/ime_host_runtime.rs"
         },
         {
-          "at": 870297,
+          "at": 871167,
           "old": "src/platform/panel_companion_dispatch.rs",
           "new": "../../../../src/platform/panel_companion_dispatch.rs"
         },
         {
-          "at": 870818,
+          "at": 871688,
           "old": "src/ime/gpu",
           "new": "../../../../src/ime/gpu"
         },
         {
-          "at": 870907,
+          "at": 871777,
           "old": "src/platform/companion_style.rs",
           "new": "../../../../src/platform/companion_style.rs"
         },
         {
-          "at": 871005,
+          "at": 871875,
           "old": "src/lib.rs",
           "new": "../../../../src/lib.rs"
         },
         {
-          "at": 871044,
+          "at": 871914,
           "old": "src/ime.rs",
           "new": "../../../../src/ime.rs"
         },
         {
-          "at": 871088,
+          "at": 871958,
           "old": "src/ime_host.rs",
           "new": "../../../../src/ime_host.rs"
         },
         {
-          "at": 871154,
+          "at": 872024,
           "old": "src/platform/ime_host_adapter.rs",
           "new": "../../../../src/platform/ime_host_adapter.rs"
         },
         {
-          "at": 871237,
+          "at": 872107,
           "old": "src/platform/ime_host_runtime.rs",
           "new": "../../../../src/platform/ime_host_runtime.rs"
         },
         {
-          "at": 871308,
+          "at": 872178,
           "old": "src/panel_support.rs",
           "new": "../../../../src/panel_support.rs"
         },
         {
-          "at": 871383,
+          "at": 872253,
           "old": "src/bin/panel.rs",
           "new": "../../../../src/bin/panel.rs"
         },
         {
-          "at": 871431,
+          "at": 872301,
           "old": "src/bin/panel",
           "new": "../../../../src/bin/panel"
         },
         {
-          "at": 871500,
+          "at": 872370,
           "old": "src/platform/macos_ime.rs",
           "new": "../../../../src/platform/macos_ime.rs"
         },
         {
-          "at": 871571,
+          "at": 872441,
           "old": "src/macos/ime_host_bridge.m",
           "new": "../../../../src/macos/ime_host_bridge.m"
         },
         {
-          "at": 871642,
+          "at": 872512,
           "old": "src/macos/speech_bridge.m",
           "new": "../../../../src/macos/speech_bridge.m"
         },
         {
-          "at": 871716,
+          "at": 872586,
           "old": "src/macos/text_output_bridge.m",
           "new": "../../../../src/macos/text_output_bridge.m"
         },
         {
-          "at": 871806,
+          "at": 872676,
           "old": "src/platform/android_ime.rs",
           "new": "../../../../src/platform/android_ime.rs"
         },
         {
-          "at": 871886,
+          "at": 872756,
           "old": "src/platform/android_jni_bridge.rs",
           "new": "../../../../src/platform/android_jni_bridge.rs"
         },
         {
-          "at": 871987,
+          "at": 872857,
           "old": "android/app/src/main/java/dev/suzaku/android/ime",
           "new": "../../../../android/app/src/main/java/dev/suzaku/android/ime"
         },
         {
-          "at": 872193,
+          "at": 873063,
           "old": "src/00-Map.md",
           "new": "../../../../src/00-Map.md"
         },
         {
-          "at": 872241,
+          "at": 873111,
           "old": "src/01-Signal.md",
           "new": "../../../../src/01-Signal.md"
         },
         {
-          "at": 872293,
+          "at": 873163,
           "old": "src/02-Control.md",
           "new": "../../../../src/02-Control.md"
         },
         {
-          "at": 872349,
+          "at": 873219,
           "old": "src/03-Resilience.md",
           "new": "../../../../src/03-Resilience.md"
         },
         {
-          "at": 872410,
+          "at": 873280,
           "old": "src/04-Coordination.md",
           "new": "../../../../src/04-Coordination.md"
         },
         {
-          "at": 872471,
+          "at": 873341,
           "old": "src/05-Expression.md",
           "new": "../../../../src/05-Expression.md"
         },
         {
-          "at": 872533,
+          "at": 873403,
           "old": "src/06-IME-XR-Tablet.md",
           "new": "../../../../src/06-IME-XR-Tablet.md"
         },
         {
-          "at": 890846,
+          "at": 891716,
           "old": "docs/bug-audit-ordinal-click-2026-09-23.md",
           "new": "../../../bug-audit-ordinal-click-2026-09-23.md"
         },
         {
-          "at": 891370,
+          "at": 892240,
           "old": "docs/bug-audit-native-popup-2026-09-23.md",
           "new": "../../../bug-audit-native-popup-2026-09-23.md"
         },
         {
-          "at": 891631,
+          "at": 892501,
           "old": "docs/bug-audit-cross-app-fixes-2026-09-23.md",
           "new": "../../../bug-audit-cross-app-fixes-2026-09-23.md"
         }
@@ -1478,9 +1478,9 @@
       "original_path": "data/lexicons/README.md",
       "archive_path": "docs/history/2026-10/pre-reorganization/lexicons.md",
       "source_sha256": "bc348ea9db049c07f5a24be6ef1b26926fddd7526aeceb408d7e55172df4112e",
-      "archive_sha256": "1d9522a977d7e5ad6957eae8c640793140485e1387e3b98ee2f584f945d312bf",
+      "archive_sha256": "44811e85c118ba29d4195b157f42d34211e30f410d2a534ba3a9834a95aac82b",
       "source_bytes": 191140,
-      "archive_bytes": 191774,
+      "archive_bytes": 192961,
       "link_rewrites": [
         {
           "at": 605,
@@ -1630,870 +1630,870 @@
         {
           "at": 59357,
           "old": "../../tests/daily_plants_english.rs",
-          "new": "../../../../tests/daily_plants_english.rs"
+          "new": "../../../../tests/daily_english/daily_plants_english.rs"
         },
         {
-          "at": 59411,
+          "at": 59425,
           "old": "../../tests/daily_plants_chinese.rs",
-          "new": "../../../../tests/daily_plants_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_plants_chinese.rs"
         },
         {
-          "at": 59481,
+          "at": 59509,
           "old": "../../tests/daily_plants_japanese.rs",
           "new": "../../../../tests/daily_plants_japanese.rs"
         },
         {
-          "at": 59545,
+          "at": 59573,
           "old": "../../tests/daily_plants_packs.rs",
           "new": "../../../../tests/daily_plants_packs.rs"
         },
         {
-          "at": 60534,
+          "at": 60562,
           "old": "../../tests/daily_reading_english.rs",
-          "new": "../../../../tests/daily_reading_english.rs"
+          "new": "../../../../tests/daily_english/daily_reading_english.rs"
         },
         {
-          "at": 60589,
+          "at": 60631,
           "old": "../../tests/daily_reading_chinese.rs",
-          "new": "../../../../tests/daily_reading_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_reading_chinese.rs"
         },
         {
-          "at": 60660,
+          "at": 60716,
           "old": "../../tests/daily_reading_japanese.rs",
           "new": "../../../../tests/daily_reading_japanese.rs"
         },
         {
-          "at": 60725,
+          "at": 60781,
           "old": "../../tests/daily_reading_packs.rs",
           "new": "../../../../tests/daily_reading_packs.rs"
         },
         {
-          "at": 61817,
+          "at": 61873,
           "old": "../../tests/daily_stationery_english.rs",
-          "new": "../../../../tests/daily_stationery_english.rs"
+          "new": "../../../../tests/daily_english/daily_stationery_english.rs"
         },
         {
-          "at": 61875,
+          "at": 61945,
           "old": "../../tests/daily_stationery_chinese.rs",
-          "new": "../../../../tests/daily_stationery_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_stationery_chinese.rs"
         },
         {
-          "at": 61934,
+          "at": 62018,
           "old": "../../tests/daily_stationery_japanese.rs",
           "new": "../../../../tests/daily_stationery_japanese.rs"
         },
         {
-          "at": 61996,
+          "at": 62080,
           "old": "../../tests/daily_stationery_compatibility.rs",
-          "new": "../../../../tests/daily_stationery_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_stationery_compatibility.rs"
         },
         {
-          "at": 62064,
+          "at": 62168,
           "old": "../../tests/daily_stationery_packs.rs",
           "new": "../../../../tests/daily_stationery_packs.rs"
         },
         {
-          "at": 64567,
+          "at": 64671,
           "old": "../../tests/daily_room_comfort_english.rs",
-          "new": "../../../../tests/daily_room_comfort_english.rs"
+          "new": "../../../../tests/daily_english/daily_room_comfort_english.rs"
         },
         {
-          "at": 64627,
+          "at": 64745,
           "old": "../../tests/daily_room_comfort_chinese.rs",
-          "new": "../../../../tests/daily_room_comfort_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_room_comfort_chinese.rs"
         },
         {
-          "at": 64688,
+          "at": 64820,
           "old": "../../tests/daily_room_comfort_japanese.rs",
-          "new": "../../../../tests/daily_room_comfort_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_room_comfort_japanese.rs"
         },
         {
-          "at": 64758,
+          "at": 64905,
           "old": "../../tests/daily_room_comfort_compatibility.rs",
-          "new": "../../../../tests/daily_room_comfort_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_room_comfort_compatibility.rs"
         },
         {
-          "at": 64834,
+          "at": 65001,
           "old": "../../tests/daily_room_comfort_packs.rs",
           "new": "../../../../tests/daily_room_comfort_packs.rs"
         },
         {
-          "at": 65156,
+          "at": 65323,
           "old": "../../tests/japanese_nasal_completion_slots.rs",
           "new": "../../../../tests/japanese_nasal_completion_slots.rs"
         },
         {
-          "at": 65577,
+          "at": 65744,
           "old": "../../tests/japanese_nasal_stem_boundaries.rs",
           "new": "../../../../tests/japanese_nasal_stem_boundaries.rs"
         },
         {
-          "at": 65796,
+          "at": 65963,
           "old": "../../tests/offline_pack_layer_budgets.rs",
           "new": "../../../../tests/offline_pack_layer_budgets.rs"
         },
         {
-          "at": 68077,
+          "at": 68244,
           "old": "../../tests/daily_dressing_english.rs",
-          "new": "../../../../tests/daily_dressing_english.rs"
+          "new": "../../../../tests/daily_english/daily_dressing_english.rs"
         },
         {
-          "at": 68133,
+          "at": 68314,
           "old": "../../tests/daily_dressing_chinese.rs",
-          "new": "../../../../tests/daily_dressing_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_dressing_chinese.rs"
         },
         {
-          "at": 68190,
+          "at": 68385,
           "old": "../../tests/daily_dressing_japanese.rs",
-          "new": "../../../../tests/daily_dressing_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_dressing_japanese.rs"
         },
         {
-          "at": 68256,
+          "at": 68466,
           "old": "../../tests/daily_dressing_compatibility.rs",
-          "new": "../../../../tests/daily_dressing_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_dressing_compatibility.rs"
         },
         {
-          "at": 68328,
+          "at": 68558,
           "old": "../../tests/daily_dressing_packs.rs",
           "new": "../../../../tests/daily_dressing_packs.rs"
         },
         {
-          "at": 70754,
+          "at": 70984,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 72450,
+          "at": 72680,
           "old": "../../tests/daily_restock_english.rs",
-          "new": "../../../../tests/daily_restock_english.rs"
+          "new": "../../../../tests/daily_english/daily_restock_english.rs"
         },
         {
-          "at": 72505,
+          "at": 72749,
           "old": "../../tests/daily_restock_chinese.rs",
-          "new": "../../../../tests/daily_restock_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_restock_chinese.rs"
         },
         {
-          "at": 72561,
+          "at": 72819,
           "old": "../../tests/daily_restock_japanese.rs",
-          "new": "../../../../tests/daily_restock_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_restock_japanese.rs"
         },
         {
-          "at": 72626,
+          "at": 72899,
           "old": "../../tests/daily_restock_compatibility.rs",
-          "new": "../../../../tests/daily_restock_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_restock_compatibility.rs"
         },
         {
-          "at": 72694,
+          "at": 72987,
           "old": "../../tests/daily_restock_packs.rs",
           "new": "../../../../tests/daily_restock_packs.rs"
         },
         {
-          "at": 73195,
+          "at": 73488,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 74896,
+          "at": 75189,
           "old": "../../tests/daily_storage_english.rs",
-          "new": "../../../../tests/daily_storage_english.rs"
+          "new": "../../../../tests/daily_english/daily_storage_english.rs"
         },
         {
-          "at": 74951,
+          "at": 75258,
           "old": "../../tests/daily_storage_chinese.rs",
-          "new": "../../../../tests/daily_storage_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_storage_chinese.rs"
         },
         {
-          "at": 75007,
+          "at": 75328,
           "old": "../../tests/daily_storage_japanese.rs",
-          "new": "../../../../tests/daily_storage_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_storage_japanese.rs"
         },
         {
-          "at": 75072,
+          "at": 75408,
           "old": "../../tests/daily_storage_compatibility.rs",
-          "new": "../../../../tests/daily_storage_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_storage_compatibility.rs"
         },
         {
-          "at": 75140,
+          "at": 75496,
           "old": "../../tests/daily_storage_packs.rs",
           "new": "../../../../tests/daily_storage_packs.rs"
         },
         {
-          "at": 75560,
+          "at": 75916,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 77380,
+          "at": 77736,
           "old": "../../tests/daily_call_english.rs",
-          "new": "../../../../tests/daily_call_english.rs"
+          "new": "../../../../tests/daily_english/daily_call_english.rs"
         },
         {
-          "at": 77432,
+          "at": 77802,
           "old": "../../tests/daily_call_chinese.rs",
-          "new": "../../../../tests/daily_call_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_call_chinese.rs"
         },
         {
-          "at": 77485,
+          "at": 77869,
           "old": "../../tests/daily_call_japanese.rs",
-          "new": "../../../../tests/daily_call_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_call_japanese.rs"
         },
         {
-          "at": 77547,
+          "at": 77946,
           "old": "../../tests/daily_call_compatibility.rs",
-          "new": "../../../../tests/daily_call_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_call_compatibility.rs"
         },
         {
-          "at": 77612,
+          "at": 78031,
           "old": "../../tests/daily_call_packs.rs",
           "new": "../../../../tests/daily_call_packs.rs"
         },
         {
-          "at": 78904,
+          "at": 79323,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 80967,
+          "at": 81386,
           "old": "../../tests/daily_route_english.rs",
-          "new": "../../../../tests/daily_route_english.rs"
+          "new": "../../../../tests/daily_english/daily_route_english.rs"
         },
         {
-          "at": 81020,
+          "at": 81453,
           "old": "../../tests/daily_route_chinese.rs",
-          "new": "../../../../tests/daily_route_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_route_chinese.rs"
         },
         {
-          "at": 81074,
+          "at": 81521,
           "old": "../../tests/daily_route_japanese.rs",
-          "new": "../../../../tests/daily_route_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_route_japanese.rs"
         },
         {
-          "at": 81303,
+          "at": 81765,
           "old": "../../tests/daily_route_compatibility.rs",
-          "new": "../../../../tests/daily_route_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_route_compatibility.rs"
         },
         {
-          "at": 81503,
+          "at": 81985,
           "old": "../../tests/daily_route_packs.rs",
           "new": "../../../../tests/daily_route_packs.rs"
         },
         {
-          "at": 85732,
+          "at": 86214,
           "old": "../../tests/daily_aftercare_english.rs",
-          "new": "../../../../tests/daily_aftercare_english.rs"
+          "new": "../../../../tests/daily_english/daily_aftercare_english.rs"
         },
         {
-          "at": 85789,
+          "at": 86285,
           "old": "../../tests/daily_aftercare_chinese.rs",
-          "new": "../../../../tests/daily_aftercare_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_aftercare_chinese.rs"
         },
         {
-          "at": 85847,
+          "at": 86357,
           "old": "../../tests/daily_aftercare_japanese.rs",
-          "new": "../../../../tests/daily_aftercare_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_aftercare_japanese.rs"
         },
         {
-          "at": 86040,
+          "at": 86565,
           "old": "../../tests/daily_aftercare_compatibility.rs",
-          "new": "../../../../tests/daily_aftercare_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_aftercare_compatibility.rs"
         },
         {
-          "at": 86259,
+          "at": 86804,
           "old": "../../tests/daily_aftercare_packs.rs",
           "new": "../../../../tests/daily_aftercare_packs.rs"
         },
         {
-          "at": 86468,
+          "at": 87013,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 89720,
+          "at": 90265,
           "old": "../../tests/daily_appointments_english.rs",
-          "new": "../../../../tests/daily_appointments_english.rs"
+          "new": "../../../../tests/daily_english/daily_appointments_english.rs"
         },
         {
-          "at": 89781,
+          "at": 90340,
           "old": "../../tests/daily_appointments_chinese.rs",
-          "new": "../../../../tests/daily_appointments_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_appointments_chinese.rs"
         },
         {
-          "at": 89842,
+          "at": 90415,
           "old": "../../tests/daily_appointments_japanese.rs",
-          "new": "../../../../tests/daily_appointments_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_appointments_japanese.rs"
         },
         {
-          "at": 90072,
+          "at": 90660,
           "old": "../../tests/daily_appointments_compatibility.rs",
-          "new": "../../../../tests/daily_appointments_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_appointments_compatibility.rs"
         },
         {
-          "at": 90381,
+          "at": 90989,
           "old": "../../tests/daily_appointments_packs.rs",
           "new": "../../../../tests/daily_appointments_packs.rs"
         },
         {
-          "at": 91502,
+          "at": 92110,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 93398,
+          "at": 94006,
           "old": "../../tests/daily_messaging_english.rs",
-          "new": "../../../../tests/daily_messaging_english.rs"
+          "new": "../../../../tests/daily_english/daily_messaging_english.rs"
         },
         {
-          "at": 93462,
+          "at": 94084,
           "old": "../../tests/daily_messaging_chinese.rs",
-          "new": "../../../../tests/daily_messaging_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_messaging_chinese.rs"
         },
         {
-          "at": 93526,
+          "at": 94162,
           "old": "../../tests/daily_messaging_japanese.rs",
-          "new": "../../../../tests/daily_messaging_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_messaging_japanese.rs"
         },
         {
-          "at": 94062,
+          "at": 94713,
           "old": "../../tests/daily_messaging_compatibility.rs",
-          "new": "../../../../tests/daily_messaging_compatibility.rs"
+          "new": "../../../../tests/daily_compatibility/daily_messaging_compatibility.rs"
         },
         {
-          "at": 95950,
+          "at": 96621,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 97120,
+          "at": 97791,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 98824,
+          "at": 99495,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 100031,
+          "at": 100702,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 101749,
+          "at": 102420,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 103454,
+          "at": 104125,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 105143,
+          "at": 105814,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 107445,
+          "at": 108116,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 109014,
+          "at": 109685,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 110627,
+          "at": 111298,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 112449,
+          "at": 113120,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 114526,
+          "at": 115197,
           "old": "../../tests/daily_sharing_english.rs",
-          "new": "../../../../tests/daily_sharing_english.rs"
+          "new": "../../../../tests/daily_english/daily_sharing_english.rs"
         },
         {
-          "at": 114581,
+          "at": 115266,
           "old": "../../tests/daily_sharing_chinese.rs",
-          "new": "../../../../tests/daily_sharing_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_sharing_chinese.rs"
         },
         {
-          "at": 114637,
+          "at": 115336,
           "old": "../../tests/daily_sharing_japanese.rs",
-          "new": "../../../../tests/daily_sharing_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_sharing_japanese.rs"
         },
         {
-          "at": 115145,
+          "at": 115859,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 115583,
+          "at": 116297,
           "old": "../../tests/chinese_prefix_priority.rs",
           "new": "../../../../tests/chinese_prefix_priority.rs"
         },
         {
-          "at": 116965,
+          "at": 117679,
           "old": "../../tests/daily_cleaning_japanese.rs",
-          "new": "../../../../tests/daily_cleaning_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_cleaning_japanese.rs"
         },
         {
-          "at": 117168,
+          "at": 117897,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 117705,
+          "at": 118434,
           "old": "../../tests/japanese_cleaning_coexistence.rs",
           "new": "../../../../tests/japanese_cleaning_coexistence.rs"
         },
         {
-          "at": 119346,
+          "at": 120075,
           "old": "../../tests/daily_weather_japanese.rs",
-          "new": "../../../../tests/daily_weather_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_weather_japanese.rs"
         },
         {
-          "at": 120142,
+          "at": 120886,
           "old": "../../tests/japanese_authored_backfill.rs",
           "new": "../../../../tests/japanese_authored_backfill.rs"
         },
         {
-          "at": 120344,
+          "at": 121088,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 121883,
+          "at": 122627,
           "old": "../../tests/daily_errands_japanese.rs",
-          "new": "../../../../tests/daily_errands_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_errands_japanese.rs"
         },
         {
-          "at": 122463,
+          "at": 123222,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 123693,
+          "at": 124452,
           "old": "../../tests/daily_devices_english.rs",
-          "new": "../../../../tests/daily_devices_english.rs"
+          "new": "../../../../tests/daily_english/daily_devices_english.rs"
         },
         {
-          "at": 123748,
+          "at": 124521,
           "old": "../../tests/daily_devices_chinese.rs",
-          "new": "../../../../tests/daily_devices_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_devices_chinese.rs"
         },
         {
-          "at": 123804,
+          "at": 124591,
           "old": "../../tests/daily_devices_japanese.rs",
-          "new": "../../../../tests/daily_devices_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_devices_japanese.rs"
         },
         {
-          "at": 124392,
+          "at": 125194,
           "old": "../../tests/offline_pack_quality.rs",
           "new": "../../../../tests/offline_pack_quality.rs"
         },
         {
-          "at": 124589,
+          "at": 125391,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 125761,
+          "at": 126563,
           "old": "../../tests/daily_laundry_english.rs",
-          "new": "../../../../tests/daily_laundry_english.rs"
+          "new": "../../../../tests/daily_english/daily_laundry_english.rs"
         },
         {
-          "at": 125816,
+          "at": 126632,
           "old": "../../tests/daily_laundry_chinese.rs",
-          "new": "../../../../tests/daily_laundry_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_laundry_chinese.rs"
         },
         {
-          "at": 125872,
+          "at": 126702,
           "old": "../../tests/daily_laundry_japanese.rs",
-          "new": "../../../../tests/daily_laundry_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_laundry_japanese.rs"
         },
         {
-          "at": 126554,
+          "at": 127399,
           "old": "../../tests/japanese_completion_backfill.rs",
           "new": "../../../../tests/japanese_completion_backfill.rs"
         },
         {
-          "at": 126629,
+          "at": 127474,
           "old": "../../tests/family_pack_japanese.rs",
           "new": "../../../../tests/family_pack_japanese.rs"
         },
         {
-          "at": 127072,
+          "at": 127917,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 128308,
+          "at": 129153,
           "old": "../../tests/daily_repairs_english.rs",
-          "new": "../../../../tests/daily_repairs_english.rs"
+          "new": "../../../../tests/daily_english/daily_repairs_english.rs"
         },
         {
-          "at": 128363,
+          "at": 129222,
           "old": "../../tests/daily_repairs_chinese.rs",
-          "new": "../../../../tests/daily_repairs_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_repairs_chinese.rs"
         },
         {
-          "at": 128419,
+          "at": 129292,
           "old": "../../tests/daily_repairs_japanese.rs",
-          "new": "../../../../tests/daily_repairs_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_repairs_japanese.rs"
         },
         {
-          "at": 129210,
+          "at": 130098,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 130360,
+          "at": 131248,
           "old": "../../tests/daily_delivery_english.rs",
-          "new": "../../../../tests/daily_delivery_english.rs"
+          "new": "../../../../tests/daily_english/daily_delivery_english.rs"
         },
         {
-          "at": 130416,
+          "at": 131318,
           "old": "../../tests/daily_delivery_chinese.rs",
-          "new": "../../../../tests/daily_delivery_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_delivery_chinese.rs"
         },
         {
-          "at": 131201,
+          "at": 132117,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 132990,
+          "at": 133906,
           "old": "../../tests/daily_visits_english.rs",
-          "new": "../../../../tests/daily_visits_english.rs"
+          "new": "../../../../tests/daily_english/daily_visits_english.rs"
         },
         {
-          "at": 133044,
+          "at": 133974,
           "old": "../../tests/daily_visits_chinese.rs",
-          "new": "../../../../tests/daily_visits_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_visits_chinese.rs"
         },
         {
-          "at": 133099,
+          "at": 134043,
           "old": "../../tests/daily_mealtime_japanese.rs",
-          "new": "../../../../tests/daily_mealtime_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_mealtime_japanese.rs"
         },
         {
-          "at": 133205,
+          "at": 134164,
           "old": "../../tests/offline_pack_quality.rs",
           "new": "../../../../tests/offline_pack_quality.rs"
         },
         {
-          "at": 133332,
+          "at": 134291,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 134628,
+          "at": 135587,
           "old": "../../tests/daily_mealtime_english.rs",
-          "new": "../../../../tests/daily_mealtime_english.rs"
+          "new": "../../../../tests/daily_english/daily_mealtime_english.rs"
         },
         {
-          "at": 134684,
+          "at": 135657,
           "old": "../../tests/daily_mealtime_chinese.rs",
-          "new": "../../../../tests/daily_mealtime_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_mealtime_chinese.rs"
         },
         {
-          "at": 135040,
+          "at": 136027,
           "old": "../../tests/offline_pack_quality.rs",
           "new": "../../../../tests/offline_pack_quality.rs"
         },
         {
-          "at": 135262,
+          "at": 136249,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 136570,
+          "at": 137557,
           "old": "../../tests/daily_household_english.rs",
-          "new": "../../../../tests/daily_household_english.rs"
+          "new": "../../../../tests/daily_english/daily_household_english.rs"
         },
         {
-          "at": 136640,
+          "at": 137641,
           "old": "../../tests/daily_household_chinese.rs",
-          "new": "../../../../tests/daily_household_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_household_chinese.rs"
         },
         {
-          "at": 136998,
+          "at": 138013,
           "old": "../../tests/offline_pack_quality.rs",
           "new": "../../../../tests/offline_pack_quality.rs"
         },
         {
-          "at": 137198,
+          "at": 138213,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 138215,
+          "at": 139230,
           "old": "../../tests/chinese_function_words.rs",
           "new": "../../../../tests/chinese_function_words.rs"
         },
         {
-          "at": 138396,
+          "at": 139411,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 139770,
+          "at": 140785,
           "old": "../../tests/daily_care_english.rs",
-          "new": "../../../../tests/daily_care_english.rs"
+          "new": "../../../../tests/daily_english/daily_care_english.rs"
         },
         {
-          "at": 139823,
+          "at": 140852,
           "old": "../../tests/daily_care_chinese.rs",
-          "new": "../../../../tests/daily_care_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_care_chinese.rs"
         },
         {
-          "at": 139875,
+          "at": 140918,
           "old": "../../tests/daily_care_japanese.rs",
-          "new": "../../../../tests/daily_care_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_care_japanese.rs"
         },
         {
-          "at": 141110,
+          "at": 142168,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 142580,
+          "at": 143638,
           "old": "../../tests/daily_carry_english.rs",
-          "new": "../../../../tests/daily_carry_english.rs"
+          "new": "../../../../tests/daily_english/daily_carry_english.rs"
         },
         {
-          "at": 142634,
+          "at": 143706,
           "old": "../../tests/daily_carry_chinese.rs",
-          "new": "../../../../tests/daily_carry_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_carry_chinese.rs"
         },
         {
-          "at": 142687,
+          "at": 143773,
           "old": "../../tests/daily_carry_japanese.rs",
-          "new": "../../../../tests/daily_carry_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_carry_japanese.rs"
         },
         {
-          "at": 142924,
+          "at": 144025,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 144260,
+          "at": 145361,
           "old": "../../tests/daily_requests_english.rs",
-          "new": "../../../../tests/daily_requests_english.rs"
+          "new": "../../../../tests/daily_english/daily_requests_english.rs"
         },
         {
-          "at": 144317,
+          "at": 145432,
           "old": "../../tests/daily_requests_chinese.rs",
-          "new": "../../../../tests/daily_requests_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_requests_chinese.rs"
         },
         {
-          "at": 144373,
+          "at": 145502,
           "old": "../../tests/daily_requests_japanese.rs",
-          "new": "../../../../tests/daily_requests_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_requests_japanese.rs"
         },
         {
-          "at": 144695,
+          "at": 145839,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 146301,
+          "at": 147445,
           "old": "../../tests/daily_routine_english.rs",
-          "new": "../../../../tests/daily_routine_english.rs"
+          "new": "../../../../tests/daily_english/daily_routine_english.rs"
         },
         {
-          "at": 146357,
+          "at": 147515,
           "old": "../../tests/daily_routine_chinese.rs",
-          "new": "../../../../tests/daily_routine_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_routine_chinese.rs"
         },
         {
-          "at": 146412,
+          "at": 147584,
           "old": "../../tests/daily_routine_japanese.rs",
-          "new": "../../../../tests/daily_routine_japanese.rs"
+          "new": "../../../../tests/daily_japanese/daily_routine_japanese.rs"
         },
         {
-          "at": 146518,
+          "at": 147705,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 157704,
+          "at": 158891,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 160627,
+          "at": 161814,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 162327,
+          "at": 163514,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 163724,
+          "at": 164911,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 167098,
+          "at": 168285,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 169283,
+          "at": 170470,
           "old": "../../tests/japanese_completion_boundaries.rs",
           "new": "../../../../tests/japanese_completion_boundaries.rs"
         },
         {
-          "at": 169607,
+          "at": 170794,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 171272,
+          "at": 172459,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 172943,
+          "at": 174130,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 174628,
+          "at": 175815,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 176326,
+          "at": 177513,
           "old": "../../DEVELOPMENT.md",
           "new": "development.md"
         },
         {
-          "at": 179178,
+          "at": 180365,
           "old": "../../docs/bug-audit-sentence-progress-2026-09-27.md",
           "new": "../../../bug-audit-sentence-progress-2026-09-27.md"
         },
         {
-          "at": 180599,
+          "at": 181786,
           "old": "../../docs/linux-packaging-data.md#离线词库包与制包-sdk",
           "new": "../../../linux-packaging-data.md#离线词库包与制包-sdk"
         },
         {
-          "at": 180701,
+          "at": 181888,
           "old": "../offline-packs/en-outdoors.json",
           "new": "../../../../data/offline-packs/en-outdoors.json"
         },
         {
-          "at": 180774,
+          "at": 181961,
           "old": "../offline-packs/zh-Hans-outdoors.json",
           "new": "../../../../data/offline-packs/zh-Hans-outdoors.json"
         },
         {
-          "at": 180851,
+          "at": 182038,
           "old": "../offline-packs/ja-rail.json",
           "new": "../../../../data/offline-packs/ja-rail.json"
         },
         {
-          "at": 180978,
+          "at": 182165,
           "old": "../offline-packs/en-study.json",
           "new": "../../../../data/offline-packs/en-study.json"
         },
         {
-          "at": 181047,
+          "at": 182234,
           "old": "../offline-packs/zh-Hans-study.json",
           "new": "../../../../data/offline-packs/zh-Hans-study.json"
         },
         {
-          "at": 181122,
+          "at": 182309,
           "old": "../offline-packs/en-cooking.json",
           "new": "../../../../data/offline-packs/en-cooking.json"
         },
         {
-          "at": 181193,
+          "at": 182380,
           "old": "../offline-packs/zh-Hans-cooking.json",
           "new": "../../../../data/offline-packs/zh-Hans-cooking.json"
         },
         {
-          "at": 182159,
+          "at": 183346,
           "old": "../offline-packs/en-travel.json",
           "new": "../../../../data/offline-packs/en-travel.json"
         },
         {
-          "at": 182230,
+          "at": 183417,
           "old": "../offline-packs/zh-Hans-travel.json",
           "new": "../../../../data/offline-packs/zh-Hans-travel.json"
         },
         {
-          "at": 182305,
+          "at": 183492,
           "old": "../offline-packs/en-work.json",
           "new": "../../../../data/offline-packs/en-work.json"
         },
         {
-          "at": 182374,
+          "at": 183561,
           "old": "../offline-packs/zh-Hans-work.json",
           "new": "../../../../data/offline-packs/zh-Hans-work.json"
         },
         {
-          "at": 183646,
+          "at": 184833,
           "old": "../offline-packs/en-family.json",
           "new": "../../../../data/offline-packs/en-family.json"
         },
         {
-          "at": 183704,
+          "at": 184891,
           "old": "../offline-packs/zh-Hans-family.json",
           "new": "../../../../data/offline-packs/zh-Hans-family.json"
         },
         {
-          "at": 183768,
+          "at": 184955,
           "old": "../offline-packs/ja-family.json",
           "new": "../../../../data/offline-packs/ja-family.json"
         },
         {
-          "at": 185103,
+          "at": 186290,
           "old": "../offline-packs/en-shopping.json",
           "new": "../../../../data/offline-packs/en-shopping.json"
         },
         {
-          "at": 185174,
+          "at": 186361,
           "old": "../offline-packs/zh-Hans-shopping.json",
           "new": "../../../../data/offline-packs/zh-Hans-shopping.json"
         },
         {
-          "at": 185279,
+          "at": 186466,
           "old": "../offline-packs/README.md",
           "new": "../../../../data/offline-packs/README.md"
         },
         {
-          "at": 188653,
+          "at": 189840,
           "old": "../../tests/lexicon_resources.rs",
           "new": "../../../../tests/lexicon_resources.rs"
         },
         {
-          "at": 190112,
+          "at": 191299,
           "old": "../../tests/fallback_vocabulary.rs",
           "new": "../../../../tests/fallback_vocabulary.rs"
         },
         {
-          "at": 190286,
+          "at": 191473,
           "old": "../../scripts/test-linux-vocabulary.py",
           "new": "../../../../scripts/test-linux-vocabulary.py"
         },
         {
-          "at": 190356,
+          "at": 191543,
           "old": "../../scripts/test-native-sync.py",
           "new": "../../../../scripts/test-native-sync.py"
         },
         {
-          "at": 190554,
+          "at": 191741,
           "old": "../../tests/offline_pack_quality.rs",
           "new": "../../../../tests/offline_pack_quality.rs"
         }
@@ -2503,9 +2503,9 @@
       "original_path": "docs/functional-network.md",
       "archive_path": "docs/history/2026-10/pre-reorganization/functional-network.md",
       "source_sha256": "d2d4702eb583e97866e41f059cb912df4395f10b849e2c02996633e3de5e9fc5",
-      "archive_sha256": "9398fba440ada28dabb2a01509bc05133c54f84be56f1b4846c8cf15e7a9cee3",
+      "archive_sha256": "f4fc699a793723b3347dd61e51499f988b0abfcd1756dae06ae51003d9115df0",
       "source_bytes": 251708,
-      "archive_bytes": 254273,
+      "archive_bytes": 254425,
       "link_rewrites": [
         {
           "at": 555,
@@ -3100,1175 +3100,1175 @@
         {
           "at": 144625,
           "old": "../tests/daily_social_english.rs",
-          "new": "../../../../tests/daily_social_english.rs"
+          "new": "../../../../tests/daily_english/daily_social_english.rs"
         },
         {
-          "at": 144685,
+          "at": 144699,
           "old": "../tests/daily_social_chinese.rs",
-          "new": "../../../../tests/daily_social_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_social_chinese.rs"
         },
         {
-          "at": 172103,
+          "at": 172131,
           "old": "ibus-candidates.md#中英词库扩充0692026-09-27",
           "new": "../../../ibus-candidates.md#中英词库扩充0692026-09-27"
         },
         {
-          "at": 173022,
+          "at": 173050,
           "old": "bug-audit-adopted-continuation-2026-09-27.md",
           "new": "../../../bug-audit-adopted-continuation-2026-09-27.md"
         },
         {
-          "at": 173684,
+          "at": 173712,
           "old": "bug-audit-continuation-threshold-2026-09-27.md",
           "new": "../../../bug-audit-continuation-threshold-2026-09-27.md"
         },
         {
-          "at": 174316,
+          "at": 174344,
           "old": "bug-audit-settings-io-2026-09-27.md",
           "new": "../../../bug-audit-settings-io-2026-09-27.md"
         },
         {
-          "at": 174966,
+          "at": 174994,
           "old": "ibus-candidates.md#中英日常写作词库",
           "new": "../../../ibus-candidates.md#中英日常写作词库"
         },
         {
-          "at": 176768,
+          "at": 176796,
           "old": "ibus-candidates.md#本机实装词库验收",
           "new": "../../../ibus-candidates.md#本机实装词库验收"
         },
         {
-          "at": 177274,
+          "at": 177302,
           "old": "../data/lexicons/README.md",
           "new": "lexicons.md"
         },
         {
-          "at": 178025,
+          "at": 178053,
           "old": "ibus-candidates.md#词库数据与实现分层",
           "new": "../../../ibus-candidates.md#词库数据与实现分层"
         },
         {
-          "at": 178140,
+          "at": 178168,
           "old": "bug-audit-preference-model-2026-09-27.md",
           "new": "../../../bug-audit-preference-model-2026-09-27.md"
         },
         {
-          "at": 178617,
+          "at": 178645,
           "old": "ibus-candidates.md#模型不可用时的本地兜底词库",
           "new": "../../../ibus-candidates.md#模型不可用时的本地兜底词库"
         },
         {
-          "at": 179503,
+          "at": 179531,
           "old": "ibus-candidates.md#模型不可用时的本地兜底词库",
           "new": "../../../ibus-candidates.md#模型不可用时的本地兜底词库"
         },
         {
-          "at": 180071,
+          "at": 180099,
           "old": "bug-audit-sentence-progress-2026-09-27.md",
           "new": "../../../bug-audit-sentence-progress-2026-09-27.md"
         },
         {
-          "at": 180732,
+          "at": 180760,
           "old": "bug-audit-english-context-2026-09-28.md",
           "new": "../../../bug-audit-english-context-2026-09-28.md"
         },
         {
-          "at": 181748,
+          "at": 181776,
           "old": "shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 182510,
+          "at": 182538,
           "old": "shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 182550,
+          "at": 182578,
           "old": "../src/linux/ibus_language.inc.c",
           "new": "../../../../src/linux/ibus_language.inc.c"
         },
         {
-          "at": 196344,
+          "at": 196372,
           "old": "../src/linux/ibus_language.inc.c",
           "new": "../../../../src/linux/ibus_language.inc.c"
         },
         {
-          "at": 199045,
+          "at": 199073,
           "old": "../src/preferences.rs",
           "new": "../../../../src/preferences.rs"
         },
         {
-          "at": 199137,
+          "at": 199165,
           "old": "../src/ime/preferences.rs",
           "new": "../../../../src/ime/preferences.rs"
         },
         {
-          "at": 199553,
+          "at": 199581,
           "old": "ibus-candidates.md#偏好频率缓存",
           "new": "../../../ibus-candidates.md#偏好频率缓存"
         },
         {
-          "at": 209467,
+          "at": 209495,
           "old": "../src/bin/panel/input.rs",
           "new": "../../../../src/bin/panel/input.rs"
         },
         {
-          "at": 212271,
+          "at": 212299,
           "old": "../src/ime_host/control.rs",
           "new": "../../../../src/ime_host/control.rs"
         },
         {
-          "at": 212330,
+          "at": 212358,
           "old": "bug-audit-settings-io-2026-09-27.md",
           "new": "../../../bug-audit-settings-io-2026-09-27.md"
         },
         {
-          "at": 218544,
+          "at": 218572,
           "old": "../src/lexicon/packs.rs",
           "new": "../../../../src/lexicon/packs.rs"
         },
         {
-          "at": 218586,
+          "at": 218614,
           "old": "../sdk/offline-packs/suzaku_pack.py",
           "new": "../../../../sdk/offline-packs/suzaku_pack.py"
         },
         {
-          "at": 218880,
+          "at": 218908,
           "old": "../src/bin/suzaku_tool/pack.rs",
           "new": "../../../../src/bin/suzaku_tool/pack.rs"
         },
         {
-          "at": 218932,
+          "at": 218960,
           "old": "../tests/offline_packs.rs",
           "new": "../../../../tests/offline_packs.rs"
         },
         {
-          "at": 219238,
+          "at": 219266,
           "old": "../src/lexicon/packs.rs",
           "new": "../../../../src/lexicon/packs.rs"
         },
         {
-          "at": 219289,
+          "at": 219317,
           "old": "../scripts/test-native-sync.py",
           "new": "../../../../scripts/test-native-sync.py"
         },
         {
-          "at": 219725,
+          "at": 219753,
           "old": "../src/ime/gpu/panel_scene_native_candidates_block.rs",
           "new": "../../../../src/ime/gpu/panel_scene_native_candidates_block.rs"
         },
         {
-          "at": 219800,
+          "at": 219828,
           "old": "../src/bin/panel/controller.rs",
           "new": "../../../../src/bin/panel/controller.rs"
         },
         {
-          "at": 219858,
+          "at": 219886,
           "old": "../src/bin/panel/input.rs",
           "new": "../../../../src/bin/panel/input.rs"
         },
         {
-          "at": 220095,
+          "at": 220123,
           "old": "../src/bin/panel/native_position.rs",
           "new": "../../../../src/bin/panel/native_position.rs"
         },
         {
-          "at": 220324,
+          "at": 220352,
           "old": "../src/bin/panel/bottom_layout.rs",
           "new": "../../../../src/bin/panel/bottom_layout.rs"
         },
         {
-          "at": 220540,
+          "at": 220568,
           "old": "../src/platform/panel_layout.rs",
           "new": "../../../../src/platform/panel_layout.rs"
         },
         {
-          "at": 220599,
+          "at": 220627,
           "old": "../src/bin/panel/app_state.rs",
           "new": "../../../../src/bin/panel/app_state.rs"
         },
         {
-          "at": 220862,
+          "at": 220890,
           "old": "../src/languages/draft.rs",
           "new": "../../../../src/languages/draft.rs"
         },
         {
-          "at": 220909,
+          "at": 220937,
           "old": "../src/ime/core_engine.rs",
           "new": "../../../../src/ime/core_engine.rs"
         },
         {
-          "at": 221217,
+          "at": 221245,
           "old": "../src/ime/candidate_mix.rs",
           "new": "../../../../src/ime/candidate_mix.rs"
         },
         {
-          "at": 221266,
+          "at": 221294,
           "old": "../src/ime/companion.rs",
           "new": "../../../../src/ime/companion.rs"
         },
         {
-          "at": 221475,
+          "at": 221503,
           "old": "../src/preferences.rs",
           "new": "../../../../src/preferences.rs"
         },
         {
-          "at": 221524,
+          "at": 221552,
           "old": "../src/ime/preferences.rs",
           "new": "../../../../src/ime/preferences.rs"
         },
         {
-          "at": 221803,
+          "at": 221831,
           "old": "../src/lexicon.rs",
           "new": "../../../../src/lexicon.rs"
         },
         {
-          "at": 221848,
+          "at": 221876,
           "old": "../data/lexicons/README.md",
           "new": "lexicons.md"
         },
         {
-          "at": 222028,
+          "at": 222056,
           "old": "../src/ime/shortcuts.rs",
           "new": "../../../../src/ime/shortcuts.rs"
         },
         {
-          "at": 222079,
+          "at": 222107,
           "old": "shortcuts.md",
           "new": "../../../shortcuts.md"
         },
         {
-          "at": 222340,
+          "at": 222368,
           "old": "../src/preferences/persistence.rs",
           "new": "../../../../src/preferences/persistence.rs"
         },
         {
-          "at": 222395,
+          "at": 222423,
           "old": "../src/preferences/store.rs",
           "new": "../../../../src/preferences/store.rs"
         },
         {
-          "at": 222444,
+          "at": 222472,
           "old": "../src/preferences/worker.rs",
           "new": "../../../../src/preferences/worker.rs"
         },
         {
-          "at": 222506,
+          "at": 222534,
           "old": "../src/ime_host/persistence.rs",
           "new": "../../../../src/ime_host/persistence.rs"
         },
         {
-          "at": 236432,
+          "at": 236460,
           "old": "../scripts/test-linux-gtk3.py",
           "new": "../../../../scripts/test-linux-gtk3.py"
         },
         {
-          "at": 237341,
+          "at": 237369,
           "old": "../tests/chinese_sentence_continuation.rs",
           "new": "../../../../tests/chinese_sentence_continuation.rs"
         },
         {
-          "at": 237416,
+          "at": 237444,
           "old": "../tests/lexicon_resources.rs",
           "new": "../../../../tests/lexicon_resources.rs"
         },
         {
-          "at": 237796,
+          "at": 237824,
           "old": "../tests/daily_chinese_vocabulary.rs",
-          "new": "../../../../tests/daily_chinese_vocabulary.rs"
+          "new": "../../../../tests/daily_compatibility/daily_chinese_vocabulary.rs"
         },
         {
-          "at": 237860,
+          "at": 237908,
           "old": "../tests/daily_english_vocabulary.rs",
-          "new": "../../../../tests/daily_english_vocabulary.rs"
+          "new": "../../../../tests/daily_compatibility/daily_english_vocabulary.rs"
         },
         {
-          "at": 237924,
+          "at": 237992,
           "old": "../tests/daily_needs_chinese.rs",
-          "new": "../../../../tests/daily_needs_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_needs_chinese.rs"
         },
         {
-          "at": 237983,
+          "at": 238065,
           "old": "../tests/daily_needs_english.rs",
-          "new": "../../../../tests/daily_needs_english.rs"
+          "new": "../../../../tests/daily_english/daily_needs_english.rs"
         },
         {
-          "at": 238042,
+          "at": 238138,
           "old": "../tests/daily_coordination_chinese.rs",
-          "new": "../../../../tests/daily_coordination_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_coordination_chinese.rs"
         },
         {
-          "at": 238108,
+          "at": 238218,
           "old": "../tests/daily_coordination_english.rs",
-          "new": "../../../../tests/daily_coordination_english.rs"
+          "new": "../../../../tests/daily_english/daily_coordination_english.rs"
         },
         {
-          "at": 238174,
+          "at": 238298,
           "old": "../tests/daily_social_chinese.rs",
-          "new": "../../../../tests/daily_social_chinese.rs"
+          "new": "../../../../tests/daily_chinese/daily_social_chinese.rs"
         },
         {
-          "at": 238234,
+          "at": 238372,
           "old": "../tests/daily_social_english.rs",
-          "new": "../../../../tests/daily_social_english.rs"
+          "new": "../../../../tests/daily_english/daily_social_english.rs"
         },
         {
-          "at": 238300,
+          "at": 238452,
           "old": "../tests/fallback_vocabulary.rs",
           "new": "../../../../tests/fallback_vocabulary.rs"
         },
         {
-          "at": 238363,
+          "at": 238515,
           "old": "../scripts/test-linux-vocabulary.py",
           "new": "../../../../scripts/test-linux-vocabulary.py"
         },
         {
-          "at": 238930,
+          "at": 239082,
           "old": "../scripts/fixtures/editor_observer.py",
           "new": "../../../../scripts/fixtures/editor_observer.py"
         },
         {
-          "at": 238999,
+          "at": 239151,
           "old": "../scripts/test-editor-observer.py",
           "new": "../../../../scripts/test-editor-observer.py"
         },
         {
-          "at": 239067,
+          "at": 239219,
           "old": "../scripts/test-linux-editor-observer.py",
           "new": "../../../../scripts/test-linux-editor-observer.py"
         },
         {
-          "at": 242539,
+          "at": 242691,
           "old": "../tests/offline_packs.rs",
           "new": "../../../../tests/offline_packs.rs"
         },
         {
-          "at": 242592,
+          "at": 242744,
           "old": "../tests/offline_pack_quality.rs",
           "new": "../../../../tests/offline_pack_quality.rs"
         },
         {
-          "at": 242670,
+          "at": 242822,
           "old": "../scripts/test-offline-pack-shipping.py",
           "new": "../../../../scripts/test-offline-pack-shipping.py"
         },
         {
-          "at": 244591,
+          "at": 244743,
           "old": "bug-audit-2026-09-13.md",
           "new": "../../../bug-audit-2026-09-13.md"
         },
         {
-          "at": 244646,
+          "at": 244798,
           "old": "bug-audit-native-popup-2026-09-23.md",
           "new": "../../../bug-audit-native-popup-2026-09-23.md"
         },
         {
-          "at": 244713,
+          "at": 244865,
           "old": "../scripts/test-linux-candidate-window.py",
           "new": "../../../../scripts/test-linux-candidate-window.py"
         },
         {
-          "at": 244787,
+          "at": 244939,
           "old": "bug-audit-app-lifecycle-2026-09-23.md",
           "new": "../../../bug-audit-app-lifecycle-2026-09-23.md"
         },
         {
-          "at": 244856,
+          "at": 245008,
           "old": "../scripts/test-linux-input-lifecycle.py",
           "new": "../../../../scripts/test-linux-input-lifecycle.py"
         },
         {
-          "at": 244929,
+          "at": 245081,
           "old": "bug-audit-ordinal-click-2026-09-23.md",
           "new": "../../../bug-audit-ordinal-click-2026-09-23.md"
         },
         {
-          "at": 244997,
+          "at": 245149,
           "old": "bug-audit-bus-restart-2026-09-24.md",
           "new": "../../../bug-audit-bus-restart-2026-09-24.md"
         },
         {
-          "at": 245062,
+          "at": 245214,
           "old": "../scripts/test-linux-bus-restart.py",
           "new": "../../../../scripts/test-linux-bus-restart.py"
         },
         {
-          "at": 245134,
+          "at": 245286,
           "old": "bug-audit-service-recovery-2026-09-24.md",
           "new": "../../../bug-audit-service-recovery-2026-09-24.md"
         },
         {
-          "at": 245211,
+          "at": 245363,
           "old": "../scripts/test-linux-service.sh",
           "new": "../../../../scripts/test-linux-service.sh"
         },
         {
-          "at": 245278,
+          "at": 245430,
           "old": "../scripts/test-linux-service.py",
           "new": "../../../../scripts/test-linux-service.py"
         },
         {
-          "at": 245345,
+          "at": 245497,
           "old": "bug-audit-engine-recovery-2026-09-24.md",
           "new": "../../../bug-audit-engine-recovery-2026-09-24.md"
         },
         {
-          "at": 245413,
+          "at": 245565,
           "old": "../src/platform/linux_ibus_recovery.rs",
           "new": "../../../../src/platform/linux_ibus_recovery.rs"
         },
         {
-          "at": 245486,
+          "at": 245638,
           "old": "bug-audit-keyboard-layouts-2026-09-24.md",
           "new": "../../../bug-audit-keyboard-layouts-2026-09-24.md"
         },
         {
-          "at": 245560,
+          "at": 245712,
           "old": "../scripts/test-linux-keyboard.py",
           "new": "../../../../scripts/test-linux-keyboard.py"
         },
         {
-          "at": 245626,
+          "at": 245778,
           "old": "bug-audit-browser-model-2026-09-24.md",
           "new": "../../../bug-audit-browser-model-2026-09-24.md"
         },
         {
-          "at": 245696,
+          "at": 245848,
           "old": "bug-audit-model-latency-2026-09-24.md",
           "new": "../../../bug-audit-model-latency-2026-09-24.md"
         },
         {
-          "at": 245771,
+          "at": 245923,
           "old": "bug-audit-model-cancellation-2026-09-24.md",
           "new": "../../../bug-audit-model-cancellation-2026-09-24.md"
         },
         {
-          "at": 245847,
+          "at": 245999,
           "old": "bug-audit-bilingual-core-2026-09-24.md",
           "new": "../../../bug-audit-bilingual-core-2026-09-24.md"
         },
         {
-          "at": 245920,
+          "at": 246072,
           "old": "bug-audit-chinese-literal-boundaries-2026-09-24.md",
           "new": "../../../bug-audit-chinese-literal-boundaries-2026-09-24.md"
         },
         {
-          "at": 246005,
+          "at": 246157,
           "old": "bug-audit-shortcut-repeat-2026-09-24.md",
           "new": "../../../bug-audit-shortcut-repeat-2026-09-24.md"
         },
         {
-          "at": 246078,
+          "at": 246230,
           "old": "bug-audit-shortcut-focus-2026-09-24.md",
           "new": "../../../bug-audit-shortcut-focus-2026-09-24.md"
         },
         {
-          "at": 246147,
+          "at": 246299,
           "old": "bug-audit-editor-save-2026-09-24.md",
           "new": "../../../bug-audit-editor-save-2026-09-24.md"
         },
         {
-          "at": 246219,
+          "at": 246371,
           "old": "bug-audit-english-next-word-2026-09-24.md",
           "new": "../../../bug-audit-english-next-word-2026-09-24.md"
         },
         {
-          "at": 246291,
+          "at": 246443,
           "old": "bug-audit-pinyin-tone-punctuation-2026-09-24.md",
           "new": "../../../bug-audit-pinyin-tone-punctuation-2026-09-24.md"
         },
         {
-          "at": 246370,
+          "at": 246522,
           "old": "bug-audit-model-prefix-spacing-2026-09-25.md",
           "new": "../../../bug-audit-model-prefix-spacing-2026-09-25.md"
         },
         {
-          "at": 246445,
+          "at": 246597,
           "old": "bug-audit-long-pinyin-continuation-2026-09-25.md",
           "new": "../../../bug-audit-long-pinyin-continuation-2026-09-25.md"
         },
         {
-          "at": 246524,
+          "at": 246676,
           "old": "bug-audit-long-draft-window-2026-09-25.md",
           "new": "../../../bug-audit-long-draft-window-2026-09-25.md"
         },
         {
-          "at": 246591,
+          "at": 246743,
           "old": "../src/languages/draft.rs",
           "new": "../../../../src/languages/draft.rs"
         },
         {
-          "at": 246647,
+          "at": 246799,
           "old": "../tests/long_draft_completion.rs",
           "new": "../../../../tests/long_draft_completion.rs"
         },
         {
-          "at": 246709,
+          "at": 246861,
           "old": "../tests/chinese_completion_quality.rs",
           "new": "../../../../tests/chinese_completion_quality.rs"
         },
         {
-          "at": 246772,
+          "at": 246924,
           "old": "../scripts/test-linux-vscode.py",
           "new": "../../../../scripts/test-linux-vscode.py"
         },
         {
-          "at": 246832,
+          "at": 246984,
           "old": "../scripts/test-linux-model-live.py",
           "new": "../../../../scripts/test-linux-model-live.py"
         },
         {
-          "at": 246892,
+          "at": 247044,
           "old": "bug-audit-tools-2026-09-13.md",
           "new": "../../../bug-audit-tools-2026-09-13.md"
         },
         {
-          "at": 246949,
+          "at": 247101,
           "old": "bug-audit-settings-2026-09-13.md",
           "new": "../../../bug-audit-settings-2026-09-13.md"
         },
         {
-          "at": 247010,
+          "at": 247162,
           "old": "bug-audit-packaging-2026-09-13.md",
           "new": "../../../bug-audit-packaging-2026-09-13.md"
         },
         {
-          "at": 247062,
+          "at": 247214,
           "old": "../src/bin/panel.rs",
           "new": "../../../../src/bin/panel.rs"
         },
         {
-          "at": 247103,
+          "at": 247255,
           "old": "../src/bin/panel/instance.rs",
           "new": "../../../../src/bin/panel/instance.rs"
         },
         {
-          "at": 247149,
+          "at": 247301,
           "old": "../src/bin/panel/tray.rs",
           "new": "../../../../src/bin/panel/tray.rs"
         },
         {
-          "at": 247194,
+          "at": 247346,
           "old": "../src/bin/panel/input_method_service.rs",
           "new": "../../../../src/bin/panel/input_method_service.rs"
         },
         {
-          "at": 247258,
+          "at": 247410,
           "old": "../src/bin/panel/input_method.rs",
           "new": "../../../../src/bin/panel/input_method.rs"
         },
         {
-          "at": 247313,
+          "at": 247465,
           "old": "../src/bin/panel/windowing.rs",
           "new": "../../../../src/bin/panel/windowing.rs"
         },
         {
-          "at": 247360,
+          "at": 247512,
           "old": "../src/bin/suzaku_tool.rs",
           "new": "../../../../src/bin/suzaku_tool.rs"
         },
         {
-          "at": 247411,
+          "at": 247563,
           "old": "../src/platform/linux_ime_cache.rs",
           "new": "../../../../src/platform/linux_ime_cache.rs"
         },
         {
-          "at": 247473,
+          "at": 247625,
           "old": "../src/platform/ime_host_runtime.rs",
           "new": "../../../../src/platform/ime_host_runtime.rs"
         },
         {
-          "at": 247526,
+          "at": 247678,
           "old": "../src/linux/ibus_engine_bridge.c",
           "new": "../../../../src/linux/ibus_engine_bridge.c"
         },
         {
-          "at": 247580,
+          "at": 247732,
           "old": "../src/linux/ibus_compose.inc.c",
           "new": "../../../../src/linux/ibus_compose.inc.c"
         },
         {
-          "at": 247630,
+          "at": 247782,
           "old": "../build.rs",
           "new": "../../../../build.rs"
         },
         {
-          "at": 247670,
+          "at": 247822,
           "old": "../scripts/fixtures/compose.XCompose",
           "new": "../../../../scripts/fixtures/compose.XCompose"
         },
         {
-          "at": 247724,
+          "at": 247876,
           "old": "../src/ime_host.rs",
           "new": "../../../../src/ime_host.rs"
         },
         {
-          "at": 247760,
+          "at": 247912,
           "old": "../src/ime/core_engine.rs",
           "new": "../../../../src/ime/core_engine.rs"
         },
         {
-          "at": 247810,
+          "at": 247962,
           "old": "../src/bin/panel/native_sync.rs",
           "new": "../../../../src/bin/panel/native_sync.rs"
         },
         {
-          "at": 247874,
+          "at": 248026,
           "old": "../src/bin/panel/native_presentation.rs",
           "new": "../../../../src/bin/panel/native_presentation.rs"
         },
         {
-          "at": 247941,
+          "at": 248093,
           "old": "../src/linux/ibus_presentation.inc.c",
           "new": "../../../../src/linux/ibus_presentation.inc.c"
         },
         {
-          "at": 248000,
+          "at": 248152,
           "old": "../src/languages/mod.rs",
           "new": "../../../../src/languages/mod.rs"
         },
         {
-          "at": 248044,
+          "at": 248196,
           "old": "../src/languages/english.rs",
           "new": "../../../../src/languages/english.rs"
         },
         {
-          "at": 248092,
+          "at": 248244,
           "old": "../src/lexicon.rs",
           "new": "../../../../src/lexicon.rs"
         },
         {
-          "at": 248138,
+          "at": 248290,
           "old": "../tests/english_completion_quality.rs",
           "new": "../../../../tests/english_completion_quality.rs"
         },
         {
-          "at": 248197,
+          "at": 248349,
           "old": "../src/languages/chinese.rs",
           "new": "../../../../src/languages/chinese.rs"
         },
         {
-          "at": 248246,
+          "at": 248398,
           "old": "../src/languages/japanese.rs",
           "new": "../../../../src/languages/japanese.rs"
         },
         {
-          "at": 248291,
+          "at": 248443,
           "old": "../src/ime/candidate_mix.rs",
           "new": "../../../../src/ime/candidate_mix.rs"
         },
         {
-          "at": 248345,
+          "at": 248497,
           "old": "ibus-candidates.md",
           "new": "../../../ibus-candidates.md"
         },
         {
-          "at": 248381,
+          "at": 248533,
           "old": "../src/main.rs",
           "new": "../../../../src/main.rs"
         },
         {
-          "at": 248418,
+          "at": 248570,
           "old": "../src/bin/suzaku_tool/model.rs",
           "new": "../../../../src/bin/suzaku_tool/model.rs"
         },
         {
-          "at": 248468,
+          "at": 248620,
           "old": "../src/model.rs",
           "new": "../../../../src/model.rs"
         },
         {
-          "at": 248500,
+          "at": 248652,
           "old": "../src/languages/llm.rs",
           "new": "../../../../src/languages/llm.rs"
         },
         {
-          "at": 248550,
+          "at": 248702,
           "old": "../src/model/runtime.rs",
           "new": "../../../../src/model/runtime.rs"
         },
         {
-          "at": 248597,
+          "at": 248749,
           "old": "../src/ime/prediction.rs",
           "new": "../../../../src/ime/prediction.rs"
         },
         {
-          "at": 248644,
+          "at": 248796,
           "old": "../src/model/transport.rs",
           "new": "../../../../src/model/transport.rs"
         },
         {
-          "at": 248694,
+          "at": 248846,
           "old": "privacy.md",
           "new": "../../../privacy.md"
         },
         {
-          "at": 248729,
+          "at": 248881,
           "old": "../src/platform/linux_ime_sync.rs",
           "new": "../../../../src/platform/linux_ime_sync.rs"
         },
         {
-          "at": 248787,
+          "at": 248939,
           "old": "../src/linux/ibus_companion.inc.c",
           "new": "../../../../src/linux/ibus_companion.inc.c"
         },
         {
-          "at": 248847,
+          "at": 248999,
           "old": "../src/bin/panel/native_typing.rs",
           "new": "../../../../src/bin/panel/native_typing.rs"
         },
         {
-          "at": 248902,
+          "at": 249054,
           "old": "../src/bin/panel/keyboard.rs",
           "new": "../../../../src/bin/panel/keyboard.rs"
         },
         {
-          "at": 248955,
+          "at": 249107,
           "old": "../src/bin/panel/composition.rs",
           "new": "../../../../src/bin/panel/composition.rs"
         },
         {
-          "at": 249010,
+          "at": 249162,
           "old": "../src/bin/panel/controller.rs",
           "new": "../../../../src/bin/panel/controller.rs"
         },
         {
-          "at": 249065,
+          "at": 249217,
           "old": "../src/platform/text_output_host.rs",
           "new": "../../../../src/platform/text_output_host.rs"
         },
         {
-          "at": 249125,
+          "at": 249277,
           "old": "../src/bin/panel/handwriting.rs",
           "new": "../../../../src/bin/panel/handwriting.rs"
         },
         {
-          "at": 249183,
+          "at": 249335,
           "old": "../src/panel_support.rs",
           "new": "../../../../src/panel_support.rs"
         },
         {
-          "at": 249225,
+          "at": 249377,
           "old": "../src/bin/panel/voice.rs",
           "new": "../../../../src/bin/panel/voice.rs"
         },
         {
-          "at": 249274,
+          "at": 249426,
           "old": "../src/platform/voice_host.rs",
           "new": "../../../../src/platform/voice_host.rs"
         },
         {
-          "at": 249325,
+          "at": 249477,
           "old": "../src/linux/speech_bridge.c",
           "new": "../../../../src/linux/speech_bridge.c"
         },
         {
-          "at": 249384,
+          "at": 249536,
           "old": "../src/bin/panel/translation.rs",
           "new": "../../../../src/bin/panel/translation.rs"
         },
         {
-          "at": 249440,
+          "at": 249592,
           "old": "../src/languages/translation.rs",
           "new": "../../../../src/languages/translation.rs"
         },
         {
-          "at": 249502,
+          "at": 249654,
           "old": "../src/model/translation.rs",
           "new": "../../../../src/model/translation.rs"
         },
         {
-          "at": 249546,
+          "at": 249698,
           "old": "../src/ime/gpu/mod.rs",
           "new": "../../../../src/ime/gpu/mod.rs"
         },
         {
-          "at": 249592,
+          "at": 249744,
           "old": "../src/platform/panel_text_focus.rs",
           "new": "../../../../src/platform/panel_text_focus.rs"
         },
         {
-          "at": 249646,
+          "at": 249798,
           "old": "../src/ime/gpu/brand.rs",
           "new": "../../../../src/ime/gpu/brand.rs"
         },
         {
-          "at": 249688,
+          "at": 249840,
           "old": "../src/bin/panel/font_atlas.rs",
           "new": "../../../../src/bin/panel/font_atlas.rs"
         },
         {
-          "at": 249743,
+          "at": 249895,
           "old": "../src/bin/panel/font_raster.rs",
           "new": "../../../../src/bin/panel/font_raster.rs"
         },
         {
-          "at": 249794,
+          "at": 249946,
           "old": "../src/bin/panel/render.rs",
           "new": "../../../../src/bin/panel/render.rs"
         },
         {
-          "at": 249848,
+          "at": 250000,
           "old": "../src/ime/gpu/settings_scene.rs",
           "new": "../../../../src/ime/gpu/settings_scene.rs"
         },
         {
-          "at": 249903,
+          "at": 250055,
           "old": "../src/bin/panel/app_state.rs",
           "new": "../../../../src/bin/panel/app_state.rs"
         },
         {
-          "at": 249948,
+          "at": 250100,
           "old": "../src/ui.rs",
           "new": "../../../../src/ui.rs"
         },
         {
-          "at": 249981,
+          "at": 250133,
           "old": "../src/ui/catalog.tsv",
           "new": "../../../../src/ui/catalog.tsv"
         },
         {
-          "at": 250022,
+          "at": 250174,
           "old": "interface-languages.md",
           "new": "../../../interface-languages.md"
         },
         {
-          "at": 250077,
+          "at": 250229,
           "old": "../src/bin/panel/prediction_settings.rs",
           "new": "../../../../src/bin/panel/prediction_settings.rs"
         },
         {
-          "at": 250140,
+          "at": 250292,
           "old": "../src/data/paths.rs",
           "new": "../../../../src/data/paths.rs"
         },
         {
-          "at": 250184,
+          "at": 250336,
           "old": "../src/data/files.rs",
           "new": "../../../../src/data/files.rs"
         },
         {
-          "at": 250230,
+          "at": 250382,
           "old": "../src/ime/settings.rs",
           "new": "../../../../src/ime/settings.rs"
         },
         {
-          "at": 250272,
+          "at": 250424,
           "old": "../src/data/backup.rs",
           "new": "../../../../src/data/backup.rs"
         },
         {
-          "at": 250315,
+          "at": 250467,
           "old": "../src/bin/suzaku_tool/data.rs",
           "new": "../../../../src/bin/suzaku_tool/data.rs"
         },
         {
-          "at": 250363,
+          "at": 250515,
           "old": "../src/data.rs",
           "new": "../../../../src/data.rs"
         },
         {
-          "at": 250401,
+          "at": 250553,
           "old": "../src/bin/linux_ime_host.rs",
           "new": "../../../../src/bin/linux_ime_host.rs"
         },
         {
-          "at": 250450,
+          "at": 250602,
           "old": "../scripts/package-linux.sh",
           "new": "../../../../scripts/package-linux.sh"
         },
         {
-          "at": 250503,
+          "at": 250655,
           "old": "../packaging/linux/dev.suzaku.Suzaku.desktop",
           "new": "../../../../packaging/linux/dev.suzaku.Suzaku.desktop"
         },
         {
-          "at": 250573,
+          "at": 250725,
           "old": "../scripts/test-linux-package.sh",
           "new": "../../../../scripts/test-linux-package.sh"
         },
         {
-          "at": 250635,
+          "at": 250787,
           "old": "../tests/linux_package_cli.rs",
           "new": "../../../../tests/linux_package_cli.rs"
         },
         {
-          "at": 250690,
+          "at": 250842,
           "old": "../scripts/test-linux-install.sh",
           "new": "../../../../scripts/test-linux-install.sh"
         },
         {
-          "at": 250747,
+          "at": 250899,
           "old": "linux-packaging-data.md",
           "new": "../../../linux-packaging-data.md"
         },
         {
-          "at": 250786,
+          "at": 250938,
           "old": "../.github/workflows/ci.yml",
           "new": "../../../../.github/workflows/ci.yml"
         },
         {
-          "at": 250840,
+          "at": 250992,
           "old": "../scripts/test-linux-ci.sh",
           "new": "../../../../scripts/test-linux-ci.sh"
         },
         {
-          "at": 250892,
+          "at": 251044,
           "old": "../scripts/test-native-sync.py",
           "new": "../../../../scripts/test-native-sync.py"
         },
         {
-          "at": 250945,
+          "at": 251097,
           "old": "../src/platform/macos_ime.rs",
           "new": "../../../../src/platform/macos_ime.rs"
         },
         {
-          "at": 251003,
+          "at": 251155,
           "old": "../src/macos/ime_host_bridge/controller.inc.m",
           "new": "../../../../src/macos/ime_host_bridge/controller.inc.m"
         },
         {
-          "at": 251074,
+          "at": 251226,
           "old": "../src/bin/macos_bundle.rs",
           "new": "../../../../src/bin/macos_bundle.rs"
         },
         {
-          "at": 251125,
+          "at": 251277,
           "old": "../src/platform/windows_ime.rs",
           "new": "../../../../src/platform/windows_ime.rs"
         },
         {
-          "at": 251184,
+          "at": 251336,
           "old": "../android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
           "new": "../../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt"
         },
         {
-          "at": 251288,
+          "at": 251440,
           "old": "../src/platform/android_jni_bridge.rs",
           "new": "../../../../src/platform/android_jni_bridge.rs"
         },
         {
-          "at": 251350,
+          "at": 251502,
           "old": "../android/README.md",
           "new": "../../../../android/README.md"
         },
         {
-          "at": 251393,
+          "at": 251545,
           "old": "../src/ime/companion.rs",
           "new": "../../../../src/ime/companion.rs"
         },
         {
-          "at": 251435,
+          "at": 251587,
           "old": "../src/linux/ibus_ipc.inc.c",
           "new": "../../../../src/linux/ibus_ipc.inc.c"
         },
         {
-          "at": 251490,
+          "at": 251642,
           "old": "../android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeBridge.kt",
           "new": "../../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeBridge.kt"
         },
         {
-          "at": 251590,
+          "at": 251742,
           "old": "../android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceRecognizer.kt",
           "new": "../../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceRecognizer.kt"
         },
         {
-          "at": 251699,
+          "at": 251851,
           "old": "../android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteRecognizer.kt",
           "new": "../../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteRecognizer.kt"
         },
         {
-          "at": 251810,
+          "at": 251962,
           "old": "../android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPolicy.kt",
           "new": "../../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPolicy.kt"
         },
         {
-          "at": 251911,
+          "at": 252063,
           "old": "known-limitations.md",
           "new": "../../../known-limitations.md"
         },
         {
-          "at": 251956,
+          "at": 252108,
           "old": "../tests/ime_engine_core.rs",
           "new": "../../../../tests/ime_engine_core.rs"
         },
         {
-          "at": 252012,
+          "at": 252164,
           "old": "../tests/ime_prediction.rs",
           "new": "../../../../tests/ime_prediction.rs"
         },
         {
-          "at": 252066,
+          "at": 252218,
           "old": "../tests/ime_engine_ui_alignment.rs",
           "new": "../../../../tests/ime_engine_ui_alignment.rs"
         },
         {
-          "at": 252123,
+          "at": 252275,
           "old": "../tests/ime_panel_content_fit.rs",
           "new": "../../../../tests/ime_panel_content_fit.rs"
         },
         {
-          "at": 252179,
+          "at": 252331,
           "old": "../tests/ime_panel_drag_regions.rs",
           "new": "../../../../tests/ime_panel_drag_regions.rs"
         },
         {
-          "at": 252237,
+          "at": 252389,
           "old": "../tests/ime_panel_theme.rs",
           "new": "../../../../tests/ime_panel_theme.rs"
         },
         {
-          "at": 252285,
+          "at": 252437,
           "old": "../tests/ui_localization.rs",
           "new": "../../../../tests/ui_localization.rs"
         },
         {
-          "at": 252342,
+          "at": 252494,
           "old": "../tests/ime_translation_ui.rs",
           "new": "../../../../tests/ime_translation_ui.rs"
         },
         {
-          "at": 252395,
+          "at": 252547,
           "old": "../tests/data_management_cli.rs",
           "new": "../../../../tests/data_management_cli.rs"
         },
         {
-          "at": 252450,
+          "at": 252602,
           "old": "../tests/model_provider_cli.rs",
           "new": "../../../../tests/model_provider_cli.rs"
         },
         {
-          "at": 252511,
+          "at": 252663,
           "old": "../tests/linux_registration_cli.rs",
           "new": "../../../../tests/linux_registration_cli.rs"
         },
         {
-          "at": 252570,
+          "at": 252722,
           "old": "../scripts/test-data-folders.py",
           "new": "../../../../scripts/test-data-folders.py"
         },
         {
-          "at": 252636,
+          "at": 252788,
           "old": "../tests/model_translation_live.rs",
           "new": "../../../../tests/model_translation_live.rs"
         },
         {
-          "at": 252694,
+          "at": 252846,
           "old": "bug-audit-data-2026-09-13.md",
           "new": "../../../bug-audit-data-2026-09-13.md"
         },
         {
-          "at": 252747,
+          "at": 252899,
           "old": "bug-audit-model-2026-09-13.md",
           "new": "../../../bug-audit-model-2026-09-13.md"
         },
         {
-          "at": 252806,
+          "at": 252958,
           "old": "bug-audit-completion-2026-09-13.md",
           "new": "../../../bug-audit-completion-2026-09-13.md"
         },
         {
-          "at": 252869,
+          "at": 253021,
           "old": "bug-audit-lifecycle-2026-09-13.md",
           "new": "../../../bug-audit-lifecycle-2026-09-13.md"
         },
         {
-          "at": 252928,
+          "at": 253080,
           "old": "bug-audit-wakeup-2026-09-13.md",
           "new": "../../../bug-audit-wakeup-2026-09-13.md"
         },
         {
-          "at": 252990,
+          "at": 253142,
           "old": "bug-audit-tool-gestures-2026-09-23.md",
           "new": "../../../bug-audit-tool-gestures-2026-09-23.md"
         },
         {
-          "at": 253058,
+          "at": 253210,
           "old": "bug-audit-translation-2026-09-23.md",
           "new": "../../../bug-audit-translation-2026-09-23.md"
         },
         {
-          "at": 253131,
+          "at": 253283,
           "old": "bug-audit-insertion-followup-2026-09-23.md",
           "new": "../../../bug-audit-insertion-followup-2026-09-23.md"
         },
         {
-          "at": 253207,
+          "at": 253359,
           "old": "bug-audit-native-actions-2026-09-23.md",
           "new": "../../../bug-audit-native-actions-2026-09-23.md"
         },
         {
-          "at": 253282,
+          "at": 253434,
           "old": "bug-audit-literal-selection-2026-09-23.md",
           "new": "../../../bug-audit-literal-selection-2026-09-23.md"
         },
         {
-          "at": 253356,
+          "at": 253508,
           "old": "bug-audit-noop-controls-2026-09-23.md",
           "new": "../../../bug-audit-noop-controls-2026-09-23.md"
         },
         {
-          "at": 253431,
+          "at": 253583,
           "old": "bug-audit-engine-destruction-2026-09-23.md",
           "new": "../../../bug-audit-engine-destruction-2026-09-23.md"
         },
         {
-          "at": 253507,
+          "at": 253659,
           "old": "bug-audit-commit-context-2026-09-23.md",
           "new": "../../../bug-audit-commit-context-2026-09-23.md"
         },
         {
-          "at": 253577,
+          "at": 253729,
           "old": "bug-audit-content-type-2026-09-23.md",
           "new": "../../../bug-audit-content-type-2026-09-23.md"
         },
         {
-          "at": 253648,
+          "at": 253800,
           "old": "bug-audit-language-target-2026-09-23.md",
           "new": "../../../bug-audit-language-target-2026-09-23.md"
         },
         {
-          "at": 253720,
+          "at": 253872,
           "old": "bug-audit-cancel-target-2026-09-23.md",
           "new": "../../../bug-audit-cancel-target-2026-09-23.md"
         },
         {
-          "at": 253790,
+          "at": 253942,
           "old": "bug-audit-commit-target-2026-09-23.md",
           "new": "../../../bug-audit-commit-target-2026-09-23.md"
         },
         {
-          "at": 253859,
+          "at": 254011,
           "old": "bug-audit-draft-limits-2026-09-23.md",
           "new": "../../../bug-audit-draft-limits-2026-09-23.md"
         },
         {
-          "at": 253923,
+          "at": 254075,
           "old": "bug-audit-gtk-apps-2026-09-23.md",
           "new": "../../../bug-audit-gtk-apps-2026-09-23.md"
         },
         {
-          "at": 253980,
+          "at": 254132,
           "old": "../scripts/test-linux-apps.sh",
           "new": "../../../../scripts/test-linux-apps.sh"
         },
         {
-          "at": 254032,
+          "at": 254184,
           "old": "../scripts/test-linux-apps.py",
           "new": "../../../../scripts/test-linux-apps.py"
         },
         {
-          "at": 254091,
+          "at": 254243,
           "old": "bug-audit-cross-apps-2026-09-23.md",
           "new": "../../../bug-audit-cross-apps-2026-09-23.md"
         },
         {
-          "at": 254154,
+          "at": 254306,
           "old": "../scripts/test-linux-cross-apps.py",
           "new": "../../../../scripts/test-linux-cross-apps.py"
         },
         {
-          "at": 254224,
+          "at": 254376,
           "old": "bug-audit-cross-app-fixes-2026-09-23.md",
           "new": "../../../bug-audit-cross-app-fixes-2026-09-23.md"
         }

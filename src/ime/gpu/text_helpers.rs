@@ -2,6 +2,37 @@ use super::{
     AtlasGlyph, CandidateQuad, TextAlign, TextBlock, TextLayout, glyph_bitmap, text_char_width,
     text_glyph_advance, text_space_advance,
 };
+use std::time::Duration;
+
+/// Show at most one turn of a scrolling candidate or settings label.
+pub(super) fn scrolling_text(
+    text: &str,
+    elapsed: Duration,
+    pixel_size: f32,
+    letter_spacing: f32,
+    max_width: f32,
+) -> String {
+    if text.is_empty() || max_width <= 0.0 {
+        return "…".to_string();
+    }
+    let count = text.chars().count();
+    let step = (elapsed.as_millis() as f32 / 220.0).floor() as usize;
+    let glyph_advance = text_glyph_advance(pixel_size, letter_spacing);
+    let limit = ((max_width / glyph_advance).floor() as usize).clamp(1, count);
+    // Each scalar takes at most four UTF-8 bytes. Allocate just the output.
+    let mut visible = String::with_capacity(text.len().min(limit.saturating_mul(4)));
+    let mut width = 0.0;
+    for ch in text.chars().cycle().skip(step % count).take(limit) {
+        let advance = super::text_char_advance(ch, pixel_size, letter_spacing);
+        // Always show the first character, even in a very narrow slot.
+        if !visible.is_empty() && width + advance > max_width {
+            break;
+        }
+        visible.push(ch);
+        width += advance;
+    }
+    visible
+}
 
 pub(super) fn point_in_rect(x: f32, y: f32, rect: [f32; 4]) -> bool {
     let [rx, ry, rw, rh] = rect;
@@ -196,6 +227,32 @@ pub(super) fn layout_input_line(
     caret_index: usize,
     caret_width: f32,
 ) -> (TextLayout, [f32; 4]) {
+    layout_editor(block, viewport, caret_index, caret_width, None)
+}
+
+impl TextBlock {
+    /// Lay out an editable line and retain the screen x of each scalar boundary
+    /// for hit testing. Measure here, while the frame's font metrics are active.
+    pub fn layout_input_line_with_stops(
+        &self,
+        viewport: [f32; 4],
+        caret_index: usize,
+        caret_width: f32,
+    ) -> (TextLayout, [f32; 4], Vec<f32>) {
+        let mut stops = Vec::new();
+        let (layout, caret) =
+            layout_editor(self, viewport, caret_index, caret_width, Some(&mut stops));
+        (layout, caret, stops)
+    }
+}
+
+fn layout_editor(
+    block: &TextBlock,
+    viewport: [f32; 4],
+    caret_index: usize,
+    caret_width: f32,
+    stops: Option<&mut Vec<f32>>,
+) -> (TextLayout, [f32; 4]) {
     let mut block = block.clone();
     block.align = TextAlign::Left;
     block.pixel_size = block.pixel_size.min(viewport[3].max(0.0) / 7.0).max(0.0);
@@ -211,13 +268,30 @@ pub(super) fn layout_input_line(
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect();
     let caret_width = caret_width.max(0.0).min(block.max_width);
-    let caret_advance = super::measure_text_prefix_width(
-        &block.text,
-        caret_index,
-        block.pixel_size,
-        block.letter_spacing,
-    );
-    let scroll = (caret_advance - (block.max_width - caret_width)).max(0.0);
+    let available = block.max_width - caret_width;
+    let (caret_advance, scroll) = if let Some(stops) = stops {
+        let mut width = 0.0;
+        stops.push(width);
+        for ch in block.text.chars() {
+            width += super::text_char_advance(ch, block.pixel_size, block.letter_spacing);
+            stops.push(width);
+        }
+        let advance = stops.get(caret_index).copied().unwrap_or(width);
+        // Keep some suffix visible when correcting the middle of a long line.
+        let scroll = (advance - available * 0.75).clamp(0.0, (width - available).max(0.0));
+        for x in stops {
+            *x += viewport[0] - scroll;
+        }
+        (advance, scroll)
+    } else {
+        let advance = super::measure_text_prefix_width(
+            &block.text,
+            caret_index,
+            block.pixel_size,
+            block.letter_spacing,
+        );
+        (advance, (advance - available).max(0.0))
+    };
     block.origin[0] -= scroll;
     let caret = [
         (block.origin[0] + caret_advance)
@@ -374,6 +448,28 @@ mod tests {
     };
 
     #[test]
+    fn scrolling_text_wraps_once_at_scalar_boundaries_every_220_ms() {
+        let frame =
+            |ms| super::scrolling_text("A日🙂", super::Duration::from_millis(ms), 2.0, 0.0, 80.0);
+        assert_eq!(frame(219), "A日🙂");
+        assert_eq!(frame(220), "日🙂A");
+        assert_eq!(frame(439), "日🙂A");
+        assert_eq!(frame(440), "🙂A日");
+        assert_eq!(frame(660), "A日🙂");
+    }
+
+    #[test]
+    fn scrolling_text_respects_width_and_character_capacity() {
+        let fit = |text, width| super::scrolling_text(text, super::Duration::ZERO, 2.0, 0.0, width);
+        assert_eq!(fit("", 20.0), "…");
+        assert_eq!(fit("字", 0.0), "…");
+        assert_eq!(fit("字A", 0.1), "字");
+        assert_eq!(fit("字A", 20.0), "字");
+        assert_eq!(fit("   A", 20.0), "  ");
+        assert_eq!(fit("ABC", 2.0 * text_glyph_advance(2.0, 0.0)), "AB");
+    }
+
+    #[test]
     fn input_line_preserves_spaces_and_tracks_caret_at_both_ends() {
         use crate::ime::gpu::{FontLayoutMetrics, with_font_metrics};
         use crate::ime::measure_text_prefix_width;
@@ -393,6 +489,17 @@ mod tests {
                 role: TextRole::InputValue,
             };
             let viewport = [10.0, 20.0, 90.0, 21.0];
+            for index in [0, 4, 200, block.text.chars().count()] {
+                let (_, caret, stops) = block.layout_input_line_with_stops(viewport, index, 2.0);
+                assert_eq!(stops.len(), block.text.chars().count() + 1);
+                assert!((stops[index] - caret[0]).abs() < 0.001);
+                assert!(stops[3] - stops[2] > stops[4] - stops[3]); // W vs i
+                assert!((stops[1] - stops[0] - text_space_advance(3.0)).abs() < 0.001);
+                if index == 200 {
+                    assert!(stops[0] < viewport[0]);
+                    assert!(stops[index + 1] < viewport[0] + viewport[2]);
+                }
+            }
             for index in [0, 2, 4, block.text.chars().count()] {
                 let (layout, caret) = super::layout_input_line(&block, viewport, index, 2.0);
                 assert_eq!(layout.lines, std::slice::from_ref(&block.text));

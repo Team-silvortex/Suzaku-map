@@ -135,7 +135,19 @@ def markdown_targets(raw):
         offset += len(line)
 
 
-def relocate(raw, source, destination):
+def daily_test_moves(root):
+    """Keep the archived guides' individual fixture links usable in a source checkout."""
+    moves = {}
+    for suite in ("daily_english", "daily_chinese", "daily_japanese", "daily_compatibility"):
+        for fixture in (root / "tests" / suite).glob("daily_*.rs"):
+            original = f"tests/{fixture.name}"
+            require(original not in moves and not (root / original).exists(),
+                    f"Ambiguous daily fixture: {original}")
+            moves[original] = fixture.relative_to(root).as_posix()
+    return moves
+
+
+def relocate(raw, source, destination, test_moves=None):
     """Reproduce the historical migration, permitting link-target changes only."""
     result, ledger, cursor = bytearray(), [], 0
     for start, end, target in sorted(markdown_targets(raw)):
@@ -146,6 +158,8 @@ def relocate(raw, source, destination):
         if not uri.scheme and not uri.netloc and uri.path and not uri.path.startswith("/"):
             path = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(uri.path)))
             if path != ".." and not path.startswith("../"):
+                if test_moves:
+                    path = test_moves.get(path, path)
                 path = posixpath.relpath(MAPPING.get(path, path), posixpath.dirname(destination))
                 replacement = urlunsplit(("", "", quote(path, safe="/.-_~"), uri.query, uri.fragment)).encode()
                 if angled:
@@ -159,7 +173,7 @@ def relocate(raw, source, destination):
     return bytes(result), ledger
 
 
-def verify_record(row, archived):
+def verify_record(row, archived, test_moves=None):
     require(len(archived) == row["archive_bytes"], "Archive byte count differs")
     require(hashlib.sha256(archived).hexdigest() == row["archive_sha256"], "Archive hash differs")
     ledger = row["link_rewrites"]
@@ -180,7 +194,7 @@ def verify_record(row, archived):
     require(len(restored) == row["source_bytes"], "Original byte count differs")
     require(hashlib.sha256(restored).hexdigest() == row["source_sha256"], "Original hash differs")
     if row["original_path"].endswith(".md"):
-        expected, changes = relocate(restored, row["original_path"], row["archive_path"])
+        expected, changes = relocate(restored, row["original_path"], row["archive_path"], test_moves)
     else:
         expected, changes = restored, []
     require(expected == archived and changes == ledger, "Changes extend beyond relocated link targets")
@@ -194,13 +208,14 @@ def check_archive(root):
     records = manifest["documents"]
     require(isinstance(records, list) and len(records) == len(SOURCES), "Archive document count differs")
     seen, count = set(), 0
+    test_moves = daily_test_moves(root)
     for row in records:
         source = row["original_path"]
         require(source in SOURCES and source not in seen, "Unexpected or duplicate archive source")
         seen.add(source)
         require(row["archive_path"] == MAPPING[source]
                 and row["source_sha256"] == SOURCES[source][1], "Frozen archive source differs")
-        verify_record(row, read_file(root, row["archive_path"]))
+        verify_record(row, read_file(root, row["archive_path"]), test_moves)
         count += len(row["link_rewrites"])
     return len(records), count
 

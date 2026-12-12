@@ -225,7 +225,10 @@ enum PanelUserEvent {
     InputMethodSettingsChanged(suzaku_map::ime::settings::ImeSettings),
     InputMethodError(String),
     ShowReportDetails(report_view::ReportSnapshot),
-    PanelImeSettingsApplied(Option<suzaku_map::ime::settings::ImeSettings>),
+    PanelImeSettingsFinished {
+        settings: Option<suzaku_map::ime::settings::ImeSettings>,
+        acknowledged: bool,
+    },
     #[cfg(target_os = "linux")]
     AssistantLanguageApplied {
         sequence: u64,
@@ -659,9 +662,11 @@ impl PanelApp {
     fn finish_panel_ime_settings(
         &mut self,
         settings: Option<suzaku_map::ime::settings::ImeSettings>,
+        acknowledged: bool,
     ) {
-        if settings.is_none() {
-            // Rolling back the UI from a cached status is not a write receipt.
+        if !acknowledged || settings.is_none() {
+            // A read after a lost reply can reconcile the controls but cannot
+            // prove who saved them, even when it matches the requested mode.
             self.assistant_completion_unconfirmed();
         }
         if let Some(settings) = settings.or_else(|| self.last_native_ime_settings.clone()) {
@@ -713,7 +718,7 @@ impl PanelApp {
             && let Some(patch) = self.ime_settings_sync.next_patch(&panel.chrome)
             && !tray.set_panel_ime_settings(patch)
         {
-            self.finish_panel_ime_settings(None);
+            self.finish_panel_ime_settings(None, false);
         }
     }
 
@@ -1211,9 +1216,10 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             PanelUserEvent::ShowReportDetails(snapshot) => {
                 self.show_report_details(event_loop, snapshot);
             }
-            PanelUserEvent::PanelImeSettingsApplied(settings) => {
-                self.finish_panel_ime_settings(settings)
-            }
+            PanelUserEvent::PanelImeSettingsFinished {
+                settings,
+                acknowledged,
+            } => self.finish_panel_ime_settings(settings, acknowledged),
             #[cfg(target_os = "linux")]
             PanelUserEvent::AssistantLanguageApplied {
                 sequence,

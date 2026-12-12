@@ -105,14 +105,35 @@ conversation. See [local commands and one-time grants](development/leselang-inte
 Choose **Edit**, **Candidates**, **Input** or **Translation** above the
 composer. Switching groups keeps your message. Selecting an action prepares
 a proposal. You can also type a local command without configuring a model.
-Short windows keep the original editing buttons. Enlarge the window to see
-all four groups.
+When space is tight, the transcript and its page controls take priority
+over quick actions. Enlarge the window to see all four groups.
 
 | Goal | Local command | What to review |
 | --- | --- | --- |
 | Move between candidate pages | `/page next` or `/page previous` | Return to the input field and authorize once. The first candidate of the adjacent page is highlighted. Nothing is adopted or committed. |
+| Check the raw draft | `/seed` | Choose **Candidates → Original input** and authorize the read in the input panel. |
+| Keep writing from the highlight | `/adopt` | Choose **Candidates → Adopt**. Check the highlight in the target field and authorize the edit once. |
+| Use a specific candidate | `/adopt N` | Count from 1 across the full list. For example, `/adopt 7` picks the seventh candidate. |
+| Undo the last adoption | `/undo` | Choose **Edit → Undo choice** and authorize once in the input panel. The host can restore the previous spelling if it is still available. |
 | Change the input language | `/input en`, `/input zh` or `/input ja` | Check the language in the Assistant button and click it. Wait for the Linux host to confirm. |
 | Prepare a translation | `/translate fr` | Confirm the target in Assistant. Review the visible draft and recipient in the panel, then click **Translate** to send it. Applying the result is a separate action. |
+
+For example, after `/page next` highlights the first item on the next page,
+use `/adopt` to keep writing from it without counting rows. These are separate
+proposals. Approve each in the input panel. Without a highlight, the panel asks
+you to choose a candidate first. Adoption leaves the text in the editable draft.
+
+If you chose the wrong word, use **Undo choice** before typing further.
+For example, adopting `hello` from `hel` and then undoing restores `hel`.
+Repeating the same literal choice preserves that undo. Undo never deletes
+a character. **Backspace** can delete one if there is no saved choice.
+If the host cannot confirm undo, check the draft before acting again.
+
+Use `/candidates` to read the numbered list. You can page through all rows
+in the transcript. The list and the approval strip start at **1**. A missing
+number keeps the proposal visible with approval disabled. The low-level
+`/selected` command still returns the zero-based index, so `0` refers to row 1.
+These local reads stay out of messages sent to the model.
 
 Use `/next` or `/previous` for a single candidate. Page navigation stops at
 the first and last pages. `/language` reads the current language. A language
@@ -134,12 +155,27 @@ to propose the same change. The command `/mode` still checks whether the input
 field has an active composition.
 
 The button waits for the input host to report its settings. A change shows
-**Saving completion mode** until the host responds. If the change remains
-unconfirmed, check the current setting before trying again. No proposal turns
+**Saving completion mode** until the host responds. A later status check
+can update the displayed mode without confirming that your request saved it.
+If the change remains unconfirmed, check the current setting before trying
+again. Suzaku does not automatically resend it. No proposal turns
 on model suggestions, changes cloud consent or extends the timeout.
 See [completion modes](model-providers.md) for the separate time budget.
 
 ### While composing
+
+Use **←** and **→** to move within the message or the active model field.
+**Home** and **End** jump to the ends. **Backspace** removes the character
+before the caret and **Delete** removes the one after it. Each step covers one
+Unicode scalar, so a combined character or emoji can take several steps.
+Click or tap within the message to position the caret. For a model field,
+focus it first, then click or tap to reposition. Text from the IME appears
+at the caret until you confirm it. The rest of the line stays intact.
+
+If the window becomes too short to show the editor, keyboard input and
+Enter pause. Committed text stays in the field. Any unconfirmed IME preview
+is cleared. Enlarge the window to resume editing. Enter in a model field
+requires the same valid configuration as **Apply and save settings**.
 
 Background settings loads and status updates preserve any active IME composition
 in the conversation draft. Clicking that same conversation field again also

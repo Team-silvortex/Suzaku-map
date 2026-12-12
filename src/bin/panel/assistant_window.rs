@@ -272,7 +272,7 @@ impl PanelApp {
             view.set_status(status);
         }
         if let Some(output) = panel.assistant_control.output.take() {
-            view.add_message("assistant", &output);
+            view.add_native_result(&output);
         }
         // Setters are idempotent. A redraw is requested by actual window,
         // proposal, frame or completion events rather than a polling animation.
@@ -725,7 +725,7 @@ impl PanelState {
             && let Some(rect) = self
                 .assistant_view
                 .as_ref()
-                .and_then(AssistantView::composer_rect)
+                .and_then(AssistantView::ime_cursor_rect)
         {
             self.window.set_ime_cursor_area(
                 winit::dpi::PhysicalPosition::new(rect[0] as i32, rect[1] as i32),
@@ -739,6 +739,9 @@ impl PanelState {
             return;
         }
         let view = self.assistant_view.as_mut().unwrap();
+        if !view.editor_presented() {
+            return;
+        }
         match event {
             Ime::Preedit(text, cursor) => {
                 view.set_preedit(&text, cursor);
@@ -799,6 +802,10 @@ impl PanelState {
         } else if self.assistant_composer_focused
             && super::keyboard::text_modifiers_allowed(self.modifiers)
         {
+            if !view.editor_presented() {
+                self.text_input.hold_owned_key(key);
+                return;
+            }
             if self.modifiers.control_key() || self.modifiers.alt_key() {
                 // AltGr and macOS Option may produce real text, but modified
                 // Enter/Backspace must not become assistant commands.
@@ -817,6 +824,15 @@ impl PanelState {
                 }
                 PhysicalKey::Code(KeyCode::Backspace) => {
                     view.backspace();
+                }
+                PhysicalKey::Code(
+                    code @ (KeyCode::ArrowLeft
+                    | KeyCode::ArrowRight
+                    | KeyCode::Home
+                    | KeyCode::End
+                    | KeyCode::Delete),
+                ) => {
+                    view.edit_key(code);
                 }
                 _ => {
                     if let Some(text) = text {
@@ -854,10 +870,12 @@ impl PanelState {
                 self.window.request_redraw();
             }
             WindowEvent::Resized(size) => {
+                self.assistant_view.as_mut().unwrap().unpresent();
                 self.resize(size.width, size.height);
                 self.window.request_redraw();
             }
             WindowEvent::ScaleFactorChanged { .. } => {
+                self.assistant_view.as_mut().unwrap().unpresent();
                 self.invalidate_pointer_scene();
                 self.window.request_redraw();
             }
@@ -865,6 +883,7 @@ impl PanelState {
                 self.native.occluded = value;
                 self.invalidate_pointer_scene();
                 if value {
+                    self.assistant_view.as_mut().unwrap().unpresent();
                     self.assistant_view.as_mut().unwrap().clear_preedit();
                 }
                 self.window.request_redraw();
@@ -884,7 +903,7 @@ impl PanelState {
             }
             WindowEvent::CursorLeft { .. } => {
                 self.cursor_position = None;
-                self.assistant_view.as_mut().unwrap().invalidate();
+                self.assistant_view.as_mut().unwrap().cancel_press();
             }
             _ if !self.is_focused => {}
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
@@ -902,7 +921,7 @@ impl PanelState {
                         self.assistant_action(action);
                     }
                 } else {
-                    self.assistant_view.as_mut().unwrap().invalidate();
+                    self.assistant_view.as_mut().unwrap().cancel_press();
                 }
             }
             WindowEvent::Touch(touch) => {
@@ -918,7 +937,7 @@ impl PanelState {
                             self.assistant_action(action);
                         }
                     }
-                    TouchPhase::Cancelled => view.invalidate(),
+                    TouchPhase::Cancelled => view.cancel_press(),
                     TouchPhase::Moved => {}
                 }
             }

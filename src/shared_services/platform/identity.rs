@@ -15,7 +15,6 @@ use ring::{
     rand::{SecureRandom, SystemRandom},
     signature::{RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents},
 };
-use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 use std::{
     fmt,
@@ -630,66 +629,11 @@ fn validate_claims(
     Ok((subject.into(), expires - now))
 }
 
-// Reject duplicate keys recursively before projecting any security-critical field.
-struct Unique(Value);
-impl<'de> Deserialize<'de> for Unique {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct UniqueVisitor;
-        impl<'de> Visitor<'de> for UniqueVisitor {
-            type Value = Unique;
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("bounded JSON without duplicate keys")
-            }
-            fn visit_bool<E: de::Error>(self, value: bool) -> Result<Unique, E> {
-                Ok(Unique(value.into()))
-            }
-            fn visit_u64<E: de::Error>(self, value: u64) -> Result<Unique, E> {
-                Ok(Unique(value.into()))
-            }
-            fn visit_i64<E: de::Error>(self, value: i64) -> Result<Unique, E> {
-                Ok(Unique(value.into()))
-            }
-            fn visit_f64<E: de::Error>(self, value: f64) -> Result<Unique, E> {
-                serde_json::Number::from_f64(value)
-                    .map(|value| Unique(Value::Number(value)))
-                    .ok_or_else(|| E::custom("invalid number"))
-            }
-            fn visit_str<E: de::Error>(self, value: &str) -> Result<Unique, E> {
-                Ok(Unique(value.into()))
-            }
-            fn visit_string<E: de::Error>(self, value: String) -> Result<Unique, E> {
-                Ok(Unique(value.into()))
-            }
-            fn visit_unit<E: de::Error>(self) -> Result<Unique, E> {
-                Ok(Unique(Value::Null))
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Unique, A::Error> {
-                let mut values = Vec::new();
-                while let Some(Unique(value)) = seq.next_element()? {
-                    values.push(value);
-                }
-                Ok(Unique(Value::Array(values)))
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Unique, A::Error> {
-                let mut values = Map::new();
-                while let Some((key, Unique(value))) = map.next_entry::<String, Unique>()? {
-                    if values.insert(key, value).is_some() {
-                        return Err(de::Error::custom("duplicate key"));
-                    }
-                }
-                Ok(Unique(Value::Object(values)))
-            }
-        }
-        deserializer.deserialize_any(UniqueVisitor)
-    }
-}
 fn strict_json(raw: &[u8], limit: usize) -> Result<Value, ()> {
     if raw.len() > limit {
         return Err(());
     }
-    serde_json::from_slice::<Unique>(raw)
-        .map(|value| value.0)
-        .map_err(|_| ())
+    crate::strict_json::parse(raw).map_err(|_| ())
 }
 
 #[cfg(test)]

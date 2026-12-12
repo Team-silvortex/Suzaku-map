@@ -15,6 +15,20 @@ and [assistant workflow checks](history/2026-12/assistant-language-pages-transla
 extend R08–R11 with isolated previews, per-action review, draft-preserving
 language changes and page selection. Maturity scores remain unchanged.
 
+The [assistant editing and acknowledgement checks](history/2026-12/assistant-editing-and-receipts.md)
+cover R06–R08 on the 0.11.3-based working tree. They distinguish a presented
+editor from a pending redraw and a settings readback from a write receipt.
+
+The [LeseLang 0.3.7 checks](history/2026-12/leselang-037-highlighted-candidate.md)
+cover R08–R11. Highlight adoption keeps an editable draft on both targets.
+The worker check reports optional diagnostics and profiling support without
+enabling either feature.
+
+The [adoption undo checks](history/2026-12/leselang-undo-adoption.md)
+cover independent one-step undo on isolated drafts and native IBus,
+one-based candidate review, and the full paginated read result. The native
+host owns the previous spelling and decides whether it can still be restored.
+
 ## Current capability index
 
 The tensor contains 10 architecture domains, 75 features, 57 implementation slices, and 87 populated associations. Each association has four maturity slots, producing 348 COO records, not 348 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature. Schema v2 adds contract relationships without promoting the previous 81 maturity vectors; six new scoped associations use `[2,2,null,null]`. The [recalibration record](history/2026-12/functional-network-recalibration.md) records the change and structural verification without new runtime acceptance.

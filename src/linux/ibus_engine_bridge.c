@@ -620,7 +620,8 @@ static gboolean suzaku_ibus_engine_process_key_event(
             size_t index = suzaku_ibus_candidate_page_start() +
                            (size_t)(keyval - IBUS_KEY_1);
             if (index < suzaku_host_ime_candidate_count()) {
-                g_clear_pointer(&self->completion_undo, g_free);
+                /* complete() replaces the undo only when the spelling changes.
+                 * A second choice of the literal row must preserve it. */
                 suzaku_host_ime_select_candidate(index);
                 return suzaku_ibus_engine_complete(self, FALSE);
             }
