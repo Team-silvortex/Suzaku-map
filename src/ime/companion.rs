@@ -10,6 +10,44 @@ pub const MAX_TEXT_BYTES: usize = 8192;
 pub const MAX_CANDIDATES: usize = 32;
 pub const MAX_CURSOR_DIMENSION: u32 = 65_535;
 
+/// Native IBus candidates keep the host's six-slot pages and absolute indices.
+/// This is presentation state only; a page gesture is a revision-bound Select.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeCandidatePage {
+    pub start: usize,
+    pub total: usize,
+    pub busy: bool,
+}
+
+impl NativeCandidatePage {
+    pub const SIZE: usize = 6;
+
+    pub fn new(selected: usize, total: usize, busy: bool) -> Self {
+        Self {
+            start: selected.min(total.saturating_sub(1)) / Self::SIZE * Self::SIZE,
+            total,
+            busy,
+        }
+    }
+
+    pub fn count(self) -> usize {
+        self.total.div_ceil(Self::SIZE)
+    }
+
+    pub fn target(self, forward: bool) -> Option<usize> {
+        if self.busy || self.total == 0 {
+            return None;
+        }
+        if forward {
+            self.start
+                .checked_add(Self::SIZE)
+                .filter(|next| *next < self.total)
+        } else {
+            self.start.checked_sub(Self::SIZE)
+        }
+    }
+}
+
 /// Absolute screen pixels supplied by the native input client. Geometry is
 /// independent of candidate revisions and never contains surrounding text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

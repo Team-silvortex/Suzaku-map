@@ -223,18 +223,48 @@ class LeselangIntegrationTests(unittest.TestCase):
              "result": "integer", "capability": EDIT},
             *METADATA_OPERATIONS,
         ]
-        self.assertEqual(len(native), 25, "expected exactly twenty-five native operations")
+        self.assertEqual(len(native), 27, "expected exactly twenty-seven native operations")
         self.assertEqual(native[:21], native_original, "original native declarations changed")
-        self.assertEqual(native[21:], OBSERVATION_OPERATIONS, "native fenced reads were not appended")
+        self.assertEqual(native[21:25], OBSERVATION_OPERATIONS, "native fenced reads were not appended")
+        self.assertEqual(native[25:], [
+            {"name": "suzaku.candidates.page_next", "parameters": {"revision": "integer"},
+             "result": "integer", "capability": EDIT},
+            {"name": "suzaku.candidates.page_previous", "parameters": {"revision": "integer"},
+             "result": "integer", "capability": EDIT},
+        ])
         coverage_process = self.invoke(["coverage"])
         self.assertEqual(coverage_process.returncode, 0, "coverage discovery failed")
         self.assertEqual(coverage_process.stderr, b"", "coverage discovery emitted diagnostics")
         coverage = self.object_json(coverage_process.stdout)
-        self.assertEqual(len(coverage.get("operations", [])), 28, "expected twenty-eight shared operations")
-        for target in ("local", "native"):
-            self.assertEqual(coverage["targets"][target]["operation_count"], 25)
+        settings_process = self.invoke(["describe", "--target", "settings"])
+        self.assertEqual(settings_process.returncode, 0)
+        self.assertEqual(settings_process.stderr, b"")
+        settings = self.object_json(settings_process.stdout)["operations"]
+        self.assertEqual(settings, [
+            {"name": "suzaku.settings.revision", "parameters": {}, "result": "integer", "capability": READ},
+            {"name": "suzaku.completion.read", "parameters": {}, "result": "string", "capability": READ},
+            {"name": "suzaku.completion.set", "parameters": {"mode": "string", "revision": "integer"},
+             "result": "integer", "capability": "suzaku.completion"},
+            {"name": "suzaku.settings.language.set", "parameters": {"language": "string", "revision": "integer"},
+             "result": "integer", "capability": LANGUAGE},
+            {"name": "suzaku.translation.prepare", "parameters": {"target": "string", "revision": "integer"},
+             "result": "integer", "capability": "suzaku.translation"},
+        ])
+        self.assertEqual(len(coverage.get("operations", [])), 35)
+        for target, count in (("local", 25), ("native", 27), ("settings", 5)):
+            self.assertEqual(coverage["targets"][target]["operation_count"], count)
+        self.assertEqual(coverage["assistant_proposals"], {
+            "operation_count": 31,
+            "operations": [item["name"] for item in native[:25]] + [
+                "suzaku.completion.read", "suzaku.completion.set",
+                "suzaku.candidates.page_next", "suzaku.candidates.page_previous",
+                "suzaku.settings.language.set", "suzaku.translation.prepare",
+            ],
+        })
         support = {operation["name"]: operation for operation in coverage["operations"]}
         published = {operation["name"]: operation for operation in (*operations, *native)}
+        self.assertEqual(len(published), 30, "expected thirty draft operations")
+        published.update({operation["name"]: operation for operation in settings})
         self.assertEqual(set(support), set(published), "coverage and executable catalogs differ")
         for name, operation in published.items():
             self.assertIs(support[name]["requires_revision"],
@@ -259,7 +289,9 @@ class LeselangIntegrationTests(unittest.TestCase):
             "agent_worker_version": 4,
             "profile": "lese.operations",
             "entry": {"name": "main", "arguments": "named_strings"},
-            "targets": {"local": target, "native": target},
+            "targets": {"local": target,
+                        "native": {"operations": 27, "worker_capacity": 32, "remaining": 5},
+                        "settings": {"operations": 5, "worker_capacity": 32, "remaining": 27}},
             "host_max_requests": 64,
             "authorization_granted": False,
             "worker_origin_verified": False,
@@ -690,6 +722,67 @@ class LeselangIntegrationTests(unittest.TestCase):
             with self.subTest(scalars=len(text), fragment=repr(fragment)):
                 self.rejected(self.execute(source, text=text, grants=(EDIT,)), code="invalid_draft")
 
+    def test_completion_preview_uses_its_own_fresh_catalog_and_grants(self):
+        path = Path(__file__).resolve().parent.parent / "examples" / "leselang" / "completion-mode.lese"
+        base = ["run", str(path), "--worker", str(WORKER), "--target", "settings"]
+        args = ["--allow", READ, "--allow", "suzaku.completion", "--arg", "choice=deep"]
+        before = set(self.root.rglob("*"))
+        process = self.invoke([*base, *args])
+        self.assertEqual(process.returncode, 0)
+        self.assertEqual(process.stderr, b"")
+        report = self.object_json(process.stdout)
+        self.assertEqual(report["mode"], "isolated_settings_preview")
+        self.assertEqual(report["completion_mode"], "deep")
+        self.assertEqual(report["revision"], "1")
+        self.assertEqual(report["effects"], 3)
+        self.assertIs(report["persisted"], False)
+        self.assertTrue({"seed", "draft", "candidates", "language"}.isdisjoint(report))
+        self.result(report, "string", "deep")
+        self.assertEqual(before, set(self.root.rglob("*")))
+        self.rejected(self.invoke([*base, "--allow", READ, "--arg", "choice=deep"]),
+                      code="leselang_worker_rejected")
+        self.rejected(self.invoke([*base, *args[:-1], "choice=Deep"]), code="invalid_completion_mode")
+        self.rejected(self.invoke([*base, *args, "--text", "unused"]))
+        self.rejected(self.invoke([*base, *args, "--allow", EDIT]))
+        read = self.root / "read.lese"
+        read.write_text("fn main() = suzaku.completion.read()", encoding="utf-8")
+        process = self.invoke(["run", str(read), "--worker", str(WORKER),
+                               "--allow", READ, "--target", "settings"])
+        self.assertEqual(process.returncode, 0)
+        report = self.object_json(process.stdout)
+        self.assertEqual(report["revision"], "0")
+        self.result(report, "string", "standard")
+        self.rejected(self.execute("fn main() = suzaku.completion.read()", grants=(READ,)),
+                      code="leselang_worker_rejected")
+
+    def test_input_language_and_translation_preview_isolated_and_separately_granted(self):
+        path = Path(__file__).resolve().parent.parent / "examples" / "leselang" / "language-tools.lese"
+        base = ["run", str(path), "--worker", str(WORKER), "--target", "settings", "--allow", READ]
+        permissions = ["--allow", LANGUAGE, "--allow", "suzaku.translation"]
+        before = set(self.root.rglob("*"))
+        for source, target in (("en", "ja"), ("zh-Hans", "fr"), ("ja", "pt")):
+            args = ["--arg", f"inputId={source}", "--arg", f"targetId={target}"]
+            process = self.invoke([*base, *permissions, *args])
+            self.assertEqual(process.returncode, 0)
+            self.assertEqual(process.stderr, b"")
+            report = self.object_json(process.stdout)
+            self.assertEqual(report["mode"], "isolated_settings_preview")
+            self.assertEqual(report["revision"], "2")
+            self.assertEqual(report["effects"], 3)
+            self.assertEqual(report["input_language"], source)
+            self.assertEqual(report["translation_target"], target)
+            self.assertEqual(report["completion_mode"], "standard")
+            self.assertIs(report["persisted"], False)
+            self.assertTrue({"text", "draft", "translation", "seed", "candidates"}.isdisjoint(report))
+            self.result(report, "integer", "2")
+            for grant in (LANGUAGE, "suzaku.translation"):
+                self.rejected(self.invoke([*base, "--allow", grant, *args]), code="leselang_worker_rejected")
+        for source, target, code in (("en-US", "es", "unsupported_language"),
+                                     ("en", "zh-CN", "unsupported_translation_target")):
+            self.rejected(self.invoke([*base, *permissions, "--arg", f"inputId={source}",
+                                       "--arg", f"targetId={target}"]), code=code)
+        self.assertEqual(before, set(self.root.rglob("*")))
+
     def test_controls_example_runs_on_the_real_worker(self):
         source = (Path(__file__).resolve().parent.parent / "examples" / "leselang" / "controls.lese")
         report = self.success(self.execute(source.read_text(encoding="utf-8"), grants=(READ, EDIT)),
@@ -913,10 +1006,10 @@ class LeselangIntegrationTests(unittest.TestCase):
                 self.assertEqual(process.returncode, 0, "target discovery failed")
                 self.assertEqual(process.stderr, b"", "target discovery emitted diagnostics")
                 operations = self.object_json(process.stdout).get("operations", [])
-                self.assertEqual(len(operations), 25, "expected twenty-five target operations")
+                self.assertEqual(len(operations), 25 if target == "local" else 27)
                 self.assertEqual(operations[18:21], METADATA_OPERATIONS,
                                  "existing metadata declarations moved or changed")
-                self.assertEqual(operations[21:], OBSERVATION_OPERATIONS,
+                self.assertEqual(operations[21:25], OBSERVATION_OPERATIONS,
                                  "fenced read signatures, order or authority differ")
                 self.assertTrue(all(set(operation) == {
                     "name", "parameters", "result", "capability",
@@ -1091,7 +1184,7 @@ def main():
     TOOL, WORKER = arguments.tool, arguments.worker
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LeselangIntegrationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    return 0 if result.wasSuccessful() and result.testsRun == 48 else 1
+    return 0 if result.wasSuccessful() and result.testsRun == 50 else 1
 
 
 if __name__ == "__main__":

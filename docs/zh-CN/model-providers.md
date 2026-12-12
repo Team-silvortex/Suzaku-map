@@ -60,6 +60,25 @@ suzaku-tool model setup
 联网测试或自动重载宿主。保存不是启用：仍需按下文为实际进程提供凭据、显式测试并授权，
 最后从托盘重新加载模型配置。图形设置目前提供的是向导说明，不是直接编辑字段的表单。
 
+## 停顿后补全整句
+
+默认的 `standard` 适合词和短语。写长句、工作指令或回忆引文时，可以试试 `deep`。
+
+在 Linux 上打开「设置 → 模型 → 补全模式」，也可以在设置里搜索“补全”。选中「标准」或「深度」后，标题旁的省略号表示正在等输入法宿主确认。助手里可以输入 `/completion` 查看模式，或输入 `/completion deep`、`/completion standard`，再点击提案按钮确认。两种入口都保留原有超时、模型开关和云端授权。
+
+如果还想给模型 2.5 秒响应时间，可以先离线预览，再保存设置。
+
+```bash
+suzaku-tool model check --completion-mode deep --timeout-ms 2500
+suzaku-tool model configure --completion-mode deep --timeout-ms 2500
+```
+
+从源码运行时将 `suzaku-tool` 换成 `./target/debug/suzaku_tool`。在托盘选择「重新加载模型配置」，按需开启「LLM 联想」。模式设置不会自动开启联想、授予云端权限或改变模型的推理参数。
+
+本地候选照常先出现。深度补全在停顿 400 毫秒后发起一次生成，上例另外给模型服务 2.5 秒响应时间。HTTP 适配器最多保留两条续写。继续输入会让旧结果失效，超时或没有合适的回答时保留本地候选。模型负责回忆原文，采用前请核对引文、专名和指令范围。
+
+要恢复标准模式和默认时限，执行 `suzaku-tool model configure --completion-mode standard --timeout-ms 1200` 后重新加载。省略时限参数可保留当前时限。旧版可能拒绝带 `llm_completion_mode` 的备份，保存为标准模式时会省略该字段。
+
 ## 源码入口与兼容边界
 
 模型适配器的规范入口是 `suzaku_map::model`：部署配置及提供器位于
@@ -95,15 +114,16 @@ Linux 宿主和独立面板都走此入口；本地发现、云端授权及传�
 | --- | --- |
 | `PredictionRequest` | `version`、`request_id`、`input`、`output`、`limits` |
 | `PredictionInput` | 语言 ID、精确原始草稿、本地转换、会话提交上下文、置信度与降级状态 |
-| `PredictionOutput` | v1 只接受 `complete_draft_replacement`：完整替换当前可编辑草稿，不是追加 token 或提交命令 |
+| `PredictionOutput` | 默认 `complete_draft_replacement`，可选 `sentence_continuation`，均返回完整可编辑草稿 |
 | `PredictionResponse` | 对应版本和请求编号，以及候选列表；编号由适配器回传，不让语言模型生成 |
 | `PredictionCandidate` | 纯正文、相对排序提示、可选 `word` / `sentence` 类型；没有 UI 标签或原样输入类型 |
 | `PredictionCancellation` / `PredictionError` | 协作取消、结构错误和后端失败；失败保持离线输入可用 |
 
 `PredictionRequest::new(id, input)` 使用 v1 默认预算：最多 6 条候选，原始草稿最多
 256 个 Unicode 字符、会话提交上下文最多 160 字符；本地转换传入上限为 416 字符。
-候选默认最多新增 160 字符，只有精确匹配且不超过 256 字符的本地转换前缀才不计入
-新增预算；其他替换正文整体限 160 字符。调用方可缩小候选数和新增字符预算，不能扩张
+候选默认最多新增 160 字符，只有精确匹配且不超过 256 字符的任务前缀才不计入
+新增预算。标准模式按本地转换计算。深度模式保留英文原稿，中日文可沿用已输入的文字或本地转换。
+没有本地转换的纯拼音或罗马音可由提供器转换。调用方可缩小候选数和新增字符预算，不能扩张
 全局上限。HTTP 适配器过滤超限项而不截断正文。权重不是概率，其影响仍由引擎限幅。
 
 请求和响应支持 Serde JSON 往返，保留 Unicode、缩进及连续空格。worker 在调用前
@@ -122,7 +142,8 @@ revision 屏障，不信任响应编号来替代本地过期判断。结构校�
 独立保留；这些检查不代表对任意语言的正确性保证。
 
 新增后端只需实现 `PredictionProvider::predict`，并通过引擎的
-`configure_prediction_provider` 接入；既可以适配聊天模型，也可以直接返回预测结构。
+`configure_prediction_provider` 接入。深度模式使用 `configure_prediction_provider_with_output`
+和 `PredictionOutput::SentenceContinuation`。旧版输入接口无法区分任务，遇到深度模式返回 `UnsupportedProtocol`。
 适配器应先检查取消和请求有效性，限制自己的 I/O，返回 `PredictionResponse::new`
 关联的完整结果。端点、模型标识、认证、采样参数和发现缓存均不属于输入协议。
 旧 `configure_prediction` 通过 `LegacyPredictionAdapter` 桥接；旧实现不需新增方法，
@@ -395,8 +416,8 @@ CLI 更换端点、模型、协议、部署位置或密钥引用时撤销旧授�
 这些检查间隔不是端到端延迟保证：冷启动 Client 构造、线程调度、本地连接与共享发现锁
 仍可能等待；底层已启动的操作系统 DNS 解析也不保证立即停止。未实现协作取消的自定义
 提供器仍等待原调用完成/超时，再丢弃旧结果。翻译仍使用自身的异步期限。
-取消不能撤回服务已收到的数据，也不保证服务立即停止计算或计费。完整响应校验、
-120 ms 防抖和默认 1200 ms 候选期限不变，见 [本地取消审计](../bug-audit-model-cancellation-2026-09-24.md)。
+取消不能撤回服务已收到的数据，也不保证服务立即停止计算或计费。标准模式等待 120 ms，深度模式等待 400 ms。
+两种模式的默认请求时限均为 1200 ms。参见[初版取消审计](../bug-audit-model-cancellation-2026-09-24.md)。
 重载模型配置保留当前 IBus 草稿；更换模型、端点、协议、部署位置或密钥引用时，清除
 旧服务的已提交上下文与撤销历史，新服务只接收当前草稿。语言切换仍会清空原组合。
 

@@ -127,6 +127,7 @@ use suzaku_map::ime::gpu::{
     WgpuCandidateRenderer,
 };
 use suzaku_map::ime::{EngineConfig, InputSource, SignalState, XRTabletImeEngine};
+use suzaku_map::languages::BuiltinLanguage;
 use suzaku_map::platform::gpu_host::{
     configure_event_loop_builder, decorate_main_window_attributes,
     decorate_settings_window_attributes, finish_main_window_creation,
@@ -225,6 +226,13 @@ enum PanelUserEvent {
     InputMethodError(String),
     ShowReportDetails(report_view::ReportSnapshot),
     PanelImeSettingsApplied(Option<suzaku_map::ime::settings::ImeSettings>),
+    #[cfg(target_os = "linux")]
+    AssistantLanguageApplied {
+        sequence: u64,
+        language: BuiltinLanguage,
+        settings: Option<suzaku_map::ime::settings::ImeSettings>,
+        acknowledged: bool,
+    },
     NativeCompositionReady,
     NativeActionFinished {
         host: String,
@@ -412,6 +420,8 @@ struct PanelApp {
     tray: Option<SystemTray>,
     panel_visible: bool,
     ime_settings_sync: prediction_settings::PanelImeSettingsSync,
+    assistant_language_sequence: u64,
+    pending_assistant_language: Option<BuiltinLanguage>,
     last_native_ime_settings: Option<suzaku_map::ime::settings::ImeSettings>,
     native_sync: Option<native_sync::NativeSync>,
     native_presentation: Option<native_presentation::NativePresentation>,
@@ -443,6 +453,8 @@ impl PanelApp {
             tray: None,
             panel_visible: false,
             ime_settings_sync: Default::default(),
+            assistant_language_sequence: 0,
+            pending_assistant_language: None,
             last_native_ime_settings: None,
             native_sync: None,
             native_presentation: None,
@@ -563,6 +575,12 @@ impl PanelApp {
         self.last_native_ime_settings = Some(ime_settings.clone());
         if let Some(panel) = self.panel.as_mut() {
             // Use this acknowledged snapshot, never a separately reread disk configuration.
+            let mode_changed = (write_finished
+                || !self.ime_settings_sync.awaiting_completion_ack())
+                && panel.confirmed_completion_mode != ime_settings.completion_mode;
+            if mode_changed {
+                panel.confirmed_completion_mode = ime_settings.completion_mode;
+            }
             panel.confirmed_model_config = Some(ime_settings.provider.clone());
             let previous = (panel.chrome.llm_enabled, panel.chrome.llm_temperature);
             let previous_shortcuts = (
@@ -600,6 +618,14 @@ impl PanelApp {
                 if self.panel_visible {
                     panel.window.request_redraw();
                 }
+            } else if mode_changed && panel.chrome.llm_enabled && !panel.native.showing {
+                // Only prediction changed. Rebinding retires the old request without
+                // replaying an edit, invalidating a translation or losing adoption undo.
+                panel.bind_standalone_prediction();
+                panel.refresh_composition_candidates();
+                if self.panel_visible {
+                    panel.window.request_redraw();
+                }
             }
             if previous_shortcuts
                 != (
@@ -615,6 +641,10 @@ impl PanelApp {
                 settings.chrome.llm_temperature = panel.chrome.llm_temperature;
                 settings.chrome.prediction_edit_generation =
                     panel.chrome.prediction_edit_generation;
+                settings.chrome.completion_mode = panel.chrome.completion_mode;
+                settings.chrome.completion_edit_generation =
+                    panel.chrome.completion_edit_generation;
+                settings.chrome.completion_pending = panel.chrome.completion_pending;
                 settings.chrome.shortcut_profile = panel.chrome.shortcut_profile;
                 settings.chrome.shortcut_bindings = panel.chrome.shortcut_bindings;
                 settings.chrome.shortcut_edit_generation = panel.chrome.shortcut_edit_generation;
@@ -623,18 +653,62 @@ impl PanelApp {
                 settings.window.request_redraw();
             }
         }
+        self.observe_assistant_input_settings(write_finished);
     }
 
     fn finish_panel_ime_settings(
         &mut self,
         settings: Option<suzaku_map::ime::settings::ImeSettings>,
     ) {
+        if settings.is_none() {
+            // Rolling back the UI from a cached status is not a write receipt.
+            self.assistant_completion_unconfirmed();
+        }
         if let Some(settings) = settings.or_else(|| self.last_native_ime_settings.clone()) {
             self.apply_native_settings(settings, true);
         }
     }
 
+    fn assistant_language_pending(&self) -> bool {
+        self.pending_assistant_language.is_some()
+    }
+
+    fn request_assistant_language(&mut self, language: BuiltinLanguage) {
+        if self.assistant_language_pending() {
+            return;
+        }
+        self.assistant_language_sequence = self.assistant_language_sequence.wrapping_add(1);
+        self.pending_assistant_language = Some(language);
+        if !self.tray.as_ref().is_some_and(|tray| {
+            tray.set_assistant_language(self.assistant_language_sequence, language)
+        }) {
+            self.finish_assistant_language(language, None, false);
+        }
+    }
+
+    // A notification from another settings writer cannot complete a language request.
+    // A status refresh after an uncertain write reconciles the UI but proves no success.
+    fn finish_assistant_language(
+        &mut self,
+        language: BuiltinLanguage,
+        settings: Option<suzaku_map::ime::settings::ImeSettings>,
+        acknowledged: bool,
+    ) {
+        if self.pending_assistant_language != Some(language) {
+            return;
+        }
+        self.pending_assistant_language = None;
+        let success = acknowledged && settings.as_ref().is_some_and(|s| s.language == language);
+        if let Some(settings) = settings {
+            self.apply_native_settings(settings, false);
+        }
+        self.assistant_language_finished(language, success);
+    }
+
     fn push_panel_ime_settings(&mut self) {
+        if self.assistant_language_pending() {
+            return;
+        }
         if let (Some(panel), Some(tray)) = (&self.panel, &self.tray)
             && let Some(patch) = self.ime_settings_sync.next_patch(&panel.chrome)
             && !tray.set_panel_ime_settings(patch)
@@ -1035,6 +1109,8 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                         if panel.adopt_settings_from(&settings.chrome) {
                             panel.window.request_redraw();
                         }
+                        self.ime_settings_sync
+                            .update_completion_pending(&mut panel.chrome);
                         if std::mem::take(&mut settings.settings_save_requested) {
                             panel.persist_display_settings();
                             panel.window.request_redraw();
@@ -1137,6 +1213,17 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             }
             PanelUserEvent::PanelImeSettingsApplied(settings) => {
                 self.finish_panel_ime_settings(settings)
+            }
+            #[cfg(target_os = "linux")]
+            PanelUserEvent::AssistantLanguageApplied {
+                sequence,
+                language,
+                settings,
+                acknowledged,
+            } => {
+                if self.assistant_language_sequence == sequence {
+                    self.finish_assistant_language(language, settings, acknowledged);
+                }
             }
             PanelUserEvent::NativeCompositionReady => {
                 self.refresh_assistant_input_owner();
@@ -1359,6 +1446,7 @@ struct PanelState {
     engine: XRTabletImeEngine,
     /// Startup configuration, then snapshots acknowledged by the host/reload channel.
     confirmed_model_config: Option<suzaku_map::model::ModelProviderConfig>,
+    confirmed_completion_mode: suzaku_map::prediction::PredictionOutput,
     chrome: PanelChromeState,
     voice: VoiceInputController,
     translation: translation::PanelTranslation,
@@ -1663,6 +1751,9 @@ impl PanelState {
             llm_temperature: LlmTemperaturePreset::Balanced,
             prediction_notice: None,
             prediction_edit_generation: [0; 2],
+            completion_mode: Default::default(),
+            completion_edit_generation: 0,
+            completion_pending: false,
             shortcut_profile: Default::default(),
             shortcut_bindings: Default::default(),
             shortcut_edit_generation: 0,
@@ -1714,6 +1805,7 @@ impl PanelState {
             // Invalid settings leave local input usable without choosing another endpoint.
             chrome.llm_enabled = ime_settings.as_ref().is_some_and(|s| s.llm_enabled);
             if let Some(settings) = &ime_settings {
+                chrome.completion_mode = settings.completion_mode;
                 chrome.llm_temperature =
                     LlmTemperaturePreset::from_tenths(settings.provider.temperature_tenths);
                 chrome.translation.cloud =
@@ -1821,6 +1913,10 @@ impl PanelState {
             size,
             renderer: WgpuCandidateRenderer::new(config.width as f32, config.height as f32),
             engine,
+            confirmed_completion_mode: ime_settings
+                .as_ref()
+                .map(|settings| settings.completion_mode)
+                .unwrap_or_default(),
             confirmed_model_config: ime_settings.map(|settings| settings.provider),
             chrome,
             voice,

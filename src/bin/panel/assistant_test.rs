@@ -52,6 +52,100 @@ fn touch(id: u64) -> PointerSource {
 }
 
 #[test]
+fn settings_reviews_are_one_shot_and_cannot_grant_a_native_action() {
+    let mut control = control();
+    let mut chrome = PanelChromeState::default();
+    let enabled = chrome.llm_enabled;
+    for command in ["/completion", "/completion standard"] {
+        control.prepare(command).unwrap();
+        let review = control.settings_review(&chrome, true).unwrap();
+        assert!(!control.eligible(&frame()));
+        assert!(!control.confirm_settings(&mut chrome, review, true));
+        assert_eq!(control.status, Some("Standard completion"));
+        assert!(control.plan_label().is_none());
+        assert!(!chrome.completion_pending);
+        assert_eq!(chrome.completion_edit_generation, 0);
+    }
+    control.prepare("/completion deep").unwrap();
+    let review = control.settings_review(&chrome, true).unwrap();
+    assert!(!control.eligible(&frame()));
+    assert!(!control.confirm_settings(&mut chrome, review, false));
+    assert!(control.confirm_settings(&mut chrome, review, true));
+    assert_eq!(control.status, Some("Saving completion mode"));
+    assert!(chrome.completion_pending);
+    assert!(!control.confirm_settings(&mut chrome, review, true));
+    assert_eq!(chrome.completion_edit_generation, 1);
+    assert_eq!(chrome.llm_enabled, enabled);
+    control.finish_completion(Some(chrome.completion_mode));
+    assert_eq!(control.status, Some("Deep completion"));
+    control.finish_completion(None);
+    assert_eq!(control.status, Some("Deep completion"));
+}
+
+#[test]
+fn completion_receipts_and_reviews_cannot_replace_a_newer_proposal() {
+    for response in [None, Some(PredictionOutput::default())] {
+        let mut control = control();
+        let mut chrome = PanelChromeState::default();
+        control.prepare("/completion deep").unwrap();
+        let first = control.settings_review(&chrome, true).unwrap();
+        chrome.completion_edit_generation += 2;
+        assert!(!control.confirm_settings(&mut chrome, first, true));
+        let second = control.settings_review(&chrome, true).unwrap();
+        control.cancel_proposal();
+        control.prepare("/completion deep").unwrap();
+        assert!(!control.confirm_settings(&mut chrome, second, true));
+        let current = control.settings_review(&chrome, true).unwrap();
+        assert!(control.confirm_settings(&mut chrome, current, true));
+        control.finish_completion(response);
+        assert_eq!(control.status, Some("Operation unconfirmed; prepare again"));
+        chrome.completion_pending = false;
+        control.prepare("/completion standard").unwrap();
+        let valid = control.settings_review(&chrome, true).unwrap();
+        assert!(control.confirm_settings(&mut chrome, valid, true));
+        control.prepare("/draft").unwrap();
+        control.finish_completion(response);
+        assert_eq!(control.status, Some("Proposal ready"));
+        assert_eq!(control.plan_label(), Some("Read draft"));
+    }
+}
+
+#[test]
+fn language_reviews_require_a_fresh_host_setting_and_do_not_change_native_drafts() {
+    let mut control = control();
+    let mut chrome = PanelChromeState::default();
+    control.prepare("/input ja").unwrap();
+    assert!(!control.settings_review(&chrome, true).unwrap().ready);
+    control.observe_input_language(BuiltinLanguage::English);
+    let old = control.settings_review(&chrome, true).unwrap();
+    assert!(!control.eligible(&frame()));
+    use suzaku_map::ime::gpu::TranslationPhase;
+    for phase in [TranslationPhase::Pending, TranslationPhase::Ready] {
+        chrome.translation.phase = phase;
+        let blocked = control.settings_review(&chrome, true).unwrap();
+        assert!(blocked.translation_active && !blocked.ready);
+        assert!(!control.confirm_settings(&mut chrome, old, true));
+        assert_eq!(chrome.translation.phase, phase);
+    }
+    chrome.translation.phase = TranslationPhase::Idle;
+    control.observe_input_language(BuiltinLanguage::ChineseSimplified);
+    control.observe_input_language(BuiltinLanguage::English);
+    assert!(!control.confirm_settings(&mut chrome, old, true));
+    let current = control.settings_review(&chrome, true).unwrap();
+    assert!(control.confirm_settings(&mut chrome, current, true));
+    assert!(!control.confirm_settings(&mut chrome, current, true));
+    control.prepare("/draft").unwrap();
+    control.observe_input_language(BuiltinLanguage::Japanese);
+    control.finish_language(BuiltinLanguage::Japanese, true);
+    assert_eq!(control.status, Some("Proposal ready"));
+    control.prepare("/input ja").unwrap();
+    let current = control.settings_review(&chrome, true).unwrap();
+    assert!(!control.confirm_settings(&mut chrome, current, true));
+    assert_eq!(control.status, Some("Input language already selected"));
+    assert!(!chrome.completion_pending);
+}
+
+#[test]
 fn preparing_a_local_proposal_never_enables_authority_or_starts_a_session() {
     let initial = frame();
     let mut control = AssistantControl::default();

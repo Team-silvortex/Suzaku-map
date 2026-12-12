@@ -15,6 +15,7 @@ pub const BACKUP_LIMIT: usize = 262_144;
 const IME_KEYS: &[&str] = &[
     "language",
     "llm_enabled",
+    "llm_completion_mode",
     "llm_endpoint",
     "llm_model",
     "llm_timeout_ms",

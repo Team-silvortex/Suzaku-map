@@ -24,8 +24,11 @@ const USAGE: &str = "Usage: model status | discover | warmup | help
 Configuration options (separate flag/value pairs; never pass a literal key):
   --scope local|cloud  --protocol auto|ollama|openai-compatible|chat-completions|chat-completions-low
   --model auto|NAME
+  --completion-mode standard|deep
   --endpoint FULL_GENERATION_URL | --base-url OPENAI_COMPATIBLE_API_BASE
   --timeout-ms 20..5000  --api-key-env NAME|none  --cloud-consent true|false
+For sentence continuation try model configure --completion-mode deep --timeout-ms 2500.
+Mode alone keeps the current timeout, wire protocol, prediction switch and cloud consent.
 --base-url appends /chat/completions; it never guesses /v1.
 chat-completions opts into max_completion_tokens + reasoning_effort=none.
 chat-completions-low opts into reasoning_effort=low without sampling parameters.
@@ -104,6 +107,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
                 settings.provider.protocol.id(),
                 settings.provider.cloud_consent
             );
+            println!("completion mode: {}", settings.completion_mode.mode_id());
             if settings.provider.scope == ModelScope::Cloud {
                 println!(
                     "Cloud configuration only; no remote request was made. Use probe explicitly for synthetic examples."
@@ -162,10 +166,11 @@ fn dispatch(args: &[String]) -> Result<(), String> {
             }
             settings.save_if_unchanged(&previous)?;
             println!(
-                "Saved model configuration: {} · {} · {}\nLLM enabled remains {}. Choose 重新加载模型配置 in the tray to apply.",
+                "Saved model configuration: {} · {} · {}\ncompletion mode: {}\nLLM enabled remains {}. Choose 重新加载模型配置 in the tray to apply.",
                 settings.provider.scope.id(),
                 settings.provider.model,
                 settings.provider.endpoint,
+                settings.completion_mode.mode_id(),
                 settings.llm_enabled
             );
             if settings.provider.scope == ModelScope::Cloud {
@@ -306,6 +311,7 @@ fn print_preflight(
         "credential environment reference: {}",
         provider.api_key_env.as_deref().unwrap_or("none")
     );
+    println!("completion mode: {}", settings.completion_mode.mode_id());
     if let Some(status) = credentials {
         println!("current-process credential status: {}", status.id());
         println!(
@@ -356,7 +362,7 @@ fn probe(settings: ImeSettings, args: &[String]) -> Result<(), String> {
             engine.seed(seed);
             let local_micros = started.elapsed().as_micros();
             probes += 1;
-            let request = PredictionRequest::new(
+            let mut request = PredictionRequest::new(
                 probes,
                 PredictionInput {
                     language_id: language.id().into(),
@@ -367,6 +373,7 @@ fn probe(settings: ImeSettings, args: &[String]) -> Result<(), String> {
                     degraded: false,
                 },
             );
+            request.output = settings.completion_mode;
             let started = Instant::now();
             let result = provider.predict(&request, &PredictionCancellation::default());
             println!(
@@ -448,9 +455,15 @@ fn configured_settings(current: ImeSettings, args: &[String]) -> Result<ImeSetti
     let mut base_url = None;
     let mut endpoint_supplied = false;
     let mut protocol = None;
+    let mut completion_mode = None;
     for pair in args.chunks_exact(2) {
         match pair[0].as_str() {
             "--model" => json["llm_model"] = pair[1].clone().into(),
+            "--completion-mode" => {
+                if completion_mode.replace(pair[1].as_str()).is_some() {
+                    return Err("--completion-mode 不能重复".into());
+                }
+            }
             "--endpoint" => {
                 endpoint_supplied = true;
                 json["llm_endpoint"] = pair[1].clone().into();
@@ -491,6 +504,9 @@ fn configured_settings(current: ImeSettings, args: &[String]) -> Result<ImeSetti
                 );
             }
         }
+    }
+    if let Some(mode) = completion_mode {
+        json["llm_completion_mode"] = mode.into();
     }
     if let Some(base_url) = base_url {
         if endpoint_supplied {

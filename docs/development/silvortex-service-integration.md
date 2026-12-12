@@ -14,7 +14,7 @@ The requirements baseline is 2026-12-02. P0 describes acceptance targets, not fe
 | Purpose | Local-first continuous writing with English completion, Chinese pinyin, basic Japanese romaji candidates, and explicit text translation |
 | Repository | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
 | Requirements baseline | 0.10.6, build 56, Linux Alpha; later source versions appear in the [release index](../releases/README.md) and do not replace published artifacts |
-| Current source | 0.11.2, build 61, source only; the published Linux Alpha remains 0.11.0. Neither establishes platform login/inference acceptance or production input wiring |
+| Current source | 0.11.3, build 62, source only. The published Linux Alpha remains 0.11.0. Platform login, inference acceptance and production input wiring require separate verification. |
 | Initial integration baseline | `5b5d292`; preparation interfaces were added after it |
 | Owner | Team Silvortex / chiharu-kiryu, application and platform maintainer; coordination channel pending |
 
@@ -71,7 +71,7 @@ Users control their content. The platform and disclosed model processors must pr
 | --- | --- |
 | Candidate request | Draft 256 Unicode scalars; current-session commit context 160; local conversion 416 |
 | Candidate response | At most six candidates; at most 160 added scalars; up to 416 total only under exact prefix rules; never truncate the input draft |
-| Scheduling | One replaceable pending and result slot per worker; 120 ms debounce, not a global RPM limit |
+| Scheduling | One replaceable pending and result slot per worker. The standard pause is 120 ms. The optional 400 ms sentence mode in the direct HTTP client adds no platform task or permission. |
 | Candidate deadline | Default 1200 ms total; protocol range 20–5000 ms; platform requests send no token parameter |
 | Translation | Input 1000 and output 2000 Unicode scalars; 30 seconds; explicit source language, no auto-detection request |
 | HTTP bodies | Complete JSON request 16 KiB; response 128 KiB; excess is rejected |

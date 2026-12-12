@@ -139,6 +139,11 @@ impl PanelState {
             self.engine.configure_prediction(None);
             return;
         }
+        self.bind_standalone_prediction();
+        self.refresh_seed();
+    }
+
+    pub(super) fn bind_standalone_prediction(&mut self) {
         if self.chrome.llm_enabled {
             match self.current_model_config() {
                 Ok(config) => {
@@ -148,10 +153,10 @@ impl PanelState {
                         self.last_commit_feedback = None;
                         self.commit_feedback_ticks = 0;
                     }
-                    self.engine
-                        .configure_prediction_provider(Some(std::sync::Arc::new(
-                            HttpModelProvider::new(config),
-                        )));
+                    self.engine.configure_prediction_provider_with_output(
+                        Some(std::sync::Arc::new(HttpModelProvider::new(config))),
+                        self.confirmed_completion_mode,
+                    );
                 }
                 Err(_) => {
                     self.engine.configure_prediction(None);
@@ -163,7 +168,6 @@ impl PanelState {
         } else {
             self.engine.configure_prediction(None);
         }
-        self.refresh_seed();
     }
 
     pub(super) fn is_duplicate_commit(&self, selected_index: usize, text: &str) -> bool {

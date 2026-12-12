@@ -45,6 +45,7 @@ mod platform {
         ActivateInputMethod,
         ReleaseInputMethod,
         SetLanguage(BuiltinLanguage),
+        SetAssistantLanguage(u64, BuiltinLanguage),
         SetPredictionEnabled(bool),
         SetPanelImeSettings(PanelImeSettingsPatch),
         ReloadImeSettings,
@@ -447,6 +448,41 @@ mod platform {
     }
 
     impl SystemTray {
+        #[cfg(test)]
+        fn control_fixture() -> (Self, mpsc::Receiver<TrayControl>) {
+            let (control_tx, rx) = mpsc::channel();
+            let tray = Self {
+                control_tx,
+                worker: None,
+                theme: ThemePreset::Suzaku,
+                ui_language: UiLanguage::English,
+                has_icon: false,
+            };
+            (tray, rx)
+        }
+
+        #[cfg(test)]
+        pub(crate) fn language_fixture() -> (Self, impl Fn() -> Option<BuiltinLanguage>) {
+            let (tray, rx) = Self::control_fixture();
+            (tray, move || {
+                rx.try_iter().find_map(|event| match event {
+                    TrayControl::SetAssistantLanguage(_, language) => Some(language),
+                    _ => None,
+                })
+            })
+        }
+
+        #[cfg(test)]
+        pub(crate) fn settings_fixture() -> (Self, impl Fn() -> Option<PanelImeSettingsPatch>) {
+            let (tray, rx) = Self::control_fixture();
+            (tray, move || {
+                rx.try_iter().find_map(|event| match event {
+                    TrayControl::SetPanelImeSettings(patch) => Some(patch),
+                    _ => None,
+                })
+            })
+        }
+
         pub(crate) fn has_icon(&self) -> bool {
             self.has_icon
         }
@@ -458,6 +494,15 @@ mod platform {
         pub(crate) fn set_panel_ime_settings(&self, patch: PanelImeSettingsPatch) -> bool {
             self.control_tx
                 .send(TrayControl::SetPanelImeSettings(patch))
+                .is_ok()
+        }
+        pub(crate) fn set_assistant_language(
+            &self,
+            sequence: u64,
+            language: BuiltinLanguage,
+        ) -> bool {
+            self.control_tx
+                .send(TrayControl::SetAssistantLanguage(sequence, language))
                 .is_ok()
         }
         pub(crate) fn set_panel_visible(&self, visible: bool) {
@@ -1159,6 +1204,13 @@ mod platform {
                                 linux_ime_control::set_language(language),
                             );
                         }
+                        TrayControl::SetAssistantLanguage(sequence, language) => {
+                            publish_settings_result(
+                                &handle,
+                                linux_ime_control::set_language_preserving_draft(language),
+                                SettingsOwner::Assistant(sequence, language),
+                            );
+                        }
                         TrayControl::SetPredictionEnabled(enabled) => {
                             publish_native_settings(
                                 &handle,
@@ -1169,7 +1221,7 @@ mod platform {
                             publish_settings_result(
                                 &handle,
                                 linux_ime_control::set_panel_ime_settings(patch),
-                                true,
+                                SettingsOwner::Panel,
                             );
                         }
                         TrayControl::ReloadImeSettings => {
@@ -1351,8 +1403,14 @@ mod platform {
         });
     }
 
+    enum SettingsOwner {
+        Tray,
+        Panel,
+        Assistant(u64, BuiltinLanguage),
+    }
+
     fn publish_native_settings(handle: &TrayHandle, result: Result<NativeImeStatus, String>) {
-        publish_settings_result(handle, result, false);
+        publish_settings_result(handle, result, SettingsOwner::Tray);
     }
 
     fn publish_preference_clear(
@@ -1387,7 +1445,7 @@ mod platform {
     fn publish_settings_result(
         handle: &TrayHandle,
         result: Result<NativeImeStatus, String>,
-        panel_write_finished: bool,
+        owner: SettingsOwner,
     ) {
         // A timed-out write may have succeeded. Reconcile before rolling the companion UI back.
         let (confirmed, error) = match result {
@@ -1402,20 +1460,33 @@ mod platform {
                 tray.input_method.native = None;
                 tray.input_method.native_error = error.clone();
             }
-            if panel_write_finished {
-                tray.send(PanelUserEvent::PanelImeSettingsApplied(
-                    tray.input_method
-                        .native
-                        .as_ref()
-                        .map(|state| state.settings.clone()),
-                ));
-            } else if let Some(state) = &tray.input_method.native {
-                tray.send(PanelUserEvent::InputMethodSettingsChanged(
-                    state.settings.clone(),
-                ));
+            let settings = tray
+                .input_method
+                .native
+                .as_ref()
+                .map(|state| state.settings.clone());
+            match owner {
+                SettingsOwner::Tray => {
+                    if let Some(settings) = settings {
+                        tray.send(PanelUserEvent::InputMethodSettingsChanged(settings));
+                    }
+                }
+                SettingsOwner::Panel => {
+                    tray.send(PanelUserEvent::PanelImeSettingsApplied(settings))
+                }
+                SettingsOwner::Assistant(sequence, language) => {
+                    tray.send(PanelUserEvent::AssistantLanguageApplied {
+                        sequence,
+                        language,
+                        settings,
+                        acknowledged: error.is_none(),
+                    });
+                }
             }
             tray.input_method.operation_error = error;
-            if panel_write_finished && let Some(error) = &tray.input_method.operation_error {
+            if matches!(owner, SettingsOwner::Panel)
+                && let Some(error) = &tray.input_method.operation_error
+            {
                 tray.send(PanelUserEvent::InputMethodError(error.clone()));
             }
         });
@@ -2775,6 +2846,13 @@ mod platform {
         pub(crate) fn set_panel_visible(&self, _visible: bool) {}
         pub(crate) fn set_theme(&mut self, _theme: suzaku_map::ime::gpu::ThemePreset) {}
         pub(crate) fn set_ui_language(&mut self, _language: suzaku_map::ui::UiLanguage) {}
+        pub(crate) fn set_assistant_language(
+            &self,
+            _sequence: u64,
+            _language: suzaku_map::languages::BuiltinLanguage,
+        ) -> bool {
+            false
+        }
         pub(crate) fn set_panel_ime_settings(
             &self,
             _patch: suzaku_map::ime::settings::PanelImeSettingsPatch,

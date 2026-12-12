@@ -138,8 +138,31 @@ static gboolean suzaku_companion_owned_action(const char *request) {
 '''
 
 
+def project_reviewed_language(source):
+    """Verify each K addition before recovering the J-only bridge."""
+    additions = (
+        ("if (operation == 'K'", "if (operation != 'S')",
+         "ced97a50f6b0d6bfd26ad6b3000f9183169910718fdd53bfa40396dd9daab52b"),
+        ("    if (client->input->data[0] == 'K')",
+         "    unsigned int previous_language = suzaku_host_ime_language_kind();\n"
+         "    char *response = suzaku_host_ime_control_poll_utf8(client->control_job);",
+         "95bb067919d984abc8f4fc2509f6a681c40e70ad1afeba9a4527ff9ad5d69299"),
+        ("    /* K is distinct from tray L:", "    if (suzaku_ibus_is_control_request(request, bytes_read)) {",
+         "add69b4ed12f543c7f33ead0efc1b6be6234aaecd4020bd0a30b2ead3a8fe1a9"),
+    )
+    for begin, end, digest in additions:
+        if source.count(begin) != 1 or source.count(end) != 1:
+            raise AssertionError("Reviewed language dispatch must be present exactly once")
+        first, last = source.index(begin), source.index(end)
+        if hashlib.sha256(source[first:last].encode()).hexdigest() != digest:
+            raise AssertionError("Reviewed language dispatch changed")
+        source = source[:first] + source[last:]
+    return source
+
+
 def project_bridge(source):
-    """Remove the sole exact J branch between its unchanged V/E neighbours."""
+    """Remove K and the sole exact J branch between its unchanged V/E neighbours."""
+    source = project_reviewed_language(source)
     framed = BRIDGE_ANCHOR + OWNED_DISPATCH + BRIDGE_SUCCESSOR
     if source.count(OWNED_DISPATCH) != 1 or source.count(framed) != 1:
         raise AssertionError("Owned edit projection requires the exact unique J dispatch")

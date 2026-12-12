@@ -33,16 +33,35 @@ pub struct PredictionInput {
     pub degraded: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PredictionOutput {
+    #[default]
     CompleteDraftReplacement,
+    /// Suggest a full sentence, still returned as a complete editable draft.
+    /// This requests a writing task, independent of a provider's reasoning options.
+    SentenceContinuation,
+}
+
+impl PredictionOutput {
+    pub const MODES: [Self; 2] = [Self::CompleteDraftReplacement, Self::SentenceContinuation];
+
+    pub fn from_mode_id(id: &str) -> Option<Self> {
+        Self::MODES.into_iter().find(|mode| mode.mode_id() == id)
+    }
+
+    pub fn mode_id(self) -> &'static str {
+        match self {
+            Self::CompleteDraftReplacement => "standard",
+            Self::SentenceContinuation => "deep",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PredictionLimits {
     pub max_candidates: usize,
-    /// Unicode scalar values added after an exact bounded conversion prefix.
+    /// Unicode scalar values added after the task's exact bounded prefix.
     /// Without that prefix, this is the limit for the entire replacement.
     pub max_generated_chars: usize,
 }
@@ -67,6 +86,23 @@ pub struct PredictionRequest {
 }
 
 impl PredictionRequest {
+    pub(crate) fn budget_prefix(&self) -> &str {
+        match self.output {
+            PredictionOutput::CompleteDraftReplacement => &self.input.normalized_phrase,
+            PredictionOutput::SentenceContinuation => {
+                policy::continuation_anchor(&self.input).prefix()
+            }
+        }
+    }
+
+    pub(crate) fn fits_budget(&self, text: &str) -> bool {
+        fits_budget(
+            text,
+            Some(self.budget_prefix()),
+            self.limits.max_generated_chars,
+        )
+    }
+
     pub fn new(request_id: u64, input: PredictionInput) -> Self {
         Self {
             version: PROTOCOL_VERSION,
@@ -145,11 +181,7 @@ impl PredictionResponse {
                 candidate.text.trim().is_empty()
                     || candidate.text.chars().any(char::is_control)
                     || !candidate.score_bias.is_finite()
-                    || !fits_budget(
-                        &candidate.text,
-                        Some(&request.input.normalized_phrase),
-                        request.limits.max_generated_chars,
-                    )
+                    || !request.fits_budget(&candidate.text)
             })
         {
             return Err(PredictionError::InvalidResponse);

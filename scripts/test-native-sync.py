@@ -163,6 +163,8 @@ class ModelFixture(BaseHTTPRequestHandler):
                 "please reconsider the proposal.", "please reconsider the schedule."]]
         if composition == "hello":
             candidates = [{"text": "hello sunshine today.", "kind": "sentence"}]
+        if composition == "preview only ":
+            candidates = ["replace the whole document.", "preview only the changes in this project and wait for confirmation."]
         if composition.startswith("note ") and composition.endswith("hel"):
             candidates = [
                 {"text": composition + "ioseismology", "kind": "word"},
@@ -853,6 +855,35 @@ def check_whitespace_commit(context, watch, commits):
     wait(lambda: commits[before:] == ["   "] and not watch.latest["seed"], "commit whitespace after word deletion")
     commits.clear()
     print("PASS: N03 whitespace-only preedit in English/Chinese/Japanese, exact Enter/click commits, word deletion and empty-field pass-through")
+
+
+def check_reviewed_language(context, watch, commits):
+    saved = json.loads(command("S"))["settings"]
+    assert saved["language"] == "en" and not saved["llm_enabled"]
+    assert not watch.latest["seed"]
+    before = len(commits)
+    for invalid in ["K", "Kzh", "Ken-US", "Kja ", "Kja\0", "Kother"]:
+        assert command(invalid) == b"0"
+    assert json.loads(command("S"))["settings"] == saved
+    for target, draft in [("zh-Hans", "nihao"), ("ja", "nihongo"), ("en", "  猫 hello ")]:
+        assert action(watch.latest, "T" + draft)
+        wait(lambda: watch.latest["seed"] == draft, "set reviewed language draft")
+        previous = watch.latest
+        reply = json.loads(command("K" + target))
+        assert reply["ok"] and reply["settings"] == dict(saved, language=target)
+        wait(lambda: watch.latest["context"] > previous["context"]
+             and watch.latest["language"] == target and watch.latest["seed"] == draft
+             and watch.latest["candidates"], "reinterpret the current draft after a reviewed language change")
+        assert not action(previous, "Tstale reviewed language input")
+        current = watch.latest
+        assert json.loads(command("K" + target))["ok"]
+        pump()
+        assert watch.latest["context"] == current["context"] and watch.latest["seed"] == draft
+        assert len(commits) == before, "reviewed language changes must not commit"
+    assert context.process_key_event(IBus.KEY_Escape, 0, 0)
+    wait(lambda: not watch.latest["seed"], "clear reviewed language fixture")
+    assert len(commits) == before and json.loads(command("S"))["settings"] == saved
+    print("PASS: reviewed language switches preserve exact editable drafts, retire stale targets and do not commit")
 
 
 def check_settings_file_boundaries(context, watch, commits):
@@ -7028,6 +7059,55 @@ def check_sentence_only_prediction(context, watch, commits, lookup):
     print("PASS: sentence-only model replies offer partial/complete-word continuations, numeric adoption/undo, continued drafting and exact word/sentence commits")
 
 
+def check_sentence_continuation(context, watch, commits, lookup):
+    """Keep the exact draft across a mode-only reload, adoption and undo."""
+    config = Path(os.environ["SUZAKU_IME_CONFIG"])
+    saved = json.loads(command("S"))["settings"]
+    assert saved["language"] == "en" and saved["llm_enabled"]
+    assert saved.get("llm_completion_mode", "standard") == "standard"
+    seed = "preview only "
+    expected = seed + "the changes in this project and wait for confirmation."
+    before = len(commits)
+    assert action(watch.latest, "T" + seed)
+    wait(lambda: watch.latest["seed"] == seed and json.loads(command("S"))["prediction"] == "Unavailable",
+         "standard mode rejects the long continuation and unrelated rewrite")
+    local = watch.latest["candidates"]
+    assert any(row["text"] == seed for row in local)
+    assert all(row["source"] != "model" for row in local)
+    try:
+        start = len(model_requests)
+        config.write_text(json.dumps(dict(saved, llm_completion_mode="deep")))
+        result = json.loads(command("R"))
+        assert result["ok"] and result["settings"]["llm_completion_mode"] == "deep"
+        assert watch.latest["seed"] == seed and watch.latest["candidates"] == local
+        for attempt in range(2):
+            wait(lambda: any(row["text"] == expected and row["source"] == "model"
+                             for row in watch.latest["candidates"][:6]), "deep sentence on first lookup page")
+            check_candidate_presentation(watch, lookup, require_mix=False)
+            assert watch.latest["seed"] == seed and len(commits) == before
+            assert all(row["text"].startswith(seed) for row in watch.latest["candidates"]
+                       if row["source"] == "model")
+            if attempt == 0:
+                assert len(model_requests) == start + 1
+                request = model_requests[start]
+                assert request["model"] == saved["llm_model"]
+                assert "sentence continuation" in request["messages"][0]["content"]
+                assert json.loads(request["messages"][1]["content"])["raw_composition"] == seed
+            index = next(i for i, row in enumerate(watch.latest["candidates"]) if row["text"] == expected)
+            assert context.process_key_event(IBus.KEY_1 + index, 0, 0)
+            wait(lambda: watch.latest["seed"] == expected, "adopt full sentence, not its preview")
+            assert len(commits) == before
+            if attempt == 0:
+                assert context.process_key_event(IBus.KEY_BackSpace, 0, 0)
+                wait(lambda: watch.latest["seed"] == seed, "restore exact draft after sentence adoption")
+        assert context.process_key_event(IBus.KEY_Return, 0, 0)
+        wait(lambda: commits[before:] == [expected] and not watch.latest["seed"], "commit the full sentence once")
+    finally:
+        config.write_text(json.dumps(saved))
+        assert json.loads(command("R"))["settings"] == saved
+    print("PASS: deep sentence mode reload retains local draft, filters rewrites, supports numeric adoption, undo and one exact commit")
+
+
 def check_model_literal_prefixes(context, watch, commits, lookup):
     """N52: HTTP parsing, native merging and adoption preserve converted padding."""
     cases = [
@@ -7995,6 +8075,7 @@ try:
     check_cursor_geometry(context, watch, commits)
     check_draft_preview(context, watch, commits, lookup)
     check_whitespace_commit(context, watch, commits)
+    check_reviewed_language(context, watch, commits)
     check_settings_file_boundaries(context, watch, commits)
     check_nonblocking_ipc(context, watch)
     check_ipc_boundaries(bus, context, watch, commits)
@@ -8099,6 +8180,7 @@ try:
         assert other.process_key_event(IBus.KEY_BackSpace, 0, 0)
         wait(lambda: watch.latest["seed"] == "hel", "native editing broke after reload")
     check_sentence_only_prediction(other, watch, other_commits, other_lookup)
+    check_sentence_continuation(other, watch, other_commits, other_lookup)
     check_model_literal_prefixes(other, watch, other_commits, other_lookup)
     check_writing_stream_prediction(other, watch, other_commits)
     check_long_model_completions(other, watch, other_commits)

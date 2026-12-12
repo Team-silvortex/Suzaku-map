@@ -611,6 +611,23 @@ impl PanelState {
                 Some(format!("LLM model: {}", ui.tr(llm_model_label(model))))
             }
             InteractionKind::OpenModelSetup => Some("Configuration path and guide".into()),
+            InteractionKind::SetCompletionMode(mode) => {
+                use suzaku_map::prediction::PredictionOutput;
+                let hint = if self.chrome.completion_pending && self.chrome.completion_mode == mode
+                {
+                    "Waiting for the input method to confirm this setting."
+                } else {
+                    match mode {
+                        PredictionOutput::CompleteDraftReplacement => {
+                            "Suggest words and short phrases after a 120 ms pause."
+                        }
+                        PredictionOutput::SentenceContinuation => {
+                            "Suggest whole sentences after a 400 ms pause."
+                        }
+                    }
+                };
+                Some(hint.into())
+            }
             InteractionKind::SetLlmTemperature(temp) => Some(format!(
                 "LLM creativity: {}",
                 ui.tr(llm_temperature_label(temp))

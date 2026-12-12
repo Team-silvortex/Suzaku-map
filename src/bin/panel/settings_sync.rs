@@ -71,6 +71,12 @@ impl PanelState {
             shortcuts_changed,
         } = SettingsUpdatePlan::between(&self.chrome, other);
         self.chrome.prediction_edit_generation = other.prediction_edit_generation;
+        // This setting belongs to the input host. Mirror the choice now, but
+        // only rebind the prediction worker from its acknowledged snapshot.
+        let completion_changed = self.chrome.completion_mode != other.completion_mode;
+        self.chrome.completion_mode = other.completion_mode;
+        self.chrome.completion_edit_generation = other.completion_edit_generation;
+        self.chrome.completion_pending = other.completion_pending;
         self.chrome.shortcut_profile = other.shortcut_profile;
         self.chrome.shortcut_bindings = other.shortcut_bindings;
         self.chrome.shortcut_edit_generation = other.shortcut_edit_generation;
@@ -95,7 +101,7 @@ impl PanelState {
         if settings_changed && self.kind == PanelWindowKind::Main && needs_llm_reconfigure {
             self.reconfigure_model_provider();
         }
-        settings_changed || shortcuts_changed
+        settings_changed || shortcuts_changed || completion_changed
     }
 }
 
@@ -265,7 +271,13 @@ mod tests {
 
     #[test]
     fn transient_navigation_and_edit_state_do_not_schedule_settings_updates() {
-        let edits: [ChromeEdit; 15] = [
+        let edits: [ChromeEdit; 17] = [
+            ("completion_edit_generation", |chrome| {
+                chrome.completion_edit_generation = 7
+            }),
+            ("completion_pending", |chrome| {
+                chrome.completion_pending = true
+            }),
             ("prediction_edit_generation", |chrome| {
                 chrome.prediction_edit_generation = [7, 9]
             }),

@@ -67,13 +67,11 @@ The assistant accepts local deterministic slash commands and explicitly enabled 
 
 ### Lese operation admission and execution
 
-The [registry](../../src/leselang/registry.rs) owns operation names, types,
-capabilities and target support. The private
-[authority module](../../src/leselang/authority.rs) validates explicit grants
-and applies the common admission order: operation lookup, target availability,
-capability, exact argument fields and types, then the revision fence. The
-isolated draft and native bridge use the same checks without adding a public API
-or changing their existing target-specific error codes.
+The [registry](../../src/leselang/registry.rs) defines names, types, grants and targets.
+For every target the [authority module](../../src/leselang/authority.rs) checks the operation,
+target, grant, exact argument names and types, then the revision in that order.
+The [settings target](../../src/leselang/settings.rs) previews mode, language and translation choices.
+Only the panel can request a host write or open the translator after review.
 
 Admission does not execute an operation. The isolated host owns its engine,
 revision increments and effect count. The native bridge observes the public
@@ -87,11 +85,10 @@ Platform adapters include macOS, Windows, and Android entry points, but Linux is
 
 ## Assistant conversation and model configuration
 
-Input prediction and assistant conversation use different task contracts. A
-prediction returns complete draft replacement candidates, never dialogue or
-tool calls. The new assistant contract returns bounded conversation text and at
-most one untrusted native operation proposal. The panel routes ordinary messages
-to its independently configured model worker; slash commands remain local.
+Prediction supplies editable candidates. The assistant returns bounded dialogue
+and at most one untrusted proposal for a native operation or completion setting.
+The panel sends ordinary messages to its independent model worker and handles
+[slash commands](../assistant.md#review-input-completion-on-linux) locally.
 `coverage` reports the compiled assistant adapter as `assistant_model=true`, not
 an enabled service or runtime acceptance. `native_cli_scripts` remains false.
 

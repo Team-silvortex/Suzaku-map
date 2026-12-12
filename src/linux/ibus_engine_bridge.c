@@ -900,7 +900,13 @@ static void suzaku_ibus_control_reply(SuzakuIpcClient *client, char *response,
                 suzaku_companion_context++;
                 suzaku_ibus_engine_clear(engine);
             }
-            if (operation != 'S') { suzaku_ibus_engine_render(engine); }
+            if (operation == 'K' && previous_language != suzaku_host_ime_language_kind()) {
+                /* Rebuild from the current engine's exact text, including edits
+                 * during the save. Retire selection, undo and old target IDs. */
+                suzaku_companion_context++;
+                g_clear_pointer(&engine->language_feedback, g_free);
+                suzaku_ibus_engine_sync_input(engine);
+            } else if (operation != 'S') { suzaku_ibus_engine_render(engine); }
             g_object_unref(focused);
         }
         suzaku_ibus_schedule_prediction();
@@ -916,6 +922,23 @@ static gboolean suzaku_ibus_control_ready(gpointer data) {
         (g_socket_condition_check(socket, G_IO_HUP | G_IO_ERR) & (G_IO_HUP | G_IO_ERR))) {
         suzaku_ipc_finish(client, TRUE);
         return G_SOURCE_REMOVE;
+    }
+    if (client->input->data[0] == 'K') {
+        /* Do not publish a staged save across an input-owner change or
+         * interrupt an in-progress Compose sequence or keyboard switch. */
+        GObject *focused = g_weak_ref_get(&suzaku_last_focused_engine);
+        SuzakuIBusEngine *engine = (SuzakuIBusEngine *)focused;
+        gboolean valid = client->context == suzaku_companion_context &&
+            (engine == NULL || (!engine->private_input && !engine->bypass_input &&
+             engine->language_job == NULL && !suzaku_ibus_engine_is_composing(engine)));
+        g_clear_object(&focused);
+        if (!valid) {
+            suzaku_ipc_destroy_source(&client->control_source);
+            suzaku_host_ime_control_free(client->control_job);
+            client->control_job = NULL;
+            suzaku_ipc_reply(client, "0");
+            return G_SOURCE_REMOVE;
+        }
     }
     unsigned int previous_language = suzaku_host_ime_language_kind();
     char *response = suzaku_host_ime_control_poll_utf8(client->control_job);
@@ -955,6 +978,21 @@ static void suzaku_ibus_ipc_dispatch(SuzakuIpcClient *client) {
         char *response = suzaku_host_ime_control_utf8(request);
         suzaku_ipc_reply(client, response);
         suzaku_host_ime_free_utf8(response);
+        return;
+    }
+
+    /* K is distinct from tray L: old hosts reject it rather than clearing
+     * the draft. Reuse the language writer only for exact canonical IDs. */
+    if (bytes_read > 0 && request[0] == 'K') {
+        const gchar *command = NULL;
+        if (bytes_read == 3 && memcmp(request, "Ken", 3) == 0) { command = "Len"; }
+        if (bytes_read == 3 && memcmp(request, "Kja", 3) == 0) { command = "Lja"; }
+        if (bytes_read == 8 && memcmp(request, "Kzh-Hans", 8) == 0) { command = "Lzh-Hans"; }
+        if (command == NULL || client->context != suzaku_companion_context) {
+            suzaku_ipc_reply(client, "0");
+        } else {
+            suzaku_ipc_start_control(client, command);
+        }
         return;
     }
 

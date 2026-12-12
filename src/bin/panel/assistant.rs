@@ -1,6 +1,6 @@
 //! A local proposal is not execution authority. Only a matching, successfully
 //! presented non-focusing main-panel gesture authorizes one native operation.
-use super::assistant_plan::{self, AssistantPlan};
+use super::assistant_plan::{self, AssistantPlan, SettingsTask};
 use super::assistant_view::PointerSource;
 use super::{PanelState, PanelWindowKind};
 use suzaku_map::ime::{
@@ -9,6 +9,9 @@ use suzaku_map::ime::{
         CandidateQuad, PanelChromeState, RenderScene, TextAlign, TextBlock, TextRole, TextSection,
     },
 };
+use suzaku_map::languages::BuiltinLanguage;
+use suzaku_map::leselang::settings::SettingsPreview;
+use suzaku_map::prediction::PredictionOutput;
 
 #[derive(Clone, PartialEq, Eq)]
 struct Target {
@@ -32,6 +35,10 @@ pub(super) struct AssistantControl {
     pub enabled: bool,
     plan: Option<AssistantPlan>,
     generation: u64,
+    awaiting_mode: Option<(u64, PredictionOutput)>,
+    input_language: Option<BuiltinLanguage>,
+    language_revision: u64,
+    awaiting_language: Option<(u64, BuiltinLanguage)>,
     owned_input: bool,
     owned_context: Option<(String, u64)>,
     pub status: Option<&'static str>,
@@ -41,7 +48,140 @@ pub(super) struct AssistantControl {
     strip: Strip,
 }
 
+/// Bound to the presented proposal and settings, never to an input field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SettingsReview {
+    proposal: u64,
+    revision: u64,
+    current: PredictionOutput,
+    pub task: SettingsTask,
+    pub translation_active: bool,
+    pub ready: bool,
+}
+
 impl AssistantControl {
+    pub fn settings_task(&self) -> Option<SettingsTask> {
+        self.plan.as_ref()?.settings_task()
+    }
+
+    pub fn observe_input_language(&mut self, language: BuiltinLanguage) {
+        if self.input_language != Some(language) {
+            self.input_language = Some(language);
+            self.language_revision = self.language_revision.wrapping_add(1);
+        }
+    }
+
+    pub fn settings_review(
+        &self,
+        chrome: &PanelChromeState,
+        ready: bool,
+    ) -> Option<SettingsReview> {
+        let task = self.settings_task()?;
+        // Reconfiguring input invalidates a translation. Keep a pending request
+        // or a result the user is reviewing until they finish it explicitly.
+        use suzaku_map::ime::gpu::TranslationPhase;
+        let translation_active = matches!(task, SettingsTask::InputLanguage(id) if self.input_language != Some(id))
+            && matches!(
+                chrome.translation.phase,
+                TranslationPhase::Pending | TranslationPhase::Ready
+            );
+        let (revision, available) = match task {
+            SettingsTask::InputLanguage(_) => (
+                self.language_revision,
+                self.input_language.is_some() && self.awaiting_language.is_none(),
+            ),
+            SettingsTask::Translation(_) => (self.generation, true),
+            _ => (
+                chrome.completion_edit_generation,
+                !chrome.completion_pending,
+            ),
+        };
+        Some(SettingsReview {
+            proposal: self.generation,
+            revision,
+            current: chrome.completion_mode,
+            task,
+            translation_active,
+            ready: self.enabled && ready && available && !translation_active,
+        })
+    }
+
+    /// Consume a fresh review once. Return true only when the owner must
+    /// perform the displayed action after successful settings admission.
+    pub fn confirm_settings(
+        &mut self,
+        chrome: &mut PanelChromeState,
+        review: SettingsReview,
+        ready: bool,
+    ) -> bool {
+        if !review.ready || self.settings_review(chrome, ready) != Some(review) {
+            return false;
+        }
+        let Some(plan) = self.plan.take() else {
+            return false;
+        };
+        self.generation = self.generation.wrapping_add(1);
+        self.strip.invalidate();
+        let mut settings = SettingsPreview::new(review.current, review.revision);
+        if settings
+            .dispatch(
+                plan.operation(),
+                &plan.arguments(review.revision),
+                &[plan.capability().into()],
+            )
+            .is_err()
+        {
+            self.status = Some("Operation unconfirmed; prepare again");
+            return false;
+        }
+        if let Some(language) = settings.input_language() {
+            if self.input_language == Some(language) {
+                self.status = Some("Input language already selected");
+                return false;
+            }
+            self.awaiting_language = Some((self.generation, language));
+            self.status = Some("Switching input language");
+            return true;
+        }
+        if settings.translation_target().is_some() {
+            return true;
+        }
+        if settings.mode() == review.current {
+            self.status = Some(completion_status(review.current));
+            return false;
+        }
+        chrome.request_completion_mode(settings.mode());
+        self.awaiting_mode = Some((self.generation, settings.mode()));
+        self.status = Some("Saving completion mode");
+        true
+    }
+
+    pub fn finish_completion(&mut self, confirmed: Option<PredictionOutput>) {
+        if let Some((generation, expected)) = self.awaiting_mode.take()
+            && generation == self.generation
+        {
+            self.status = Some(if confirmed == Some(expected) {
+                completion_status(expected)
+            } else {
+                "Operation unconfirmed; prepare again"
+            });
+        }
+    }
+
+    pub fn finish_language(&mut self, language: BuiltinLanguage, success: bool) {
+        if let Some((generation, expected)) = self.awaiting_language.take()
+            && self.generation == generation
+        {
+            self.status = Some(
+                if success && expected == language && self.input_language == Some(language) {
+                    "Input language switched"
+                } else {
+                    "Operation unconfirmed; prepare again"
+                },
+            );
+        }
+    }
+
     pub fn prepare(&mut self, text: &str) -> Result<&'static str, &'static str> {
         if self.pending() {
             return Err("Native operation pending");
@@ -158,6 +298,7 @@ impl AssistantControl {
     fn eligible(&self, frame: &NativeComposition) -> bool {
         cfg!(target_os = "linux")
             && self.enabled
+            && self.settings_task().is_none()
             && !self.owned_input
             && !self.pending()
             && frame.focused
@@ -231,6 +372,13 @@ impl AssistantControl {
     }
 }
 
+fn completion_status(mode: PredictionOutput) -> &'static str {
+    match mode {
+        PredictionOutput::CompleteDraftReplacement => "Standard completion",
+        PredictionOutput::SentenceContinuation => "Deep completion",
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn display_result(value: serde_json::Value) -> String {
     match value {
@@ -247,6 +395,7 @@ fn display_result(value: serde_json::Value) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Button {
     Open,
+    Review,
     Execute,
     Cancel,
 }
@@ -404,6 +553,8 @@ impl PanelState {
         let mut rectangles = vec![(Button::Open, open)];
         if control.pending() {
             rectangles.push((Button::Cancel, run));
+        } else if control.settings_task().is_some() {
+            rectangles.push((Button::Review, run));
         } else if target.is_some() && control.plan.is_some() {
             rectangles.push((Button::Execute, run));
         }
@@ -424,7 +575,9 @@ impl PanelState {
         });
         let ui = self.chrome.ui_language;
         button_scene(scene, open, ui.tr("Assistant"), &self.chrome, text, border);
-        let label = if !cfg!(target_os = "linux") || !self.runs_without_window_focus {
+        let label = if control.settings_task().is_some() {
+            "Review in Assistant"
+        } else if !cfg!(target_os = "linux") || !self.runs_without_window_focus {
             "Native assistant unavailable on this platform"
         } else if control.pending() {
             "Cancel assistant action"
@@ -488,7 +641,7 @@ impl PanelState {
     ) -> Option<StripAction> {
         let (button, target) = self.assistant_control.strip.release(point, source)?;
         match button {
-            Button::Open => Some(StripAction::Open),
+            Button::Open | Button::Review => Some(StripAction::Open),
             Button::Cancel => Some(StripAction::Cancel),
             Button::Execute
                 if !self.is_focused

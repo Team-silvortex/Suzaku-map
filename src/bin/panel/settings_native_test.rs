@@ -82,6 +82,88 @@ fn assert_ui_language_preferences(app: &mut PanelApp, event_loop: &ActiveEventLo
     );
 }
 
+fn assert_completion_preferences(
+    app: &mut PanelApp,
+    event_loop: &ActiveEventLoop,
+    native: &mut ImeSettings,
+) {
+    use suzaku_map::prediction::PredictionOutput::{
+        CompleteDraftReplacement as Standard, SentenceContinuation as Deep,
+    };
+    let panel = app.panel.as_ref().unwrap();
+    let snapshot = panel.engine.snapshot();
+    let translation = panel.chrome.translation.clone();
+    let persisted = load_display_settings().unwrap();
+    let initial = native.clone();
+    assert_eq!(initial.completion_mode, Standard);
+    for (mode, succeeds) in [(Deep, true), (Standard, false), (Standard, true)] {
+        let settings = app.settings.as_mut().unwrap();
+        settings.chrome.settings_search_query = "Completion".into();
+        settings.chrome.settings_scroll_offset = 0.0;
+        settings.last_interaction_action = None;
+        settings.last_scene = None;
+        crate::native_sync::present_test_frame(settings);
+        let target = InteractionKind::SetCompletionMode(mode);
+        let scene = settings.last_scene.as_ref().unwrap();
+        let rect = scene
+            .interactive_targets
+            .iter()
+            .find(|item| item.kind == target)
+            .expect("the completion mode choice must be visible")
+            .rect;
+        let point = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        assert_eq!(scene.hit_interaction(point.0, point.1), Some(target));
+        settings.cursor_position = Some(point);
+        settings.begin_primary_press(false);
+        settings.complete_primary_release(false);
+        let id = settings.window.id();
+        app.window_event(event_loop, id, WindowEvent::RedrawRequested);
+        for state in [app.panel.as_ref().unwrap(), app.settings.as_ref().unwrap()] {
+            assert_eq!(state.chrome.completion_mode, mode);
+            assert!(state.chrome.completion_pending);
+        }
+        let panel = app.panel.as_ref().unwrap();
+        let confirmed = native.completion_mode;
+        assert_eq!(panel.confirmed_completion_mode, confirmed);
+        assert_eq!(panel.engine.snapshot(), snapshot);
+        let patch = app.ime_settings_sync.next_patch(&panel.chrome).unwrap();
+        assert_eq!(
+            patch.to_json(),
+            serde_json::json!({"llm_completion_mode": mode.mode_id()})
+        );
+        if succeeds {
+            patch.apply(native).unwrap();
+        }
+        // Even polling the exact saved state must not acknowledge our write.
+        app.user_event(
+            event_loop,
+            PanelUserEvent::InputMethodSettingsChanged(native.clone()),
+        );
+        let panel = app.panel.as_ref().unwrap();
+        assert_eq!(panel.confirmed_completion_mode, confirmed);
+        assert!(panel.chrome.completion_pending);
+        app.user_event(
+            event_loop,
+            PanelUserEvent::PanelImeSettingsApplied(succeeds.then(|| native.clone())),
+        );
+        for state in [app.panel.as_ref().unwrap(), app.settings.as_ref().unwrap()] {
+            assert_eq!(state.chrome.completion_mode, native.completion_mode);
+            assert!(!state.chrome.completion_pending);
+            assert_eq!(state.chrome.llm_enabled, initial.llm_enabled);
+            assert_eq!(state.chrome.translation, translation);
+        }
+        let panel = app.panel.as_ref().unwrap();
+        assert_eq!(panel.confirmed_completion_mode, native.completion_mode);
+        assert_eq!(panel.engine.snapshot(), snapshot);
+        assert!(app.ime_settings_sync.is_idle(&panel.chrome));
+        assert_eq!(load_display_settings().unwrap(), persisted);
+    }
+    assert_eq!(*native, initial);
+    println!(
+        "PASS: completion mode waits for host acknowledgement, rolls back on failure and preserves the current input and service settings"
+    );
+}
+
 fn assert_shortcut_preferences(
     app: &mut PanelApp,
     event_loop: &ActiveEventLoop,
@@ -462,6 +544,7 @@ impl ApplicationHandler<PanelUserEvent> for SettingsProbe {
         assert_ui_language_preferences(&mut app, event_loop);
         assert_shortcut_preferences(&mut app, event_loop, &mut native);
         assert_custom_shortcut_controls(&mut app, event_loop, &mut native);
+        assert_completion_preferences(&mut app, event_loop, &mut native);
 
         for (selected, succeeds) in [
             (LlmTemperaturePreset::Focused, true),

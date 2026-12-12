@@ -11,7 +11,7 @@ use super::{build_combinations, clamp01, tokenize_seed};
 use crate::languages::llm::{LegacyPredictionAdapter, LlmCompletionProvider};
 use crate::prediction::{
     MAX_CONTEXT_CHARS, MAX_PREDICTION_SEED_CHARS, PredictionError, PredictionInput,
-    PredictionProvider, completion_fits_budget, normalize_completion_text,
+    PredictionOutput, PredictionProvider, completion_fits_budget, normalize_completion_text,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -657,8 +657,17 @@ impl XRTabletImeEngine {
 
     /// Model-independent prediction entry point. The legacy LLM API bridges here.
     pub fn configure_prediction_provider(&mut self, provider: Option<Arc<dyn PredictionProvider>>) {
-        self.prediction = provider
-            .map(|provider| PredictionWorker::new(provider, std::time::Duration::from_millis(120)));
+        self.configure_prediction_provider_with_output(provider, PredictionOutput::default());
+    }
+
+    /// Choose a single prediction task for each settled draft. Local ranking
+    /// remains synchronous and usable while that task is pending.
+    pub fn configure_prediction_provider_with_output(
+        &mut self,
+        provider: Option<Arc<dyn PredictionProvider>>,
+        output: PredictionOutput,
+    ) {
+        self.prediction = provider.map(|provider| PredictionWorker::new(provider, output));
         self.prediction_status = if self.prediction.is_some() {
             PredictionStatus::Idle
         } else {
@@ -703,7 +712,10 @@ impl XRTabletImeEngine {
         if self.selection_locked || self.state.seed_text.is_empty() {
             return false;
         }
-        let completions = match completions {
+        let super::prediction::PredictionBatch {
+            candidates: completions,
+            continuation_prefix,
+        } = match completions {
             Ok(completions) => completions,
             Err(error) => {
                 self.prediction_error = Some(error);
@@ -727,11 +739,12 @@ impl XRTabletImeEngine {
             })
             .collect();
         if self.ibus_candidate_mix {
-            let (merged, accepted) = super::candidate_mix::merge_predictions(
+            let (merged, accepted) = super::candidate_mix::merge_predictions_with_prefix(
                 &self.state.active_language,
                 &self.state.seed_text,
                 local,
                 completions,
+                continuation_prefix,
                 // Merge at most 12 local candidates plus six model replies
                 // and their derived words. Keep that whole bounded pool until
                 // preferences are applied, or a learned sentence can vanish
@@ -766,7 +779,9 @@ impl XRTabletImeEngine {
             .iter()
             .find(|candidate| candidate.text == self.state.seed_text)
             .cloned();
-        let prefix = local.first().map(|candidate| candidate.text.as_str());
+        let prefix = continuation_prefix
+            .as_deref()
+            .or_else(|| local.first().map(|candidate| candidate.text.as_str()));
         for completion in completions.into_iter().take(3) {
             let text = normalize_completion_text(
                 &completion.text,

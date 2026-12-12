@@ -127,7 +127,8 @@ impl HostImeSession {
             Arc::new(HttpModelProvider::new(settings.provider.clone()))
                 as Arc<dyn crate::prediction::PredictionProvider>
         });
-        self.engine.configure_prediction_provider(provider);
+        self.engine
+            .configure_prediction_provider_with_output(provider, settings.completion_mode);
         self.settings = settings;
     }
 
@@ -793,6 +794,55 @@ mod tests {
             session.engine.prediction_status(),
             crate::ime::PredictionStatus::Idle
         );
+    }
+
+    #[test]
+    fn completion_mode_changes_refresh_prediction_without_changing_the_recipient_or_draft() {
+        use crate::ime::PredictionStatus;
+        use crate::model::ModelScope;
+        use crate::prediction::PredictionOutput;
+
+        let mut session = HostImeSession::new(EngineConfig::default());
+        session.engine.enable_ibus_candidate_mix();
+        session.activate();
+        // A synthetic unconsented endpoint cannot be contacted even if a worker runs.
+        let mut settings = session.settings.clone();
+        settings.provider.scope = ModelScope::Cloud;
+        settings.provider.endpoint = "https://example.invalid/v1/chat/completions".into();
+        settings.provider.model = "synthetic".into();
+        settings.completion_mode = PredictionOutput::SentenceContinuation;
+        session.apply_settings(settings.clone());
+        session.replace_marked_text("hello", InputSource::HardwareKeyboard);
+        assert_eq!(
+            session.engine.prediction_status(),
+            PredictionStatus::Disabled
+        );
+        assert!(session.commit_selected(CommitOptions { force: true }).0.ok);
+        let local = session.replace_marked_text("please ", InputSource::HardwareKeyboard);
+        assert!(!local.candidates.is_empty());
+        assert_eq!(local.committed_text, "hello");
+
+        settings.llm_enabled = true;
+        session.apply_settings(settings.clone());
+        for mode in [
+            PredictionOutput::CompleteDraftReplacement,
+            PredictionOutput::SentenceContinuation,
+        ] {
+            session.engine.cancel_prediction();
+            settings.completion_mode = mode;
+            super::control::apply_settings(&mut session, settings.clone(), false);
+            assert!(session.engine.prediction_pending());
+            assert_eq!(session.current_update(), local);
+            assert_eq!(session.settings.completion_mode, mode);
+        }
+
+        session.set_private(true);
+        session.replace_marked_text("private", InputSource::HardwareKeyboard);
+        assert_eq!(
+            session.engine.prediction_status(),
+            PredictionStatus::Disabled
+        );
+        assert!(session.current_update().committed_text.is_empty());
     }
 
     #[test]

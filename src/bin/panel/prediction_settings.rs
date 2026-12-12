@@ -2,10 +2,12 @@
 use suzaku_map::ime::gpu::{LlmTemperaturePreset, PanelChromeState};
 use suzaku_map::ime::settings::{ImeSettings, PanelImeSettingsPatch};
 use suzaku_map::ime::shortcuts::{ShortcutBindings, ShortcutProfile};
+use suzaku_map::prediction::PredictionOutput;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Controls {
     enabled: bool,
+    completion_mode: PredictionOutput,
     temperature: LlmTemperaturePreset,
     shortcuts: ShortcutProfile,
     bindings: ShortcutBindings,
@@ -15,6 +17,7 @@ impl Controls {
     fn from_chrome(chrome: &PanelChromeState) -> Self {
         Self {
             enabled: chrome.llm_enabled,
+            completion_mode: chrome.completion_mode,
             temperature: chrome.llm_temperature,
             shortcuts: chrome.shortcut_profile,
             bindings: chrome.shortcut_bindings,
@@ -23,6 +26,7 @@ impl Controls {
     fn from_settings(settings: &ImeSettings) -> Self {
         Self {
             enabled: settings.llm_enabled,
+            completion_mode: settings.completion_mode,
             temperature: LlmTemperaturePreset::from_tenths(settings.provider.temperature_tenths),
             shortcuts: settings.shortcut_profile,
             bindings: settings.shortcut_bindings,
@@ -30,13 +34,53 @@ impl Controls {
     }
 }
 
+struct PendingWrite {
+    sent: Controls,
+    prediction_edits: [u64; 2],
+    shortcut_edit: u64,
+    completion_edit: u64,
+    includes_completion: bool,
+}
+
+// A settings review also becomes stale if a tray edit or rollback changes the
+// displayed mode and then changes it back. Identical polls keep the review valid.
+fn adopt_completion_mode(chrome: &mut PanelChromeState, mode: PredictionOutput) {
+    if chrome.completion_mode != mode {
+        chrome.completion_mode = mode;
+        chrome.completion_edit_generation = chrome.completion_edit_generation.wrapping_add(1);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct PanelImeSettingsSync {
     confirmed: Option<Controls>,
-    in_flight: Option<(Controls, [u64; 3])>,
+    in_flight: Option<PendingWrite>,
 }
 
 impl PanelImeSettingsSync {
+    pub(super) fn is_idle(&self, chrome: &PanelChromeState) -> bool {
+        self.in_flight.is_none()
+            && !chrome.completion_pending
+            && self.confirmed == Some(Controls::from_chrome(chrome))
+    }
+
+    pub(super) fn awaiting_completion_ack(&self) -> bool {
+        self.in_flight
+            .as_ref()
+            .is_some_and(|write| write.includes_completion)
+    }
+
+    /// A repeated click on a confirmed value needs no save. Before the first
+    /// host status an explicit choice is still pending, even at the default.
+    pub(super) fn update_completion_pending(&self, chrome: &mut PanelChromeState) {
+        chrome.completion_pending = self.awaiting_completion_ack()
+            || self
+                .confirmed
+                .map_or(chrome.completion_edit_generation != 0, |confirmed| {
+                    chrome.completion_mode != confirmed.completion_mode
+                });
+    }
+
     pub fn observe(&mut self, settings: &ImeSettings, chrome: &mut PanelChromeState) {
         let controls = Controls::from_settings(settings);
         let previous = self.confirmed;
@@ -54,6 +98,11 @@ impl PanelImeSettingsSync {
             }) {
                 chrome.llm_temperature = controls.temperature;
             }
+            if previous.map_or(chrome.completion_edit_generation == 0, |old| {
+                chrome.completion_mode == old.completion_mode
+            }) {
+                adopt_completion_mode(chrome, controls.completion_mode);
+            }
             if previous.map_or(chrome.shortcut_edit_generation == 0, |old| {
                 chrome.shortcut_profile == old.shortcuts && chrome.shortcut_bindings == old.bindings
             }) {
@@ -61,6 +110,7 @@ impl PanelImeSettingsSync {
                 chrome.shortcut_bindings = controls.bindings;
             }
         }
+        self.update_completion_pending(chrome);
     }
 
     pub fn next_patch(&mut self, chrome: &PanelChromeState) -> Option<PanelImeSettingsPatch> {
@@ -72,16 +122,18 @@ impl PanelImeSettingsSync {
         if desired == confirmed {
             return None;
         }
-        self.in_flight = Some((
-            desired,
-            [
-                chrome.prediction_edit_generation[0],
-                chrome.prediction_edit_generation[1],
-                chrome.shortcut_edit_generation,
-            ],
-        ));
+        let completion_mode = (desired.completion_mode != confirmed.completion_mode)
+            .then_some(desired.completion_mode);
+        self.in_flight = Some(PendingWrite {
+            sent: desired,
+            prediction_edits: chrome.prediction_edit_generation,
+            shortcut_edit: chrome.shortcut_edit_generation,
+            completion_edit: chrome.completion_edit_generation,
+            includes_completion: completion_mode.is_some(),
+        });
         Some(PanelImeSettingsPatch {
             enabled: (desired.enabled != confirmed.enabled).then_some(desired.enabled),
+            completion_mode,
             temperature_tenths: (desired.temperature != confirmed.temperature)
                 .then_some(desired.temperature.tenths()),
             shortcut_profile: (desired.shortcuts != confirmed.shortcuts)
@@ -91,32 +143,42 @@ impl PanelImeSettingsSync {
     }
 
     pub fn finish(&mut self, settings: Option<&ImeSettings>, chrome: &mut PanelChromeState) {
+        let Some(write) = self.in_flight.take() else {
+            if let Some(settings) = settings {
+                self.observe(settings, chrome);
+            }
+            return;
+        };
         if let Some(settings) = settings {
             self.confirmed = Some(Controls::from_settings(settings));
         }
-        let Some((sent, edits)) = self.in_flight.take() else {
-            return;
-        };
+        let sent = write.sent;
         if let Some(confirmed) = self.confirmed {
             // Keep edits made after dispatch; roll back only unchanged controls on failure.
             if chrome.llm_enabled == sent.enabled
-                && chrome.prediction_edit_generation[0] == edits[0]
+                && chrome.prediction_edit_generation[0] == write.prediction_edits[0]
             {
                 chrome.llm_enabled = confirmed.enabled;
             }
             if chrome.llm_temperature == sent.temperature
-                && chrome.prediction_edit_generation[1] == edits[1]
+                && chrome.prediction_edit_generation[1] == write.prediction_edits[1]
             {
                 chrome.llm_temperature = confirmed.temperature;
             }
+            if chrome.completion_mode == sent.completion_mode
+                && chrome.completion_edit_generation == write.completion_edit
+            {
+                adopt_completion_mode(chrome, confirmed.completion_mode);
+            }
             if chrome.shortcut_profile == sent.shortcuts
                 && chrome.shortcut_bindings == sent.bindings
-                && chrome.shortcut_edit_generation == edits[2]
+                && chrome.shortcut_edit_generation == write.shortcut_edit
             {
                 chrome.shortcut_profile = confirmed.shortcuts;
                 chrome.shortcut_bindings = confirmed.bindings;
             }
         }
+        self.update_completion_pending(chrome);
     }
 }
 
@@ -130,6 +192,129 @@ mod tests {
             ShortcutAction::Next,
             Some(ShortcutChord::parse(chord).unwrap()),
         )
+    }
+
+    #[test]
+    fn completion_awaits_the_first_host_and_only_sends_one_explicit_mode() {
+        let mut sync = PanelImeSettingsSync::default();
+        let mut chrome = PanelChromeState::default();
+        let mut native = ImeSettings {
+            completion_mode: PredictionOutput::SentenceContinuation,
+            ..Default::default()
+        };
+        assert!(!sync.is_idle(&chrome));
+        chrome.request_completion_mode(PredictionOutput::CompleteDraftReplacement);
+        sync.update_completion_pending(&mut chrome);
+        assert!(chrome.completion_pending);
+        assert!(sync.next_patch(&chrome).is_none());
+        sync.observe(&native, &mut chrome);
+        assert!(!sync.is_idle(&chrome));
+        assert!(chrome.completion_pending);
+        let patch = sync.next_patch(&chrome).unwrap();
+        assert_eq!(
+            patch.to_json(),
+            serde_json::json!({"llm_completion_mode":"standard"})
+        );
+        patch.apply(&mut native).unwrap();
+        sync.observe(&native, &mut chrome);
+        assert!(
+            chrome.completion_pending,
+            "a status is not the expected write reply"
+        );
+        assert!(!sync.is_idle(&chrome));
+        assert!(sync.next_patch(&chrome).is_none());
+        sync.finish(Some(&native), &mut chrome);
+        assert!(sync.is_idle(&chrome));
+        assert_eq!(native, ImeSettings::default());
+        chrome.request_completion_mode(native.completion_mode);
+        sync.update_completion_pending(&mut chrome);
+        assert!(sync.is_idle(&chrome));
+        assert!(sync.next_patch(&chrome).is_none());
+    }
+
+    #[test]
+    fn external_round_trip_and_reverted_edits_invalidate_reviews_but_polls_do_not() {
+        use PredictionOutput::{
+            CompleteDraftReplacement as Standard, SentenceContinuation as Deep,
+        };
+        let mut sync = PanelImeSettingsSync::default();
+        let mut chrome = PanelChromeState::default();
+        let mut native = ImeSettings::default();
+        sync.observe(&native, &mut chrome);
+        let original = chrome.completion_edit_generation;
+        for (offset, mode) in [(1, Deep), (2, Standard)] {
+            native.completion_mode = mode;
+            for _ in 0..2 {
+                sync.observe(&native, &mut chrome);
+                assert_eq!(chrome.completion_mode, mode);
+                assert_eq!(chrome.completion_edit_generation, original + offset);
+                assert!(sync.is_idle(&chrome));
+            }
+        }
+        chrome.request_completion_mode(Deep);
+        sync.next_patch(&chrome).unwrap();
+        let pending = chrome.completion_edit_generation;
+        sync.finish(None, &mut chrome);
+        assert!(sync.is_idle(&chrome));
+        assert_eq!(chrome.completion_mode, Standard);
+        assert_eq!(chrome.completion_edit_generation, pending + 1);
+        chrome.request_completion_mode(Deep);
+        let pending = chrome.completion_edit_generation;
+        sync.next_patch(&chrome)
+            .unwrap()
+            .apply(&mut native)
+            .unwrap();
+        sync.finish(Some(&native), &mut chrome);
+        assert_eq!(chrome.completion_edit_generation, pending);
+        assert!(sync.is_idle(&chrome));
+    }
+
+    #[test]
+    fn completion_edits_survive_a_late_success_and_reselection_survives_a_failure() {
+        use PredictionOutput::{
+            CompleteDraftReplacement as Standard, SentenceContinuation as Deep,
+        };
+        let mut sync = PanelImeSettingsSync::default();
+        let mut chrome = PanelChromeState::default();
+        let mut native = ImeSettings::default();
+        sync.observe(&native, &mut chrome);
+        chrome.request_completion_mode(Deep);
+        let first = sync.next_patch(&chrome).unwrap();
+        chrome.request_completion_mode(Standard);
+        first.apply(&mut native).unwrap();
+        sync.finish(Some(&native), &mut chrome);
+        assert_eq!(chrome.completion_mode, Standard);
+        assert!(chrome.completion_pending);
+        assert_eq!(
+            sync.next_patch(&chrome).unwrap().completion_mode,
+            Some(Standard)
+        );
+        chrome.request_completion_mode(Deep);
+        chrome.request_completion_mode(Standard);
+        sync.finish(None, &mut chrome);
+        assert_eq!(chrome.completion_mode, Standard);
+        assert!(chrome.completion_pending);
+        assert_eq!(
+            sync.next_patch(&chrome).unwrap().completion_mode,
+            Some(Standard)
+        );
+        sync.finish(None, &mut chrome);
+        assert_eq!(chrome.completion_mode, Deep);
+        assert!(sync.is_idle(&chrome));
+        assert!(sync.next_patch(&chrome).is_none());
+        chrome.llm_enabled = true;
+        assert!(!sync.is_idle(&chrome));
+        let enabled = sync.next_patch(&chrome).unwrap();
+        assert_eq!(enabled.to_json(), serde_json::json!({"llm_enabled":true}));
+        chrome.request_completion_mode(Standard);
+        enabled.apply(&mut native).unwrap();
+        sync.finish(Some(&native), &mut chrome);
+        assert!(chrome.completion_pending);
+        assert!(chrome.llm_enabled);
+        assert_eq!(
+            sync.next_patch(&chrome).unwrap().to_json(),
+            serde_json::json!({"llm_completion_mode":"standard"})
+        );
     }
 
     #[test]
@@ -294,6 +479,7 @@ mod tests {
             patch,
             PanelImeSettingsPatch {
                 enabled: None,
+                completion_mode: None,
                 temperature_tenths: Some(7),
                 shortcut_profile: None,
                 shortcut_bindings: None,
@@ -329,6 +515,7 @@ mod tests {
             second,
             PanelImeSettingsPatch {
                 enabled: Some(true),
+                completion_mode: None,
                 temperature_tenths: Some(7),
                 shortcut_profile: None,
                 shortcut_bindings: None,
@@ -381,6 +568,7 @@ mod tests {
             sync.next_patch(&chrome).unwrap(),
             PanelImeSettingsPatch {
                 enabled: Some(false),
+                completion_mode: None,
                 temperature_tenths: None,
                 shortcut_profile: None,
                 shortcut_bindings: None,

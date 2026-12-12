@@ -346,6 +346,38 @@ suzaku_ci_run_native_partitions
             return
         self.assertNotEqual(digest(projected), expected_hash, "mutation escaped historical preservation")
 
+    def test_reviewed_language_requires_unchanged_ownership_and_preservation_checks(self):
+        from fixtures.native_owned_edit_projection import project_bridge
+        bridge = (ROOT / "src/linux/ibus_engine_bridge.c").read_text()
+        call = "    check_reviewed_language(context, watch, commits)\n"
+        for before, after in [
+            (call, ""), (call, call + call),
+            ('assert not action(previous, "Tstale reviewed language input")', 'assert True'),
+            ('"reinterpret the current draft after a reviewed language change"', '"skipped"'),
+        ]:
+            self.assertEqual(self.native.count(before), 1)
+            with self.subTest(before=before), self.assertRaises(AssertionError):
+                project_native(self.native.replace(before, after, 1))
+        for before, after in [
+            ("operation == 'K'", "operation == 'L'"),
+            ("client->input->data[0] == 'K'", "FALSE"),
+            ('memcmp(request, "Kja", 3)', 'memcmp(request, "Kja", 2)'),
+        ]:
+            self.assertEqual(bridge.count(before), 1)
+            with self.subTest(before=before), self.assertRaises(AssertionError):
+                project_bridge(bridge.replace(before, after, 1))
+
+    def test_sentence_continuation_is_mandatory_in_addition_to_the_original_cases(self):
+        call = "    check_sentence_continuation(other, watch, other_commits, other_lookup)\n"
+        for before, after in (
+                (call, ""), (call, call + call),
+                ('if composition == "preview only ":', 'if False:'),
+                ('assert len(model_requests) == start + 1', 'assert True'),
+                ('"restore exact draft after sentence adoption"', '"skipped"')):
+            self.assertEqual(self.native.count(before), 1)
+            with self.subTest(before=before), self.assertRaises(AssertionError):
+                project_native(self.native.replace(before, after, 1))
+
     def test_projection_rejects_changed_routing_skipped_calls_physical_assertions_and_deadlines(self):
         for before, after in (
                 ('if native_core_partition != "composition":', 'if native_core_partition != "lifecycle":'),

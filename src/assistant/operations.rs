@@ -5,7 +5,9 @@
 //! Neither stage grants authority, binds a target or observes application state.
 
 use super::{AssistantError, AssistantProposal};
+use crate::languages::{BuiltinLanguage, translation::TranslationLanguage};
 use crate::leselang::registry::{self, Capability, OperationId, OperationSpec, Target};
+use crate::prediction::PredictionOutput;
 use serde_json::Value;
 
 pub const MAX_PROPOSAL_TEXT_BYTES: usize = crate::leselang::MAX_DRAFT_BYTES;
@@ -13,11 +15,38 @@ pub const MAX_PROPOSAL_TEXT_SCALARS: usize = 256;
 pub const MAX_PROPOSAL_CANDIDATES: u64 = crate::ime::companion::MAX_CANDIDATES as u64;
 
 fn eligible(spec: &OperationSpec) -> bool {
-    spec.available_for(Target::Native)
-        && matches!(spec.capability, Capability::Read | Capability::Edit)
+    (spec.available_for(Target::Native)
+        && matches!(spec.capability, Capability::Read | Capability::Edit))
+        || (spec.available_for(Target::Settings)
+            && matches!(
+                (spec.id, spec.capability),
+                (OperationId::CompletionRead, Capability::Read)
+                    | (OperationId::CompletionSet, Capability::Completion)
+                    | (OperationId::InputLanguageSet, Capability::Language)
+                    | (OperationId::TranslationPrepare, Capability::Translation)
+            ))
 }
 
 fn preparable(spec: &OperationSpec) -> bool {
+    if spec.available_for(Target::Settings) {
+        return eligible(spec)
+            && matches!(
+                (spec.id, spec.parameters),
+                (OperationId::CompletionRead, [])
+                    | (
+                        OperationId::CompletionSet,
+                        [("mode", "string"), ("revision", "integer")]
+                    )
+                    | (
+                        OperationId::InputLanguageSet,
+                        [("language", "string"), ("revision", "integer")]
+                    )
+                    | (
+                        OperationId::TranslationPrepare,
+                        [("target", "string"), ("revision", "integer")]
+                    )
+            );
+    }
     eligible(spec)
         && matches!(
             spec.parameters,
@@ -32,6 +61,20 @@ fn preparable(spec: &OperationSpec) -> bool {
 /// one projection of the operation registry. Future shapes fail closed here.
 pub(crate) fn available_operations() -> impl Iterator<Item = &'static OperationSpec> {
     registry::OPERATIONS.iter().filter(|spec| preparable(spec))
+}
+
+/// The wire schema, prompt and validator must advertise the same exact IDs.
+pub(crate) fn argument_choices(name: &str) -> Option<Vec<&'static str>> {
+    match name {
+        "mode" => Some(
+            PredictionOutput::MODES
+                .map(PredictionOutput::mode_id)
+                .into(),
+        ),
+        "language" => Some(BuiltinLanguage::ALL.map(BuiltinLanguage::id).into()),
+        "target" => Some(TranslationLanguage::ALL.map(TranslationLanguage::id).into()),
+        _ => None,
+    }
 }
 
 impl AssistantProposal {
@@ -54,6 +97,12 @@ impl AssistantProposal {
         }
         for (name, kind) in parameters {
             let value = arguments.get(*name).ok_or(invalid)?;
+            if let Some(choices) = argument_choices(name) {
+                if !choices.contains(&value.as_str().ok_or(invalid)?) {
+                    return Err(invalid);
+                }
+                continue;
+            }
             match *kind {
                 "integer"
                     if value.as_str().is_some_and(|text| {
@@ -149,13 +198,26 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn advertised_shapes_are_the_exact_current_native_read_edit_projection() {
+    fn advertised_shapes_include_native_operations_and_only_reviewable_settings() {
         let expected: Vec<_> = registry::OPERATIONS
             .iter()
             .filter(|spec| eligible(spec))
             .collect();
         let actual: Vec<_> = available_operations().collect();
-        assert_eq!(actual.len(), 25);
+        assert_eq!(actual.iter().filter(|s| s.native).count(), 27);
+        assert_eq!(
+            actual
+                .iter()
+                .filter(|s| !s.native)
+                .map(|s| s.id)
+                .collect::<Vec<_>>(),
+            [
+                OperationId::CompletionRead,
+                OperationId::CompletionSet,
+                OperationId::InputLanguageSet,
+                OperationId::TranslationPrepare
+            ]
+        );
         assert_eq!(
             actual.iter().map(|spec| spec.id).collect::<Vec<_>>(),
             expected.iter().map(|spec| spec.id).collect::<Vec<_>>()
@@ -168,7 +230,9 @@ mod tests {
                 .map(|(name, kind)| {
                     (
                         (*name).into(),
-                        if *kind == "integer" {
+                        if let Some(choices) = argument_choices(name) {
+                            json!(choices[0])
+                        } else if *kind == "integer" {
                             json!("0")
                         } else {
                             json!("literal 中日文")
@@ -184,6 +248,63 @@ mod tests {
             .unwrap();
             assert_eq!(prepared.capability(), spec.capability.as_str());
         }
+    }
+
+    #[test]
+    fn panel_language_choices_reject_unregistered_ids_source_text_and_authority() {
+        for (operation, field, valid, unsupported) in [
+            ("suzaku.settings.language.set", "language", "ja", "pt"),
+            ("suzaku.translation.prepare", "target", "pt", "ru"),
+        ] {
+            let proposal = |arguments| AssistantProposal {
+                operation: operation.into(),
+                arguments,
+            };
+            assert!(proposal(json!({field:valid})).prepare().is_ok());
+            for arguments in [
+                json!({field:unsupported}),
+                json!({field:"zh"}),
+                json!({field:"JA"}),
+                json!({field:"en "}),
+                json!({field:valid,"text":"draft"}),
+                json!({field:valid,"revision":"1"}),
+                json!({field:valid,"grant":true}),
+                json!({field:valid,"send":true}),
+                json!({field:valid,"apply":true}),
+            ] {
+                assert!(proposal(arguments).prepare().is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn completion_proposals_accept_exact_modes_without_owner_fields_or_extra_settings() {
+        for arguments in [
+            json!({}),
+            json!({"mode":true}),
+            json!({"mode":"DEEP"}),
+            json!({"mode":"deep "}),
+            json!({"mode":"deep","revision":"1"}),
+            json!({"mode":"deep","llm_enabled":true}),
+            json!({"mode":"deep","llm_cloud_consent":true}),
+        ] {
+            assert!(
+                AssistantProposal {
+                    operation: "suzaku.completion.set".into(),
+                    arguments
+                }
+                .prepare()
+                .is_err()
+            );
+        }
+        assert!(
+            AssistantProposal {
+                operation: "suzaku.settings.revision".into(),
+                arguments: json!({})
+            }
+            .prepare()
+            .is_err()
+        );
     }
 
     #[test]

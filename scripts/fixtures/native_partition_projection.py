@@ -1,10 +1,11 @@
 """Exact source-only projection for the native core session split.
 
 Historical guards retain their original hashes and physical assertions. The
-new partition guard checks the actual selectors/dispatch; this projection
-removes only the explicit session routing, never a native check or deadline.
+partition guard checks the actual selectors and dispatch. Additive scenarios
+must match their own fixture, call site and body before historical comparison.
 It does not import or execute the native fixture.
 """
+import hashlib
 from pathlib import Path
 
 
@@ -109,9 +110,50 @@ def replace_once(source, before, after):
     return source.replace(before, after, 1)
 
 
+def project_sentence_continuation(source):
+    """Require the extra case at its original call site, then recover the prior suite."""
+    before = '            candidates = [{"text": "hello sunshine today.", "kind": "sentence"}]\n'
+    fixture = (
+        '        if composition == "preview only ":\n'
+        '            candidates = ["replace the whole document.", "preview only the changes in this project and wait for confirmation."]\n'
+    )
+    after = '        if composition.startswith("note ") and composition.endswith("hel"):\n'
+    source = replace_once(source, before + fixture + after, before + after)
+    before = "    check_sentence_only_prediction(other, watch, other_commits, other_lookup)\n"
+    call = "    check_sentence_continuation(other, watch, other_commits, other_lookup)\n"
+    after = "    check_model_literal_prefixes(other, watch, other_commits, other_lookup)\n"
+    source = replace_once(source, before + call + after, before + after)
+    start = "def check_sentence_continuation(context, watch, commits, lookup):\n"
+    end = "def check_model_literal_prefixes(context, watch, commits, lookup):\n"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise AssertionError("Expected one deep sentence case and one literal prefix case")
+    block = source[source.index(start):source.index(end)]
+    if hashlib.sha256(block.encode()).hexdigest() != "34215ac01368c1816f5f4c796487b20c5b61d74ffd979588e45646a311a383d3":
+        raise AssertionError("Deep sentence adoption workflow changed")
+    return replace_once(source, block, "")
+
+
+def project_reviewed_language(source):
+    """Require the exact keep-draft scenario in the composition partition."""
+    before = "    check_whitespace_commit(context, watch, commits)\n"
+    call = "    check_reviewed_language(context, watch, commits)\n"
+    after = "    check_settings_file_boundaries(context, watch, commits)\n"
+    source = replace_once(source, before + call + after, before + after)
+    start = "def check_reviewed_language(context, watch, commits):\n"
+    end = "def check_settings_file_boundaries(context, watch, commits):\n"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise AssertionError("Expected one reviewed language case and one settings file case")
+    block = source[source.index(start):source.index(end)]
+    if hashlib.sha256(block.encode()).hexdigest() != "d62b39e67197269890d9cdc7d3cb9843ad1ef3a1cfec84a600faa44d39181b1d":
+        raise AssertionError("Reviewed language workflow changed")
+    return replace_once(source, block, "")
+
+
 def project_native(source):
     if "native_core_partition" not in source:
         return source
+    source = project_reviewed_language(source)
+    source = project_sentence_continuation(source)
     source = replace_once(source, SELECTOR, "")
     source = replace_once(source, PART_ASSIGN, "")
     source = replace_once(source, LIFECYCLE_ROUTED, LIFECYCLE)

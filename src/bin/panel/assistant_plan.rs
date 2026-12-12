@@ -8,7 +8,10 @@
 
 use serde_json::{Value, json};
 use suzaku_map::assistant::{AssistantProposal, PreparedAssistantOperation};
+use suzaku_map::languages::{BuiltinLanguage, translation::TranslationLanguage};
 use suzaku_map::leselang::registry::{self, OperationId};
+use suzaku_map::prediction::PredictionOutput;
+use suzaku_map::ui::UiLanguage;
 
 const MAX_COMMAND_BYTES: usize = 1040;
 
@@ -17,9 +20,87 @@ const MAX_COMMAND_BYTES: usize = 1040;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct AssistantPlan {
     prepared: PreparedAssistantOperation,
+    task: Option<SettingsTask>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SettingsTask {
+    ReadCompletion,
+    SetCompletion(PredictionOutput),
+    InputLanguage(BuiltinLanguage),
+    Translation(TranslationLanguage),
+}
+
+impl SettingsTask {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::ReadCompletion => "Show completion mode",
+            Self::SetCompletion(PredictionOutput::CompleteDraftReplacement) => {
+                "Use standard completion"
+            }
+            Self::SetCompletion(PredictionOutput::SentenceContinuation) => "Use deep completion",
+            Self::InputLanguage(_) => "Switch input language",
+            Self::Translation(_) => "Open translation tool",
+        }
+    }
+
+    /// The visible language comes from the validated operation, never the model reply.
+    pub(super) fn confirmation_label(self, ui: UiLanguage) -> String {
+        match self {
+            Self::InputLanguage(language) => {
+                let name = match language {
+                    BuiltinLanguage::English => "English",
+                    BuiltinLanguage::ChineseSimplified => "Simplified Chinese",
+                    BuiltinLanguage::Japanese => "Japanese",
+                };
+                ui.tr("Switch input to {}").replace("{}", ui.tr(name))
+            }
+            Self::Translation(language) => ui
+                .tr("Open translator for {}")
+                .replace("{}", ui.tr(language.name())),
+            other => ui.tr(other.label()).to_owned(),
+        }
+    }
 }
 
 impl AssistantPlan {
+    fn new(prepared: PreparedAssistantOperation) -> Self {
+        let task = Self::decode_settings(&prepared);
+        Self { prepared, task }
+    }
+
+    pub(super) fn settings_task(&self) -> Option<SettingsTask> {
+        self.task
+    }
+
+    // Parse and bind the typed choice once, outside rendering and polling.
+    fn decode_settings(prepared: &PreparedAssistantOperation) -> Option<SettingsTask> {
+        match prepared.operation_id() {
+            OperationId::CompletionRead => Some(SettingsTask::ReadCompletion),
+            OperationId::CompletionSet => prepared.data_arguments()["mode"]
+                .as_str()
+                .and_then(PredictionOutput::from_mode_id)
+                .map(SettingsTask::SetCompletion),
+            OperationId::InputLanguageSet => {
+                let arguments = prepared.data_arguments();
+                let id = arguments["language"].as_str()?;
+                BuiltinLanguage::ALL
+                    .into_iter()
+                    .find(|lang| lang.id() == id)
+                    .map(SettingsTask::InputLanguage)
+            }
+            OperationId::TranslationPrepare => {
+                let arguments = prepared.data_arguments();
+                let id = arguments["target"].as_str()?;
+                TranslationLanguage::ALL
+                    .into_iter()
+                    .find(|lang| lang.id() == id)
+                    .map(SettingsTask::Translation)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn operation(&self) -> &'static str {
         self.prepared.operation()
     }
@@ -42,12 +123,17 @@ impl AssistantPlan {
 
     /// Static UI/localization key. Never includes the plan's literal argument.
     pub(super) fn label(&self) -> &'static str {
+        if let Some(task) = self.settings_task() {
+            return task.label();
+        }
         match self.prepared.operation_id() {
             OperationId::DraftRead => "Read draft",
             OperationId::SeedRead => "Read seed",
             OperationId::CandidatesList => "List candidates",
             OperationId::CandidatesNext => "Next candidate",
             OperationId::CandidatesPrevious => "Previous candidate",
+            OperationId::CandidatesPageNext => "Next candidate page",
+            OperationId::CandidatesPagePrevious => "Previous candidate page",
             OperationId::CandidatesSelect => "Select candidate",
             OperationId::CandidatesAdopt => "Adopt candidate",
             OperationId::DraftAppend => "Append text",
@@ -68,8 +154,7 @@ impl AssistantPlan {
             OperationId::CandidatesKindAt => "Read candidate kind",
             OperationId::CandidatesSourceAt => "Read candidate source",
             OperationId::CandidatesWeightAt => "Read candidate ranking weight",
-            // Both constructors admit only registered native Read/Edit plans;
-            // expansion requires a separately reviewed label and arguments.
+            // Expansion requires a separately reviewed label and arguments.
             _ => unreachable!("operation is not an assistant command"),
         }
     }
@@ -84,16 +169,13 @@ pub(super) fn from_proposal(proposal: &AssistantProposal) -> Result<AssistantPla
     proposal
         .validate()
         .map_err(|_| "assistant_invalid_proposal")?;
-    proposal
-        .prepare()
-        .map(|prepared| AssistantPlan { prepared })
-        .map_err(|_| {
-            if proposal.arguments.get("index").is_some() {
-                "assistant_invalid_index"
-            } else {
-                "assistant_invalid_proposal"
-            }
-        })
+    proposal.prepare().map(AssistantPlan::new).map_err(|_| {
+        if proposal.arguments.get("index").is_some() {
+            "assistant_invalid_index"
+        } else {
+            "assistant_invalid_proposal"
+        }
+    })
 }
 
 fn plan(operation: OperationId, arguments: Value) -> Result<AssistantPlan, &'static str> {
@@ -106,7 +188,7 @@ fn plan(operation: OperationId, arguments: Value) -> Result<AssistantPlan, &'sta
         arguments,
     }
     .prepare()
-    .map(|prepared| AssistantPlan { prepared })
+    .map(AssistantPlan::new)
     .map_err(|_| "assistant_operation_unavailable")
 }
 
@@ -139,6 +221,8 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
         "/candidates" => Some(OperationId::CandidatesList),
         "/next" => Some(OperationId::CandidatesNext),
         "/previous" => Some(OperationId::CandidatesPrevious),
+        "/page next" => Some(OperationId::CandidatesPageNext),
+        "/page previous" => Some(OperationId::CandidatesPagePrevious),
         "/clear" => Some(OperationId::DraftClear),
         "/backspace" => Some(OperationId::DraftBackspace),
         "/continue" => Some(OperationId::CompositionContinue),
@@ -147,10 +231,25 @@ pub(super) fn parse(input: &str) -> Result<AssistantPlan, &'static str> {
         "/count" => Some(OperationId::CandidatesCount),
         "/selected" => Some(OperationId::CandidatesSelected),
         "/mode" => Some(OperationId::CompositionMode),
+        "/completion" => Some(OperationId::CompletionRead),
         _ => None,
     };
     if let Some(operation) = operation {
         return plan(operation, json!({}));
+    }
+    if let Some(mode) = input.strip_prefix("/completion ") {
+        return plan(OperationId::CompletionSet, json!({"mode":mode}))
+            .map_err(|_| "assistant_invalid_completion_mode");
+    }
+    if let Some(id) = input.strip_prefix("/input ") {
+        let language = if id == "zh" { "zh-Hans" } else { id };
+        return plan(OperationId::InputLanguageSet, json!({"language":language}))
+            .map_err(|_| "assistant_invalid_input_language");
+    }
+    if let Some(id) = input.strip_prefix("/translate ") {
+        let target = if id == "zh" { "zh-Hans" } else { id };
+        return plan(OperationId::TranslationPrepare, json!({"target":target}))
+            .map_err(|_| "assistant_invalid_translation_target");
     }
     if let Some(text) = input.strip_prefix("/append ") {
         return literal(OperationId::DraftAppend, text);
@@ -255,6 +354,97 @@ mod tests {
         match parse(input) {
             Ok(_) => panic!("invalid command unexpectedly produced a plan"),
             Err(code) => code,
+        }
+    }
+
+    #[test]
+    fn language_and_page_commands_match_typed_proposals_without_expanding_authority() {
+        for (command, operation, args) in [
+            (
+                "/input zh",
+                "suzaku.settings.language.set",
+                json!({"language":"zh-Hans"}),
+            ),
+            (
+                "/input ja",
+                "suzaku.settings.language.set",
+                json!({"language":"ja"}),
+            ),
+            (
+                "/translate zh",
+                "suzaku.translation.prepare",
+                json!({"target":"zh-Hans"}),
+            ),
+            (
+                "/translate pt",
+                "suzaku.translation.prepare",
+                json!({"target":"pt"}),
+            ),
+            ("/page next", "suzaku.candidates.page_next", json!({})),
+            (
+                "/page previous",
+                "suzaku.candidates.page_previous",
+                json!({}),
+            ),
+        ] {
+            let plan = parse(command).unwrap();
+            assert!(
+                plan == from_proposal(&AssistantProposal {
+                    operation: operation.into(),
+                    arguments: args
+                })
+                .unwrap()
+            );
+            assert_eq!(plan.arguments(42)["revision"], "42");
+            assert_eq!(
+                plan.settings_task().is_none(),
+                command.starts_with("/page ")
+            );
+        }
+        for command in [
+            "/translate",
+            "/translate es hello",
+            "/translate fr /clear",
+            "/translate all",
+            "/input ko",
+            "/input en ",
+            "/input zh-cn",
+            "/page 2",
+            "/page next 1",
+        ] {
+            assert!(parse(command).is_err(), "{command}");
+        }
+    }
+
+    #[test]
+    fn completion_commands_are_distinct_from_composition_and_only_use_the_owner_revision() {
+        assert!(parse("/mode").unwrap().settings_task().is_none());
+        let read = parse("/completion").unwrap();
+        assert_eq!(read.operation(), "suzaku.completion.read");
+        assert_eq!(read.arguments(17), json!({}));
+        assert_eq!(read.settings_task(), Some(SettingsTask::ReadCompletion));
+        for mode in PredictionOutput::MODES {
+            let change = parse(&format!("/completion {}", mode.mode_id())).unwrap();
+            assert_eq!(change.capability(), "suzaku.completion");
+            assert_eq!(
+                change.arguments(17),
+                json!({"mode":mode.mode_id(),"revision":"17"})
+            );
+            assert_eq!(
+                change.settings_task(),
+                Some(SettingsTask::SetCompletion(mode))
+            );
+            let proposal = AssistantProposal {
+                operation: "suzaku.completion.set".into(),
+                arguments: json!({"mode":mode.mode_id()}),
+            };
+            assert!(change == from_proposal(&proposal).unwrap());
+        }
+        for mode in ["", " deep", "deep ", "Deep", "deep /clear", "standard 1"] {
+            assert_eq!(
+                rejected(&format!("/completion {mode}")),
+                "assistant_invalid_completion_mode"
+            );
         }
     }
 
@@ -548,7 +738,7 @@ mod tests {
     }
 
     #[test]
-    fn commands_cannot_commit_change_language_escalate_or_supply_revision() {
+    fn commands_cannot_commit_use_draft_language_set_escalate_or_supply_revision() {
         for input in [
             "/commit",
             "/send",
@@ -573,6 +763,8 @@ mod tests {
             "/candidates",
             "/next",
             "/previous",
+            "/page next",
+            "/page previous",
             "/select 1",
             "/adopt 1",
             "/append text",

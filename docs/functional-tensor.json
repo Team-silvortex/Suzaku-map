@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "snapshot": {
-    "date": "2026-12-07",
-    "head": "90b15fd6f98d9b47d9669931c8c98601da2acf60",
+    "date": "2026-12-12",
+    "head": "ebde9a2700605dc8b96a6ff7121dba33260b2f14",
     "dirty": true,
-    "source_sha256": "e1e13918c77f8f53e7d652a3835e60dd981530f8a66ed9d2411ddc9c2160aed2",
-    "note": "2026-12-07 source-only 0.11.2/build 61 preparation based on 0.11.1 commit 90b15fd6f98d9b47d9669931c8c98601da2acf60. This is a pre-commit working-tree snapshot, not the future commit identity or a claim of current Git dirtiness. The schema-v2 recalibration adds 17 scoped relations, four function IDs and six separately scored implementation slices; the original 71 functions, 51 implementations, 81 cells and 227 evidence records remain unchanged. Subsequent R06 corrections cover owner-visible deadline reporting, shared Send/Enter admission and same-composer IME ownership. R07 distinguishes explicit form replacement from idempotent synchronization. Each correction retains its own scoped failure and verification record; changed endpoint revisions remain null in this preparation snapshot, while unchanged endpoints retain their baseline. The registered implementation/test union remains 631 files; its digest includes runtime, validator/test and Cargo version edits, not whole-repository bytes or artifact identity. New cell vectors remain [2,2,null,null]; relation states and D/I/R/A/X/F categories are not maturity levels or execution permissions. No new X/F acceptance is asserted. Representative published 0.11.0/build 59 remains bound to 33ad5a878e80c85e6244f2a548a0f021b8a0e595, with 0.10.6 as direct rollback. Upstream Lese remains a7be15b66108fbfe9a6a914cec03f6fb213ae173 with package/baseline 0.3.0; discovery establishes neither provenance nor authority. Platform revision is a handoff declaration, not current verification; identity/gateway remain previews without production GUI/IBus provider wiring. Version preparation changes no vocabulary, packs, SDK, dependency versions, personal settings/services or automation. Local checks and future exact-commit remote CI are separate; no package is authorized for 0.11.2."
+    "source_sha256": "2a9c0eb58511d2e977bf82135e80f15abc11de631a85c134fe801e8e7fc8488e",
+    "note": "2026-12-12 source preparation for Suzaku 0.11.3/build 62 based on 0.11.2/build 61 at ebde9a2700605dc8b96a6ff7121dba33260b2f14. R03 adds opt-in sentence continuation. The registered implementation/test digest identifies this source snapshot only. R08–R11 cover completion settings, input language, page selection, translation setup and worker discovery. Changed R03 and R08–R11 application endpoints have null revisions pending a commit. Existing historical evidence, other endpoint baselines and maturity scores remain as recorded. This update adds scoped regression evidence only. No real-model quality, live platform integration, personal desktop, release artifact or remote-CI acceptance is asserted."
   },
   "architectures": [
     {
@@ -1482,7 +1482,7 @@
       "id": "leselang",
       "a": "A06",
       "title": "LeseLang离线标量宿主",
-      "scope": "Linux explicit worker-v4 isolated drafts: 25 operations and bounded named string task inputs; shared catalog: 28; native bridge: 25. Both targets use one private grant/argument/revision admission policy while preserving independent state, mutation overflow and receipt ownership. Four read-only candidate operations check the current revision without advancing it or freezing a snapshot. Task data stays separate from source and grants through compatible run_with_arguments and explicit CLI inputs. Assistant read commands retain presented single-use grants; native edits retain the background queue and same-connection IBus J receipt. No CLI native scripts, model planning or cloud account control; maturity scores retain their historical scope.",
+      "scope": "Linux worker-v4 has 25 isolated draft operations and five isolated settings operations. The 27 native operations overlap 22 draft operations for a combined catalog of 35. The assistant can propose 31. Native page selection requires a single-use edit grant and a matching receipt. Reviewed language changes require a draft-preserving host response. Translation preparation only opens the tool. CLI previews have independent state.",
       "paths": [
         "src/ime.rs",
         "src/platform/mod.rs",
@@ -1490,6 +1490,7 @@
         "src/leselang/authority.rs",
         "src/leselang/discovery.rs",
         "src/leselang/registry.rs",
+        "src/leselang/settings.rs",
         "src/leselang/native.rs",
         "src/leselang/native_session.rs",
         "src/bin/panel/assistant.rs",
@@ -1519,7 +1520,12 @@
         "examples/leselang/compose.lese",
         "examples/leselang/controls.lese",
         "examples/leselang/task-inputs.lese",
-        "examples/leselang/candidate-observation.lese"
+        "examples/leselang/candidate-observation.lese",
+        "examples/leselang/completion-mode.lese",
+        "examples/leselang/language-tools.lese",
+        "src/ime/companion.rs",
+        "src/bin/panel/translation.rs",
+        "src/platform/linux_ime_control.rs"
       ],
       "tests": [
         "src/leselang/tests.rs",
@@ -2091,7 +2097,7 @@
     },
     {
       "id": "F70",
-      "title": "LeseLang受控离线草稿工作流",
+      "title": "LeseLang isolated draft and settings workflows",
       "parents": []
     },
     {
@@ -5592,6 +5598,33 @@
       ],
       "scope": "Working-tree R06 conversation-owner same-field focus and IME Send inhibition, based on 90b15fd6f98d9b47d9669931c8c98601da2acf60.",
       "note": "Genuine CPU and private native red runs lost composition ownership and generated an early Send intent; the native fixture discarded the request before dispatch. The dated record separates corrected panel and private-window checks from unchanged prior evidence. No physical-keyboard, personal IBus, real-model, package or remote-CI acceptance, and no score increase."
+    },
+    {
+      "id": "E-prediction-sentence-continuation-2026-12-12",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/prediction-sentence-continuation.md"
+      ],
+      "scope": "R03 synthetic HTTP, protocol, mode persistence, local fallback and editable sentence selection in the working tree based on ebde9a2700605dc8b96a6ff7121dba33260b2f14.",
+      "note": "Includes negative controls for short completion, exact prefix budgets and delayed replies. No semantic, quotation accuracy or provider latency claim."
+    },
+    {
+      "id": "E-leselang-completion-settings-2026-12-12",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/leselang-completion-settings.md"
+      ],
+      "scope": "R08–R11 completion settings previews, assistant review, native separation and explicit worker discovery against the 0.11.2-based working tree.",
+      "note": "Regression evidence only. A simulated settings receipt and a private worker invocation do not establish real-model quality, personal desktop acceptance or release readiness."
+    },
+    {
+      "id": "E-assistant-language-pages-translation-2026-12-12",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-language-pages-translation.md"
+      ],
+      "scope": "R08–R11 reviewed input language, native candidate page selection, translation preparation and isolated settings scripts in the 0.11.2-based working tree.",
+      "note": "Private windows with synthetic settings receipts, separate IBus composition, native queue and pinned worker checks. No personal desktop, live provider or release certification."
     }
   ],
   "cells": [
@@ -7710,12 +7743,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Prediction request scheduler and configured provider",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Owning engine candidate merge",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.optional-prediction",
@@ -7723,7 +7756,11 @@
         "paths": [
           "src/prediction/mod.rs",
           "src/prediction/policy.rs",
+          "src/prediction/prompt.rs",
+          "src/model.rs",
           "src/model/transport.rs",
+          "src/ime/prediction.rs",
+          "src/ime/core_engine.rs",
           "src/ime/candidate_mix.rs"
         ]
       },
@@ -7741,7 +7778,12 @@
         {
           "ref": "E-prediction-boundary-source",
           "category": "I",
-          "scope": "Current task/transport/admission boundaries."
+          "scope": "Baseline task, transport and admission boundaries."
+        },
+        {
+          "ref": "E-prediction-sentence-continuation-2026-12-12",
+          "category": "R",
+          "scope": "Standard and deep tasks share a single replaceable request, bounded validation, local-first ranking and stale-result rejection."
         },
         {
           "ref": "E-cloud-cancellation-ja-classification",
@@ -7752,7 +7794,7 @@
       "gaps": [
         "No current real-model latency, billing, quality or personal IBus measurement is asserted."
       ],
-      "next_gate": "With a deterministic delayed provider, change the draft, close prediction consent and cancel before completion; require zero late merges while preserving the local fallback list and original deadlines.",
+      "next_gate": "With a separately authorized provider, measure end-to-end pause-to-candidate latency and inspect continuation quality on fixed multilingual passages and constrained instructions.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -8031,7 +8073,7 @@
     {
       "id": "R08",
       "kind": "hard",
-      "scope": "Model and local command proposals share immutable static preparation before presentation, without acquiring native authority.",
+      "scope": "Model and local proposals share immutable preparation. Input preferences require a separate review against confirmed host settings. Translation preparation only selects a tool and language. Native proposals require a separate input grant.",
       "functions": [
         "F71",
         "F72"
@@ -8039,12 +8081,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Assistant reply or deterministic local command",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Shared operation preparation and panel proposal view",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.assistant-operation-preparation",
@@ -8052,7 +8094,11 @@
         "paths": [
           "src/assistant/operations.rs",
           "src/bin/panel/assistant_plan.rs",
-          "src/bin/panel/assistant.rs"
+          "src/bin/panel/assistant.rs",
+          "src/leselang/settings.rs",
+          "src/bin/panel/assistant_window.rs",
+          "src/bin/panel/translation.rs",
+          "src/platform/linux_ime_control.rs"
         ]
       },
       "authority": {
@@ -8072,6 +8118,16 @@
           "ref": "E-assistant-preparation-2026-12-07",
           "category": "R",
           "scope": "Historical unsupported-shape and impossible-index regression."
+        },
+        {
+          "ref": "E-leselang-completion-settings-2026-12-12",
+          "category": "R",
+          "scope": "Exact mode enum, one-shot review, stale gestures, host acknowledgement and rollback."
+        },
+        {
+          "ref": "E-assistant-language-pages-translation-2026-12-12",
+          "category": "R",
+          "scope": "Validated language choices and one-shot settings review. Translation preparation sends no text."
         }
       ],
       "gaps": [
@@ -8097,12 +8153,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Panel proposal owner and native session queue",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Validated native-frame read owner and IBus owned-edit receipt target",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.native-owned-edit-receipt",
@@ -8112,7 +8168,8 @@
           "src/leselang/native.rs",
           "src/leselang/native_session.rs",
           "src/platform/linux_ime_sync/owned_edit.rs",
-          "src/linux/ibus_companion.inc.c"
+          "src/linux/ibus_companion.inc.c",
+          "src/ime/companion.rs"
         ]
       },
       "authority": {
@@ -8141,6 +8198,16 @@
           "ref": "E-release-0.11.1-source",
           "category": "R",
           "scope": "Scoped selected-target/private GUI source checks, not physical native acceptance."
+        },
+        {
+          "ref": "E-leselang-completion-settings-2026-12-12",
+          "category": "R",
+          "scope": "Native edit grants cannot execute completion settings. Private IBus protocol checks cover the existing native path."
+        },
+        {
+          "ref": "E-assistant-language-pages-translation-2026-12-12",
+          "category": "R",
+          "scope": "Adjacent-page selection, exact receipts and stale selection rejection. Language controls cannot use native draft-edit grants."
         }
       ],
       "gaps": [
@@ -8155,7 +8222,7 @@
     {
       "id": "R10",
       "kind": "soft",
-      "scope": "Explicit Lese scalar scripts operate on an isolated draft through host-owned capabilities, separate from native panel attachment.",
+      "scope": "Explicit Lese scripts operate on either an isolated draft or temporary settings with a separate revision. Neither attaches to native input, saves settings or sends a translation.",
       "functions": [
         "F70"
       ],
@@ -8167,7 +8234,7 @@
       "consumer": {
         "project": "Suzaku-map",
         "component": "Isolated Lese host",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "contract": {
         "id": "lese.operations.scalar-worker",
@@ -8176,11 +8243,12 @@
           "docs/development/leselang-integration.md",
           "src/leselang.rs",
           "src/leselang/transport.rs",
-          "src/leselang/registry.rs"
+          "src/leselang/registry.rs",
+          "src/leselang/settings.rs"
         ]
       },
       "authority": {
-        "state_owner": "Each invocation owns an isolated engine, scope and revision.",
+        "state_owner": "Each invocation owns an isolated engine or settings preview, scope and revision.",
         "grant_owner": "Suzaku creates explicit per-invocation grants; script source and named string task inputs are not grants.",
         "completion": "Success requires the exact terminal report, both pipe EOFs and actual zero exit within bounds. An executable is trusted native code, not an OS sandbox; no desktop target or external commit is attached."
       },
@@ -8201,6 +8269,16 @@
           "ref": "E-leselang-refresh-2026-12-07",
           "category": "R",
           "scope": "Recorded upstream refresh and CLI interoperability only."
+        },
+        {
+          "ref": "E-leselang-completion-settings-2026-12-12",
+          "category": "R",
+          "scope": "Worker-v4 completion preview with read and change grants, separate from draft targets."
+        },
+        {
+          "ref": "E-assistant-language-pages-translation-2026-12-12",
+          "category": "R",
+          "scope": "Isolated settings example chooses Japanese input and a Portuguese translation target."
         }
       ],
       "gaps": [
@@ -8228,7 +8306,7 @@
       "consumer": {
         "project": "Suzaku-map",
         "component": "Suzaku bounded worker compatibility inspector",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "contract": {
         "id": "lese.scalar-worker-capabilities",
@@ -8261,6 +8339,16 @@
           "ref": "E-release-0.11.1-source",
           "category": "R",
           "scope": "Source-only worker check evidence, not a released worker or native runtime certification."
+        },
+        {
+          "ref": "E-leselang-completion-settings-2026-12-12",
+          "category": "R",
+          "scope": "Compatibility inspection reports the settings target separately from draft targets."
+        },
+        {
+          "ref": "E-assistant-language-pages-translation-2026-12-12",
+          "category": "R",
+          "scope": "Static target counts and discovery capacity verified through the pinned worker."
         }
       ],
       "gaps": [

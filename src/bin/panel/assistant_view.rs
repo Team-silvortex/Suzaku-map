@@ -1,5 +1,6 @@
 //! Memory-only conversation and connection editor. This view never sends,
 //! evaluates, reads credentials or executes proposals.
+use super::assistant::SettingsReview;
 use suzaku_map::{
     assistant::{AssistantConfig, AssistantError},
     ime::gpu::{
@@ -54,9 +55,61 @@ const QUICK: [(&str, &str); 6] = [
     ("Clear draft", "/clear"),
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum QuickGroup {
+    #[default]
+    Edit,
+    Candidates,
+    Input,
+    Translation,
+}
+
+impl QuickGroup {
+    const TABS: [(Self, &'static str); 4] = [
+        (Self::Edit, "Edit"),
+        (Self::Candidates, "Candidates"),
+        (Self::Input, "Input"),
+        (Self::Translation, "Translation"),
+    ];
+
+    fn commands(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Edit => &QUICK,
+            Self::Candidates => &[
+                ("Previous candidate page", "/page previous"),
+                ("List candidates", "/candidates"),
+                ("Next candidate page", "/page next"),
+                ("Previous candidate", "/previous"),
+                ("Count candidates", "/count"),
+                ("Next candidate", "/next"),
+            ],
+            Self::Input => &[
+                ("English", "/input en"),
+                ("Simplified Chinese", "/input zh"),
+                ("Japanese", "/input ja"),
+                ("Standard completion", "/completion standard"),
+                ("Completion", "/completion"),
+                ("Deep completion", "/completion deep"),
+            ],
+            Self::Translation => &[
+                ("English", "/translate en"),
+                ("Simplified Chinese", "/translate zh"),
+                ("Japanese", "/translate ja"),
+                ("Korean", "/translate ko"),
+                ("Spanish", "/translate es"),
+                ("French", "/translate fr"),
+                ("German", "/translate de"),
+                ("Portuguese", "/translate pt"),
+            ],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AssistantUiAction {
     Prepare,
+    ConfirmSettings(SettingsReview),
+    ChooseGroup(QuickGroup),
     Quick(&'static str),
     Cancel,
     Close,
@@ -217,6 +270,8 @@ pub(super) struct AssistantView {
     ime_active: bool,
     messages: Vec<Message>,
     plan: Option<String>,
+    settings_review: Option<SettingsReview>,
+    quick_group: QuickGroup,
     history_revision: u64,
     history_pages: Option<HistoryPages>,
     history_page: usize,
@@ -246,6 +301,8 @@ impl AssistantView {
             ime_active: false,
             messages: Vec::new(),
             plan: None,
+            settings_review: None,
+            quick_group: QuickGroup::default(),
             history_revision: 0,
             history_pages: None,
             history_page: 0,
@@ -395,6 +452,26 @@ impl AssistantView {
         &mut self,
         action: AssistantUiAction,
     ) -> Option<AssistantUiAction> {
+        if let AssistantUiAction::ChooseGroup(group) = action {
+            if !self.model_settings_open && self.quick_group != group {
+                self.quick_group = group;
+                self.invalidate();
+            }
+            return None;
+        }
+        if matches!(action, AssistantUiAction::Quick(_))
+            && (self.model_settings_open || self.is_composing())
+        {
+            return None;
+        }
+        if let AssistantUiAction::ConfirmSettings(review) = action
+            && (self.settings_review != Some(review)
+                || !review.ready
+                || self.model_settings_open
+                || self.is_composing())
+        {
+            return None;
+        }
         if (action == AssistantUiAction::Prepare && !self.can_prepare())
             || (self.storage_busy && settings_mutation(action))
         {
@@ -653,6 +730,15 @@ impl AssistantView {
         self.invalidate();
     }
 
+    pub(super) fn set_settings_review(&mut self, review: Option<SettingsReview>) -> bool {
+        if self.settings_review == review {
+            return false;
+        }
+        self.settings_review = review;
+        self.invalidate();
+        true
+    }
+
     pub(super) fn set_plan(&mut self, plan: Option<&str>) {
         let plan = plan.map(bounded_body);
         if self.plan != plan {
@@ -878,23 +964,28 @@ impl AssistantView {
             clip_scene(&mut scene, viewport);
             return scene;
         }
-        let notice = block(
-            ui.tr(BOUNDARY),
-            [margin, y, inner, line * 6.0],
-            px * 0.88,
-            text,
-            TextRole::ToolLabel,
-        );
-        let notice_height = notice.layout().bounds[3].min(line * 6.0).max(line);
-        label(
-            &mut scene,
-            ui.tr(BOUNDARY),
-            [margin, y, inner, notice_height],
-            px * 0.88,
-            text,
-            TextRole::ToolLabel,
-        );
-        y += notice_height + gap;
+        let review_y = y;
+        if self.settings_review.is_some() {
+            y += row + gap;
+        } else {
+            let notice = block(
+                ui.tr(BOUNDARY),
+                [margin, y, inner, line * 6.0],
+                px * 0.88,
+                text,
+                TextRole::ToolLabel,
+            );
+            let notice_height = notice.layout().bounds[3].min(line * 6.0).max(line);
+            label(
+                &mut scene,
+                ui.tr(BOUNDARY),
+                [margin, y, inner, notice_height],
+                px * 0.88,
+                text,
+                TextRole::ToolLabel,
+            );
+            y += notice_height + gap;
+        }
 
         let status_height = line * 1.5;
         let status_y = actions_y - gap - status_height;
@@ -913,7 +1004,38 @@ impl AssistantView {
         // Prepare control while the explanation and composer cannot both fit.
         let enough_room = composer_y >= y + gap && actions_y >= margin;
         if enough_room {
-            let history_bottom = if show_quick {
+            if let Some(review) = self.settings_review {
+                let caption = if review.ready {
+                    review.task.confirmation_label(ui)
+                } else if review.translation_active {
+                    ui.tr("Finish translation before switching input")
+                        .to_owned()
+                } else if !cfg!(target_os = "linux") {
+                    ui.tr("Native assistant unavailable on this platform")
+                        .to_owned()
+                } else {
+                    ui.tr("Waiting for input settings").to_owned()
+                };
+                button(
+                    &mut scene,
+                    &mut targets,
+                    AssistantUiAction::ConfirmSettings(review),
+                    &caption,
+                    [margin, review_y, inner, row],
+                    px * 0.88,
+                    surface,
+                    text,
+                    accent,
+                    review.ready && !self.is_composing(),
+                );
+            }
+            // Keep the two-row action grid anchored above the composer. Short
+            // windows retain the original controls and space to review a plan.
+            let tabs_y = quick_y - gap - row;
+            let show_tabs = show_quick && tabs_y >= y + line * 2.0 + gap;
+            let history_bottom = if show_tabs {
+                tabs_y - gap
+            } else if show_quick {
                 quick_y - gap
             } else {
                 composer_y - gap
@@ -931,12 +1053,48 @@ impl AssistantView {
                 text,
                 accent,
             );
+            if show_tabs {
+                let chip = (inner - 3.0 * gap) / 4.0;
+                for (index, (group, caption)) in QuickGroup::TABS.into_iter().enumerate() {
+                    let x = margin + index as f32 * (chip + gap);
+                    button(
+                        &mut scene,
+                        &mut targets,
+                        AssistantUiAction::ChooseGroup(group),
+                        ui.tr(caption),
+                        [x, tabs_y, chip, row],
+                        px * 0.82,
+                        surface,
+                        text,
+                        accent,
+                        true,
+                    );
+                    if group == self.quick_group {
+                        scene.quads.push(CandidateQuad::rounded(
+                            [
+                                x + gap,
+                                tabs_y + row - 2.0 * scale,
+                                chip - 2.0 * gap,
+                                2.0 * scale,
+                            ],
+                            accent,
+                            scale,
+                        ));
+                    }
+                }
+            }
             if show_quick {
-                let chip = (inner - 2.0 * gap) / 3.0;
-                for (index, (caption, command)) in QUICK.iter().enumerate() {
+                let commands = if show_tabs {
+                    self.quick_group.commands()
+                } else {
+                    &QUICK
+                };
+                let columns = commands.len() / 2;
+                let chip = (inner + gap) / columns as f32 - gap;
+                for (index, (caption, command)) in commands.iter().enumerate() {
                     let rect = [
-                        margin + (index % 3) as f32 * (chip + gap),
-                        quick_y + (index / 3) as f32 * (row + gap),
+                        margin + (index % columns) as f32 * (chip + gap),
+                        quick_y + (index / columns) as f32 * (row + gap),
                         chip,
                         row,
                     ];
@@ -950,7 +1108,7 @@ impl AssistantView {
                         surface,
                         text,
                         accent,
-                        true,
+                        !self.is_composing(),
                     );
                 }
             }
@@ -1368,7 +1526,11 @@ impl AssistantView {
         if self.messages.is_empty() && self.plan.is_none() {
             label(
                 scene,
-                ui.tr("Proposals do not run in this window"),
+                ui.tr(if cfg!(target_os = "linux") {
+                    "Try /completion or /completion deep"
+                } else {
+                    "Proposals do not run in this window"
+                }),
                 rect,
                 px,
                 color,
@@ -1730,8 +1892,11 @@ fn button(
     let mut label_block = block(text, rect, px, color, TextRole::ToolButton);
     label_block.align = TextAlign::Center;
     label_block.max_lines = 2;
-    push_layout(scene, label_block.layout_in_rect(rect, [3.0, 2.0]), rect);
-    if enabled {
+    let layout = label_block.layout_in_rect(rect, [3.0, 2.0]);
+    let incomplete_review =
+        matches!(action, AssistantUiAction::ConfirmSettings(_)) && layout.truncated;
+    push_layout(scene, layout, rect);
+    if enabled && !incomplete_review {
         targets.push(Target { action, rect });
     }
 }
@@ -1759,6 +1924,39 @@ fn empty_scene() -> RenderScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_confirmation_requires_the_exact_presented_review() {
+        let mut control = super::super::assistant::AssistantControl::default();
+        control.enabled = true;
+        control.prepare("/completion deep").unwrap();
+        let mut chrome = PanelChromeState::default();
+        let mut view = AssistantView::new();
+        view.set_plan(control.plan_preview().as_deref());
+        let review = control.settings_review(&chrome, true).unwrap();
+        let action = AssistantUiAction::ConfirmSettings(review);
+        assert!(view.set_settings_review(Some(review)));
+        view.scene([640, 560], &chrome);
+        view.presented();
+        let at = point(&view, action);
+        assert!(view.press(at, PointerSource::Mouse));
+        assert!(!view.set_settings_review(Some(review)));
+        assert_eq!(view.release(at, PointerSource::Mouse), Some(action));
+        assert!(view.press(at, PointerSource::Mouse));
+        chrome.completion_edit_generation += 1;
+        assert!(view.set_settings_review(control.settings_review(&chrome, true)));
+        view.scene([640, 560], &chrome);
+        view.presented();
+        assert_eq!(view.release(at, PointerSource::Mouse), None);
+        assert_eq!(view.confirm_action(action), None);
+        let waiting = control.settings_review(&chrome, false).unwrap();
+        view.set_settings_review(Some(waiting));
+        view.scene([640, 560], &chrome);
+        view.presented();
+        let disabled = AssistantUiAction::ConfirmSettings(waiting);
+        assert_eq!(view.test_action_rect(disabled), None);
+        assert_eq!(view.confirm_action(disabled), None);
+    }
 
     fn prepared() -> AssistantView {
         let mut view = AssistantView::new();
@@ -2032,6 +2230,47 @@ mod tests {
         assert_eq!(view.release(at, PointerSource::Mouse), None);
         view.presented();
         assert_eq!(view.release(at, PointerSource::Mouse), None);
+    }
+
+    #[test]
+    fn quick_groups_keep_composition_and_prepare_exact_commands_in_all_languages() {
+        for ui_language in UiLanguage::ALL {
+            let chrome = PanelChromeState {
+                ui_language,
+                ..Default::default()
+            };
+            for size in [[420, 530], [640, 560], [960, 740]] {
+                let mut view = AssistantView::new();
+                assert!(view.append("draft 猫"));
+                for (group, _) in QuickGroup::TABS {
+                    view.scene(size, &chrome);
+                    view.presented();
+                    let tab = AssistantUiAction::ChooseGroup(group);
+                    let at = point(&view, tab);
+                    assert!(view.press(at, PointerSource::Mouse));
+                    assert_eq!(view.release(at, PointerSource::Mouse), Some(tab));
+                    assert_eq!(view.confirm_action(tab), None);
+                    view.scene(size, &chrome);
+                    view.presented();
+                    for &(_, command) in group.commands() {
+                        let action = AssistantUiAction::Quick(command);
+                        let at = point(&view, action);
+                        assert!(view.press(at, PointerSource::Mouse));
+                        assert_eq!(view.release(at, PointerSource::Mouse), Some(action));
+                        assert!(super::super::assistant_plan::parse(command).is_ok());
+                    }
+                }
+                assert_eq!(view.composer(), "draft 猫");
+                view.set_preedit("かな", None);
+                view.scene(size, &chrome);
+                view.presented();
+                assert!(
+                    view.test_action_rect(AssistantUiAction::Quick("/translate ja"))
+                        .is_none()
+                );
+                assert!(view.is_composing());
+            }
+        }
     }
 
     #[test]
@@ -3253,7 +3492,29 @@ mod tests {
             "Page {}",
             "Prepare proposal",
             "Close assistant",
-            "Proposals do not run in this window",
+            "Try /completion or /completion deep",
+            "Show completion mode",
+            "Edit",
+            "Candidates",
+            "Previous candidate page",
+            "Next candidate page",
+            "Switch input language",
+            "Finish translation before switching input",
+            "Open translation tool",
+            "Switch input to {}",
+            "Open translator for {}",
+            "Input language already selected",
+            "Switching input language",
+            "Input language switched",
+            "Review the draft in the panel, then choose Translate",
+            "Finish the active task and reopen the translator",
+            "Use standard completion",
+            "Use deep completion",
+            "Waiting for input settings",
+            "Saving completion mode",
+            "Standard completion",
+            "Deep completion",
+            "Review in Assistant",
             "Proposed local operation",
             "You",
             "Assistant",

@@ -200,6 +200,34 @@ fn custom_shortcut_bindings_survive_backup_restore_and_reject_unsafe_combination
 }
 
 #[test]
+fn backup_roundtrips_opted_in_completion_and_preserves_legacy_standard_shape() {
+    let fixture = Fixture::new();
+    fixture.write_settings();
+    let legacy = Backup::collect(&fixture.paths).unwrap();
+    assert!(
+        legacy
+            .ime
+            .as_ref()
+            .unwrap()
+            .get("llm_completion_mode")
+            .is_none()
+    );
+    let mut deep = legacy.to_json();
+    deep["ime"]["llm_completion_mode"] = json!("deep");
+    let parsed = Backup::parse(&deep.to_string()).unwrap();
+    restore_locked(&fixture.paths, &parsed).unwrap();
+    let restored = Backup::collect(&fixture.paths).unwrap();
+    assert_eq!(
+        restored.ime.as_ref().unwrap()["llm_completion_mode"],
+        "deep"
+    );
+    deep["ime"]["llm_completion_mode"] = json!("unknown");
+    assert!(Backup::parse(&deep.to_string()).is_err());
+    restore_locked(&fixture.paths, &legacy).unwrap();
+    assert_eq!(Backup::collect(&fixture.paths).unwrap().ime, legacy.ime);
+}
+
+#[test]
 fn cloud_backup_preserves_configuration_but_restore_revokes_input_consent() {
     let fixture = Fixture::new();
     let settings = ImeSettings::from_json(r#"{"llm_scope":"cloud","llm_endpoint":"https://models.example/v1/chat/completions","llm_model":"any-model","llm_api_key_env":"SUZAKU_TEST_KEY","llm_enabled":true,"llm_cloud_consent":true}"#).unwrap();

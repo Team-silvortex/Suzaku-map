@@ -1,11 +1,14 @@
-//! The composer owns only its RAM buffer. It prepares proposals, never grants
-//! execution. Native authorization lives on the non-focusing candidate strip.
+//! Native edits require the candidate strip. Settings and translation
+//! preparation use a separate, explicitly reviewed action in this window.
+use super::assistant::SettingsReview;
+use super::assistant_plan::SettingsTask;
 use super::assistant_settings::{
     AssistantSettings, Kind as SettingsKind, Operation as SettingsOperation,
 };
 use super::assistant_view::{AssistantUiAction, AssistantView, PointerSource};
 use super::{PanelApp, PanelState};
 use suzaku_map::assistant::{AssistantError, AssistantRuntime};
+use suzaku_map::languages::BuiltinLanguage;
 use suzaku_map::model::{HttpAssistantProvider, ModelConnection, ModelScope};
 use winit::{
     event::{ElementState, Ime, MouseButton, TouchPhase, WindowEvent},
@@ -15,6 +18,7 @@ use winit::{
 
 pub(super) enum AssistantRequest {
     Prepare(String),
+    ConfirmSettings(SettingsReview),
     Cancel,
     Close,
     ModelSettings(AssistantUiAction),
@@ -111,7 +115,110 @@ impl PanelApp {
         }
     }
 
+    fn can_review_settings(&self) -> bool {
+        if self.assistant_language_pending() {
+            return false;
+        }
+        if self.panel.as_ref().is_some_and(|panel| {
+            matches!(
+                panel.assistant_control.settings_task(),
+                Some(SettingsTask::Translation(_))
+            )
+        }) {
+            // A tool choice never needs access to the host or model.
+            return true;
+        }
+        cfg!(target_os = "linux")
+            && self.tray.is_some()
+            && self.last_native_ime_settings.is_some()
+            && self.panel.as_ref().is_some_and(|panel| {
+                self.ime_settings_sync.is_idle(&panel.chrome)
+                    && panel.chrome.completion_mode == panel.confirmed_completion_mode
+            })
+    }
+
+    fn confirm_assistant_settings(&mut self, review: SettingsReview) {
+        let ready = self.can_review_settings();
+        let Some(panel) = &mut self.panel else { return };
+        if !panel
+            .assistant_control
+            .confirm_settings(&mut panel.chrome, review, ready)
+        {
+            return;
+        }
+        match review.task {
+            SettingsTask::InputLanguage(language) => {
+                self.request_assistant_language(language);
+                return;
+            }
+            SettingsTask::Translation(target) => {
+                let prepared = self.settings.is_none()
+                    && self.native_hidden_context.is_none()
+                    && panel.prepare_assistant_translation(target);
+                panel.assistant_control.status = Some(if prepared {
+                    "Review the draft in the panel, then choose Translate"
+                } else {
+                    "Finish the active task and reopen the translator"
+                });
+                if prepared {
+                    if !self.panel_visible {
+                        self.apply_panel_visibility(true);
+                    }
+                    self.native_auto_shown = false;
+                }
+                return;
+            }
+            SettingsTask::ReadCompletion => return,
+            SettingsTask::SetCompletion(_) => {}
+        }
+        if let Some(settings) = &mut self.settings {
+            settings.chrome.completion_mode = panel.chrome.completion_mode;
+            settings.chrome.completion_pending = panel.chrome.completion_pending;
+            settings.chrome.completion_edit_generation = panel.chrome.completion_edit_generation;
+            settings.last_scene = None;
+            settings.window.request_redraw();
+        }
+        self.push_panel_ime_settings();
+    }
+
+    pub(super) fn assistant_language_finished(&mut self, language: BuiltinLanguage, success: bool) {
+        if let Some(panel) = &mut self.panel {
+            panel.assistant_control.finish_language(language, success);
+            panel.window.request_redraw();
+        }
+        self.sync_assistant_view();
+        if let Some(state) = &self.assistant {
+            state.window.request_redraw();
+        }
+    }
+
+    pub(super) fn assistant_completion_unconfirmed(&mut self) {
+        if let Some(panel) = &mut self.panel {
+            panel.assistant_control.finish_completion(None);
+        }
+    }
+
+    pub(super) fn observe_assistant_input_settings(&mut self, write_finished: bool) {
+        if let (Some(panel), Some(settings)) = (&mut self.panel, &self.last_native_ime_settings) {
+            panel
+                .assistant_control
+                .observe_input_language(settings.language);
+        }
+        if write_finished && let Some(panel) = &mut self.panel {
+            // A newer manual choice may already be waiting for the next write.
+            // Do not present the older receipt as the user's current choice.
+            let confirmed =
+                (!panel.chrome.completion_pending).then_some(panel.confirmed_completion_mode);
+            panel.assistant_control.finish_completion(confirmed);
+        }
+        self.sync_assistant_view();
+        if write_finished && let Some(state) = &self.assistant {
+            state.window.request_redraw();
+        }
+    }
+
     pub(super) fn sync_assistant_view(&mut self) {
+        let ready = self.can_review_settings();
         let (Some(panel), Some(state)) = (self.panel.as_mut(), self.assistant.as_mut()) else {
             return;
         };
@@ -139,6 +246,13 @@ impl PanelApp {
         }
         let view = state.assistant_view.as_mut().unwrap();
         view.set_plan(panel.assistant_control.plan_preview().as_deref());
+        if view.set_settings_review(
+            panel
+                .assistant_control
+                .settings_review(&panel.chrome, ready),
+        ) {
+            state.window.request_redraw();
+        }
         view.set_model_state(
             &self.assistant_model_config,
             self.assistant_model
@@ -219,6 +333,9 @@ impl PanelApp {
                 {
                     panel.assistant_control.status = Some(assistant_error_status(error));
                 }
+            }
+            Some(AssistantRequest::ConfirmSettings(review)) => {
+                self.confirm_assistant_settings(review);
             }
             Some(AssistantRequest::ModelSettings(action)) => {
                 if let Err(error) = self.change_assistant_model_settings(action)
@@ -546,6 +663,9 @@ impl PanelState {
                 }
             }
             AssistantUiAction::Quick(command) => Some(AssistantRequest::Prepare(command.into())),
+            AssistantUiAction::ConfirmSettings(review) => {
+                Some(AssistantRequest::ConfirmSettings(review))
+            }
             AssistantUiAction::Cancel => Some(AssistantRequest::Cancel),
             AssistantUiAction::Close => Some(AssistantRequest::Close),
             AssistantUiAction::ToggleModelSettings => {

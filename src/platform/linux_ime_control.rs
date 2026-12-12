@@ -53,6 +53,24 @@ pub fn status() -> Result<NativeImeStatus, String> {
 pub fn set_language(language: BuiltinLanguage) -> Result<NativeImeStatus, String> {
     request(&format!("L{}", language.id()))
 }
+
+/// Reinterpret any current draft. Never retry as L, which clears that draft.
+pub fn set_language_preserving_draft(language: BuiltinLanguage) -> Result<NativeImeStatus, String> {
+    set_language_preserving_draft_at(&socket_path()?, language)
+}
+
+fn set_language_preserving_draft_at(
+    path: &std::path::Path,
+    language: BuiltinLanguage,
+) -> Result<NativeImeStatus, String> {
+    let deadline = Deadline::new(Duration::from_millis(700));
+    let response = exchange(path, &format!("K{}", language.id()), &deadline)?;
+    if response == "0" {
+        return Err("宿主未确认保留草稿的语言切换，请检查输入法宿主版本或当前输入状态".into());
+    }
+    parse_status_for_language(&response, Some(language))
+}
+
 pub fn set_llm_enabled(enabled: bool) -> Result<NativeImeStatus, String> {
     request(if enabled { "P1" } else { "P0" })
 }
@@ -68,12 +86,14 @@ fn panel_settings_command(
     let raw = patch.to_json().to_string();
     crate::ime::settings::PanelImeSettingsPatch::from_json(&raw)?;
     // Keep the existing on/off control usable while an older host is still running.
-    if let (Some(enabled), None, None, None) = (
-        patch.enabled,
-        patch.temperature_tenths,
-        patch.shortcut_profile,
-        patch.shortcut_bindings,
-    ) {
+    if let crate::ime::settings::PanelImeSettingsPatch {
+        enabled: Some(enabled),
+        completion_mode: None,
+        temperature_tenths: None,
+        shortcut_profile: None,
+        shortcut_bindings: None,
+    } = patch
+    {
         return Ok(if enabled { "P1" } else { "P0" }.into());
     }
     Ok(format!("U{raw}"))
@@ -248,6 +268,13 @@ fn parse_preference_clear(preferences: &serde_json::Value) -> Option<NativePrefe
 }
 
 fn parse_status(response: &str) -> Result<NativeImeStatus, String> {
+    parse_status_for_language(response, None)
+}
+
+fn parse_status_for_language(
+    response: &str,
+    expected: Option<BuiltinLanguage>,
+) -> Result<NativeImeStatus, String> {
     if response.is_empty() {
         return Err("输入法设置请求未收到确认，请刷新状态后重试".into());
     }
@@ -255,6 +282,12 @@ fn parse_status(response: &str) -> Result<NativeImeStatus, String> {
         serde_json::from_str(response).map_err(|_| "本机输入法服务版本过旧，请重新安装宿主")?;
     if value["ok"] != true {
         return Err(value["error"].as_str().unwrap_or("输入法设置未生效").into());
+    }
+    // A missing field would otherwise deserialize as default English.
+    if let Some(language) = expected
+        && value["settings"]["language"].as_str() != Some(language.id())
+    {
+        return Err("宿主返回的输入语言与请求不符".into());
     }
     Ok(NativeImeStatus {
         settings: ImeSettings::from_json(&value["settings"].to_string())?,
@@ -324,6 +357,15 @@ mod tests {
                 panel_settings_command(clear).unwrap(),
                 format!("U{}", clear.to_json())
             );
+            let mode = PanelImeSettingsPatch {
+                enabled: Some(enabled),
+                completion_mode: Some(crate::prediction::PredictionOutput::SentenceContinuation),
+                ..Default::default()
+            };
+            assert_eq!(
+                panel_settings_command(mode).unwrap(),
+                format!("U{}", mode.to_json())
+            );
         }
         let invalid = PanelImeSettingsPatch {
             enabled: Some(true),
@@ -334,6 +376,46 @@ mod tests {
             ..Default::default()
         };
         assert!(panel_settings_command(invalid).is_err());
+    }
+
+    #[test]
+    fn reviewed_language_requests_never_retry_with_a_draft_clearing_command() {
+        for (language, response) in [
+            (BuiltinLanguage::Japanese, "0"),
+            (BuiltinLanguage::English, r#"{"ok":true,"settings":{}}"#),
+            (
+                BuiltinLanguage::English,
+                r#"{"ok":true,"settings":{"language":"ja"}}"#,
+            ),
+            (
+                BuiltinLanguage::ChineseSimplified,
+                r#"{"ok":true,"settings":{"language":"zh-Hans"}}"#,
+            ),
+        ] {
+            let endpoint = Endpoint::new();
+            let path = endpoint.path.clone();
+            let server = std::thread::spawn(move || {
+                let mut stream = endpoint.accept();
+                let request = Deadline::new(Duration::from_millis(200))
+                    .read_to_end(&mut stream, 128)
+                    .unwrap();
+                assert_eq!(request, format!("K{}", language.id()).as_bytes());
+                stream.set_nonblocking(false).unwrap();
+                stream.write_all(response.as_bytes()).unwrap();
+                endpoint
+            });
+            let result = set_language_preserving_draft_at(&path, language);
+            let endpoint = server.join().unwrap();
+            if language == BuiltinLanguage::ChineseSimplified {
+                assert_eq!(result.unwrap().settings.language, language);
+            } else {
+                assert!(result.is_err());
+            }
+            assert_eq!(
+                endpoint.listener.accept().unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
+        }
     }
 
     #[test]

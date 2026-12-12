@@ -8,7 +8,7 @@
 
 use super::authority::{admit_operation, validate_grants};
 use super::registry::{OperationId, Target};
-use crate::ime::companion::{NativeComposition, NativeOperation};
+use crate::ime::companion::{NativeCandidatePage, NativeComposition, NativeOperation};
 use crate::languages::BuiltinLanguage;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -267,6 +267,14 @@ impl NativeOperationBridge {
                 .ok_or("selection_boundary")?;
                 NativeOperation::Select(index)
             }
+            OperationId::CandidatesPageNext | OperationId::CandidatesPagePrevious => {
+                if frame.candidates.is_empty() {
+                    return Err("no_candidates");
+                }
+                let page = NativeCandidatePage::new(frame.selected, frame.candidates.len(), false);
+                let next = specification.id == OperationId::CandidatesPageNext;
+                NativeOperation::Select(page.target(next).ok_or("selection_boundary")?)
+            }
             OperationId::DraftBackspace => NativeOperation::Backspace,
             OperationId::CompositionContinue => {
                 // The public frame does not carry explicit-selection locking.
@@ -282,7 +290,12 @@ impl NativeOperationBridge {
             // adding an operation cannot silently gain native execution.
             OperationId::LanguageSet
             | OperationId::LanguagesList
-            | OperationId::PredictionStatus => {
+            | OperationId::PredictionStatus
+            | OperationId::SettingsRevision
+            | OperationId::CompletionRead
+            | OperationId::CompletionSet
+            | OperationId::InputLanguageSet
+            | OperationId::TranslationPrepare => {
                 return Err("operation_unavailable_for_target");
             }
         };
@@ -535,6 +548,20 @@ mod tests {
                     ..Default::default()
                 })
                 .into(),
+        }
+    }
+
+    fn paged_frame(total: usize, selected: usize) -> NativeComposition {
+        NativeComposition {
+            selected,
+            candidates: (0..total)
+                .map(|index| NativeCandidate {
+                    text: format!("candidate {index}"),
+                    label: format!("label {index}"),
+                    ..Default::default()
+                })
+                .collect(),
+            ..frame()
         }
     }
 
@@ -1279,6 +1306,73 @@ mod tests {
     }
 
     #[test]
+    fn native_page_selects_exact_absolute_first_row_and_checks_its_receipt() {
+        let next = "suzaku.candidates.page_next";
+        let previous = "suzaku.candidates.page_previous";
+        let args = json!({"revision":"41"});
+        for (total, selected, name, target) in [
+            (7, 5, next, 6),
+            (13, 7, next, 12),
+            (13, 12, previous, 6),
+            (12, 11, previous, 0),
+            (32, 25, next, 30),
+            (32, 31, previous, 24),
+        ] {
+            let frame = paged_frame(total, selected);
+            let mut bridge = bridge(&frame);
+            let prepared = edit(bridge.dispatch(name, &args, &frame).unwrap());
+            assert!(
+                matches!(prepared.operation(),NativeOperation::Select(index) if *index==target)
+            );
+            let mut receipt = frame.clone();
+            receipt.revision += 1;
+            receipt.selected = target;
+            assert_eq!(bridge.accept(&prepared, &receipt).unwrap(), json!("42"));
+            assert_eq!(
+                error(bridge.dispatch(name, &args, &receipt)),
+                "stale_revision"
+            );
+        }
+        let frame = paged_frame(10, 1);
+        let mut bridge = bridge(&frame);
+        let prepared = edit(bridge.dispatch(next, &args, &frame).unwrap());
+        let mut receipt = frame.clone();
+        receipt.selected = 6;
+        receipt.revision += 1;
+        receipt.candidates[6].text = "replacement".into();
+        assert_eq!(
+            error(bridge.accept(&prepared, &receipt)),
+            "native_receipt_mismatch"
+        );
+    }
+
+    #[test]
+    fn native_page_does_not_wrap_or_fall_back_to_a_row_move() {
+        for (total, selected, name, reason) in [
+            (0, 0, "suzaku.candidates.page_next", "no_candidates"),
+            (6, 0, "suzaku.candidates.page_next", "selection_boundary"),
+            (
+                7,
+                5,
+                "suzaku.candidates.page_previous",
+                "selection_boundary",
+            ),
+            (32, 30, "suzaku.candidates.page_next", "selection_boundary"),
+        ] {
+            let frame = paged_frame(total, selected);
+            let mut bridge = bridge(&frame);
+            let args = json!({"revision":"41"});
+            assert_eq!(error(bridge.dispatch(name, &args, &frame)), reason);
+            let mut denied = NativeOperationBridge::new(&frame, &["suzaku.read".into()]).unwrap();
+            assert_eq!(
+                error(denied.dispatch(name, &args, &frame)),
+                "capability_denied"
+            );
+            assert!(!bridge.has_pending_edit());
+        }
+    }
+
+    #[test]
     fn native_bridge_single_flight_and_receipts_never_invent_success() {
         let frame = frame();
         let mut bridge = bridge(&frame);
@@ -1462,8 +1556,11 @@ mod tests {
             .filter(|specification| specification.available_for(Target::Native))
         {
             let mut frame = frame();
-            if specification.id == OperationId::CandidatesPrevious {
-                frame.selected = 1;
+            match specification.id {
+                OperationId::CandidatesPrevious => frame.selected = 1,
+                OperationId::CandidatesPageNext => frame = paged_frame(7, 0),
+                OperationId::CandidatesPagePrevious => frame = paged_frame(7, 6),
+                _ => {}
             }
             let mut bridge = bridge(&frame);
             let arguments: serde_json::Map<String, Value> = specification

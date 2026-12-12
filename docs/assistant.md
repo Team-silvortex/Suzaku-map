@@ -89,7 +89,7 @@ long replies and proposal arguments in full. It is not executed by the model.
 Replies with unsupported operation shapes or candidate indices outside 0–31
 are rejected before entering accepted model history. A valid index still needs
 an available candidate in the current target; preparation is not authorization.
-Return to a public input
+For a draft operation, a language read or candidate navigation, return to a public input
 field in the target application and use **Authorize once** in the native panel
 to grant that exact operation. Authority, target, revision checks and receipts
 remain owned by the application. There are no automatic text commits, shell
@@ -99,6 +99,47 @@ Slash commands remain local, even if preceded by whitespace (which the strict
 local parser rejects). The **Clear draft** quick action proposes clearing the
 input draft, not the assistant conversation. Close the assistant to discard its
 conversation. See [local commands and one-time grants](development/leselang-integration.md#panel-local-operation-assistant).
+
+### Quick actions
+
+Choose **Edit**, **Candidates**, **Input** or **Translation** above the
+composer. Switching groups keeps your message. Selecting an action prepares
+a proposal. You can also type a local command without configuring a model.
+Short windows keep the original editing buttons. Enlarge the window to see
+all four groups.
+
+| Goal | Local command | What to review |
+| --- | --- | --- |
+| Move between candidate pages | `/page next` or `/page previous` | Return to the input field and authorize once. The first candidate of the adjacent page is highlighted. Nothing is adopted or committed. |
+| Change the input language | `/input en`, `/input zh` or `/input ja` | Check the language in the Assistant button and click it. Wait for the Linux host to confirm. |
+| Prepare a translation | `/translate fr` | Confirm the target in Assistant. Review the visible draft and recipient in the panel, then click **Translate** to send it. Applying the result is a separate action. |
+
+Use `/next` or `/previous` for a single candidate. Page navigation stops at
+the first and last pages. `/language` reads the current language. A language
+change reinterprets the current draft and rebuilds its candidates. Finish a
+pending translation or review an existing result first. Older hosts may reject
+the change. Suzaku never retries it through the tray control that clears drafts.
+
+Translation targets are `en`, `zh`, `ja`, `ko`, `es`, `fr`, `de` and `pt`.
+The local commands also accept `zh-Hans`. Translation uses the input panel's
+configured service. Opening the tool sends no draft to either model.
+
+### Review input completion on Linux
+
+Use `/completion` to check the current setting, `/completion deep` to suggest
+sentence continuations after a pause or `/completion standard` to return to
+shorter suggestions. Press Enter to prepare a proposal, then click its named
+button in the Assistant window. You can also ask a configured assistant model
+to propose the same change. The command `/mode` still checks whether the input
+field has an active composition.
+
+The button waits for the input host to report its settings. A change shows
+**Saving completion mode** until the host responds. If the change remains
+unconfirmed, check the current setting before trying again. No proposal turns
+on model suggestions, changes cloud consent or extends the timeout.
+See [completion modes](model-providers.md) for the separate time budget.
+
+### While composing
 
 Background settings loads and status updates preserve any active IME composition
 in the conversation draft. Clicking that same conversation field again also

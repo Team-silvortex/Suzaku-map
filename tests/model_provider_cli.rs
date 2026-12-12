@@ -99,6 +99,80 @@ fn cloud_configuration_never_grants_consent_implicitly_or_contacts_a_service_for
 }
 
 #[test]
+fn completion_mode_is_an_offline_opt_in_with_an_independent_timeout() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("settings.json");
+    let help = success(fixture.run(&["model", "help"]));
+    assert!(help.contains("--completion-mode standard|deep"));
+    assert!(help.contains("--timeout-ms 2500"));
+    let preview = success(fixture.run(&[
+        "model",
+        "configure",
+        "--dry-run",
+        "--completion-mode",
+        "deep",
+    ]));
+    assert!(preview.contains("completion mode: deep"));
+    assert!(preview.contains("timeout: 1200 ms"));
+    assert!(!path.exists());
+    success(fixture.run(&[
+        "model",
+        "configure",
+        "--completion-mode",
+        "deep",
+        "--timeout-ms",
+        "2500",
+    ]));
+    let saved = fixture.saved();
+    assert_eq!(saved["llm_completion_mode"], "deep");
+    assert_eq!(saved["llm_timeout_ms"], 2500);
+    assert_eq!(saved["llm_protocol"], "auto");
+    assert_eq!(saved["llm_enabled"], false);
+    let before = fs::read(&path).unwrap();
+    for options in [
+        vec!["model", "configure", "--completion-mode", "deepest"],
+        vec![
+            "model",
+            "configure",
+            "--completion-mode",
+            "deep",
+            "--completion-mode",
+            "standard",
+        ],
+        vec!["model", "configure", "--completion-mode"],
+    ] {
+        assert!(!fixture.run(&options).status.success());
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+    let check = success(fixture.run(&["model", "check", "--completion-mode", "standard"]));
+    assert!(check.contains("completion mode: standard"));
+    assert!(check.contains("timeout: 2500 ms"));
+    assert_eq!(fs::read(&path).unwrap(), before);
+    success(fixture.run(&[
+        "model",
+        "configure",
+        "--scope",
+        "cloud",
+        "--model",
+        "fixture",
+        "--protocol",
+        "chat-completions-low",
+        "--endpoint",
+        "https://unreachable.invalid/v1/chat/completions",
+    ]));
+    assert_eq!(fixture.saved()["llm_cloud_consent"], false);
+    assert!(success(fixture.run(&["model", "status"])).contains("completion mode: deep"));
+    success(fixture.run(&["model", "configure", "--completion-mode", "standard"]));
+    let saved = fixture.saved();
+    assert!(saved.get("llm_completion_mode").is_none());
+    assert_eq!(saved["llm_timeout_ms"], 2500);
+    assert_eq!(saved["llm_protocol"], "chat-completions-low");
+    assert_eq!(saved["llm_enabled"], false);
+    assert_eq!(saved["llm_cloud_consent"], false);
+    assert!(success(fixture.run(&["model", "check"])).contains("completion mode: standard"));
+}
+
+#[test]
 fn invalid_or_literal_credentials_never_replace_existing_settings() {
     let fixture = Fixture::new();
     success(fixture.run(&["llama", "configure", "--model", "my-local-model"]));
@@ -391,12 +465,20 @@ struct ModelCliServer {
 
 impl ModelCliServer {
     fn new() -> Self {
+        Self::with_candidates(&["hello world", "hello again"])
+    }
+
+    fn with_candidates(candidates: &[&str]) -> Self {
         use std::io::{Read, Write};
         use std::sync::{
             Arc, Mutex,
             atomic::{AtomicBool, AtomicUsize, Ordering},
         };
 
+        let content = serde_json::json!({"candidates": candidates}).to_string();
+        let body = serde_json::json!({"choices":[{"finish_reason":"stop",
+            "message":{"content":content}}]})
+        .to_string();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let address = listener.local_addr().unwrap();
@@ -451,9 +533,6 @@ impl ModelCliServer {
                     .lock()
                     .unwrap()
                     .push(String::from_utf8_lossy(&bytes).into_owned());
-                let body = serde_json::json!({"choices":[{"finish_reason":"stop",
-                    "message":{"content":"{\"candidates\":[\"hello world\",\"hello again\"]}"}}]})
-                .to_string();
                 let response = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
@@ -494,6 +573,53 @@ impl Drop for ModelCliServer {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+#[test]
+fn deep_probe_once_accepts_a_long_sentence_without_changing_the_saved_mode() {
+    let fixture = Fixture::new();
+    let sentence = "hello everyone, please review the draft with your team before tomorrow.";
+    let server = ModelCliServer::with_candidates(&[sentence]);
+    success(fixture.run(&[
+        "model",
+        "configure",
+        "--scope",
+        "local",
+        "--endpoint",
+        &server.endpoint("http"),
+        "--model",
+        "synthetic-cli-model",
+        "--protocol",
+        "openai-compatible",
+    ]));
+    let path = fixture.0.join("settings.json");
+    let before = fs::read(&path).unwrap();
+    let output = success(fixture.run(&[
+        "model",
+        "probe",
+        "en",
+        "--once",
+        "--completion-mode",
+        "deep",
+        "--timeout-ms",
+        "2500",
+    ]));
+    assert!(output.contains(sentence), "{output}");
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let (count, requests) = server.finish();
+    assert_eq!(count, 1);
+    let (_, body) = requests[0].split_once("\r\n\r\n").unwrap();
+    let body: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(body["model"], "synthetic-cli-model");
+    assert!(body.get("reasoning_effort").is_none());
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert!(
+        body["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .to_ascii_lowercase()
+            .contains("sentence continuation")
+    );
 }
 
 #[test]

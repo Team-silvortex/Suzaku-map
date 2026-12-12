@@ -23,8 +23,7 @@ impl LlmCompletionProvider for HttpModelProvider {
         &self,
         request: &LlmCompletionRequest,
     ) -> Result<Vec<LlmCompletion>, LlmProviderError> {
-        self.generate_completion(request, &LlmCancellation::default())
-            .map(|candidates| candidates.into_iter().map(Into::into).collect())
+        self.generate_cancellable(request, &LlmCancellation::default())
     }
 
     fn generate_cancellable(
@@ -32,8 +31,11 @@ impl LlmCompletionProvider for HttpModelProvider {
         request: &LlmCompletionRequest,
         cancellation: &LlmCancellation,
     ) -> Result<Vec<LlmCompletion>, LlmProviderError> {
-        self.generate_completion(request, cancellation)
-            .map(|candidates| candidates.into_iter().map(Into::into).collect())
+        self.generate_completion(
+            &crate::prediction::PredictionRequest::new(0, request.clone()),
+            cancellation,
+        )
+        .map(|candidates| candidates.into_iter().map(Into::into).collect())
     }
 }
 

@@ -1,4 +1,5 @@
 use super::{intersect_rect, layout_text_block, point_in_rect};
+pub use crate::ime::companion::NativeCandidatePage;
 pub use crate::ime::presentation::{
     FontFaceChoice, ThemePreset, VoiceCaptureState, VoicePermissionState,
 };
@@ -245,44 +246,6 @@ impl SettingsCategory {
     }
 }
 
-/// Native IBus candidates keep the host's six-slot pages and absolute indices.
-/// This is presentation state only; a page gesture is a revision-bound Select.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NativeCandidatePage {
-    pub start: usize,
-    pub total: usize,
-    pub busy: bool,
-}
-
-impl NativeCandidatePage {
-    pub const SIZE: usize = 6;
-
-    pub fn new(selected: usize, total: usize, busy: bool) -> Self {
-        Self {
-            start: selected.min(total.saturating_sub(1)) / Self::SIZE * Self::SIZE,
-            total,
-            busy,
-        }
-    }
-
-    pub fn count(self) -> usize {
-        self.total.div_ceil(Self::SIZE)
-    }
-
-    pub fn target(self, forward: bool) -> Option<usize> {
-        if self.busy || self.total == 0 {
-            return None;
-        }
-        if forward {
-            self.start
-                .checked_add(Self::SIZE)
-                .filter(|next| *next < self.total)
-        } else {
-            self.start.checked_sub(Self::SIZE)
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelChromeState {
     pub seed_text: String,
@@ -320,6 +283,10 @@ pub struct PanelChromeState {
     pub llm_enabled: bool,
     pub llm_model: LlmModelPreset,
     pub llm_temperature: LlmTemperaturePreset,
+    /// Desired completion task. Only the input-method owner confirms persistence.
+    pub completion_mode: crate::prediction::PredictionOutput,
+    pub completion_edit_generation: u64,
+    pub completion_pending: bool,
     /// Render-local notice only; never persisted or mirrored as a model setting.
     pub prediction_notice: Option<crate::ui::PredictionNotice>,
     /// Runtime-only explicit control edits; loading/mirroring preferences is not an edit.
@@ -389,6 +356,9 @@ impl Default for PanelChromeState {
             llm_enabled: false,
             llm_model: LlmModelPreset::Configured,
             llm_temperature: LlmTemperaturePreset::Balanced,
+            completion_mode: Default::default(),
+            completion_edit_generation: 0,
+            completion_pending: false,
             prediction_notice: None,
             prediction_edit_generation: [0; 2],
             shortcut_profile: Default::default(),
@@ -419,6 +389,14 @@ impl Default for PanelChromeState {
 }
 
 impl PanelChromeState {
+    /// Stage an explicit choice. The model keeps its last confirmed task until
+    /// the input-method owner acknowledges this edit.
+    pub fn request_completion_mode(&mut self, mode: crate::prediction::PredictionOutput) {
+        self.completion_mode = mode;
+        self.completion_edit_generation = self.completion_edit_generation.wrapping_add(1);
+        self.completion_pending = true;
+    }
+
     pub fn cancel_shortcut_recording(&mut self) {
         self.shortcut_recording = None;
         self.shortcut_recording_error.clear();
@@ -666,6 +644,7 @@ pub enum InteractionKind {
     SetLlmModel(LlmModelPreset),
     OpenModelSetup,
     SetLlmTemperature(LlmTemperaturePreset),
+    SetCompletionMode(crate::prediction::PredictionOutput),
     SettingsScrollTrack,
     SettingsScrollHandle,
     SettingsSearchInput,

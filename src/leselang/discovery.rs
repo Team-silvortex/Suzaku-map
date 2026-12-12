@@ -84,6 +84,12 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
     // Each target uses its own subset, not the combined coverage inventory.
     let local = target_capacity(catalog, registry::Target::Local)?;
     let native = target_capacity(catalog, registry::Target::Native)?;
+    // A worker supporting only larger catalogs remains usable for the two
+    // established draft targets. Report the optional preview separately.
+    let settings = match target_capacity(catalog, registry::Target::Settings) {
+        Ok(capacity) => capacity,
+        Err(reason) => json!({"supported":false, "reason":reason}),
+    };
     let limits = &description["limits"];
     for (name, required) in [
         ("max_source_bytes", MAX_SOURCE_BYTES as u64),
@@ -115,7 +121,7 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
         "agent_worker_version": 4,
         "profile": PROFILE,
         "entry": {"name": "main", "arguments": "named_strings"},
-        "targets": {"local": local, "native": native},
+        "targets": {"local": local, "native": native, "settings": settings},
         "host_max_requests": MAX_EFFECTS,
         "authorization_granted": false,
         "worker_origin_verified": false,

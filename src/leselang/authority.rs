@@ -1,7 +1,7 @@
 //! Shared admission policy for isolated and explicitly bound native hosts.
 //!
 //! Discovery, target availability, grants, argument types and revision fences
-//! have the same order for both targets. Native observation/pending barriers
+//! have the same order for all targets. Native observation/pending barriers
 //! and mutation execution remain with their owners, including revision overflow.
 
 use super::registry::{Capability, OperationSpec, Target, find};
@@ -15,9 +15,23 @@ pub(super) const GRANTS: [&str; 3] = [
 ];
 
 pub(super) fn validate_grants(grants: &[String]) -> Result<HashSet<String>, &'static str> {
+    validate_grants_for(grants, &GRANTS)
+}
+
+pub(super) const SETTINGS_GRANTS: [&str; 4] = [
+    Capability::Read.as_str(),
+    Capability::Completion.as_str(),
+    Capability::Language.as_str(),
+    Capability::Translation.as_str(),
+];
+
+pub(super) fn validate_grants_for(
+    grants: &[String],
+    allowed: &[&str],
+) -> Result<HashSet<String>, &'static str> {
     let mut result = HashSet::new();
     for grant in grants {
-        if !GRANTS.contains(&grant.as_str()) || !result.insert(grant.clone()) {
+        if !allowed.contains(&grant.as_str()) || !result.insert(grant.clone()) {
             return Err("invalid_grant");
         }
     }
@@ -36,7 +50,7 @@ pub(super) fn admit_operation(
     if !specification.available_for(target) {
         return Err(match target {
             Target::Local => "operation_unavailable",
-            Target::Native => "operation_unavailable_for_target",
+            Target::Native | Target::Settings => "operation_unavailable_for_target",
         });
     }
     if !grants.contains(specification.capability.as_str()) {

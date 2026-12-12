@@ -3,6 +3,7 @@
 use super::shortcuts::{ShortcutBindings, ShortcutProfile};
 use crate::languages::BuiltinLanguage;
 use crate::model::{ModelProtocol, ModelProviderConfig, ModelScope};
+use crate::prediction::PredictionOutput;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -32,6 +33,7 @@ fn settings_save_error(error: std::io::Error) -> String {
 pub struct ImeSettings {
     pub language: BuiltinLanguage,
     pub llm_enabled: bool,
+    pub completion_mode: PredictionOutput,
     pub shortcut_profile: ShortcutProfile,
     pub shortcut_bindings: ShortcutBindings,
     pub provider: ModelProviderConfig,
@@ -41,6 +43,7 @@ pub struct ImeSettings {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PanelImeSettingsPatch {
     pub enabled: Option<bool>,
+    pub completion_mode: Option<PredictionOutput>,
     pub temperature_tenths: Option<u32>,
     pub shortcut_profile: Option<ShortcutProfile>,
     pub shortcut_bindings: Option<ShortcutBindings>,
@@ -56,6 +59,7 @@ impl PanelImeSettingsPatch {
                 !matches!(
                     key.as_str(),
                     "llm_enabled"
+                        | "llm_completion_mode"
                         | "llm_temperature_tenths"
                         | "shortcut_profile"
                         | "shortcut_bindings"
@@ -69,6 +73,9 @@ impl PanelImeSettingsPatch {
             enabled: fields
                 .contains_key("llm_enabled")
                 .then_some(checked.llm_enabled),
+            completion_mode: fields
+                .contains_key("llm_completion_mode")
+                .then_some(checked.completion_mode),
             temperature_tenths: fields
                 .contains_key("llm_temperature_tenths")
                 .then_some(checked.provider.temperature_tenths),
@@ -85,6 +92,11 @@ impl PanelImeSettingsPatch {
         let mut value = json!({});
         if let Some(enabled) = self.enabled {
             value["llm_enabled"] = enabled.into();
+        }
+        // A patch must explicitly convey a reset to standard. Only a full
+        // settings snapshot may omit the default for older backup readers.
+        if let Some(mode) = self.completion_mode {
+            value["llm_completion_mode"] = mode.mode_id().into();
         }
         if let Some(temperature) = self.temperature_tenths {
             value["llm_temperature_tenths"] = temperature.into();
@@ -104,6 +116,9 @@ impl PanelImeSettingsPatch {
         let mut next = settings.clone();
         if let Some(enabled) = checked.enabled {
             next.llm_enabled = enabled;
+        }
+        if let Some(mode) = checked.completion_mode {
+            next.completion_mode = mode;
         }
         if let Some(temperature) = checked.temperature_tenths {
             next.provider.temperature_tenths = temperature;
@@ -125,6 +140,7 @@ impl Default for ImeSettings {
         Self {
             language: BuiltinLanguage::English,
             llm_enabled: false,
+            completion_mode: PredictionOutput::default(),
             shortcut_profile: ShortcutProfile::default(),
             shortcut_bindings: ShortcutBindings::default(),
             provider: ModelProviderConfig::default(),
@@ -159,6 +175,12 @@ impl ImeSettings {
         }
         if let Some(enabled) = value.get("llm_enabled") {
             settings.llm_enabled = enabled.as_bool().ok_or("llm_enabled 必须是布尔值")?;
+        }
+        if let Some(mode) = value.get("llm_completion_mode") {
+            settings.completion_mode = mode
+                .as_str()
+                .and_then(PredictionOutput::from_mode_id)
+                .ok_or("llm_completion_mode 必须为 standard 或 deep")?;
         }
         if let Some(endpoint) = value.get("llm_endpoint") {
             settings.provider.endpoint = endpoint.as_str().ok_or("模型地址必须是字符串")?.into();
@@ -215,13 +237,18 @@ impl ImeSettings {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({"language": self.language.id(), "llm_enabled": self.llm_enabled,
+        let mut value = json!({"language": self.language.id(), "llm_enabled": self.llm_enabled,
             "shortcut_profile": self.shortcut_profile.id(),
             "shortcut_bindings": self.shortcut_bindings.to_json(),
             "llm_scope": self.provider.scope.id(), "llm_protocol": self.provider.protocol.id(),
             "llm_cloud_consent": self.provider.cloud_consent, "llm_api_key_env": self.provider.api_key_env,
             "llm_endpoint": self.provider.endpoint, "llm_model": self.provider.model,
-            "llm_timeout_ms": self.provider.timeout_ms, "llm_temperature_tenths": self.provider.temperature_tenths})
+            "llm_timeout_ms": self.provider.timeout_ms, "llm_temperature_tenths": self.provider.temperature_tenths});
+        // Older backup readers reject unknown keys. Keep standard exports compatible.
+        if self.completion_mode != PredictionOutput::default() {
+            value["llm_completion_mode"] = self.completion_mode.mode_id().into();
+        }
+        value
     }
 
     pub fn load() -> Result<Self, String> {
@@ -591,6 +618,83 @@ mod tests {
     }
 
     #[test]
+    fn completion_mode_is_explicit_and_independent_of_provider_and_panel_controls() {
+        for raw in ["{}", r#"{"llm_completion_mode":"standard"}"#] {
+            let standard = ImeSettings::from_json(raw).unwrap();
+            assert_eq!(
+                standard.completion_mode,
+                PredictionOutput::CompleteDraftReplacement
+            );
+            assert!(standard.to_json().get("llm_completion_mode").is_none());
+        }
+        let mut deep = ImeSettings::from_json(r#"{"llm_completion_mode":"deep"}"#).unwrap();
+        assert_eq!(deep.completion_mode, PredictionOutput::SentenceContinuation);
+        assert_eq!(deep.provider, ModelProviderConfig::default());
+        assert!(!deep.llm_enabled);
+        assert_eq!(deep.to_json()["llm_completion_mode"], "deep");
+        assert_eq!(
+            ImeSettings::from_json(&deep.to_json().to_string()).unwrap(),
+            deep
+        );
+        PanelImeSettingsPatch::from_json(r#"{"llm_temperature_tenths":7}"#)
+            .unwrap()
+            .apply(&mut deep)
+            .unwrap();
+        assert_eq!(deep.completion_mode, PredictionOutput::SentenceContinuation);
+        let before = deep.clone();
+        for mode in [
+            PredictionOutput::CompleteDraftReplacement,
+            PredictionOutput::SentenceContinuation,
+        ] {
+            let raw = json!({"llm_completion_mode": mode.mode_id()});
+            let patch = PanelImeSettingsPatch::from_json(&raw.to_string()).unwrap();
+            assert_eq!(patch.to_json(), raw);
+            patch.apply(&mut deep).unwrap();
+            assert_eq!(
+                deep,
+                ImeSettings {
+                    completion_mode: mode,
+                    ..before.clone()
+                }
+            );
+        }
+        for value in [
+            json!(null),
+            json!(true),
+            json!(1),
+            json!(""),
+            json!("Deep"),
+            json!("deep "),
+        ] {
+            let raw = json!({"llm_completion_mode": value}).to_string();
+            assert!(ImeSettings::from_json(&raw).is_err(), "{raw}");
+            assert!(PanelImeSettingsPatch::from_json(&raw).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn completion_patch_preserves_existing_cloud_authorization_and_timeout() {
+        let config = json!({
+            "llm_scope": "cloud", "llm_protocol": "chat-completions",
+            "llm_endpoint": "https://models.example/v1/chat/completions",
+            "llm_model": "fixture", "llm_api_key_env": "SUZAKU_MODEL_KEY",
+            "llm_enabled": true, "llm_cloud_consent": true, "llm_timeout_ms": 2400
+        });
+        let mut settings = ImeSettings::from_json(&config.to_string()).unwrap();
+        let mut expected = settings.clone();
+        expected.completion_mode = PredictionOutput::SentenceContinuation;
+        PanelImeSettingsPatch::from_json(r#"{"llm_completion_mode":"deep"}"#)
+            .unwrap()
+            .apply(&mut settings)
+            .unwrap();
+        assert_eq!(settings, expected);
+        assert_eq!(
+            ImeSettings::from_json(&settings.to_json().to_string()).unwrap(),
+            expected
+        );
+    }
+
+    #[test]
     fn explicit_chat_completions_profile_roundtrips_without_implicit_cloud_consent() {
         let value = json!({
             "llm_scope":"cloud", "llm_protocol":"chat-completions",
@@ -671,6 +775,8 @@ mod tests {
             "{}",
             "null",
             r#"{"llm_model":"other"}"#,
+            r#"{"llm_completion_mode":"deep","llm_timeout_ms":3000}"#,
+            r#"{"llm_completion_mode":"deep","llm_cloud_consent":true}"#,
             r#"{"llm_enabled":true,"llm_temperature_tenths":11}"#,
             r#"{"llm_temperature_tenths":-1}"#,
             r#"{"llm_temperature_tenths":"7"}"#,
@@ -680,6 +786,7 @@ mod tests {
         assert!(
             PanelImeSettingsPatch {
                 enabled: Some(true),
+                completion_mode: Some(PredictionOutput::SentenceContinuation),
                 temperature_tenths: Some(11),
                 shortcut_profile: None,
                 shortcut_bindings: None,

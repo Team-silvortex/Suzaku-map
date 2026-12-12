@@ -91,6 +91,11 @@ impl PredictionProvider for LegacyPredictionAdapter {
     ) -> Result<PredictionResponse, LlmProviderError> {
         cancellation.check()?;
         request.validate()?;
+        // The legacy interface receives only PredictionInput and cannot
+        // distinguish a sentence request from ordinary completion.
+        if request.output != crate::prediction::PredictionOutput::CompleteDraftReplacement {
+            return Err(LlmProviderError::UnsupportedProtocol);
+        }
         let result = self.0.generate_cancellable(&request.input, cancellation);
         cancellation.check()?;
         let completions = result?;

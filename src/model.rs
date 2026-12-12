@@ -7,22 +7,23 @@ use std::{
     net::TcpStream,
 };
 
-#[cfg(test)]
-use crate::prediction::PredictionKind;
 pub use crate::prediction::prompt::DEFAULT_IME_SYSTEM_PROMPT;
 #[cfg(test)]
 use crate::prediction::prompt::{
     echoes_request_fields, normalize_model_lines, structured_candidate_texts,
 };
 use crate::prediction::{
-    PredictionCancellation, PredictionCandidate, PredictionError, PredictionInput,
+    PredictionCancellation, PredictionCandidate, PredictionError, PredictionOutput,
     PredictionProvider, PredictionRequest, PredictionResponse,
+    policy::accepts_replacement,
     prompt::{
         ParsedCandidate, completion_prefix, completion_prompt, completion_schema,
-        normalize_model_lines_with_filter, structured_candidates_with_filter, structured_content,
-        useful_candidate,
+        continuation_count, normalize_model_lines_with_filter, structured_candidates_with_filter,
+        structured_content, useful_candidate,
     },
 };
+#[cfg(test)]
+use crate::prediction::{PredictionInput, PredictionKind};
 
 mod assistant;
 #[cfg(test)]
@@ -191,7 +192,12 @@ impl HttpModelProvider {
         self.config.uses_ollama_api()
     }
 
+    #[cfg(test)]
     fn request_body(&self, request: &PredictionInput) -> String {
+        self.prediction_body(&PredictionRequest::new(0, request.clone()))
+    }
+
+    fn prediction_body(&self, request: &PredictionRequest) -> String {
         let (instruction, input) = completion_prompt(
             request,
             &self.config.system_prompt,
@@ -202,7 +208,7 @@ impl HttpModelProvider {
         if self.uses_ollama_api() {
             return json!({
                 "model": self.config.model, "messages": messages, "stream": false,
-                "format": completion_schema(),
+                "format": completion_schema(request),
                 "options": {"temperature":self.config.temperature_tenths.min(10) as f32 / 10.0,
                     "num_predict":self.config.max_tokens.clamp(16,512), "num_ctx":2048},
                 "keep_alive": "5m"
@@ -245,7 +251,7 @@ impl HttpModelProvider {
     /// completion integrations. Keep one discovery/HTTP deadline and token.
     fn generate_completion(
         &self,
-        request: &PredictionInput,
+        request: &PredictionRequest,
         cancellation: &PredictionCancellation,
     ) -> Result<Vec<PredictionCandidate>, PredictionError> {
         self.config.validate()?;
@@ -262,7 +268,7 @@ impl HttpModelProvider {
             Some(cancellation),
         )?;
         let resolved = Self::new(config);
-        let request_body = resolved.request_body(request);
+        let request_body = resolved.prediction_body(request);
         let timeout = deadline
             .checked_duration_since(Instant::now())
             .ok_or(PredictionError::Timeout)?;
@@ -280,10 +286,18 @@ impl HttpModelProvider {
             runtime::invalidate_failed_resolution(&self.resolved, &resolved.config, error);
         }
         let body = body?;
-        let prefix = completion_prefix(request);
+        let prefix = match request.output {
+            PredictionOutput::CompleteDraftReplacement => completion_prefix(&request.input),
+            PredictionOutput::SentenceContinuation => Some(request.budget_prefix()),
+        };
         // Apply the existing task policy before choosing a response branch or
         // filling output slots. Rejected rows must not hide useful alternatives.
-        let accept = |text: &str| useful_candidate(text, request);
+        let accept = |text: &str| match request.output {
+            PredictionOutput::CompleteDraftReplacement => useful_candidate(text, &request.input),
+            PredictionOutput::SentenceContinuation => {
+                accepts_replacement(text, request) && request.fits_budget(text)
+            }
+        };
         let candidates = if resolved.uses_ollama_api() {
             parse_ollama_candidates_with_filter(&body, prefix, accept)?
         } else {
@@ -315,20 +329,18 @@ impl PredictionProvider for HttpModelProvider {
     ) -> Result<PredictionResponse, PredictionError> {
         cancellation.check()?;
         request.validate()?;
-        let completions = self.generate_completion(&request.input, cancellation)?;
+        let completions = self.generate_completion(request, cancellation)?;
         cancellation.check()?;
+        let limit = match request.output {
+            PredictionOutput::CompleteDraftReplacement => request.limits.max_candidates,
+            PredictionOutput::SentenceContinuation => continuation_count(request),
+        };
         // Per-call budgets may be narrower than the compatibility prompt. Drop
         // over-budget alternatives rather than truncating a user's replacement.
         let candidates = completions
             .into_iter()
-            .filter(|completion| {
-                crate::prediction::fits_budget(
-                    &completion.text,
-                    Some(&request.input.normalized_phrase),
-                    request.limits.max_generated_chars,
-                )
-            })
-            .take(request.limits.max_candidates)
+            .filter(|completion| request.fits_budget(&completion.text))
+            .take(limit)
             .collect();
         let response = PredictionResponse::new(request, candidates);
         response.validate_for(request)?;
@@ -898,7 +910,8 @@ mod tests {
     #[test]
     fn compact_schema_leaves_literal_prefix_checks_to_the_parser() {
         assert_eq!(
-            completion_schema()["properties"]["candidates"]["items"],
+            completion_schema(&PredictionRequest::new(0, request("en")))["properties"]["candidates"]
+                ["items"],
             json!({"type":"string"})
         );
         for seed in [

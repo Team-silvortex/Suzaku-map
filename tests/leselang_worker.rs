@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
-use suzaku_map::leselang::{RunOptions, run, run_with_arguments, worker_check};
+use suzaku_map::leselang::{RunOptions, preview_settings, run, run_with_arguments, worker_check};
 
 struct WorkerFixture(PathBuf);
 impl WorkerFixture {
@@ -89,17 +89,22 @@ fn worker_discovery_reports_separate_target_capacity_without_input_or_authority(
         json!({
             "ok":true,"mode":"worker_capabilities_only","schema_version":1,"agent_worker_version":4,
             "profile":"lese.operations","entry":{"name":"main","arguments":"named_strings"},
-            "targets":{"local":{"operations":25,"worker_capacity":32,"remaining":7},"native":{"operations":25,"worker_capacity":32,"remaining":7}},
+            "targets":{"local":{"operations":25,"worker_capacity":32,"remaining":7},"native":{"operations":27,"worker_capacity":32,"remaining":5},
+                       "settings":{"operations":5,"worker_capacity":32,"remaining":27}},
             "host_max_requests":64,"authorization_granted":false,"worker_origin_verified":false,"native_attached":false
         })
     );
     let mut minimal = capabilities();
-    minimal["catalog"]["max_operations"] = json!(25);
+    minimal["catalog"]["max_operations"] = json!(27);
     minimal["catalog"]["min_operations"] = json!(25);
     minimal["limits"]["max_requests"] = json!(64);
     let bounded = check_capabilities(&minimal).unwrap();
-    assert_eq!(bounded["targets"]["local"]["remaining"], 0);
+    assert_eq!(bounded["targets"]["local"]["remaining"], 2);
     assert_eq!(bounded["targets"]["native"]["remaining"], 0);
+    assert_eq!(
+        bounded["targets"]["settings"],
+        json!({"supported":false,"reason":"insufficient_worker_catalog_capacity"})
+    );
     let mut extended = capabilities();
     extended["private_diagnostic"] = json!("not-for-output");
     extended["entry"]["extra"] = json!("not-for-output");
@@ -123,6 +128,8 @@ fn worker_discovery_rejects_missing_wrongly_typed_and_incompatible_fields() {
         ("/catalog/min_operations", json!(0)),
         ("/catalog/min_operations", json!(26)),
         ("/catalog/max_operations", json!(24)),
+        ("/catalog/max_operations", json!(25)),
+        ("/catalog/max_operations", json!(26)),
         ("/catalog/max_operations", json!(32.0)),
         ("/scalar_encodings/integer", json!("number")),
         ("/limits/initial_fuel", json!(10001)),
@@ -277,6 +284,78 @@ fn real_host_dispatches_bounded_requests_and_observes_its_own_result() {
             .iter()
             .any(|v| v == "你好")
     );
+}
+
+#[test]
+fn settings_preview_publishes_only_the_state_of_the_isolated_host() {
+    let worker = WorkerFixture::new(
+        r#"
+assert start['scope']['window']=='suzaku_settings_preview'
+assert [op['name'] for op in start['operations']]==['suzaku.settings.revision','suzaku.completion.read','suzaku.completion.set','suzaku.settings.language.set','suzaku.translation.prepare']
+assert start['arguments']=={'choice':'deep'}
+assert start['grants']==['suzaku.read','suzaku.completion']
+assert req(1,'suzaku.settings.revision',{})['reply']['value']=='0'
+assert req(2,'suzaku.completion.set',dict(mode='deep',revision='0'),'b')['reply']['value']=='1'
+assert req(3,'suzaku.completion.read',{},'c')['reply']['value']=='deep'
+report(3,dict(type='string',value='other evaluator result'))
+"#,
+    );
+    let output = preview_settings(
+        &worker.0.join("worker"),
+        include_str!("../examples/leselang/completion-mode.lese"),
+        &["suzaku.read".into(), "suzaku.completion".into()],
+        std::time::Duration::from_secs(3),
+        vec![("choice".into(), "deep".into())],
+    )
+    .unwrap();
+    assert_eq!(output["mode"], "isolated_settings_preview");
+    assert_eq!(output["completion_mode"], "deep");
+    assert!(output["input_language"].is_null());
+    assert!(output["translation_target"].is_null());
+    assert_eq!(output["revision"], "1");
+    assert_eq!(output["effects"], 3);
+    assert_eq!(output["persisted"], false);
+    assert!(output.get("seed").is_none());
+    assert_eq!(
+        worker.execute(&["suzaku.completion"]).unwrap_err(),
+        "invalid_grant"
+    );
+}
+
+#[test]
+fn settings_host_rechecks_target_revision_and_effect_count() {
+    for (body, error) in [
+        (
+            "req(1,'suzaku.seed.read',{})",
+            "operation_unavailable_for_target",
+        ),
+        (
+            "req(1,'suzaku.settings.language.set',dict(language='ja',revision='0'))",
+            "capability_denied",
+        ),
+        (
+            "req(1,'suzaku.translation.prepare',dict(target='pt',revision='0'))",
+            "capability_denied",
+        ),
+        (
+            "req(1,'suzaku.completion.set',dict(mode='deep',revision='1'))",
+            "stale_revision",
+        ),
+        (
+            "req(1,'suzaku.completion.set',dict(mode='deep',revision='0'))\nreport(0)",
+            "invalid_worker_report",
+        ),
+    ] {
+        let worker = WorkerFixture::new(body);
+        let result = preview_settings(
+            &worker.0.join("worker"),
+            "fn main() = 42",
+            &["suzaku.read".into(), "suzaku.completion".into()],
+            std::time::Duration::from_secs(3),
+            vec![],
+        );
+        assert_eq!(result.unwrap_err(), error);
+    }
 }
 
 #[test]

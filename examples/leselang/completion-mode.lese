@@ -1,0 +1,3 @@
+fn main(choice: string) = bind(before: suzaku.settings.revision(), body:
+    bind(changed: suzaku.completion.set(mode: choice, revision: before), body:
+        suzaku.completion.read()))

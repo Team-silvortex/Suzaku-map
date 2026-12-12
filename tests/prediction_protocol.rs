@@ -291,6 +291,18 @@ fn controlled_with_mix(
     mpsc::Receiver<ObservedRequest>,
     mpsc::Sender<Reply>,
 ) {
+    controlled_output(language, ibus_mix, PredictionOutput::default())
+}
+
+fn controlled_output(
+    language: &str,
+    ibus_mix: bool,
+    output: PredictionOutput,
+) -> (
+    XRTabletImeEngine,
+    mpsc::Receiver<ObservedRequest>,
+    mpsc::Sender<Reply>,
+) {
     let (requests_tx, requests) = mpsc::channel();
     let (replies, replies_rx) = mpsc::channel();
     let mut engine = XRTabletImeEngine::new(EngineConfig {
@@ -300,10 +312,15 @@ fn controlled_with_mix(
     if ibus_mix {
         engine.enable_ibus_candidate_mix();
     }
-    engine.configure_prediction_provider(Some(Arc::new(ControlledProvider {
+    let provider = Arc::new(ControlledProvider {
         requests: requests_tx,
         replies: Mutex::new(replies_rx),
-    })));
+    });
+    if output == PredictionOutput::default() {
+        engine.configure_prediction_provider(Some(provider));
+    } else {
+        engine.configure_prediction_provider_with_output(Some(provider), output);
+    }
     (engine, requests, replies)
 }
 
@@ -318,6 +335,155 @@ fn settle(engine: &mut XRTabletImeEngine) {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(!engine.prediction_pending(), "prediction did not settle");
+}
+
+#[test]
+fn continuation_reaches_both_candidate_lists_as_an_editable_full_draft() {
+    for (language, seed, rejected, sentence) in [
+        (
+            "en",
+            "  Preview  only ",
+            "  Modify  only this project.",
+            "  Preview  only the changes in this project and wait for my confirmation.",
+        ),
+        ("zh-Hans", "乾，元亨", "坤，元亨。", "乾，元亨，利贞。"),
+        (
+            "ja",
+            "この文だけ",
+            "全文を変更します。",
+            "この文だけ確認してください。",
+        ),
+    ] {
+        for mixed in [false, true] {
+            let (mut engine, requests, replies) =
+                controlled_output(language, mixed, PredictionOutput::SentenceContinuation);
+            engine.seed(seed);
+            let local = engine.candidates().to_vec();
+            assert!(local.iter().any(|row| row.text == seed));
+            let (request, _) = receive(&requests);
+            assert_eq!(engine.candidates(), local);
+            assert_eq!(request.input.seed_text, seed);
+            let wire = serde_json::to_value(&request).unwrap();
+            assert_eq!(wire["output"], "sentence_continuation");
+            assert_eq!(
+                serde_json::from_value::<PredictionRequest>(wire).unwrap(),
+                request
+            );
+            let kind = Some(PredictionKind::Sentence);
+            // A provider that ignored the task cannot use up the panel's three
+            // available model slots with rewrites or duplicates of the draft.
+            replies
+                .send(Ok(PredictionResponse::new(
+                    &request,
+                    vec![
+                        candidate(rejected, kind),
+                        candidate(seed, kind),
+                        candidate(&format!("{seed}  "), kind),
+                        candidate(sentence, kind),
+                    ],
+                )))
+                .unwrap();
+            settle(&mut engine);
+            assert_eq!(engine.prediction_status(), PredictionStatus::Ready);
+            assert_eq!(engine.snapshot().seed_text, seed);
+            assert!(engine.snapshot().committed_text.is_empty());
+            assert_eq!(engine.candidates()[0], local[0]);
+            assert!(!engine.candidates().iter().any(|row| row.text == rejected));
+            let index = engine
+                .candidates()
+                .iter()
+                .position(|row| row.source == CandidateSource::Model && row.text == sentence)
+                .expect("full sentence candidate");
+            engine.select_candidate(index);
+            assert!(engine.snapshot().committed_text.is_empty());
+            assert_eq!(
+                engine.commit(CommitOptions { force: true }).text.as_deref(),
+                Some(sentence)
+            );
+            assert!(requests.try_recv().is_err());
+        }
+    }
+}
+
+#[test]
+fn continuation_charges_only_the_suffix_of_the_actual_anchor() {
+    for (language, seed, local, accepted, over) in [
+        ("en", "hel", "hello", "help", "hello!"),
+        ("zh-Hans", "nihao", "你好", "你好呀", "你好世界"),
+        ("ja", "  nihon", "", "  日", "  日本"),
+    ] {
+        let mut request = PredictionRequest::new(11, input(language, seed, local, ""));
+        request.output = PredictionOutput::SentenceContinuation;
+        request.limits.max_generated_chars = 1;
+        let validate = |text| {
+            PredictionResponse::new(&request, vec![candidate(text, None)]).validate_for(&request)
+        };
+        assert_eq!(validate(accepted), Ok(()));
+        assert_eq!(validate(over), Err(PredictionError::InvalidResponse));
+    }
+}
+
+#[test]
+fn disabling_continuation_retires_an_inflight_request_without_erasing_local_rows() {
+    let (mut engine, requests, replies) =
+        controlled_output("en", true, PredictionOutput::SentenceContinuation);
+    engine.seed("please preview ");
+    let local = engine.candidates().to_vec();
+    let (old, cancelled) = receive(&requests);
+    engine.configure_prediction_provider(None);
+    assert!(cancelled.is_cancelled());
+    replies
+        .send(Ok(PredictionResponse::new(
+            &old,
+            vec![candidate("please preview the draft.", None)],
+        )))
+        .unwrap();
+    // Wait for the old worker to actually finish ignoring cancellation.
+    assert!(matches!(
+        requests.recv_timeout(Duration::from_secs(2)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    ));
+    assert!(!engine.poll_prediction());
+    assert_eq!(engine.prediction_status(), PredictionStatus::Disabled);
+    assert_eq!(engine.candidates(), local);
+    assert_eq!(engine.snapshot().seed_text, "please preview ");
+    assert!(engine.snapshot().committed_text.is_empty());
+}
+
+#[test]
+fn continuation_coalesces_edits_and_discards_late_work_without_retrying() {
+    let (mut engine, requests, replies) =
+        controlled_output("en", true, PredictionOutput::SentenceContinuation);
+    engine.seed("please");
+    engine.seed("please preview ");
+    let (old, cancelled) = receive(&requests);
+    assert_eq!(old.input.seed_text, "please preview ");
+    let new_seed = "please preview only ";
+    engine.seed(new_seed);
+    assert!(cancelled.is_cancelled());
+    let local = engine.candidates().to_vec();
+    assert!(local.iter().any(|row| row.text == new_seed));
+    replies
+        .send(Ok(PredictionResponse::new(
+            &old,
+            vec![candidate(
+                "please preview all branches.",
+                Some(PredictionKind::Sentence),
+            )],
+        )))
+        .unwrap();
+    let (current, _) = receive(&requests);
+    assert_ne!(old.request_id, current.request_id);
+    assert_eq!(current.input.seed_text, new_seed);
+    assert!(!engine.poll_prediction());
+    assert_eq!(engine.candidates(), local);
+    replies.send(Err(PredictionError::Timeout)).unwrap();
+    settle(&mut engine);
+    assert_eq!(engine.prediction_error(), Some(&PredictionError::Timeout));
+    assert_eq!(engine.candidates(), local);
+    assert_eq!(engine.snapshot().seed_text, new_seed);
+    assert!(engine.snapshot().committed_text.is_empty());
+    assert!(requests.recv_timeout(Duration::from_millis(500)).is_err());
 }
 
 #[test]
@@ -508,7 +674,14 @@ fn legacy_bridge_filters_invalid_rows_without_erasing_valid_predictions() {
     }
 
     let request = PredictionRequest::new(71, input("en", "hel", "hel", "only this session."));
-    let response = LegacyPredictionAdapter(Arc::new(LegacyBatch))
+    let bridge = LegacyPredictionAdapter(Arc::new(LegacyBatch));
+    let mut unsupported = request.clone();
+    unsupported.output = PredictionOutput::SentenceContinuation;
+    assert_eq!(
+        bridge.predict(&unsupported, &PredictionCancellation::default()),
+        Err(PredictionError::UnsupportedProtocol)
+    );
+    let response = bridge
         .predict(&request, &PredictionCancellation::default())
         .unwrap();
     response.validate_for(&request).unwrap();

@@ -44,6 +44,7 @@ pub(super) fn apply_settings(session: &mut HostImeSession, settings: ImeSettings
     if reload
         || settings.language != session.settings.language
         || settings.llm_enabled != session.settings.llm_enabled
+        || settings.completion_mode != session.settings.completion_mode
         || settings.provider != session.settings.provider
     {
         session.apply_settings(settings);

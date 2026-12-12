@@ -1898,6 +1898,17 @@ impl PanelState {
                 self.reconfigure_model_provider();
                 self.persist_display_settings();
             }
+            InteractionKind::SetCompletionMode(mode) => {
+                if self.is_repeating_interaction(kind) {
+                    return;
+                }
+                self.note_interaction_action(kind);
+                self.interaction.settings_option_text_scroll_target = None;
+                self.interaction.settings_option_text_scroll_started_at = None;
+                self.chrome.request_completion_mode(mode);
+                self.last_scene = None;
+                self.window.request_redraw();
+            }
             InteractionKind::SetLlmTemperature(temp) => {
                 let action = InteractionKind::SetLlmTemperature(temp);
                 let is_truncated = interaction_is_truncated;

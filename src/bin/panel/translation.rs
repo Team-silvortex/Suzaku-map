@@ -4,12 +4,13 @@ use std::sync::Arc;
 use suzaku_map::{
     ime::{
         companion::NativeOperation,
-        gpu::{InputMode, InteractionKind, TranslationPhase},
+        gpu::{InputMode, InteractionKind, TranslationPhase, VoiceCaptureState},
     },
     languages::{
         llm::LlmProviderError,
         translation::{
-            TranslationError, TranslationProvider, TranslationRequest, TranslationWorker,
+            TranslationError, TranslationLanguage, TranslationProvider, TranslationRequest,
+            TranslationWorker,
         },
     },
     model::{HttpModelProvider, ModelScope},
@@ -26,10 +27,7 @@ mod tests {
     use super::*;
     use crate::app_state::PersistedDisplaySettings;
     use crate::*;
-    use suzaku_map::{
-        ime::{companion::NativeComposition, gpu::InteractionKind},
-        languages::translation::TranslationLanguage,
-    };
+    use suzaku_map::ime::{companion::NativeComposition, gpu::InteractionKind};
     use winit::platform::x11::EventLoopBuilderExtX11;
     struct Fixed(&'static str);
     impl TranslationProvider for Fixed {
@@ -214,6 +212,77 @@ mod tests {
             state.chrome.ui_language = original_ui;
         }
     }
+
+    fn assert_assistant_preparation(state: &mut PanelState) {
+        state.native = Default::default();
+        state.chrome.native_candidate_page = None;
+        state.chrome.set_seed_text("preserve this draft".into());
+        state.chrome.caret_index = 4;
+        state.refresh_seed();
+        state.chrome.active_input_mode = InputMode::VirtualKeyboard;
+        state.chrome.input_modes_expanded = false;
+        state.chrome.translation.source = Some(TranslationLanguage::English);
+        let before = state.engine.snapshot();
+        let caret = state.chrome.caret_index;
+        state.chrome.voice_state = VoiceCaptureState::Listening;
+        assert!(!state.prepare_assistant_translation(TranslationLanguage::French));
+        assert_eq!(state.chrome.voice_state, VoiceCaptureState::Listening);
+        state.chrome.voice_state = VoiceCaptureState::Idle;
+        state.interaction.handwriting_dragging = true;
+        assert!(!state.prepare_assistant_translation(TranslationLanguage::French));
+        assert!(state.interaction.handwriting_dragging);
+        state.interaction.handwriting_dragging = false;
+        assert!(!state.chrome.input_modes_expanded);
+        assert_eq!(state.chrome.active_input_mode, InputMode::VirtualKeyboard);
+
+        state.apply_compact_mode(true);
+        assert!(state.chrome.compact_mode);
+        state.last_compact_toggle = None;
+        for target in TranslationLanguage::ALL {
+            assert!(state.prepare_assistant_translation(target));
+            assert!(!state.chrome.compact_mode);
+            assert!(state.chrome.input_modes_expanded);
+            assert_eq!(state.chrome.active_input_mode, InputMode::Translation);
+            assert_eq!(
+                state.chrome.translation.source,
+                Some(TranslationLanguage::English)
+            );
+            assert_eq!(state.chrome.translation.target, target);
+            assert_eq!(state.chrome.translation.phase, TranslationPhase::Idle);
+            assert!(state.translation.request.is_none());
+            assert!(!state.chrome.input_focused);
+            assert_eq!(state.chrome.caret_index, caret);
+            assert_eq!(state.engine.snapshot(), before);
+        }
+
+        // Switching focus to Assistant can leave a blank native view. Do not
+        // bind the previous draft or send a request when the next frame arrives.
+        state.native.showing = true;
+        assert!(!state.prepare_assistant_translation(TranslationLanguage::Japanese));
+        state.refresh_native_view();
+        assert!(state.chrome.seed_text.is_empty());
+        assert!(state.prepare_assistant_translation(TranslationLanguage::Japanese));
+        state.receive_native_frame(Some(NativeComposition {
+            host: "00000000-0000-0000-0000-000000000001".into(),
+            context: 81,
+            revision: 1,
+            focused: true,
+            private: false,
+            cursor: None,
+            language: "en".into(),
+            seed: "a different source".into(),
+            selected: 0,
+            candidates: vec![],
+        }));
+        assert_eq!(state.chrome.seed_text, "a different source");
+        assert_eq!(
+            state.chrome.translation.target,
+            TranslationLanguage::Japanese
+        );
+        assert_eq!(state.chrome.translation.phase, TranslationPhase::Idle);
+        assert!(state.translation.request.is_none());
+    }
+
     #[test]
     #[ignore = "requires isolated Xvfb and SUZAKU_PANEL_NATIVE_QA=1"]
     fn native_translation_preserves_drafts_and_rejects_stale_contexts() {
@@ -275,7 +344,17 @@ mod tests {
                 for target in TranslationLanguage::ALL {
                     click(&mut state, InteractionKind::SetTranslationTarget(target));
                     state.start_translation_with(Arc::new(Fixed("你好，世界！")));
+                    assert!(!state.prepare_assistant_translation(target));
                     ready(&mut state);
+                    let preview = state.chrome.translation.clone();
+                    assert!(state.prepare_assistant_translation(target));
+                    let other = if target == TranslationLanguage::English {
+                        TranslationLanguage::French
+                    } else {
+                        TranslationLanguage::English
+                    };
+                    assert!(!state.prepare_assistant_translation(other));
+                    assert_eq!(state.chrome.translation, preview);
                     let prior_language = state.chrome.ui_language;
                     state.chrome.ui_language = suzaku_map::ui::UiLanguage::German;
                     assert!(!state.poll_translation());
@@ -332,9 +411,13 @@ mod tests {
                 state.refresh_native_view();
                 let (sender, receiver) = std::sync::mpsc::sync_channel(1);
                 state.native.sender = Some(sender);
+                assert!(state.prepare_assistant_translation(TranslationLanguage::English));
+                assert!(state.translation.request.is_none());
+                assert!(receiver.try_recv().is_err());
                 state.start_translation_with(Arc::new(Fixed("native translation")));
                 ready(&mut state);
                 state.apply_translation();
+                assert!(!state.prepare_assistant_translation(TranslationLanguage::English));
                 assert!(receiver.try_recv().is_ok());
                 assert_eq!(state.chrome.seed_text, "native original");
                 state.native_action_finished(
@@ -367,12 +450,14 @@ mod tests {
                 state.apply_translation();
                 assert!(receiver.try_recv().is_err());
                 state.native.frame.as_mut().unwrap().private = true;
+                assert!(!state.prepare_assistant_translation(TranslationLanguage::French));
                 state.start_translation_with(Arc::new(Fixed("never sent")));
                 assert_eq!(state.chrome.translation.phase, TranslationPhase::Failed);
                 assert!(state.translation.request.is_none());
                 assert_native_handoff_ordering(&mut state);
+                assert_assistant_preparation(&mut state);
                 println!(
-                    "PASS: eight translation targets, editable replacement without commit, changed-input cancellation and native context/privacy guards"
+                    "PASS: eight translation targets, assistant preparation without sending, editable replacement without commit, changed-input cancellation and native context/privacy guards"
                 );
                 self.0 = true;
                 event_loop.exit();
@@ -400,6 +485,63 @@ pub(super) struct TranslationInsertion {
 }
 
 impl PanelState {
+    /// A reviewed proposal opens a tool, without taking focus or binding any
+    /// text. Only the user's later Translate gesture resolves the visible source.
+    pub(super) fn prepare_assistant_translation(&mut self, target: TranslationLanguage) -> bool {
+        if self.kind != PanelWindowKind::Main
+            || self.close_requested
+            || self.chrome.settings_open
+            || self.chrome.shortcut_recording.is_some()
+            || self.text_input.composing()
+            || self.native_candidates_busy()
+            || self.chrome.voice_state == VoiceCaptureState::Listening
+            || self.interaction.handwriting_dragging
+            || self.interaction.panel_dragging
+            || self.interaction.scale_dragging
+            || self.interaction.touch_owner.is_some()
+            || self.interaction.pressed_interaction.is_some()
+        {
+            return false;
+        }
+
+        // The assistant can temporarily leave the native view empty. Opening
+        // an empty drawer is safe, exposing a private or stale draft is not.
+        if self.native.showing {
+            let frame = self.native.frame.as_ref();
+            if frame.is_some_and(|frame| frame.private)
+                || (!self.chrome.seed_text.is_empty()
+                    && !frame.is_some_and(|frame| {
+                        frame.visible() && frame.seed == self.chrome.seed_text
+                    }))
+            {
+                return false;
+            }
+        }
+
+        match self.chrome.translation.phase {
+            TranslationPhase::Pending => return false,
+            TranslationPhase::Ready => {
+                // Never discard a preview or reattach it to a replacement draft.
+                return self.chrome.translation.target == target && self.translation_is_current();
+            }
+            TranslationPhase::Idle | TranslationPhase::Failed => {}
+        }
+        if self.chrome.compact_mode {
+            self.apply_compact_mode(false);
+            if self.chrome.compact_mode {
+                return false;
+            }
+        }
+
+        self.chrome.active_input_mode = InputMode::Translation;
+        self.chrome.input_modes_expanded = true;
+        self.activate_interaction(InteractionKind::SetTranslationTarget(target), false);
+        self.invalidate_pointer_scene();
+        self.fit_window_to_content();
+        self.window.request_redraw();
+        true
+    }
+
     fn translation_binding(&self) -> Option<Binding> {
         if !self.native.showing {
             return Some(Binding::Local);

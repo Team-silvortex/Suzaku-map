@@ -36,12 +36,20 @@ pub enum OperationId {
     CandidatesKindAt,
     CandidatesSourceAt,
     CandidatesWeightAt,
+    SettingsRevision,
+    CompletionRead,
+    CompletionSet,
+    CandidatesPageNext,
+    CandidatesPagePrevious,
+    InputLanguageSet,
+    TranslationPrepare,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Local,
     Native,
+    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,6 +57,8 @@ pub enum Capability {
     Read,
     Edit,
     Language,
+    Completion,
+    Translation,
 }
 
 impl Capability {
@@ -57,6 +67,8 @@ impl Capability {
             Self::Read => "suzaku.read",
             Self::Edit => "suzaku.edit",
             Self::Language => "suzaku.language",
+            Self::Completion => "suzaku.completion",
+            Self::Translation => "suzaku.translation",
         }
     }
 }
@@ -78,6 +90,14 @@ impl OperationSpec {
         match target {
             Target::Local => self.local,
             Target::Native => self.native,
+            Target::Settings => matches!(
+                self.id,
+                OperationId::SettingsRevision
+                    | OperationId::CompletionRead
+                    | OperationId::CompletionSet
+                    | OperationId::InputLanguageSet
+                    | OperationId::TranslationPrepare
+            ),
         }
     }
 
@@ -383,6 +403,76 @@ pub const OPERATIONS: &[OperationSpec] = &[
         local: true,
         native: true,
     },
+    OperationSpec {
+        id: OperationId::SettingsRevision,
+        name: "suzaku.settings.revision",
+        parameters: &[],
+        result: "integer",
+        capability: Capability::Read,
+        mutates: false,
+        local: false,
+        native: false,
+    },
+    OperationSpec {
+        id: OperationId::CompletionRead,
+        name: "suzaku.completion.read",
+        parameters: &[],
+        result: "string",
+        capability: Capability::Read,
+        mutates: false,
+        local: false,
+        native: false,
+    },
+    OperationSpec {
+        id: OperationId::CompletionSet,
+        name: "suzaku.completion.set",
+        parameters: &[("mode", "string"), ("revision", "integer")],
+        result: "integer",
+        capability: Capability::Completion,
+        mutates: true,
+        local: false,
+        native: false,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesPageNext,
+        name: "suzaku.candidates.page_next",
+        parameters: &[("revision", "integer")],
+        result: "integer",
+        capability: Capability::Edit,
+        mutates: true,
+        local: false,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::CandidatesPagePrevious,
+        name: "suzaku.candidates.page_previous",
+        parameters: &[("revision", "integer")],
+        result: "integer",
+        capability: Capability::Edit,
+        mutates: true,
+        local: false,
+        native: true,
+    },
+    OperationSpec {
+        id: OperationId::InputLanguageSet,
+        name: "suzaku.settings.language.set",
+        parameters: &[("language", "string"), ("revision", "integer")],
+        result: "integer",
+        capability: Capability::Language,
+        mutates: true,
+        local: false,
+        native: false,
+    },
+    OperationSpec {
+        id: OperationId::TranslationPrepare,
+        name: "suzaku.translation.prepare",
+        parameters: &[("target", "string"), ("revision", "integer")],
+        result: "integer",
+        capability: Capability::Translation,
+        mutates: true,
+        local: false,
+        native: false,
+    },
 ];
 
 pub fn find(name: &str) -> Option<&'static OperationSpec> {
@@ -415,6 +505,7 @@ pub fn coverage() -> Value {
                 "requires_revision": operation.requires_revision(),
                 "local": operation.local,
                 "native": operation.native,
+                "settings": operation.available_for(Target::Settings),
             })
         })
         .collect();
@@ -432,6 +523,7 @@ pub fn coverage() -> Value {
         "targets": {
             "local": {"operation_count": count(Target::Local)},
             "native": {"operation_count": count(Target::Native)},
+            "settings": {"operation_count": count(Target::Settings)},
         },
     })
 }
@@ -494,7 +586,10 @@ mod tests {
         for target in [Target::Local, Target::Native] {
             let catalog = catalog_for(target);
             let operations = catalog["operations"].as_array().unwrap();
-            assert_eq!(operations.len(), 25);
+            assert_eq!(
+                operations.len(),
+                if target == Target::Native { 27 } else { 25 }
+            );
             assert_eq!(&operations[18..21], expected.as_array().unwrap());
             for name in [
                 "suzaku.candidates.kind",
@@ -545,8 +640,11 @@ mod tests {
         for target in [Target::Local, Target::Native] {
             let catalog = catalog_for(target);
             let operations = catalog["operations"].as_array().unwrap();
-            assert_eq!(operations.len(), 25);
-            assert_eq!(&operations[21..], expected.as_array().unwrap());
+            assert_eq!(
+                operations.len(),
+                if target == Target::Native { 27 } else { 25 }
+            );
+            assert_eq!(&operations[21..25], expected.as_array().unwrap());
             for declaration in expected.as_array().unwrap() {
                 let spec = find(declaration["name"].as_str().unwrap()).unwrap();
                 assert!(!spec.mutates);
@@ -575,7 +673,7 @@ mod tests {
 
     #[test]
     fn registry_is_unique_bounded_and_mutations_are_revision_fenced() {
-        assert_eq!(OPERATIONS.len(), 28);
+        assert_eq!(OPERATIONS.len(), 35);
         let mut names = HashSet::new();
         let mut ids = HashSet::new();
         let scalar_types = [
@@ -589,7 +687,10 @@ mod tests {
         for operation in OPERATIONS {
             assert!(names.insert(operation.name));
             assert!(ids.insert(operation.id));
-            assert!(operation.local || operation.native);
+            assert_ne!(
+                operation.local || operation.native,
+                operation.available_for(Target::Settings)
+            );
             assert!(operation.parameters.len() <= 8);
             assert!(scalar_types.contains(&operation.result));
             let mut parameters = HashSet::new();
@@ -624,13 +725,17 @@ mod tests {
 
     #[test]
     fn target_catalogs_are_exact_and_never_advertise_unsupported_handlers() {
-        for target in [Target::Local, Target::Native] {
+        for (target, count) in [
+            (Target::Local, 25),
+            (Target::Native, 27),
+            (Target::Settings, 5),
+        ] {
             let catalog = catalog_for(target);
             assert_eq!(catalog.as_object().unwrap().len(), 3);
             assert_eq!(catalog["schema_version"], 1);
             assert_eq!(catalog["profile"], "lese.operations");
             let operations = catalog["operations"].as_array().unwrap();
-            assert_eq!(operations.len(), 25);
+            assert_eq!(operations.len(), count);
             assert!(operations.len() <= 32);
             for declaration in operations {
                 let object = declaration.as_object().unwrap();
@@ -656,6 +761,8 @@ mod tests {
         }
         for name in [
             "suzaku.candidates.adopt",
+            "suzaku.candidates.page_next",
+            "suzaku.candidates.page_previous",
             "suzaku.draft.backspace",
             "suzaku.composition.continue",
         ] {
@@ -670,7 +777,8 @@ mod tests {
         let description = coverage();
         assert_eq!(description["kind"], "suzaku_leselang_coverage");
         assert_eq!(description["targets"]["local"]["operation_count"], 25);
-        assert_eq!(description["targets"]["native"]["operation_count"], 25);
+        assert_eq!(description["targets"]["native"]["operation_count"], 27);
+        assert_eq!(description["targets"]["settings"]["operation_count"], 5);
         let operations = description["operations"].as_array().unwrap();
         assert_eq!(operations.len(), OPERATIONS.len());
         for (description, operation) in operations.iter().zip(OPERATIONS) {
@@ -682,6 +790,10 @@ mod tests {
             );
             assert_eq!(description["local"], operation.local);
             assert_eq!(description["native"], operation.native);
+            assert_eq!(
+                description["settings"],
+                operation.available_for(Target::Settings)
+            );
         }
     }
 }

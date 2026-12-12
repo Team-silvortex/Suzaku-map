@@ -1,0 +1,3 @@
+fn main(inputId: string, targetId: string) = bind(before: suzaku.settings.revision(), body:
+    bind(changed: suzaku.settings.language.set(language: inputId, revision: before), body:
+        suzaku.translation.prepare(target: targetId, revision: changed)))

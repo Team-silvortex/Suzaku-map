@@ -1,6 +1,6 @@
 //! Opt-in consumer of LeseLang's official `lese.operations` worker-v4 protocol.
 //!
-//! Each run owns an isolated, local-only IME. It never attaches to desktop input,
+//! Each run owns an isolated draft or settings preview. It never attaches to desktop input,
 //! installs a model, persists preferences, or grants system/commit operations.
 //! The explicitly selected evaluator is trusted executable code, not a sandbox.
 
@@ -10,6 +10,7 @@ pub mod native;
 #[cfg(target_os = "linux")]
 pub mod native_session;
 pub mod registry;
+pub mod settings;
 mod strict_json;
 mod transport;
 
@@ -64,6 +65,7 @@ pub fn catalog() -> Value {
 pub fn coverage() -> Value {
     let mut coverage = registry::coverage();
     coverage["local_execution"] = json!("isolated_local");
+    coverage["settings_execution"] = json!("isolated_settings_preview");
     coverage["native_execution"] = json!(if cfg!(target_os = "linux") {
         "explicit_owner_queue; no CLI attachment"
     } else {
@@ -75,6 +77,13 @@ pub fn coverage() -> Value {
     coverage["native_assistant_attachment"] =
         json!(cfg!(all(target_os = "linux", feature = "gpu")));
     coverage["assistant_model"] = json!(true);
+    // The proposal surface has its own admission rules. Neither a native
+    // target nor a worker declaration implies assistant eligibility.
+    let proposals: Vec<_> = crate::assistant::operations::available_operations()
+        .map(|spec| spec.name)
+        .collect();
+    coverage["assistant_proposals"] =
+        json!({"operation_count": proposals.len(), "operations": proposals});
     coverage["native_cli_scripts"] = json!(false);
     coverage
 }
@@ -94,27 +103,95 @@ pub fn run_with_arguments(
     options: RunOptions,
     arguments: Vec<(String, String)>,
 ) -> Result<Value, String> {
+    let (deadline, arguments) = prepare_task(source, options.timeout, arguments)?;
+    let mut host = LocalHost::new(&options)?;
+    let report = evaluate(
+        worker,
+        source,
+        deadline,
+        arguments,
+        Target::Local,
+        &options.grants,
+        |request| host.dispatch(request),
+    )?;
+    host.report(report)
+}
+
+/// Evaluate only the settings catalog in a fresh standard-mode preview.
+/// No real configuration is loaded, exposed or persisted, even on success.
+pub fn preview_settings(
+    worker: &Path,
+    source: &str,
+    grants: &[String],
+    timeout: Duration,
+    arguments: Vec<(String, String)>,
+) -> Result<Value, String> {
+    let (deadline, arguments) = prepare_task(source, timeout, arguments)?;
+    authority::validate_grants_for(grants, &authority::SETTINGS_GRANTS)?;
+    let mut state =
+        settings::SettingsPreview::new(crate::prediction::PredictionOutput::default(), 0);
+    let report = evaluate(
+        worker,
+        source,
+        deadline,
+        arguments,
+        Target::Settings,
+        grants,
+        |request| {
+            let name = request["operation"].as_str().ok_or("unknown_operation")?;
+            state.dispatch(name, &request["arguments"], grants)
+        },
+    )?;
+    Ok(json!({
+        "schema_version":1, "kind":"suzaku_leselang_run", "mode":"isolated_settings_preview",
+        "revision":state.revision().to_string(), "completion_mode":state.mode().mode_id(),
+        "input_language":state.input_language().map(BuiltinLanguage::id),
+        "translation_target":state.translation_target().map(|target| target.id()),
+        "effects":report["effects"], "evaluator":report, "persisted":false,
+    }))
+}
+
+fn prepare_task(
+    source: &str,
+    timeout: Duration,
+    arguments: Vec<(String, String)>,
+) -> Result<(Instant, Value), String> {
     let deadline = Instant::now()
-        .checked_add(options.timeout)
+        .checked_add(timeout)
         .ok_or("invalid_timeout")?;
-    if !(Duration::from_millis(100)..=Duration::from_secs(10)).contains(&options.timeout) {
+    if !(Duration::from_millis(100)..=Duration::from_secs(10)).contains(&timeout) {
         return Err("invalid_timeout".into());
     }
     if source.len() > MAX_SOURCE_BYTES || source.contains('\0') {
         return Err("invalid_source".into());
     }
-    let arguments = task_arguments(arguments)?;
-    let mut host = LocalHost::new(&options)?;
+    Ok((deadline, task_arguments(arguments)?))
+}
+
+fn evaluate(
+    worker: &Path,
+    source: &str,
+    deadline: Instant,
+    arguments: Value,
+    target: Target,
+    grants: &[String],
+    mut dispatch: impl FnMut(&Value) -> Result<Value, &'static str>,
+) -> Result<Value, String> {
+    let window = match target {
+        Target::Local => "suzaku_local",
+        Target::Settings => "suzaku_settings_preview",
+        Target::Native => return Err("operation_unavailable_for_target".into()),
+    };
     let mut random = [0_u8; 32];
     SystemRandom::new()
         .fill(&mut random)
         .map_err(|_| "scope_randomness_unavailable")?;
     let scope_id: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-    let scope = json!({"window":"suzaku_local","epoch":scope_id,"session":scope_id});
+    let scope = json!({"window":window,"epoch":scope_id,"session":scope_id});
     let start = json!({
         "agent_worker_version":4,"kind":"start","profile":PROFILE,
         "scope":scope,"source":source,"arguments":arguments,
-        "operations":catalog()["operations"],"grants":options.grants
+        "operations":registry::catalog_for(target)["operations"],"grants":grants
     });
     let remaining = deadline
         .checked_duration_since(Instant::now())
@@ -122,6 +199,7 @@ pub fn run_with_arguments(
     let mut worker = transport::Worker::spawn(worker, remaining)?;
     send(&mut worker, &start)?;
     let mut challenges = HashSet::new();
+    let mut effects = 0;
     loop {
         before_deadline(deadline)?;
         let frame = worker.receive()?.ok_or("missing_worker_report")?;
@@ -148,12 +226,12 @@ pub fn run_with_arguments(
                     return Err("invalid_challenge".into());
                 }
                 let request = &frame_value["request"];
-                validate_request(request, &scope, host.effects + 1)?;
+                validate_request(request, &scope, effects + 1)?;
                 before_deadline(deadline)?;
                 let operation_deadline = (Instant::now()
                     + Duration::from_millis(request["budget_ms"].as_u64().unwrap()))
                 .min(deadline);
-                let outcome = host.dispatch(request);
+                let outcome = dispatch(request);
                 let (status, value, error) = match &outcome {
                     Ok(value) => ("ok", value.clone(), Value::Null),
                     Err(code) => ("rejected", Value::Null, json!(code)),
@@ -171,6 +249,7 @@ pub fn run_with_arguments(
                 worker.send_before(&frame, operation_deadline)?;
                 before_deadline(operation_deadline)?;
                 outcome.map_err(str::to_owned)?;
+                effects += 1;
             }
             Some("report") => {
                 exact(
@@ -185,10 +264,10 @@ pub fn run_with_arguments(
                     return Err("oversized_worker_report".into());
                 }
                 let report = strict_json::parse(text.as_bytes())?;
-                validate_report(&report, host.effects)?;
+                validate_report(&report, effects)?;
                 worker.finish()?;
                 before_deadline(deadline)?;
-                return host.report(report);
+                return Ok(report);
             }
             Some("error") => {
                 exact(&frame_value, &["agent_worker_version", "kind", "error"])?;
@@ -538,7 +617,14 @@ impl LocalHost {
             }
             OperationId::CandidatesAdopt
             | OperationId::DraftBackspace
-            | OperationId::CompositionContinue => {
+            | OperationId::CompositionContinue
+            | OperationId::SettingsRevision
+            | OperationId::CompletionRead
+            | OperationId::CompletionSet
+            | OperationId::CandidatesPageNext
+            | OperationId::CandidatesPagePrevious
+            | OperationId::InputLanguageSet
+            | OperationId::TranslationPrepare => {
                 return Err("operation_unavailable");
             }
         };

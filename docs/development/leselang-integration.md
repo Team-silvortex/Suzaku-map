@@ -2,11 +2,20 @@
 
 English source · [简体中文参考](../zh-CN/development/leselang-integration.md)
 
-`suzaku_tool leselang` runs bounded scripts through LeseLang's official `lese.operations` protocol. Each CLI run creates an isolated in-memory draft and reuses Suzaku's English, Chinese, and Japanese candidates and language selection. It does not connect to the everyday IBus session, panel, model services, cloud accounts, or personal configuration. The execution transport currently supports Linux.
+`suzaku_tool leselang` runs bounded scripts on Linux through LeseLang's official `lese.operations` protocol. Each run owns either a temporary draft or a fresh settings preview. CLI scripts have no access to your everyday IBus session, panel, model services, cloud accounts or personal configuration through Suzaku.
 
-One typed catalog defines 28 operations. Isolated drafts can execute 25; the native bridge supports a different subset of 25. Linux also provides an explicit native session queue and same-connection IBus edit receipts, used by the panel's local operation assistant. CLI scripts remain isolated. `describe --target native` only lists bridge declarations; it does not attach to a running input method.
+The typed registry defines **35 distinct operations**. The two draft targets share 22. The local draft adds three, the native bridge adds five, and the settings target has five separate operations.
 
-`coverage` reports compiled capabilities separately: `assistant_ui` requires the GPU
+| Target | Operations | CLI execution | Panel use |
+| --- | ---: | --- | --- |
+| `local` | 25 | Default. Isolated English, Chinese or Japanese draft | None |
+| `native` | 27 | Discovery only | One authorized operation on a focused public input field |
+| `settings` | 5 | Isolated preview starting in standard mode | Review completion, input language or translation target in Assistant |
+
+The assistant can prepare **31** of these operations, comprising all 27 native operations and four settings operations. The settings revision belongs to the owner. It is available to settings scripts in their own preview and excluded from model proposals.
+
+`leselang coverage` lists the proposal names in `assistant_proposals.operations`.
+The `assistant_ui` flag requires the GPU
 feature, and `native_assistant_attachment` requires Linux and GPU. Neither grants
 authority or attaches a target. `assistant_model=true` describes the compiled
 HTTP adapter, not a configured/enabled model or real-service acceptance;
@@ -23,6 +32,7 @@ cargo build --locked --no-default-features --bin suzaku_tool
 target/debug/suzaku_tool leselang describe
 target/debug/suzaku_tool leselang coverage
 target/debug/suzaku_tool leselang describe --target native
+target/debug/suzaku_tool leselang describe --target settings
 ```
 
 The current tested source is upstream commit [`a7be15b66108fbfe9a6a914cec03f6fb213ae173`](https://github.com/Team-silvortex/leselang/tree/a7be15b66108fbfe9a6a914cec03f6fb213ae173). Its commit title is `0.3.1`, but the registered project baseline and worker package still identify themselves as **0.3.0**. The full source SHA, not that title or `--version` alone, identifies this integration trial. Suzaku does not bundle or automatically download the worker. Verify that exact clean commit in a separate LeseLang checkout, then follow its toolchain instructions to build it:
@@ -52,6 +62,31 @@ The first example returns local candidates. The second switches to Simplified Ch
 
 No capabilities are granted by default; repeat `--allow` for each grant. `--text-file FILE` supplies input instead of `--text`. Attach literal text that starts with `--`, as in `--text=--help`; use `--text=` for an empty draft. These values are host data, never options, grants, or source code interpolation. Keep private text out of command-line arguments that may be logged. Source and text files must be bounded UTF-8 regular files; final-path symlinks are rejected.
 
+### Preview completion settings
+
+Run the [completion example](../../examples/leselang/completion-mode.lese) with a named mode and explicit grants.
+
+```sh
+target/debug/suzaku_tool leselang run examples/leselang/completion-mode.lese \
+  --target settings --worker /absolute/path/to/leselang-agent-worker \
+  --arg choice=deep --allow suzaku.read --allow suzaku.completion
+```
+
+The script reads the preview revision, sets the requested mode and reads it back. The report includes `mode="isolated_settings_preview"`, `completion_mode="deep"`, `revision="1"`, `effects=3` and `persisted=false`. Every run starts again at `standard` and revision `"0"`. The preview cannot read or write personal settings, run a prediction or edit a draft. It rejects `--text`, `--text-file`, `--language` and draft editing grants. The default draft target rejects `suzaku.completion`.
+
+The [language tools example](../../examples/leselang/language-tools.lese) previews a change to Japanese input and a Portuguese translation target. Each change needs its own grant.
+
+```sh
+target/debug/suzaku_tool leselang run examples/leselang/language-tools.lese \
+  --target settings --worker /absolute/path/to/leselang-agent-worker \
+  --arg inputId=ja --arg targetId=pt \
+  --allow suzaku.read --allow suzaku.language --allow suzaku.translation
+```
+
+The expected report includes `input_language="ja"`, `translation_target="pt"`, `revision="2"`, `effects=3` and `persisted=false`. An unset language or target is `null`. The preview reads no draft, opens no panel and requests no translation.
+
+Rust callers can use `preview_settings(worker, source, grants, timeout, pairs)`. It uses the same worker protocol, argument bounds, deadlines and report validation as the draft runner. To change your own mode, follow the [Assistant confirmation steps](#panel-local-operation-assistant).
+
 ### Check an explicitly selected worker
 
 Before adopting a new executable, query its scalar contract without submitting
@@ -66,8 +101,11 @@ This Linux command uses the upstream `--describe-operations` mode, not the
 registered-object catalog returned by `--describe`. It validates discovery
 schema 1, worker v4, the `lese.operations` profile, `main` with named string
 inputs, scalar encodings, execution defaults, and sufficient limits for both
-target catalogs. Current output reports 25 operations per target, a worker
-capacity of 32 and seven remaining slots. Larger advertised capacities do not
+draft catalogs. The pinned worker has a capacity of 32 per target, leaving
+seven local slots, five native slots and 27 settings slots.
+If a worker requires a larger minimum catalog, discovery can report
+`targets.settings.supported=false` while both draft targets remain compatible.
+Larger advertised capacities do not
 increase Suzaku's own budgets. The result contains only the host's compatibility
 summary, not arbitrary worker fields or diagnostics.
 
@@ -135,10 +173,10 @@ inputs and selectable entries available through LeseLang's embedding API.
 
 ## Operation catalog and targets
 
-The [shared registry](../../src/leselang/registry.rs) defines parameters, results, capabilities, mutation status, and target availability for both discovery and dispatch. Declarations sent to the official worker contain exactly the protocol's four allowed fields. `coverage` reports target support, `mutates` and `requires_revision` separately; these are not additional worker declaration fields. Candidate metadata appended three declarations after each target's original eighteen. Four revision-fenced reads now append after those twenty-one; all earlier names, signatures and order remain unchanged, including the original seven. Each target fits the pinned worker's 32-declaration limit, with seven slots remaining.
+The [shared registry](../../src/leselang/registry.rs) defines parameters, results, capabilities, mutation status, and target availability for discovery and dispatch. Declarations sent to the official worker contain exactly the protocol's four allowed fields. `coverage` reports target support, `mutates` and `requires_revision` separately. Candidate metadata appended three declarations after each draft target's original eighteen. Four revision-fenced reads followed. The first 25 names, signatures and positions are preserved on both draft targets. The native catalog appends two page operations.
 
 The private [authority module](../../src/leselang/authority.rs) applies the same
-grant, target, argument and revision admission rules to both hosts. It does not
+grant, target, argument and revision admission rules to all three targets. It does not
 execute operations. Native frame/pending checks, mutations and authoritative
 receipts remain with their existing owners; see the
 [architecture boundary](architecture.md#lese-operation-admission-and-execution).
@@ -178,15 +216,31 @@ These three operations are available only for isolated drafts:
 | `suzaku.languages.list()` | Available language IDs, string_list | `suzaku.read` |
 | `suzaku.prediction.status()` | Prediction status, string | `suzaku.read` |
 
-The native bridge adds three operations with host semantics. Each requires `suzaku.edit` and returns the confirmed revision:
+The native bridge adds five operations. Each requires `suzaku.edit` and returns the confirmed host revision.
 
 | Operation | Host behavior |
 | --- | --- |
 | `suzaku.candidates.adopt(index, revision)` | Adopt a candidate as an editable draft without committing to the application |
 | `suzaku.draft.backspace(revision)` | Let the host cancel Compose, undo adoption, or backspace |
 | `suzaku.composition.continue(revision)` | Continue input using the host's explicit-selection and space semantics |
+| `suzaku.candidates.page_next(revision)` | Select the first row of the next six-slot page |
+| `suzaku.candidates.page_previous(revision)` | Select the first row of the previous six-slot page |
 
-Named parameters `text` and `language` are strings; `index` and `revision` are integers. Source programs use named arguments and integer expressions. Wire integers are canonical decimal strings, avoiding precision loss from JSON floating-point numbers.
+Both page operations use the same absolute row calculation as the native panel. A move from row 5 to the next page selects index 6, and returning from index 6 selects index 0. There is no wraparound. An empty list returns `no_candidates` and an unavailable page returns `selection_boundary`. Neither a boundary nor a page selection commits the draft.
+
+The [settings host](../../src/leselang/settings.rs) owns the mode, optional language choices and an independent revision in memory.
+
+| Operation | Result | Required capability |
+| --- | --- | --- |
+| `suzaku.settings.revision()` | Current settings revision, integer | `suzaku.read` |
+| `suzaku.completion.read()` | `standard` or `deep`, string | `suzaku.read` |
+| `suzaku.completion.set(mode, revision)` | Next settings revision, integer | `suzaku.completion` |
+| `suzaku.settings.language.set(language, revision)` | Next settings revision, integer | `suzaku.language` |
+| `suzaku.translation.prepare(target, revision)` | Next settings revision, integer | `suzaku.translation` |
+
+Completion accepts `standard` or `deep`. Input language accepts `en`, `zh-Hans` or `ja`. Translation accepts those three plus `ko`, `es`, `fr`, `de` and `pt`. Settings operations require an exact ID. Every accepted change consumes the current settings revision, including a repeated choice. Invalid IDs, stale revisions and overflow leave the object unchanged. Only the panel can apply a reviewed change to the live application.
+
+Named parameters `text`, `language`, `target` and `mode` are strings. `index` and `revision` are integers. Source programs use named arguments and integer expressions. Wire integers are canonical unsigned decimal strings, avoiding precision loss from JSON floating-point numbers.
 
 The original, unfenced indexed metadata reads take only a zero-based `index`, not `revision`. They do not select, reorder, predict, edit, or advance the revision; an empty list or out-of-range index returns `invalid_candidate_index`. Each native read uses the current validated public frame. Separate calls are not an atomic snapshot across intervening owner updates. The isolated tool has no concurrent owner and records each successful read in its existing operation count.
 
@@ -248,7 +302,7 @@ Loss of focus, privacy or context changes, revocation, timeout, cancellation, or
 
 The application owner creates [`NativeSession`](../../src/leselang/native_session.rs) with an explicit absolute socket path, current public frame, and grants. It does not discover or attach to the everyday input method automatically. `dispatch` immediately returns a read scalar or `Queued`; nonblocking `poll` returns a validated `NativeEditReceipt` containing the result and authoritative frame. Each session has one worker thread, one queue slot, and one unconfirmed operation. UI and IBus call threads do not wait for socket I/O.
 
-A fixed 350 ms absolute deadline covers preparation, queueing, connection, writing, reading, and owner acceptance. Dequeueing cannot restart it. This queue is separate from CLI worker request budgets; `leselang run` still executes isolated drafts only.
+A fixed 350 ms absolute deadline covers preparation, queueing, connection, writing, reading, and owner acceptance. Dequeueing cannot restart it. CLI runs use their own budgets and never enter this queue.
 
 The owner must call `observe_frame` for every subscription, focus, privacy, and context update, and `cancel` on disconnect. Preparation and background execution share a revocable lease. Revocation, cancellation, rebinding, and destruction invalidate old jobs. A session cannot rebind while a task remains in flight: even after cancellation, drain its completion, resolve possible effects, and recover explicitly. Dropping the session cancels work, closes the queue, and joins its sole thread.
 
@@ -256,7 +310,7 @@ The [`J` edit transport](../../src/platform/linux_ime_sync/owned_edit.rs) accept
 
 `J` rejects continuation during an unfinished Compose sequence without cancelling Compose. This prevents hidden state from producing multiple scalars and bypassing the budget. The bridge also rejects over-budget Continue receipts. Cancellation, timeout, and lost receipts mean execution was unconfirmed, not that no edit happened. Late success is not adopted automatically; there is no retry or rollback.
 
-Native language switching, prediction status, pagination geometry, settings, packs, translation, and cloud login are not wired into this catalog. Future operations should be added by their module owners as executable typed operations with bounded catalogs per target. System commits, shell, file access, and computer control remain outside the current catalog.
+The native bridge selects rows on adjacent pages without exposing screen geometry. Language switching, completion mode and translation setup use separate settings operations. The bridge excludes prediction status, packs, translation requests and cloud login. System commits, shell, file access and computer control remain outside all three catalogs.
 
 ## Panel local operation assistant
 
@@ -267,7 +321,17 @@ See [assistant configuration and conversation](../assistant.md). Window history
 and model conversation are RAM-only and discarded on close; neither is copied
 into the main draft, settings search or persisted preferences.
 
-The assistant window prepares one proposal and cannot grant execution authority. Its input field takes focus away from the original application. Prepare a proposal, return to a public field in the target application, then click the one-time grant in the native candidate panel without taking focus. Each grant provides only the required `suzaku.read` or `suzaku.edit`, bound to the displayed host, context, revision, and proposal generation. Press and release must use the same pointer and the same successfully rendered button. A proposal is consumed once, including on failure, with no automatic retry.
+The assistant prepares one proposal at a time. A command or model response alone grants no authority. The confirmation location depends on the target.
+
+**Completion settings.** On Linux, submit `/completion` to check the current mode, `/completion deep` for sentence continuation or `/completion standard` for regular completion. Click the matching action once **inside Assistant**. You can stay in that window. The action is bound to the displayed proposal, mode and settings revision. Wait for input settings to finish syncing if the action is unavailable. A read uses `suzaku.read`. A change needs the separate `suzaku.completion` grant.
+
+A read or a request for the current mode displays the confirmed mode without writing. For a change, the panel sends only the mode through the Linux input settings path and waits for a matching receipt. If confirmation is missing, check the current mode before preparing another change. The settings request contains no draft text. Model enablement, cloud consent and text submission remain separate. The `/mode` command reports whether a draft is composing.
+
+**Input language.** Submit `/input en`, `/input zh` or `/input ja` and confirm the language in Assistant. The Linux panel uses a separate draft-preserving change and waits for the host to confirm it. An older host rejects this request. There is no fallback to a change that might drop the draft. The native command `/language` remains read-only. `/language ja` is invalid.
+
+**Translation.** Submit `/translate` with a target such as `/translate fr`. The choices are `en`, `zh`, `ja`, `ko`, `es`, `fr`, `de` and `pt`. Confirmation opens the translation tool with the chosen target. Review the text there and click **Translate** to send a request. The proposal cannot carry draft text, start the request or apply its output. Both `/input` and `/translate` accept `zh-Hans` as well as the local shortcut `zh`.
+
+**Native input.** Prepare the proposal, return to a public field in the target application, then click the one-time grant in the native candidate panel without taking focus. Each grant provides only the required `suzaku.read` or `suzaku.edit`, bound to the displayed host, context, revision and proposal generation. Press and release must use the same pointer and the same successfully rendered button. A proposal is consumed once, including on failure, with no automatic retry.
 
 | Command | Prepared operation |
 | --- | --- |
@@ -275,6 +339,7 @@ The assistant window prepares one proposal and cannot grant execution authority.
 | `/revision`, `/count`, `/selected`, `/mode` | Read the revision, candidate count, selected zero-based index, or composition mode |
 | `/kind N`, `/source N`, `/weight N` | Read one candidate's metadata; the canonical one-based UI index `N` (1–32) is translated to wire index `N - 1` |
 | `/next`, `/previous`, `/select N` | Navigate or select candidates; `N` is a canonical decimal UI index from 1 to 32 and must identify an available candidate |
+| `/page next`, `/page previous` | Select the first row of the adjacent candidate page. `/select N` still counts from the start of the list |
 | `/adopt N` | Adopt a candidate as an editable draft without committing to the application |
 | `/append TEXT`, `/replace TEXT` | Append or replace with literal text |
 | `/clear`, `/backspace`, `/continue` | Clear, invoke host backspace, or continue input |
@@ -294,7 +359,7 @@ but does not rebuild the draft, move the page or finish an active handwriting
 stroke. Unchanged idle polls do not invalidate the presented scene. See the
 [completion-state regression record](../history/2026-12/assistant-candidate-busy.md).
 
-The assistant uses the current theme, font, and UI language. Bottom layout reserves space for the grant strip and hides it on short screens rather than covering the keyboard. Native grants are available only through the Linux path that supports a main panel without taking focus. Model replies may propose one registered native Read/Edit operation, previewed with literal arguments and subject to the same one-time grant. Multistep Lese scripts, cloud account control and automatic commits remain outside this interface.
+The assistant uses the current theme, font and UI language. Bottom layout reserves space for the grant strip and hides it on short screens to keep the keyboard visible. Native grants are available only through the Linux path that supports a main panel without taking focus. A model may propose one of the 31 supported operations with literal arguments. The owner supplies the revision and requires the same target-specific confirmation as a local command. Multistep Lese scripts, cloud account control and automatic commits remain outside this interface.
 
 ## Execution and failure boundaries
 
@@ -324,7 +389,7 @@ Wire-frame limits include the terminating LF; the inner request and report-text 
 
 Script execution uses only the caller's explicit absolute worker path with `--serve`; the separate compatibility check uses only `--describe-operations`. Both clear the inherited environment and use no shell, PATH search, automatic download, or retry. Linux pipes are nonblocking. The total deadline includes sending, receiving, and actual process exit. Failure closes pipes, terminates this isolated process group, and reaps the child. Status errors use redacted codes rather than echoing evaluator source diagnostics.
 
-The worker is a trusted executable chosen by the user. `env_clear`, Fuel, and the capability catalog do not form an operating-system sandbox. Native candidate calculation has input and output budgets, but Fuel cannot preempt arbitrary Rust callbacks. A later script failure does not roll back in-process edits; failed runs publish no successful result, and their temporary drafts are discarded.
+The worker is a trusted executable chosen by the user. `env_clear`, Fuel, and the capability catalog do not form an operating-system sandbox. Native candidate calculation has input and output budgets, but Fuel cannot preempt arbitrary Rust callbacks. A later script failure does not roll back in-process edits. Failed runs publish no successful result and discard the temporary draft or settings preview.
 
 ## Verification entry points
 
@@ -347,6 +412,10 @@ python3 -B scripts/test-leselang-integration.py \
   --tool /absolute/path/to/suzaku_tool \
   --worker /absolute/path/to/leselang-agent-worker
 ```
+
+### Historical verification
+
+The following runs predate the completion settings target. They provide no acceptance result for the preview, Assistant confirmation or settings receipt.
 
 The 2026-12-02 input-operation checks recorded library tests 62/62 and CLI tests 13/13 in both default and GPU-free builds, controlled worker fixtures 7/7, and pinned official-worker interoperability 26/26. Strict all-target/all-feature and GPU-free Clippy, formatting, functional tensor, and documentation checks passed. Native bridge tests used in-memory frames and simulated receipts; they did not establish personal IBus, assistant UI, or real-model acceptance.
 

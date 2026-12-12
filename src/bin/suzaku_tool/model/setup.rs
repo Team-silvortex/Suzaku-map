@@ -82,6 +82,12 @@ fn run_with(
         next.provider.temperature_tenths,
     )
     .map_err(terminal_error)?;
+    writeln!(
+        output,
+        "completion mode (preserved): {}",
+        next.completion_mode.mode_id()
+    )
+    .map_err(terminal_error)?;
     let confirmation = answer(
         input,
         output,
@@ -382,7 +388,8 @@ mod tests {
 
     #[test]
     fn only_exact_confirmed_save_calls_the_adapter_once_and_preserves_other_preferences() {
-        let current = fixture();
+        let mut current = fixture();
+        current.completion_mode = suzaku_map::prediction::PredictionOutput::SentenceContinuation;
         let expected = current.clone();
         let count = Cell::new(0);
         let (result, output) = exercise(current, b"\n\n\n\n\n\n\nsave\n", |next, baseline| {
@@ -394,6 +401,7 @@ mod tests {
         result.unwrap();
         assert_eq!(count.get(), 1);
         assert!(output.contains("Pending preview (not saved)"));
+        assert!(output.contains("completion mode (preserved): deep"));
         assert!(output.contains("Saved configuration with cloud consent disabled"));
         assert_eq!(output.matches("Destination (this process):").count(), 2);
     }

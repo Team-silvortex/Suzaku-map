@@ -5,6 +5,7 @@ use suzaku_map::ime::{CommitOptions, settings::ImeSettings};
 use suzaku_map::languages::BuiltinLanguage;
 use suzaku_map::languages::llm::{LlmCompletion, LlmCompletionProvider, LlmCompletionRequest};
 use suzaku_map::model::{ModelProtocol, ModelScope};
+use suzaku_map::prediction::PredictionOutput;
 use winit::platform::x11::EventLoopBuilderExtX11;
 
 struct Record(mpsc::Sender<LlmCompletionRequest>);
@@ -187,6 +188,8 @@ fn model_configuration_stays_bound_until_confirmed_reload() {
             assert_eq!(panel.chrome.translation.text, "你好，世界！");
             assert_eq!(panel.chrome.seed_text, "hel");
             panel.cancel_translation();
+
+            check_completion_mode_reload(&mut app, &self.server);
 
             // Revoked cloud consent remains a no-network guard for both operations.
             let mut cloud = self.server.settings("cloud");
@@ -534,6 +537,79 @@ fn settle_translation(panel: &mut PanelState) {
     );
 }
 
+const LONG_REPLY: &str = "hello from the reviewer who will only preview the changes.";
+
+fn check_completion_mode_reload(app: &mut PanelApp, server: &ModelRecorder) {
+    let mut settings = server.settings("mode");
+    app.apply_native_settings(settings.clone(), false);
+    let panel = app.panel.as_mut().unwrap();
+    panel.engine.seed("prior context");
+    assert!(panel.engine.commit(CommitOptions { force: true }).ok);
+    panel.chrome.set_seed_text("hel".into());
+    panel.refresh_seed();
+    settings.llm_enabled = true;
+    settings.save().unwrap();
+    app.apply_native_settings(settings.clone(), false);
+    assert_eq!(server.request().1["model"], "mode");
+    let panel = app.panel.as_mut().unwrap();
+    let hello = panel
+        .engine
+        .candidates()
+        .iter()
+        .position(|candidate| candidate.text == "hello")
+        .unwrap();
+    panel.continue_sentence_candidate(hello);
+    assert_eq!(server.request().1["model"], "mode");
+    assert_eq!(panel.chrome.seed_text, "hello");
+    panel.chrome.caret_index = 2;
+    panel.start_translation();
+    assert_eq!(server.request().1["model"], "mode");
+    settle_translation(panel);
+
+    // The exact same long response is valid only in continuation mode. Switching
+    // back must also retire the long candidate without replaying a manual edit.
+    for mode in [
+        PredictionOutput::SentenceContinuation,
+        PredictionOutput::CompleteDraftReplacement,
+    ] {
+        settings.completion_mode = mode;
+        settings.save().unwrap();
+        app.apply_native_settings(settings.clone(), false);
+        let panel = app.panel.as_mut().unwrap();
+        assert!(panel.engine.prediction_pending());
+        let (route, request) = server.request();
+        assert_eq!(route, "POST /mode/v1/chat/completions HTTP/1.1");
+        let input: serde_json::Value =
+            serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(input["raw_composition"], "hello");
+        assert_eq!(input["committed_context"], "prior context");
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while panel.engine.prediction_pending() {
+            assert!(Instant::now() < deadline);
+            panel.engine.poll_prediction();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(
+            panel
+                .engine
+                .candidates()
+                .iter()
+                .any(|c| c.text == LONG_REPLY),
+            mode == PredictionOutput::SentenceContinuation
+        );
+        assert_eq!(panel.chrome.seed_text, "hello");
+        assert_eq!(panel.chrome.caret_index, 2);
+        assert_eq!(panel.completion_history.labels().len(), 1);
+        settle_translation(panel);
+        assert_eq!(panel.chrome.translation.text, "你好，世界！");
+    }
+    let panel = app.panel.as_mut().unwrap();
+    panel.engine.configure_prediction(None);
+    panel.rewind_next_token();
+    assert_eq!(panel.chrome.seed_text, "hel");
+    assert!(server.requests.try_recv().is_err());
+}
+
 /// Owns only an ephemeral loopback listener. Never probes a default model port.
 struct ModelRecorder {
     address: std::net::SocketAddr,
@@ -598,6 +674,8 @@ impl ModelRecorder {
                         .contains("You are a translator.");
                     let content = if is_translation {
                         "你好，世界！"
+                    } else if request["model"] == "mode" {
+                        LONG_REPLY
                     } else {
                         "hello from the synthetic model"
                     };
@@ -763,6 +841,7 @@ fn check_suspended_adoption_history(app: &mut PanelApp) {
                 "host language only",
                 "native manual sync",
                 "shortcuts only",
+                "completion mode only",
                 "language",
                 "language away and back",
                 "model",
@@ -868,6 +947,10 @@ fn check_suspended_adoption_history(app: &mut PanelApp) {
                             suzaku_map::ime::shortcuts::ShortcutProfile::HomeRow;
                         app.apply_native_settings(next.clone(), write_finished);
                     }
+                    "completion mode only" => {
+                        next.completion_mode = PredictionOutput::SentenceContinuation;
+                        app.apply_native_settings(next.clone(), write_finished);
+                    }
                     "language" | "language away and back" => {
                         next.language = other;
                         app.apply_native_settings(next.clone(), write_finished);
@@ -894,6 +977,7 @@ fn check_suspended_adoption_history(app: &mut PanelApp) {
                         | "host language only"
                         | "native manual sync"
                         | "shortcuts only"
+                        | "completion mode only"
                 );
                 let panel = app.panel.as_mut().unwrap();
                 assert!(

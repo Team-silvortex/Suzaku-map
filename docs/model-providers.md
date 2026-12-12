@@ -31,7 +31,7 @@ The terminal wizard shows the destination path, then asks for deployment scope, 
 
 The wizard previews the configuration and saves only after a complete line containing exactly `save`. Both stdin and stdout must be terminals; piped answers are rejected. `:cancel`, end of input, validation failure, or an unterminated confirmation line leaves the file unchanged. An external edit during the wizard causes a save conflict; rerun it against the latest settings.
 
-Setup always turns cloud consent off and preserves the input language, prediction toggle, temperature, and shortcut settings. It does not read secret values, test a connection, or reload a running host. The noninteractive `configure` command remains available for scripts with explicit arguments.
+Setup always turns cloud consent off and preserves the input language, prediction toggle, completion mode, temperature, and shortcut settings. It does not read secret values, test a connection, or reload a running host. The noninteractive `configure` command remains available for scripts with explicit arguments.
 
 ## Use a local service
 
@@ -74,6 +74,32 @@ suzaku-tool model probe ja
 ```
 
 `warmup` supports local Ollama only, sends empty messages, and lets the model unload after five idle minutes. `probe` runs fixed synthetic samples through a real configured model, without reading personal input. A cloud probe requires authorization, sends those samples, and may incur charges. `status` displays cloud configuration without an online check. A probe without `--once` retains the seven samples across three languages; local Ollama may first check its list or warm up.
+
+## Continue a sentence after a pause
+
+Use **standard** (the default) for frequent word and short phrase suggestions. Try **deep** when a whole sentence could save several selections, for example when drafting “Preview only the changes in this project and wait for my confirmation.” The local candidates appear immediately in both modes.
+
+On Linux, open **Settings → Model → Completion** and select **Standard** or
+**Deep**. Search for “completion” to jump to the controls. An ellipsis beside
+the label means the change is waiting for the input host. The [Assistant](assistant.md#review-input-completion-on-linux)
+can also prepare this change. Both paths keep the existing timeout.
+
+To give the provider a separate 2.5-second budget, preview and save both settings.
+
+```bash
+suzaku-tool model check --completion-mode deep --timeout-ms 2500
+suzaku-tool model configure --completion-mode deep --timeout-ms 2500
+```
+
+Choose **Reload model settings** in the tray. Enable **LLM suggestions** if desired. The mode alone keeps the selected provider, HTTP protocol, reasoning options, prediction switch and cloud authorization unchanged. The terminal wizard displays and preserves it. Translation and the assistant have separate tasks.
+
+Deep mode waits for a 400 ms pause, then schedules one generation for the settled draft. The example gives the HTTP adapter 2.5 seconds after that pause. A faster reply can appear earlier. Continuing to type retires the old result. The model may return up to two longer suggestions or abstain. Timeout, empty replies and rejected suggestions leave local input available. Review the suggestion before adopting it, especially quotations, names and instructions. The model supplies the wording. Suzaku cannot verify a source or guarantee the intended meaning.
+
+To return to standard completion, use the command below and reload. Omit `--timeout-ms 1200` to keep your current timeout. Older builds may reject a backup containing the optional `llm_completion_mode` field. Saving standard mode omits that field.
+
+```bash
+suzaku-tool model configure --completion-mode standard --timeout-ms 1200
+```
 
 ## Choose an HTTP protocol
 
@@ -183,7 +209,7 @@ Reloading preserves the current IBus draft. Changing model, endpoint, protocol, 
 
 Candidate requests include the exact current composition, local conversion, and at most the latest 160 Unicode characters committed during the current focus session. They do not collect surrounding desktop text or save input history. A provider's own retention and processing depend on that provider. See [Privacy](privacy.md) and [known limitations](known-limitations.md).
 
-HTTPS uses Rustls certificate validation. Requests do not follow redirects, use system proxies, or retry automatically; response bodies are limited to 128 KiB. Candidate generation has a 120 ms debounce and a default 1,200 ms total deadline, configurable with `llm_timeout_ms` from 20 to 5,000 ms. Discovery, cloud client preparation, and sending share the deadline; cancellation and remaining time are checked again immediately before sending.
+HTTPS uses Rustls certificate validation. Requests do not follow redirects, use system proxies, or retry automatically. Response bodies are limited to 128 KiB. Candidate generation starts after a 120 ms pause in standard mode or 400 ms in deep mode. Both use the configured `llm_timeout_ms` (20 to 5,000 ms, default 1,200 ms). Discovery, cloud client preparation and sending share that deadline. The adapter checks cancellation and remaining time again immediately before sending.
 
 Compatible responses accept `stop`, or a missing/`null` finish status for older services. Tool handoffs, unknown statuses, invalid field types, truncation, and filtered replies cannot become candidates or translations. Model tool calls are never executed. Missing consent, network/credential/certificate failures, and invalid or empty results retain local candidates.
 
@@ -218,12 +244,14 @@ Public types are defined in [src/prediction/mod.rs](../src/prediction/mod.rs):
 | --- | --- |
 | `PredictionRequest` | Version, request ID, input, output, and limits |
 | `PredictionInput` | Language ID, exact raw composition, local conversion, session committed context, confidence, and degradation state |
-| `PredictionOutput` | v1 supports only `complete_draft_replacement`, never appended tokens or a commit command |
+| `PredictionOutput` | `complete_draft_replacement` (default) or `sentence_continuation` (opt-in). Both return complete editable drafts. |
 | `PredictionResponse` | Matching version and request ID plus candidates; the adapter supplies the ID |
 | `PredictionCandidate` | Plain text, a relative ranking hint, and optional `word`/`sentence` kind; no UI labels or literal-original kind |
 | `PredictionCancellation`, `PredictionError` | Cooperative cancellation and structural/backend failures that retain offline input |
 
-`PredictionRequest::new(id, input)` allows at most six candidates, 256 Unicode characters of raw draft, 160 of committed context, and 416 of local conversion. A candidate can retain an exact local-conversion prefix of at most 256 characters and add at most 160, for a maximum total of 416. Without an eligible exact prefix, the entire replacement is limited to 160. Callers may reduce the candidate count or added-text budget, not expand global caps. Oversized items are filtered, never truncated.
+`PredictionRequest::new(id, input)` allows at most six candidates, 256 Unicode scalars of raw draft, 160 of committed context, and 416 of local conversion. A candidate can retain the task's exact prefix of at most 256 scalars and add at most 160, for a maximum total of 416. Without an eligible exact prefix, the entire replacement is limited to 160. Callers may reduce the candidate count or added-text budget. Oversized items are filtered, never truncated.
+
+Standard mode budgets against the local conversion. For deep mode, install a provider with `configure_prediction_provider_with_output` and `PredictionOutput::SentenceContinuation`. English keeps the exact typed prefix, so `hel` can become `help` even if the first local suggestion is `hello`. Written Chinese and Japanese can continue literal text. A phonetic tail can continue its local conversion. For a plain reading with no conversion, the provider can supply the target script while retaining indentation. Check the local reading first for ambiguous names. The HTTP adapter asks for zero to two continuations and omits the short English word hint. The legacy input-only adapter returns `UnsupportedProtocol` for this opt-in task.
 
 Serde JSON round trips preserve Unicode, indentation, and repeated spaces. The worker validates requests and response version, ID, count, character/control limits, and finite weights, while independently enforcing its local revision barrier. Structural validity is not language-quality certification.
 
@@ -237,7 +265,7 @@ The default HTTP prompt asks for two complete drafts, one word and one short sen
 
 Ollama uses a small two-string schema; compatible services receive the equivalent prompt. Parsing also accepts the older list of up to six `{text, kind}` objects, up to three strings, and compatible line-separated plain text. It rejects truncated JSON, unknown kinds, and controls. Classification, word extraction, and mixed local/model ranking remain language policy, so both types are not guaranteed on every reply.
 
-English prompt modes distinguish `complete_word`, `next_word`, and ambiguous `complete_or_continue`. Requests retain `raw_composition`, `local_conversion`, `committed_context`, and `suggestion_mode`; default confidence and empty handwriting hints are omitted, while nondefault confidence, degradation, and explicit hints remain. Candidates must replace the whole draft, not just return its final word. Custom system prompts, temperature, and output budgets remain caller-owned.
+Standard English prompts distinguish `complete_word`, `next_word`, and ambiguous `complete_or_continue` through `suggestion_mode`. Both modes retain `raw_composition`, `local_conversion`, and `committed_context`. Default confidence and empty handwriting hints are omitted, while nondefault confidence, degradation, and explicit hints remain. Candidates must replace the whole draft. Custom system prompts, temperature, and output budgets remain caller-owned.
 
 English candidate text preserves the exact entered prefix through parsing, merging, and commit, including indentation, repeated spaces, and list markers. Only response whitespace outside the prefix is trimmed; missing prefix text is not reconstructed. A generated portion with at least two different quoted request keys followed by colons, such as `local_conversion` and `raw_composition`, is rejected as request-data echo. This is a narrow guard, not general semantic validation.
 

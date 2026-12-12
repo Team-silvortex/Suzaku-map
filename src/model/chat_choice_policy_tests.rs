@@ -1,6 +1,7 @@
 //! Request-policy regressions through finite HTTP fixtures, never a real model.
 use super::*;
 use crate::languages::llm::LlmCompletionProvider;
+use crate::prediction::PredictionOutput;
 use std::{net::TcpListener, thread};
 
 fn input(language: &str, seed: &str, phrase: &str) -> PredictionInput {
@@ -33,6 +34,23 @@ fn fetch(
     ollama: bool,
     limits: Option<crate::prediction::PredictionLimits>,
 ) -> Result<Vec<PredictionCandidate>, PredictionError> {
+    fetch_with_output(
+        input,
+        body,
+        (!legacy).then_some(PredictionOutput::CompleteDraftReplacement),
+        ollama,
+        limits,
+    )
+}
+
+// None exercises the legacy trait, which has no task selector.
+fn fetch_with_output(
+    input: &PredictionInput,
+    body: String,
+    output: Option<PredictionOutput>,
+    ollama: bool,
+    limits: Option<crate::prediction::PredictionLimits>,
+) -> Result<Vec<PredictionCandidate>, PredictionError> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let path = if ollama {
         "/api/chat"
@@ -54,6 +72,7 @@ fn fetch(
         assert!(wire.starts_with(&format!("POST {path} ")));
         assert!(!wire.to_ascii_lowercase().contains("\r\nauthorization:"));
         test_server::respond(&mut stream, "200 OK", &body).unwrap();
+        serde_json::from_str::<Value>(wire.split_once("\r\n\r\n").unwrap().1).unwrap()
     });
     let provider = HttpModelProvider::new(ModelProviderConfig {
         protocol: if ollama {
@@ -65,13 +84,9 @@ fn fetch(
         model: "synthetic-choice-policy".into(),
         ..Default::default()
     });
-    let result = if legacy {
-        assert!(limits.is_none());
-        provider
-            .generate_checked(input)
-            .map(|rows| rows.into_iter().map(Into::into).collect())
-    } else {
+    let result = if let Some(output) = output {
         let mut request = PredictionRequest::new(23, input.clone());
+        request.output = output;
         if let Some(limits) = limits {
             request.limits = limits;
         }
@@ -81,9 +96,178 @@ fn fetch(
                 response.validate_for(&request).unwrap();
                 response.candidates
             })
+    } else {
+        assert!(limits.is_none());
+        provider
+            .generate_checked(input)
+            .map(|rows| rows.into_iter().map(Into::into).collect())
     };
-    server.join().unwrap();
+    let sent = server.join().unwrap();
+    let continuation = output == Some(PredictionOutput::SentenceContinuation);
+    assert_eq!(sent["model"], "synthetic-choice-policy");
+    assert_eq!(sent["stream"], false);
+    let fields: Value =
+        serde_json::from_str(sent["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(fields["raw_composition"], input.seed_text);
+    assert_eq!(fields["local_conversion"], input.normalized_phrase);
+    if continuation {
+        let system = sent["messages"][0]["content"].as_str().unwrap();
+        assert!(system.contains("sentence continuation"));
+        assert!(!system.contains("one short continuation"));
+        if input.seed_text == "qzx" {
+            assert_ne!(fields["suggestion_mode"], "complete_word");
+        }
+    }
+    if ollama {
+        let rows = &sent["format"]["properties"]["candidates"];
+        assert_eq!(rows["minItems"], if continuation { 0 } else { 2 });
+        let cap = if continuation {
+            limits.unwrap_or_default().max_candidates.min(2)
+        } else {
+            2
+        };
+        assert_eq!(rows["maxItems"], cap);
+        assert_eq!(rows["items"], json!({"type":"string"}));
+        assert!(sent.get("reasoning_effort").is_none());
+    } else {
+        assert_eq!(sent["reasoning_effort"], "none");
+        assert_eq!(sent["max_completion_tokens"], 256);
+        assert!(sent.get("max_tokens").is_none());
+        assert!(sent.get("format").is_none());
+    }
     result
+}
+
+#[test]
+fn continuation_budgets_the_actual_prefix_before_selecting_and_capping_http_rows() {
+    let draft = input("en", "hel", "hello");
+    let output = Some(PredictionOutput::SentenceContinuation);
+    for ollama in [false, true] {
+        let content = json!({"candidates":["hello!", "help", "held", "hell"]}).to_string();
+        for max_candidates in [1, 6] {
+            let limits = crate::prediction::PredictionLimits {
+                max_candidates,
+                max_generated_chars: 1,
+            };
+            let rows =
+                fetch_with_output(&draft, body(&content, ollama), output, ollama, Some(limits))
+                    .unwrap();
+            let texts = rows.iter().map(|row| row.text.as_str()).collect::<Vec<_>>();
+            assert_eq!(texts, &["help", "held"][..max_candidates.min(2)]);
+        }
+    }
+}
+
+#[test]
+fn sentence_continuation_keeps_english_draft_and_allows_longer_and_uncommon_text() {
+    let constrained = "  Review  only this project and do not modify ";
+    let suffix = "any files until I have checked the proposed changes.";
+    assert!(suffix.split_whitespace().count() > 6);
+    for (draft, text) in [
+        (
+            input("en", constrained, constrained),
+            format!("{constrained}{suffix}"),
+        ),
+        (input("en", "qzx", "qzx"), "qzx is still pending.".into()),
+        (
+            input("en", "  hel", "  hello"),
+            "  help me review it.".into(),
+        ),
+    ] {
+        for ollama in [false, true] {
+            let content = json!({"candidates":[text]}).to_string();
+            let response = body(&content, ollama);
+            assert_eq!(
+                fetch(&draft, response.clone(), false, ollama, None),
+                Err(PredictionError::NoCandidates)
+            );
+            let rows = fetch_with_output(
+                &draft,
+                response,
+                Some(PredictionOutput::SentenceContinuation),
+                ollama,
+                None,
+            )
+            .unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].text, text);
+        }
+    }
+}
+
+#[test]
+fn continuation_filters_rewrites_and_echoes_before_selecting_siblings_and_choices() {
+    for (draft, bad, good) in [
+        (
+            input("en", "  hel", "  hel"),
+            "  hel there.",
+            "  help me review it.",
+        ),
+        (
+            input("en", "  Preview  only ", "  Preview  only "),
+            "Preview only these files.",
+            "  Preview  only these files.",
+        ),
+        (
+            input("zh-Hans", "乾，元亨", "乾，元亨"),
+            "坤，元亨，利牝马之贞。",
+            "乾，元亨，利贞。",
+        ),
+        (
+            input("zh-Hans", "nihao", "你好"),
+            "您好，请稍等。",
+            "你好，请稍等。",
+        ),
+        (
+            input("ja", "この文だけ", "この文だけ"),
+            "この段落を確認します。",
+            "この文だけ確認します。",
+        ),
+        (
+            input("ja", "nihongo", "日本語"),
+            "英語を練習します。",
+            "日本語を練習します。",
+        ),
+        (
+            input("zh-Hans", "  2026-12-12 ", "  2026-12-12 "),
+            "明天开会。",
+            "  2026-12-12 开会。",
+        ),
+        (
+            input("ja", "https://example.org/", "https://example.org/"),
+            "こちらです。",
+            "https://example.org/ を参照してください。",
+        ),
+        (input("zh-Hans", "  qian", ""), "乾，元亨。", "  乾，元亨。"),
+        (
+            input("ja", "kotoba", ""),
+            "more words",
+            "言葉の意味を調べます。",
+        ),
+    ] {
+        for ollama in [false, true] {
+            let invalid = json!({"candidates":[bad, draft.normalized_phrase]}).to_string();
+            let valid = json!({"candidates":[bad, good]}).to_string();
+            let output = Some(PredictionOutput::SentenceContinuation);
+            let mut replies = vec![body(&valid, ollama)];
+            if !ollama {
+                // A structured choice containing only rewrites or the unchanged
+                // draft must not win over a later useful choice.
+                replies.push(json!({"choices":[choice(&invalid),choice(&valid)]}).to_string());
+            }
+            for reply in replies {
+                let rows = fetch_with_output(&draft, reply, output, ollama, None).unwrap();
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0].text, good);
+            }
+            for content in [invalid.as_str(), r#"{"candidates":[]}"#] {
+                assert_eq!(
+                    fetch_with_output(&draft, body(content, ollama), output, ollama, None),
+                    Err(PredictionError::NoCandidates)
+                );
+            }
+        }
+    }
 }
 
 fn cases() -> [PredictionInput; 3] {

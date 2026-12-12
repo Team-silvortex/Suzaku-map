@@ -1,5 +1,5 @@
 //! Explicit, offline Leselang worker entry point. This command owns only a
-//! temporary in-memory draft, never the running desktop input method.
+//! temporary in-memory draft or settings preview.
 use std::{
     fs::{self, OpenOptions},
     io::Read,
@@ -17,6 +17,12 @@ use suzaku_map::leselang::{
 const MIN_TIMEOUT_MS: u64 = 100;
 const MAX_TIMEOUT_MS: u64 = 10_000;
 const CAPABILITIES: [&str; 3] = ["suzaku.read", "suzaku.edit", "suzaku.language"];
+const SETTINGS_CAPABILITIES: [&str; 4] = [
+    "suzaku.read",
+    "suzaku.completion",
+    "suzaku.language",
+    "suzaku.translation",
+];
 
 enum DraftInput {
     Empty,
@@ -38,6 +44,7 @@ enum Command {
         timeout: Duration,
     },
     Run {
+        target: Target,
         source: PathBuf,
         worker: PathBuf,
         language: String,
@@ -67,22 +74,26 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
             "usage": [
                 "suzaku_tool leselang describe",
                 "suzaku_tool leselang describe --target native (owner-bridge declarations only)",
+                "suzaku_tool leselang describe --target settings",
                 "suzaku_tool leselang coverage",
                 "suzaku_tool leselang worker-check --worker ABSOLUTE_PATH [--timeout-ms N]",
-                "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]"
+                "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]",
+                "suzaku_tool leselang run FILE --target settings --worker ABSOLUTE_PATH [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]"
             ],
             "default_grants": [],
             "capabilities": CAPABILITIES,
+            "settings_capabilities": SETTINGS_CAPABILITIES,
             "timeout_ms": {"default": 5000, "minimum": MIN_TIMEOUT_MS, "maximum": MAX_TIMEOUT_MS},
             "source_limit_bytes": MAX_SOURCE_BYTES,
             "draft_limit_bytes": MAX_DRAFT_BYTES,
             "task_arguments": {"maximum": MAX_TASK_ARGUMENTS, "value_limit_bytes": MAX_TASK_ARGUMENT_BYTES},
-            "scope": "Explicit offline worker and isolated in-memory draft; no desktop input, model service, personal settings or automatic downloads."
+            "scope": "Explicit offline worker and isolated in-memory draft or settings preview. The preview starts in standard mode at revision 0. Neither target connects to desktop input, model services or personal settings."
         })),
         Command::Describe(target) => Ok(leselang::registry::catalog_for(target)),
         Command::Coverage => Ok(leselang::coverage()),
         Command::WorkerCheck { worker, timeout } => leselang::worker_check(&worker, timeout),
         Command::Run {
+            target,
             source,
             worker,
             language,
@@ -109,6 +120,9 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                     Ok((name, value))
                 })
                 .collect::<Result<Vec<_>, String>>()?;
+            if target == Target::Settings {
+                return leselang::preview_settings(&worker, &source, &grants, timeout, arguments);
+            }
             leselang::run_with_arguments(
                 &worker,
                 &source,
@@ -133,6 +147,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             return match args[2].as_str() {
                 "local" => Ok(Command::Describe(Target::Local)),
                 "native" => Ok(Command::Describe(Target::Native)),
+                "settings" => Ok(Command::Describe(Target::Settings)),
                 _ => Err("Unsupported Lese operation target".into()),
             };
         }
@@ -151,6 +166,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         .filter(|value| !value.is_empty() && !value.starts_with("--"))
         .ok_or("run requires an explicit source file")?;
     let mut worker = None;
+    let mut target = None;
     let mut language = None;
     let mut draft = None;
     let mut timeout = None;
@@ -172,6 +188,13 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             (option.as_str(), value.as_str(), rest)
         };
         match option {
+            "--target" if target.is_none() => {
+                target = Some(match value {
+                    "local" => Target::Local,
+                    "settings" => Target::Settings,
+                    _ => return Err("Unsupported Lese execution target".into()),
+                });
+            }
             "--worker" if worker.is_none() => {
                 let path = PathBuf::from(value);
                 if !path.is_absolute() {
@@ -221,7 +244,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 arguments.push((name.to_owned(), input));
             }
             "--allow" => {
-                if !CAPABILITIES.contains(&value) {
+                if !CAPABILITIES.contains(&value) && !SETTINGS_CAPABILITIES.contains(&value) {
                     return Err("Unsupported capability; see leselang --help".into());
                 }
                 if grants.iter().any(|grant| grant == value) {
@@ -236,8 +259,26 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         }
         remaining = rest;
     }
+    let target = target.unwrap_or(Target::Local);
+    let allowed: &[&str] = match target {
+        Target::Settings => {
+            if draft.is_some() || language.is_some() {
+                return Err("Settings preview does not accept draft or language options".into());
+            }
+            &SETTINGS_CAPABILITIES
+        }
+        Target::Local => &CAPABILITIES,
+        Target::Native => return Err("Unsupported Lese execution target".into()),
+    };
+    if grants
+        .iter()
+        .any(|grant| !allowed.contains(&grant.as_str()))
+    {
+        return Err("Unsupported capability; see leselang --help".into());
+    }
     let defaults = RunOptions::default();
     Ok(Command::Run {
+        target,
         source: PathBuf::from(source),
         worker: worker
             .ok_or("run requires --worker ABSOLUTE_PATH; no worker is auto-discovered")?,
@@ -401,7 +442,8 @@ mod tests {
             Command::Describe(Target::Native)
         ));
         let coverage = dispatch(&args(&["coverage"])).unwrap();
-        assert_eq!(coverage["operations"].as_array().unwrap().len(), 28);
+        assert_eq!(coverage["operations"].as_array().unwrap().len(), 35);
+        assert_eq!(coverage["settings_execution"], "isolated_settings_preview");
         assert_eq!(coverage["local_execution"], "isolated_local");
         assert_eq!(coverage["assistant_ui"], cfg!(feature = "gpu"));
         assert_eq!(
@@ -409,6 +451,7 @@ mod tests {
             cfg!(all(target_os = "linux", feature = "gpu"))
         );
         assert_eq!(coverage["assistant_model"], true);
+        assert_eq!(coverage["assistant_proposals"]["operation_count"], 31);
         assert_eq!(coverage["native_cli_scripts"], false);
         assert_eq!(coverage["native_queue"], cfg!(target_os = "linux"));
         assert_eq!(coverage["native_default_attachment"], false);
@@ -421,7 +464,7 @@ mod tests {
             }
         );
         let native = dispatch(&args(&["describe", "--target", "native"])).unwrap();
-        assert_eq!(native["operations"].as_array().unwrap().len(), 25);
+        assert_eq!(native["operations"].as_array().unwrap().len(), 27);
         assert!(
             !native["operations"]
                 .as_array()
@@ -440,8 +483,50 @@ mod tests {
     }
 
     #[test]
+    fn settings_preview_requires_its_own_target_and_excludes_draft_options() {
+        let base = ["run", "x", "--worker", worker_path()];
+        assert!(matches!(
+            parsed(
+                &[
+                    &base[..],
+                    &["--allow", "suzaku.completion", "--target", "settings"]
+                ]
+                .concat()
+            ),
+            Command::Run {
+                target: Target::Settings,
+                ..
+            }
+        ));
+        for extras in [
+            vec!["--allow", "suzaku.completion"],
+            vec!["--target", "local", "--allow", "suzaku.completion"],
+            vec!["--allow", "suzaku.edit", "--target", "settings"],
+            vec!["--target", "local", "--allow", "suzaku.translation"],
+            vec!["--target", "settings", "--text="],
+            vec!["--text-file", "unused", "--target", "settings"],
+            vec!["--target", "settings", "--language", "en"],
+            vec!["--target", "settings", "--target", "local"],
+        ] {
+            assert!(parse_args(&args(&[&base[..], extras.as_slice()].concat())).is_err());
+        }
+        for grant in SETTINGS_CAPABILITIES {
+            assert!(matches!(
+                parsed(&[&base[..], &["--target", "settings", "--allow", grant]].concat()),
+                Command::Run {
+                    target: Target::Settings,
+                    ..
+                }
+            ));
+        }
+        let catalog = dispatch(&args(&["describe", "--target", "settings"])).unwrap();
+        assert_eq!(catalog["operations"].as_array().unwrap().len(), 5);
+    }
+
+    #[test]
     fn run_defaults_require_an_explicit_absolute_worker_and_no_grants() {
         let Command::Run {
+            target,
             source,
             worker,
             language,
@@ -454,6 +539,7 @@ mod tests {
             panic!("expected run command");
         };
         assert_eq!(source, Path::new("example.lese"));
+        assert_eq!(target, Target::Local);
         assert_eq!(worker, Path::new(worker_path()));
         assert_eq!(language, "en");
         assert!(matches!(draft, DraftInput::Empty));

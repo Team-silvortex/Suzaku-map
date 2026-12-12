@@ -1,4 +1,5 @@
 use super::*;
+use crate::prediction::PredictionOutput;
 use std::time::Instant;
 
 type SettingsOption<'a> = (InteractionKind, &'a str, bool);
@@ -48,6 +49,9 @@ impl WgpuCandidateRenderer {
         let row_height = (24.8 * ui_scale).max(section_px.max(chip_px) * 7.0 + 8.0 * ui_scale);
         let section_gap_y = 4.8 * ui_scale;
         let label_col_x = panel_x + 30.0 * ui_scale;
+        // Reserve the pending mark even after acknowledgement so the options
+        // never move under a user's pointer while toggling.
+        let completion_pending_label = format!("{}…", ui.tr("Completion"));
         let label_max_width = [
             "Text",
             "Theme",
@@ -86,8 +90,9 @@ impl WgpuCandidateRenderer {
             "Key conflict",
         ]
         .into_iter()
+        .map(|label| ui.tr(label))
+        .chain([completion_pending_label.as_str()])
         .map(|label| {
-            let label = ui.tr(label);
             measure_text_prefix_width(label, label.chars().count(), section_px, heading_tracking)
         })
         .fold(0.0_f32, f32::max)
@@ -584,6 +589,27 @@ impl WgpuCandidateRenderer {
                 ],
             ));
         }
+        // Keep all earlier collapse identities stable. The model view places
+        // this new row next to the prediction switch.
+        let completion_index = sections.len();
+        sections.push((
+            SettingsCategory::Model,
+            "Completion",
+            PredictionOutput::MODES
+                .into_iter()
+                .map(|mode| {
+                    let label = match mode {
+                        PredictionOutput::CompleteDraftReplacement => "Standard",
+                        PredictionOutput::SentenceContinuation => "Deep",
+                    };
+                    (
+                        InteractionKind::SetCompletionMode(mode),
+                        label,
+                        chrome.completion_mode == mode,
+                    )
+                })
+                .collect(),
+        ));
         if !shortcut_error.is_empty() {
             reference_id += 1;
             shortcut_notices.push(InteractionKind::ShortcutReference(reference_id));
@@ -636,7 +662,9 @@ impl WgpuCandidateRenderer {
                 // or relying on a hidden scrolling/ellipsis state.
                 let chip_h = if matches!(
                     kind,
-                    InteractionKind::RecordShortcut(_) | InteractionKind::OpenModelSetup
+                    InteractionKind::RecordShortcut(_)
+                        | InteractionKind::OpenModelSetup
+                        | InteractionKind::SetCompletionMode(_)
                 ) {
                     (TextBlock {
                         text: (*chip_label).to_string(),
@@ -668,6 +696,10 @@ impl WgpuCandidateRenderer {
         let mut visible_sections: Vec<VisibleSettingsSection<'_>> = Vec::new();
 
         for (index, (category, label, options)) in sections.iter().enumerate() {
+            // The settings writer currently receives host receipts only on Linux.
+            if !cfg!(target_os = "linux") && index == completion_index {
+                continue;
+            }
             if !is_searching && *category != chrome.settings_category {
                 continue;
             }
@@ -693,6 +725,18 @@ impl WgpuCandidateRenderer {
                         .1
                         .to_lowercase()
                         .contains(&search_query)
+                    || (index == completion_index
+                        && [
+                            "completion mode",
+                            "deep completion",
+                            "sentence continuation",
+                            "深度补全",
+                            "标准补全",
+                            "整句补全",
+                            "长句续写",
+                        ]
+                        .iter()
+                        .any(|alias| alias.contains(&search_query)))
                     || (original_sections[index].1 == "Title Bar"
                         && ["system titlebar", "gnome", "系统标题栏", "隐藏标题栏"]
                             .iter()
@@ -739,6 +783,13 @@ impl WgpuCandidateRenderer {
         // Sorting the view preserves original collapse IDs while putting editable
         // actions before the long reference. Keep the active action next to its error.
         visible_sections.sort_by_key(|(index, _, options, _)| {
+            if !is_searching && chrome.settings_category == SettingsCategory::Model {
+                return match original_sections[*index].1 {
+                    "LLM" => 0,
+                    "Completion" => 1,
+                    _ => 2,
+                };
+            }
             if options.iter().any(|(kind, _, _)| matches!(kind, InteractionKind::SetShortcutProfile(_))) {
                 0
             } else if options.iter().any(|(kind, _, _)| matches!(kind, InteractionKind::RecordShortcut(action) if Some(*action) == chrome.shortcut_recording)) {
@@ -1624,7 +1675,9 @@ impl WgpuCandidateRenderer {
                     let visual_rect = animated_rect(rect, hovered, pressed);
                     let multiline_control = matches!(
                         kind,
-                        InteractionKind::RecordShortcut(_) | InteractionKind::OpenModelSetup
+                        InteractionKind::RecordShortcut(_)
+                            | InteractionKind::OpenModelSetup
+                            | InteractionKind::SetCompletionMode(_)
                     );
 
                     let mut option_text = (*chip_label).to_string();
@@ -1720,7 +1773,11 @@ impl WgpuCandidateRenderer {
             }
 
             let mut label_layout = TextBlock {
-                text: (*label).to_string(),
+                text: if *section_index == completion_index && chrome.completion_pending {
+                    completion_pending_label.clone()
+                } else {
+                    (*label).to_string()
+                },
                 origin: [label_col_x, content_y + 6.2],
                 max_width: label_max_width,
                 pixel_size: section_px,

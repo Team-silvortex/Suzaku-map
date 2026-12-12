@@ -377,13 +377,25 @@ fn japanese_model_nominal_extension(text: &str) -> bool {
 pub fn merge_predictions(
     language: &str,
     seed: &str,
+    local: Vec<Candidate>,
+    completions: Vec<PredictionCandidate>,
+    limit: usize,
+) -> (Vec<Candidate>, bool) {
+    merge_predictions_with_prefix(language, seed, local, completions, None, limit)
+}
+
+pub(super) fn merge_predictions_with_prefix(
+    language: &str,
+    seed: &str,
     mut local: Vec<Candidate>,
     completions: Vec<PredictionCandidate>,
+    continuation_prefix: Option<String>,
     limit: usize,
 ) -> (Vec<Candidate>, bool) {
     let pinned = pinned_count(language, &local);
     // This is also the normalized prefix that request_prediction sends.
-    let prefix = local.first().map(|candidate| candidate.text.clone());
+    let prefix =
+        continuation_prefix.or_else(|| local.first().map(|candidate| candidate.text.clone()));
     // An exact local CJK conversion may include literal indentation or spacing.
     // Preserve it through this second normalization after provider parsing.
     let normalization_prefix = (language == "en").then_some(seed).or(prefix.as_deref());

@@ -69,6 +69,29 @@ Unsupported local command	不支持此本地命令	未対応のローカルコ�
 Return to a public target field	请返回非隐私目标输入框	非機密の入力欄に戻ってください	비공개가 아닌 대상 입력란으로 돌아가세요	Vuelve a un campo de destino no privado	Revenez à un champ cible non privé	Zu einem nicht privaten Zielfeld zurückkehren	Volte a um campo de destino não privado
 Native operation pending	等待原生操作确认	ネイティブ操作の確認待ち	네이티브 작업 확인 대기 중	Operación nativa pendiente	Opération native en attente	Native Operation ausstehend	Operação nativa pendente
 Operation confirmed	操作已确认	操作を確認しました	작업 확인됨	Operación confirmada	Opération confirmée	Operation bestätigt	Operação confirmada
+Edit	编辑	編集	편집	Editar	Édition	Bearbeiten	Editar
+Candidates	候选	候補	후보	Candidatos	Candidats	Kandidaten	Candidatos
+Previous candidate page	上一页候选	前の候補ページ	이전 후보 페이지	Página anterior de candidatos	Candidats précédents	Vorige Kandidatenseite	Página anterior de candidatos
+Next candidate page	下一页候选	次の候補ページ	다음 후보 페이지	Página siguiente de candidatos	Candidats suivants	Nächste Kandidatenseite	Próxima página de candidatos
+Switch input language	切换输入语言	入力言語を切り替える	입력 언어 전환	Cambiar idioma de entrada	Changer la langue de saisie	Eingabesprache wechseln	Mudar idioma de entrada
+Finish translation before switching input	请先完成翻译，再切换输入语言	翻訳を終えてから入力言語を切り替えてください	번역을 마친 뒤 입력 언어를 변경하세요	Termina la traducción antes de cambiar de idioma	Terminez la traduction avant de changer de langue	Vor dem Sprachwechsel die Übersetzung abschließen	Conclua a tradução antes de mudar o idioma
+Open translation tool	打开翻译工具	翻訳ツールを開く	번역 도구 열기	Abrir traductor	Ouvrir le traducteur	Übersetzer öffnen	Abrir tradutor
+Switch input to {}	输入语言切换为{}	入力言語を{}に変更	입력 언어를 {}로 변경	Cambiar idioma de entrada a {}	Langue de saisie : {}	Eingabesprache auf {} umstellen	Mudar idioma de entrada para {}
+Open translator for {}	打开翻译工具，目标为{}	翻訳先を{}にして開く	번역 도구 열기 · {}	Abrir traductor con destino a {}	Ouvrir le traducteur vers {}	Übersetzer öffnen · {}	Abrir tradutor para {}
+Input language already selected	已是该输入语言	すでに選択中の入力言語です	이미 선택한 입력 언어입니다	Ya usas este idioma de entrada	Langue de saisie déjà sélectionnée	Eingabesprache bereits ausgewählt	Idioma de entrada já selecionado
+Switching input language	正在切换输入语言	入力言語を切り替え中	입력 언어 전환 중	Cambiando idioma de entrada	Changement de langue de saisie	Eingabesprache wird gewechselt	Alterando idioma de entrada
+Input language switched	输入语言已切换	入力言語を切り替えました	입력 언어가 변경되었습니다	Idioma de entrada cambiado	Langue de saisie modifiée	Eingabesprache gewechselt	Idioma de entrada alterado
+Review the draft in the panel, then choose Translate	请在面板核对草稿，再点“翻译”	パネルで下書きを確認してから「翻訳」を選択	패널에서 초안 확인 후 번역 선택	Revisa el texto en el panel y pulsa Traducir	Vérifiez le texte puis cliquez sur Traduire	Entwurf prüfen und Übersetzen wählen	Confira o texto e escolha Traduzir
+Finish the active task and reopen the translator	请先完成当前操作，再打开翻译工具	現在の操作を終えてから翻訳ツールを再度開いてください	현재 작업을 마친 뒤 번역 도구를 다시 여세요	Termina la tarea y vuelve a abrir el traductor	Terminez la tâche puis rouvrez le traducteur	Aufgabe beenden und Übersetzer erneut öffnen	Conclua a tarefa e reabra o tradutor
+Try /completion or /completion deep	试试 /completion 或 /completion deep	/completion または /completion deep をお試しください	/completion 또는 /completion deep 을 사용해 보세요	Prueba /completion o /completion deep	Essayez /completion ou /completion deep	Probiere /completion oder /completion deep	Experimente /completion ou /completion deep
+Show completion mode	查看补全模式	補完モードを表示	자동 완성 모드 보기	Ver modo de autocompletado	Afficher le mode de complétion	Vervollständigungsmodus anzeigen	Ver modo de preenchimento
+Use standard completion	切换到标准补全	標準補完に切り替える	표준 자동 완성 사용	Usar autocompletado estándar	Utiliser la complétion standard	Standardvervollständigung verwenden	Usar preenchimento padrão
+Use deep completion	切换到深度补全	深い補完に切り替える	심층 자동 완성 사용	Usar autocompletado profundo	Utiliser la complétion approfondie	Vertiefte Vervollständigung verwenden	Usar preenchimento profundo
+Waiting for input settings	等待输入法设置就绪	入力設定の準備中	입력 설정 대기 중	Esperando los ajustes de entrada	En attente des réglages de saisie	Warte auf Eingabeeinstellungen	Aguardando ajustes de entrada
+Saving completion mode	正在保存补全模式	補完モードを保存中	자동 완성 모드 저장 중	Guardando modo de autocompletado	Enregistrement du mode de complétion	Vervollständigungsmodus wird gespeichert	Salvando modo de preenchimento
+Standard completion	标准补全	標準補完	표준 자동 완성	Autocompletado estándar	Complétion standard	Standardvervollständigung	Preenchimento padrão
+Deep completion	深度补全	深い補完	심층 자동 완성	Autocompletado profundo	Complétion approfondie	Vertiefte Vervollständigung	Preenchimento profundo
+Review in Assistant	在助手中确认	アシスタントで確認	도우미에서 확인	Revisar en el asistente	Vérifier dans l’assistant	Im Assistenten prüfen	Revisar no assistente
 Operation unconfirmed; prepare again	操作未获确认；请重新准备提案	操作は未確認です。提案を準備し直してください	작업 미확인; 제안을 다시 준비하세요	Operación sin confirmar; prepara otra propuesta	Opération non confirmée ; préparez à nouveau	Operation unbestätigt; neu vorbereiten	Operação não confirmada; prepare novamente
 Proposal cancelled	操作提案已取消	提案を取り消しました	제안 취소됨	Propuesta cancelada	Proposition annulée	Vorschlag abgebrochen	Proposta cancelada
 Native target changed	原生输入目标已改变	ネイティブ入力先が変わりました	네이티브 입력 대상이 변경됨	Cambió el destino de entrada nativa	La cible de saisie native a changé	Natives Eingabeziel geändert	O destino de entrada nativa mudou
@@ -254,6 +277,12 @@ Off	关闭	オフ	꺼짐	No	Désactivé	Aus	Desativado
 Provider	模型服务	モデルサービス	모델 서비스	Servicio	Service	Dienst	Serviço
 Configured service	已配置的服务	設定済みサービス	설정된 서비스	Servicio configurado	Service configuré	Konfigurierter Dienst	Serviço configurado
 Tone	生成风格	生成スタイル	생성 스타일	Estilo	Style	Stil	Estilo
+Completion	补全模式	補完モード	자동 완성	Autocompletar	Complétion	Ergänzung	Completar
+Standard	标准	標準	기본	Estándar	Standard	Standard	Padrão
+Deep	深度	文の続き	문장 완성	Frase entera	Phrase entière	Ganzer Satz	Frase inteira
+Suggest words and short phrases after a 120 ms pause.	停顿 120 毫秒后建议词或短语。	入力が 120 ミリ秒止まると単語や短いフレーズを提案します。	입력이 120밀리초 동안 멈추면 단어나 짧은 구를 제안합니다.	Sugiere palabras y frases cortas tras una pausa de 120 ms.	Propose des mots et des expressions courtes après une pause de 120 ms.	Nach 120 ms Pause Wörter und kurze Ausdrücke vorschlagen.	Sugere palavras e expressões curtas após uma pausa de 120 ms.
+Suggest whole sentences after a 400 ms pause.	停顿 400 毫秒后建议完整句子。	入力が 400 ミリ秒止まると文全体を提案します。	입력이 400밀리초 동안 멈추면 완전한 문장을 제안합니다.	Sugiere frases enteras tras una pausa de 400 ms.	Propose des phrases entières après une pause de 400 ms.	Nach 400 ms Pause ganze Sätze vorschlagen.	Sugere frases inteiras após uma pausa de 400 ms.
+Waiting for the input method to confirm this setting.	正在等待输入法确认此设置。	入力メソッドによる設定の確認を待っています。	입력기에서 이 설정을 확인할 때까지 기다리는 중입니다.	Esperando a que el método de entrada confirme este ajuste.	En attente de confirmation du réglage par la méthode de saisie.	Warten auf die Bestätigung durch die Eingabemethode.	Aguardando a confirmação do método de entrada.
 Focused	严谨	正確	정확하게	Preciso	Précis	Präzise	Preciso
 Balanced	均衡	バランス	균형 있게	Equilibrado	Équilibré	Ausgewogen	Equilibrado
 Expressive	丰富	表現豊か	풍부하게	Expresivo	Expressif	Ausdrucksstark	Expressivo

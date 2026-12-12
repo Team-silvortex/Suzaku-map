@@ -159,6 +159,10 @@ fn composer(app: &PanelApp) -> &str {
 }
 
 fn authorization_point(panel: &PanelState) -> [f32; 2] {
+    strip_point(panel, "Authorize once")
+}
+
+fn strip_point(panel: &PanelState, label: &str) -> [f32; 2] {
     let rect = panel
         .last_scene
         .as_ref()
@@ -166,8 +170,8 @@ fn authorization_point(panel: &PanelState) -> [f32; 2] {
         .text_sections
         .iter()
         .flat_map(|section| &section.layouts)
-        .find(|layout| layout.lines.join(" ") == "Authorize once")
-        .expect("presented authorization label")
+        .find(|layout| layout.lines.join(" ") == label)
+        .expect("presented assistant strip label")
         .bounds;
     [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5]
 }
@@ -911,6 +915,213 @@ fn retired_worker_retries_preserve_conversation_and_status(
     }
 }
 
+fn completion_settings_round_trip(app: &mut PanelApp, events: &ActiveEventLoop) {
+    use suzaku_map::{ime::settings::ImeSettings, prediction::PredictionOutput};
+    let (tray, take_patch) = SystemTray::settings_fixture();
+    let mut confirmed = ImeSettings {
+        llm_enabled: false,
+        ..Default::default()
+    };
+    app.apply_native_settings(confirmed.clone(), false);
+    app.open_assistant(events);
+    let before = MainEditing::from(app.panel.as_ref().unwrap());
+    wait_settings(app, &before);
+    let window = focus_composer(app, events);
+    app.tray = Some(tray);
+    for (command, choice) in [
+        ("/completion", None),
+        ("/completion deep", Some("deep")),
+        ("/completion standard", Some("standard")),
+    ] {
+        app.assistant.as_mut().unwrap().assistant_request =
+            Some(AssistantRequest::Prepare(command.into()));
+        app.handle_assistant_request();
+        let panel = app.panel.as_mut().unwrap();
+        present(panel, PhysicalSize::new(900, 480));
+        let point = strip_point(panel, "Review in Assistant");
+        let source = crate::assistant_view::PointerSource::Mouse;
+        assert!(panel.assistant_strip_press(point, source));
+        assert!(matches!(
+            panel.assistant_strip_release(point, source),
+            Some(crate::assistant::StripAction::Open)
+        ));
+        let review = panel
+            .assistant_control
+            .settings_review(&panel.chrome, true)
+            .unwrap();
+        let state = app.assistant.as_mut().unwrap();
+        present(state, PhysicalSize::new(640, 520));
+        let [x, y, w, h] = state
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .test_action_rect(AssistantUiAction::ConfirmSettings(review))
+            .unwrap();
+        assert!(take_patch().is_none());
+        click(app, events, window, [x + w / 2., y + h / 2.]);
+        let panel = app.panel.as_ref().unwrap();
+        assert_eq!(panel.confirmed_completion_mode, confirmed.completion_mode);
+        assert!(panel.assistant_control.plan_label().is_none());
+        if let Some(mode) = choice {
+            assert_eq!(
+                take_patch().unwrap().to_json(),
+                serde_json::json!({"llm_completion_mode": mode})
+            );
+            assert_eq!(
+                panel.assistant_control.status,
+                Some("Saving completion mode")
+            );
+            if mode == "deep" {
+                confirmed.completion_mode = PredictionOutput::SentenceContinuation;
+                app.finish_panel_ime_settings(Some(confirmed.clone()));
+                assert_eq!(
+                    app.panel.as_ref().unwrap().assistant_control.status,
+                    Some("Deep completion")
+                );
+            } else {
+                app.finish_panel_ime_settings(None);
+                assert_eq!(
+                    app.panel.as_ref().unwrap().assistant_control.status,
+                    Some("Operation unconfirmed; prepare again")
+                );
+            }
+        } else {
+            assert_eq!(panel.assistant_control.status, Some("Standard completion"));
+        }
+        let panel = app.panel.as_ref().unwrap();
+        assert_eq!(panel.chrome.completion_mode, confirmed.completion_mode);
+        assert!(!panel.chrome.completion_pending);
+        assert!(!panel.chrome.llm_enabled);
+        assert_eq!(MainEditing::from(panel), before);
+        assert!(take_patch().is_none());
+    }
+    app.tray = None;
+    language_and_translation_round_trip(app, events, confirmed);
+    app.close_assistant();
+}
+
+fn click_assistant_action(app: &mut PanelApp, events: &ActiveEventLoop, action: AssistantUiAction) {
+    let state = app.assistant.as_mut().unwrap();
+    present(state, PhysicalSize::new(640, 560));
+    let window = state.window.id();
+    let [x, y, w, h] = state
+        .assistant_view
+        .as_ref()
+        .unwrap()
+        .test_action_rect(action)
+        .unwrap_or_else(|| panic!("expected a visible {action:?}"));
+    click(app, events, window, [x + w / 2., y + h / 2.]);
+}
+
+fn language_and_translation_round_trip(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    mut settings: suzaku_map::ime::settings::ImeSettings,
+) {
+    use crate::assistant_view::QuickGroup;
+    use suzaku_map::{
+        ime::gpu::{InputMode, TranslationPhase},
+        languages::{BuiltinLanguage, translation::TranslationLanguage},
+    };
+    let (tray, take_language) = SystemTray::language_fixture();
+    app.tray = Some(tray);
+    let panel = app.panel.as_mut().unwrap();
+    panel.native = Default::default();
+    let seed = panel.chrome.seed_text.clone();
+    let current = settings.language;
+    let new = if current == BuiltinLanguage::Japanese {
+        BuiltinLanguage::English
+    } else {
+        BuiltinLanguage::Japanese
+    };
+    let command = if new == BuiltinLanguage::English {
+        "/input en"
+    } else {
+        "/input ja"
+    };
+    let composer_before = composer(app).to_owned();
+    click_assistant_action(
+        app,
+        events,
+        AssistantUiAction::ChooseGroup(QuickGroup::Input),
+    );
+    for acknowledged in [false, true] {
+        click_assistant_action(app, events, AssistantUiAction::Quick(command));
+        let panel = app.panel.as_ref().unwrap();
+        let review = panel
+            .assistant_control
+            .settings_review(&panel.chrome, true)
+            .unwrap();
+        assert!(take_language().is_none());
+        click_assistant_action(app, events, AssistantUiAction::ConfirmSettings(review));
+        assert_eq!(take_language(), Some(new));
+        assert!(take_language().is_none());
+        assert!(app.assistant_language_pending());
+        assert_eq!(
+            app.panel
+                .as_ref()
+                .unwrap()
+                .engine
+                .snapshot()
+                .active_language,
+            current.id()
+        );
+        // Unrelated status updates cannot acknowledge a write.
+        app.apply_native_settings(settings.clone(), false);
+        assert!(app.assistant_language_pending());
+        if acknowledged {
+            settings.language = new;
+        }
+        app.finish_assistant_language(new, acknowledged.then_some(settings.clone()), acknowledged);
+        assert!(!app.assistant_language_pending());
+        let panel = app.panel.as_ref().unwrap();
+        assert_eq!(
+            panel.assistant_control.status,
+            Some(if acknowledged {
+                "Input language switched"
+            } else {
+                "Operation unconfirmed; prepare again"
+            })
+        );
+        assert_eq!(
+            panel.engine.snapshot().active_language,
+            settings.language.id()
+        );
+        assert_eq!(panel.chrome.seed_text, seed);
+        assert!(!panel.chrome.llm_enabled);
+        assert!(take_language().is_none());
+    }
+    app.tray = None;
+    click_assistant_action(
+        app,
+        events,
+        AssistantUiAction::ChooseGroup(QuickGroup::Translation),
+    );
+    click_assistant_action(app, events, AssistantUiAction::Quick("/translate fr"));
+    let panel = app.panel.as_ref().unwrap();
+    let review = panel
+        .assistant_control
+        .settings_review(&panel.chrome, true)
+        .unwrap();
+    let snapshot = panel.engine.snapshot();
+    click_assistant_action(app, events, AssistantUiAction::ConfirmSettings(review));
+    let panel = app.panel.as_ref().unwrap();
+    assert_eq!(
+        panel.assistant_control.status,
+        Some("Review the draft in the panel, then choose Translate")
+    );
+    assert!(app.panel_visible);
+    assert_eq!(panel.chrome.active_input_mode, InputMode::Translation);
+    assert_eq!(panel.chrome.translation.target, TranslationLanguage::French);
+    assert_eq!(panel.chrome.translation.phase, TranslationPhase::Idle);
+    assert_eq!(panel.engine.snapshot(), snapshot);
+    assert_eq!(panel.chrome.seed_text, seed);
+    assert_eq!(composer(app), composer_before);
+    println!(
+        "PASS: presented language review waits for its own receipt, translation opens without sending"
+    );
+}
+
 fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before: &MainEditing) {
     use super::assistant_view::ModelField;
     use std::io::{Read, Write};
@@ -1521,6 +1732,7 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
         assert!(app.assistant.is_none());
         assert!(!app.panel.as_ref().unwrap().assistant_control.enabled);
         assert_main(&app, &before);
+        completion_settings_round_trip(&mut app, events);
         self.completed = true;
         println!(
             "PASS: private assistant surfaces isolate RAM composer, IME/AltGr/late commits, eight one-shot reads, synthetic HTTP conversation/proposals and model revocation; no native subscription, J edit or external model call"

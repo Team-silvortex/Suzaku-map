@@ -6,9 +6,14 @@ Use this index to find a capability's owner, implementation, contract relationsh
 
 This English guide provides the canonical schema-v2 interpretation; the Chinese reference retains the earlier inventory. The tensor retains legacy-language labels and evidence strings for traceability; stable A, F, implementation and R IDs connect it to the English descriptions here. Translation does not change scores or historical evidence.
 
-The current preparation is [0.11.2 / build 61, source only](history/2026-12/release-0.11.2.md), based on `90b15fd6f98d9b47d9669931c8c98601da2acf60` ([0.11.1](releases/0.11.1.md)). The tensor snapshot records that pre-commit base and the registered source digest, not the future release commit identity. Local source checks establish no new package, publication or remote-CI acceptance. The representative published delivery remains [0.11.0, build 59](releases/0.11.0.md), from `33ad5a878e80c85e6244f2a548a0f021b8a0e595`; [0.10.6](releases/0.10.6.md) is the direct rollback. Older runs and snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
+The [R03 sentence continuation snapshot](history/2026-12/prediction-sentence-continuation.md) records working-tree changes based on [0.11.2 / build 61](history/2026-12/release-0.11.2.md) at `ebde9a2700605dc8b96a6ff7121dba33260b2f14`. Its source digest covers registered implementation and test files. The representative published delivery remains [0.11.0, build 59](releases/0.11.0.md), from `33ad5a878e80c85e6244f2a548a0f021b8a0e595`; [0.10.6](releases/0.10.6.md) is the direct rollback. Older runs and snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
 
 See [interface languages](interface-languages.md) for eight-language UI behavior. Historical coverage is recorded in [localization](history/2026-10/interface-localization.md), [input diagnostics](history/2026-10/interface-diagnostics.md), [feedback usability](history/2026-10/feedback-usability.md), and [report details](history/2026-10/report-details.md). More translations or automation do not automatically raise maturity scores.
+
+The [completion settings record](history/2026-12/leselang-completion-settings.md)
+and [assistant workflow checks](history/2026-12/assistant-language-pages-translation.md)
+extend R08–R11 with isolated previews, per-action review, draft-preserving
+language changes and page selection. Maturity scores remain unchanged.
 
 ## Current capability index
 
@@ -177,7 +182,7 @@ The 17 relations cover these boundaries. The JSON records the exact endpoints, s
 | R03–R04 | Optional prediction and privacy revocation: validate the original request, context and result before presentation; old work cannot cross a privacy boundary |
 | R05 | Native presentation lease: a successfully rendered revision coordinates display only |
 | R06–R07 | Assistant session/transport and separate storage: model replies and file durability have different owners, deadlines and receipts |
-| R08–R09 | Proposal preparation and native authority: a fresh displayed grant authorizes one operation; typed same-connection receipts confirm native edits |
+| R08–R09 | Assistant review covers input language, completion and translation setup. Native edits and page selection require a separate one-use grant and a typed receipt on the same connection |
 | R10–R11 | Isolated Lese execution and explicit worker discovery: script completion requires report/EOF/exit; compatibility discovery supplies no execution authority |
 | R12–R13 | Platform identity and task gateway preview: login, capability consent and provider installation are separate; no assistant gateway permission exists |
 | R14–R15 | Preference persistence and frozen pack snapshots: clear needs its exact receipt; installed pack changes take effect on each process restart |
@@ -215,8 +220,8 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F23 Local model discovery | [runtime](../src/model/runtime.rs); discovery does not prove timely generation |
 | | F24 Model status and explicit probes | [model CLI](../src/bin/suzaku_tool/model.rs); status differs from a real request |
 | | F25 Explicit local warmup | Same module; user-triggered |
-| | F26 Debounce and stale-task cancellation | [prediction](../src/ime/prediction.rs); old results cannot replace new drafts |
-| | F27 Output validation and merge | [protocol](../src/prediction/mod.rs); structure does not prove semantic quality |
+| | F26 Debounce and stale-task cancellation | [One replaceable request](../src/ime/prediction.rs) after 120 ms in standard mode or 400 ms for [sentence continuation](model-providers.md#continue-a-sentence-after-a-pause) |
+| | F27 Output validation and merge | The [protocol](../src/prediction/mod.rs) and [draft policy](../src/prediction/policy.rs) enforce the task prefix and length budget. Review meaning and quotations before adoption. |
 | | F28 Failure, disablement, privacy fallback | [transport](../src/model/transport.rs); local input continues |
 | Panel and tools | F29 Native mirror and system fallback | [display lease](../src/bin/panel/native_presentation.rs); invalid leases restore system display |
 | | F30 On-screen typing and ACK barrier | [native_typing](../src/bin/panel/native_typing.rs); await the complete host result |
@@ -259,7 +264,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F67 Lexicon and algorithm separation | [lexicon](../src/lexicon.rs); finite fallback, not model-quality evidence |
 | | F68 Ergonomic shortcuts and chords | [shortcuts](shortcuts.md); focused context, not global monitoring |
 | | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
-| LeseLang | F70 Controlled isolated-draft workflow | [integration](development/leselang-integration.md); CLI worker scripts remain isolated; the separate panel assistant prepares one operation for an explicit native grant, without running scripts or committing text |
+| LeseLang | F70 Isolated drafts and settings | [Integration](development/leselang-integration.md) covers independent draft and settings previews. The assistant keeps settings confirmation separate from native input grants |
 | Assistant | F71 Model-neutral conversation and proposal tasks | [task boundary](development/architecture.md#assistant-conversation-and-model-configuration); historical `assistant_tasks`, separate `assistant_transport` and `assistant_storage`; RAM conversation and one-use proposals, with real-model and Silvortex assistant acceptance pending |
 | Native operations | F72 Native Lese ownership and receipts | [native session](../src/leselang/native_session.rs); `leselang_native` owns one queued edit, an absolute deadline and receipt acceptance; cancellation leaves effects unconfirmed |
 | Platform preview | F73 Platform identity/login preview | [identity and login](development/silvortex-lan-handoff.md); `platform_identity_preview` has explicit registration and identity helpers; production login and host/panel wiring remain pending |

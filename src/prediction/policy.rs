@@ -1,10 +1,110 @@
 //! Input-preservation rules shared by every prediction backend.
 //! These protect draft semantics; they are not a general language-quality test.
-use super::PredictionInput;
+use super::{PredictionInput, PredictionOutput, PredictionRequest};
 use crate::languages::{
     BuiltinLanguage,
     english::{english_word_prefix, has_word_completion, is_known_english_word},
 };
+
+pub(super) fn contains_han(text: &str) -> bool {
+    text.chars().any(|ch| matches!(ch, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}'))
+}
+
+pub(super) fn contains_japanese_script(text: &str) -> bool {
+    contains_han(text)
+        || text.chars().any(|ch| matches!(ch, '\u{3040}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9d}'))
+}
+
+pub(crate) fn completion_prefix(request: &PredictionInput) -> Option<&str> {
+    // Local conversion already distinguishes phonetic separators from literal
+    // padding. Its spacing belongs to the replacement just as English input does.
+    let phrase = request.normalized_phrase.as_str();
+    if phrase.trim().is_empty() {
+        return None;
+    }
+    match BuiltinLanguage::resolve(&request.language_id) {
+        Some(BuiltinLanguage::English) => Some(phrase),
+        Some(BuiltinLanguage::ChineseSimplified) if contains_han(phrase) => Some(phrase),
+        Some(BuiltinLanguage::Japanese) if contains_japanese_script(phrase) => Some(phrase),
+        _ => None,
+    }
+}
+
+/// The same prefix governs the prompt, whitespace, budget and final merge.
+pub(crate) enum ContinuationAnchor<'a> {
+    Literal(&'a str),
+    Converted(&'a str),
+    /// No local conversion yet. Keep any leading indentation.
+    Reading(&'a str),
+}
+
+impl<'a> ContinuationAnchor<'a> {
+    pub(crate) fn prefix(&self) -> &'a str {
+        match self {
+            Self::Literal(text) | Self::Converted(text) | Self::Reading(text) => text,
+        }
+    }
+}
+
+pub(crate) fn continuation_anchor(input: &PredictionInput) -> ContinuationAnchor<'_> {
+    use ContinuationAnchor::*;
+    let raw = input.seed_text.as_str();
+    if !matches!(
+        BuiltinLanguage::resolve(&input.language_id),
+        Some(BuiltinLanguage::ChineseSimplified | BuiltinLanguage::Japanese)
+    ) || !raw.chars().any(|ch| ch.is_ascii_alphabetic())
+        || raw.contains(['/', '\\', '_', '@'])
+    {
+        return Literal(raw);
+    }
+    // A conversion may replace a phonetic tail, never an unrelated literal
+    // head. Without a conversion, only a plain reading may lose its letters.
+    let literal = raw.trim_end_matches(|ch: char| {
+        ch.is_ascii_alphabetic() || ch.is_whitespace() || matches!(ch, '\'' | '’' | 'ü' | 'Ü' | '-')
+    });
+    let indent = &raw[..raw.len() - raw.trim_start().len()];
+    if let Some(local) = completion_prefix(input)
+        && local.starts_with(literal)
+        && local.starts_with(indent)
+        && local != raw
+        && local.len() > literal.len()
+    {
+        return Converted(local);
+    }
+    if literal.is_empty() {
+        Reading(indent)
+    } else {
+        Literal(raw)
+    }
+}
+
+/// Checked both before HTTP choice selection and on the shared worker,
+/// including for non-HTTP providers. This cannot certify semantic accuracy.
+pub(crate) fn accepts_replacement(text: &str, request: &PredictionRequest) -> bool {
+    let input = &request.input;
+    if !preserves_input(text, input) {
+        return false;
+    }
+    if request.output == PredictionOutput::CompleteDraftReplacement {
+        return true;
+    }
+    let anchor = continuation_anchor(input);
+    let Some(tail) = text.strip_prefix(anchor.prefix()) else {
+        return false;
+    };
+    if tail.trim().is_empty() {
+        return false;
+    }
+    if !matches!(anchor, ContinuationAnchor::Reading(_)) {
+        return true;
+    }
+    // No local rendering for this reading. A provider can still supply one.
+    match BuiltinLanguage::resolve(&input.language_id) {
+        Some(BuiltinLanguage::ChineseSimplified) => contains_han(tail),
+        Some(BuiltinLanguage::Japanese) => contains_japanese_script(tail),
+        _ => false,
+    }
+}
 
 pub(crate) fn preserves_input(text: &str, input: &PredictionInput) -> bool {
     if text.trim() == input.seed_text.trim() {

@@ -3,7 +3,7 @@
 
 use crate::prediction::{
     PredictionCancellation, PredictionCandidate, PredictionError, PredictionInput,
-    PredictionProvider, PredictionRequest,
+    PredictionOutput, PredictionProvider, PredictionRequest,
 };
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
@@ -31,16 +31,23 @@ struct Mailbox {
     stopped: bool,
     pending: Option<Job>,
     inflight: Option<PredictionCancellation>,
-    result: Option<(u64, Result<Vec<PredictionCandidate>, PredictionError>)>,
+    result: Option<(u64, Result<PredictionBatch, PredictionError>)>,
+}
+
+pub(super) struct PredictionBatch {
+    pub candidates: Vec<PredictionCandidate>,
+    /// In continuation mode the exact prefix can differ from the first local
+    /// candidate. Reuse the validated anchor instead of guessing it at merge.
+    pub continuation_prefix: Option<String>,
 }
 
 pub(crate) struct PredictionWorker {
     mailbox: Arc<(Mutex<Mailbox>, Condvar)>,
-    debounce: Duration,
+    output: PredictionOutput,
 }
 
 impl PredictionWorker {
-    pub fn new(provider: Arc<dyn PredictionProvider>, debounce: Duration) -> Self {
+    pub fn new(provider: Arc<dyn PredictionProvider>, output: PredictionOutput) -> Self {
         let mailbox = Arc::new((Mutex::new(Mailbox::default()), Condvar::new()));
         let worker_mailbox = mailbox.clone();
         let spawned = thread::Builder::new()
@@ -82,15 +89,20 @@ impl PredictionWorker {
                             // Apply common draft semantics before either host's
                             // display cap. One invalid row must not hide valid siblings.
                             response.candidates.retain(|candidate| {
-                                crate::prediction::policy::preserves_input(
+                                crate::prediction::policy::accepts_replacement(
                                     &candidate.text,
-                                    &job.request.input,
+                                    &job.request,
                                 )
                             });
                             if response.candidates.is_empty() {
                                 return Err(PredictionError::NoCandidates);
                             }
-                            Ok(response.candidates)
+                            Ok(PredictionBatch {
+                                candidates: response.candidates,
+                                continuation_prefix: (job.request.output
+                                    == PredictionOutput::SentenceContinuation)
+                                    .then(|| job.request.budget_prefix().to_owned()),
+                            })
                         }))
                         .unwrap_or(Err(PredictionError::Unavailable));
                     let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
@@ -103,7 +115,7 @@ impl PredictionWorker {
         if spawned.is_err() {
             mailbox.0.lock().unwrap().stopped = true;
         }
-        Self { mailbox, debounce }
+        Self { mailbox, output }
     }
 
     pub fn request(&self, input: PredictionInput) -> bool {
@@ -117,10 +129,18 @@ impl PredictionWorker {
             inflight.cancel();
         }
         state.result = None;
+        // Keep one replaceable job. Wait for a longer pause before asking
+        // for a whole sentence, without spending the adapter's I/O budget.
+        let debounce = match self.output {
+            PredictionOutput::CompleteDraftReplacement => Duration::from_millis(120),
+            PredictionOutput::SentenceContinuation => Duration::from_millis(400),
+        };
+        let mut request = PredictionRequest::new(state.revision, input);
+        request.output = self.output;
         state.pending = Some(Job {
             revision: state.revision,
-            ready_at: Instant::now() + self.debounce,
-            request: PredictionRequest::new(state.revision, input),
+            ready_at: Instant::now() + debounce,
+            request,
         });
         wake.notify_one();
         true
@@ -138,7 +158,7 @@ impl PredictionWorker {
         wake.notify_one();
     }
 
-    pub fn take_result(&self) -> Option<Result<Vec<PredictionCandidate>, PredictionError>> {
+    pub(super) fn take_result(&self) -> Option<Result<PredictionBatch, PredictionError>> {
         let mut state = self
             .mailbox
             .0

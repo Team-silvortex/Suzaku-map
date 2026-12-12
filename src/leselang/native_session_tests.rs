@@ -420,6 +420,61 @@ fn fenced_candidate_session_owner_updates_and_cancellation_never_connect() {
 }
 
 #[test]
+fn native_pages_send_one_absolute_select_and_preserve_the_uncommitted_seed() {
+    let endpoint = Endpoint::new();
+    let mut current = frame();
+    current.candidates = (0..13)
+        .map(|index| NativeCandidate {
+            text: format!("word{index}"),
+            label: format!("word{index}"),
+            ..Default::default()
+        })
+        .collect();
+    current.selected = 5;
+    let mut session = NativeSession::new_at(&endpoint.path, &current, &grants()).unwrap();
+    for (operation, index) in [
+        ("suzaku.candidates.page_next", 6),
+        ("suzaku.candidates.page_next", 12),
+        ("suzaku.candidates.page_previous", 6),
+        ("suzaku.candidates.page_previous", 0),
+    ] {
+        let args = json!({"revision": current.revision.to_string()});
+        assert!(matches!(
+            session.dispatch(operation, &args, &current).unwrap(),
+            NativeDispatch::Queued
+        ));
+        let mut peer = endpoint.accept();
+        let mut command = String::new();
+        peer.read_to_string(&mut command).unwrap();
+        assert_eq!(
+            command,
+            format!("J{} 12 {} N{index}", current.host, current.revision)
+        );
+        current.revision += 1;
+        current.selected = index;
+        writeln!(peer, "1{}", current.to_json()).unwrap();
+        drop(peer);
+        let receipt = finish(&mut session).unwrap();
+        assert_eq!(receipt.frame, current);
+        assert_eq!(receipt.frame.seed, "hel");
+        assert_eq!(receipt.result, current.revision.to_string());
+        assert_eq!(
+            error(session.dispatch(operation, &args, &current)),
+            "stale_revision"
+        );
+    }
+    assert_eq!(
+        error(session.dispatch(
+            "suzaku.candidates.page_previous",
+            &json!({"revision": current.revision.to_string()}),
+            &current,
+        )),
+        "selection_boundary"
+    );
+    endpoint.assert_no_connection();
+}
+
+#[test]
 fn native_lese_edit_runs_once_in_background_and_accepts_the_same_connection_receipt() {
     let endpoint = Endpoint::new();
     let initial = frame();

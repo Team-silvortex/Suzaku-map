@@ -189,6 +189,7 @@ mod assistant {
 #[derive(Clone, Debug, PartialEq)]
 struct PanelChromeState {
     settings_open: bool, compact_mode: bool, seed_text: String, input_focused: bool,
+    completion_pending: bool,
     settings_scroll_offset: f32, settings_keyboard_focus: Option<()>,
     settings_search_focused: bool, settings_category: SettingsCategory,
     settings_search_query: String, settings_collapsed_sections: Vec<usize>,
@@ -197,6 +198,7 @@ impl Default for PanelChromeState {
     fn default() -> Self {
         Self {
             settings_open: false, compact_mode: false, seed_text: "retained draft 日".into(),
+            completion_pending: false,
             input_focused: true, settings_scroll_offset: 9.0, settings_keyboard_focus: None,
             settings_search_focused: false, settings_category: SettingsCategory::Appearance,
             settings_search_query: String::new(), settings_collapsed_sections: Vec::new(),
@@ -354,7 +356,16 @@ fn handle_panel_window_event(state: &mut PanelState, _: &ActiveEventLoop, event:
     state.sync_text_input_after_dispatch();
     true
 }
+// Supply the pending state without a host. The production event handler
+// must propagate it to both windows after a successful retry.
+struct PanelImeSettingsSync { pending: bool }
+impl PanelImeSettingsSync {
+    fn update_completion_pending(&self, chrome: &mut PanelChromeState) {
+        chrome.completion_pending = self.pending;
+    }
+}
 struct PanelApp {
+    ime_settings_sync: PanelImeSettingsSync,
     panel: Option<PanelState>, settings: Option<PanelState>, native_auto_shown: bool,
     assistant: Option<PanelState>,
     native_hidden_context: Option<(String, u64)>, panel_visible: bool,
@@ -391,6 +402,7 @@ fn fixture(failure: Failure) -> (PanelApp, ActiveEventLoop) {
     let panel = PanelState::new(Arc::new(Window { id: 0, visible: Cell::new(true), focus_requests: Cell::new(0),
         fixture: shared.clone() }), PanelChromeState::default());
     (PanelApp { panel: Some(panel), settings: None, assistant: None, native_auto_shown: true,
+        ime_settings_sync: PanelImeSettingsSync { pending: false },
         native_hidden_context: Some(("host-owned".into(), 71)), panel_visible: true,
         next_frame_at: None, tray: None }, ActiveEventLoop { fixture: shared })
 }
@@ -445,8 +457,13 @@ fn check_tray_settings_failures(stage: Failure) {
             app.open_settings(&events);
             assert_settings_success(&app, &events, 4);
             let id = app.settings.as_ref().unwrap().window.id();
-            app.window_event(&events, id, WindowEvent::Other);
-            assert!(app.settings.is_some(), "the first settings event must not close the new window");
+            for pending in [true, false] {
+                app.ime_settings_sync.pending = pending;
+                app.window_event(&events, id, WindowEvent::Other);
+                assert!(app.settings.is_some(), "the first settings event must not close the new window");
+                assert_eq!(app.panel.as_ref().unwrap().chrome.completion_pending, pending);
+                assert_eq!(app.settings.as_ref().unwrap().chrome.completion_pending, pending);
+            }
         }
 }
 #[test]
