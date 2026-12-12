@@ -10,6 +10,7 @@ import hashlib
 from pathlib import Path
 import re
 import unittest
+from fixtures.native_partition_projection import project_settings_drain
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,8 +48,8 @@ PENDING_DIRECTIONS = [("en", "zh-Hans", "hel", "hello"),
                       ("zh-Hans", "en", "nihao", "你好")]
 
 
-def definition(name):
-    matches = [node for node in TREE.body
+def definition(name, tree=TREE):
+    matches = [node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.ClassDef))
                and node.name == name]
     if len(matches) != 1:
@@ -145,9 +146,10 @@ class LanguageWorkflowCoverageTests(unittest.TestCase):
         compile(TREE, str(SOURCE_PATH), "exec")
 
     def test_old_language_matrices_and_deadlines_are_unchanged(self):
+        legacy = ast.parse(project_settings_drain(SOURCE))
         for name, expected in LEGACY_HASHES.items():
             with self.subTest(name=name):
-                self.assertEqual(digest(project_legacy(definition(name), APPENDED_CALLS[name])),
+                self.assertEqual(digest(project_legacy(definition(name, legacy), APPENDED_CALLS[name])),
                                  expected)
 
     def test_shared_typing_selection_and_private_peer_are_unchanged(self):
@@ -384,7 +386,7 @@ class LanguageWorkflowCoverageTests(unittest.TestCase):
                                   '    peer.close()\n'
                                   '    peer.connection.signal_unsubscribe(subscription)\n'
                                   '    if entered.exists():\n'
-                                  '        wait(lambda: finished.exists() and not list(runtime.glob(".suzaku-*.tmp")),\n'
+                                  '        wait(lambda: settings_drained(active_host(), finished),\n'
                                   '             "pending language cleanup retires its worker")')
 
     def test_new_helpers_do_not_inject_drafts_or_relax_wait_deadlines(self):

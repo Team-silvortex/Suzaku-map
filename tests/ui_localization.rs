@@ -73,6 +73,8 @@ fn shortcut_reference_reflows_translates_and_never_exposes_fake_buttons() {
                         "Space",
                         "Enter",
                         "F1",
+                        "F6",
+                        "Panel ↔ Assistant",
                         "Ctrl+,",
                         "Switch EN/ZH",
                         "Ctrl+Shift+Space",

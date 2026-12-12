@@ -231,6 +231,19 @@ pub(super) fn layout_input_line(
 }
 
 impl TextBlock {
+    /// Fit one already-paginated row using this frame's font advances. Unlike
+    /// a wrapped label, literal text keeps every space and never gains an ellipsis.
+    pub fn layout_literal_line(&self) -> TextLayout {
+        let mut row = self.clone();
+        row.letter_spacing = 0.0;
+        let width = super::measure_text_prefix_width(&row.text, usize::MAX, row.pixel_size, 0.0);
+        if width > row.max_width && width > 0.0 {
+            row.pixel_size *= row.max_width.max(0.0) / width;
+        }
+        let text = std::mem::take(&mut row.text);
+        layout_lines(&row, vec![text], false, None)
+    }
+
     /// Lay out an editable line and retain the screen x of each scalar boundary
     /// for hit testing. Measure here, while the frame's font metrics are active.
     pub fn layout_input_line_with_stops(

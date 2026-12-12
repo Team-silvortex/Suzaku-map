@@ -84,6 +84,11 @@ On Linux, open **Settings → Model → Completion** and select **Standard** or
 the label means the change is waiting for the input host. The [Assistant](assistant.md#review-input-completion-on-linux)
 can also prepare this change. Both paths keep the existing timeout.
 
+If you already chose a candidate with the arrow keys, switching only the
+completion mode preserves the choice and the displayed list. You can still
+use Space to continue from that candidate. The next edit uses the new mode.
+Changing provider, language or prediction access can invalidate the old list.
+
 To give the provider a separate 2.5-second budget, preview and save both settings.
 
 ```bash
@@ -228,7 +233,9 @@ Use the command matching your intent, then reload from the tray. CLI changes to 
 
 ## Read prediction status
 
-The independent input panel's title line reports waiting, a model response, or a failure, even when the candidate list itself is unchanged. This status belongs to that panel's engine. It is not shown as a live native-companion report, in private contexts, settings, detail reports, or the floating ball, and it is not saved.
+**Deep completion · Keep typing** means you can keep editing or choose a local candidate while the model works. The title shortens in a narrow window. A timeout changes the title even if every candidate stays the same. It does not move the list or interrupt a click.
+
+The independent panel reads its own engine. Suzaku's IBus candidate window reads the current input host, which reports only a short status for a visible public draft. An older host can still display candidates without this hint. Neither window saves the notice. Private fields, settings, reports and the floating ball omit it.
 
 For IBus, the tray's **Input host snapshot** is fetched when opening the menu or explicitly refreshing. It is not a live progress view of the independent panel or every field. Disabled, inactive context, unauthorized, waiting, and idle are distinct; idle does not promise that the next input will request a model, since draft-length and other guards still apply.
 

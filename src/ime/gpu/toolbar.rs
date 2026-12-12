@@ -1,0 +1,218 @@
+//! Input tools share one strip. Each control owns its visible area and can
+//! expand into the surrounding space, never across a neighbouring button.
+use super::*;
+
+pub(super) struct Toolbar {
+    pub quads: Vec<CandidateQuad>,
+    pub labels: Vec<TextLayout>,
+    pub targets: Vec<InteractiveTarget>,
+}
+
+impl Toolbar {
+    pub(super) fn build(
+        chrome: &PanelChromeState,
+        theme: &PanelTheme,
+        metrics: &PanelSceneMetrics,
+        top: f32,
+        scale: f32,
+    ) -> Self {
+        let ui = chrome.ui_language;
+        let expanded = chrome.input_modes_expanded;
+        let mut strip = Self {
+            quads: Vec::new(),
+            labels: Vec::new(),
+            targets: Vec::with_capacity(6),
+        };
+        let px = match chrome.text_scale {
+            DisplayTextScale::Small => 1.8,
+            DisplayTextScale::Medium => 2.0,
+            DisplayTextScale::Large => 2.35,
+        } * scale;
+        let measure = |s: &str| measure_text_prefix_width(s, usize::MAX, px, 0.0).ceil();
+        let gap = metrics.tool_gap;
+        let h = metrics.tool_button_h;
+        let y = top + (metrics.tools_header_h - h) * 0.5;
+        let left = metrics.panel_x + 7.0 * scale;
+        let right = metrics.panel_x + metrics.panel_width - 7.0 * scale;
+        let span = (right - left).max(0.0);
+        let count = if expanded { 6 } else { 2 };
+        let side = (h + 6.0 * scale).min((span / count as f32 - gap).max(0.0));
+        let icon = (22.0 * scale).min(side);
+        let pad = 8.0 * scale;
+        let icon_slot = icon + 4.0 * scale;
+        let mut controls = Vec::with_capacity(count);
+        if expanded {
+            let modes = [
+                (InputMode::VirtualKeyboard, ui.tr("Keyboard")),
+                (InputMode::Dictation, ui.tr("Voice")),
+                (InputMode::Handwriting, ui.tr("Handwriting")),
+                (InputMode::Translation, ui.tr("Translate")),
+            ];
+            // Keep every tab stationary when switching tools. Drop decoration
+            // before dropping labels, and never show half of a translated name.
+            let widths = modes.map(|(_, name)| (measure(name) + 2.0 * pad).max(side));
+            let available = span - 2.0 * side - 5.0 * gap - 28.0 * scale;
+            let text_width = widths.iter().sum::<f32>();
+            let labels_fit = text_width <= available;
+            let icons_fit = text_width + 4.0 * icon_slot <= available;
+
+            let mut x = left;
+            for ((mode, name), width) in modes.into_iter().zip(widths) {
+                let w = if icons_fit {
+                    width + icon_slot
+                } else if labels_fit {
+                    width
+                } else {
+                    (available * 0.25).clamp(side, 56.0 * scale)
+                };
+                controls.push((
+                    InteractionKind::InputModeButton(mode),
+                    [x, y, w, h],
+                    labels_fit.then_some(name),
+                    icons_fit || !labels_fit,
+                    chrome.active_input_mode == mode,
+                ));
+                x += w + gap;
+            }
+        }
+        let setting = ui.tr("Settings");
+        let show = ui.tr("Show input methods");
+        let folded_width = |s: &str| measure(s) + icon_slot + 2.0 * pad;
+        let show_label = !expanded && folded_width(show) + side + gap + 24.0 * scale <= span;
+        let toggle_w = if show_label { folded_width(show) } else { side };
+        let settings_label =
+            !expanded && folded_width(setting) + toggle_w + gap + 24.0 * scale <= span;
+        let settings_w = if settings_label {
+            folded_width(setting)
+        } else {
+            side
+        };
+        controls.push((
+            InteractionKind::SettingsToggle,
+            [
+                if expanded {
+                    right - toggle_w - gap - settings_w
+                } else {
+                    left
+                },
+                y,
+                settings_w,
+                h,
+            ],
+            settings_label.then_some(setting),
+            true,
+            chrome.settings_open,
+        ));
+        controls.push((
+            InteractionKind::InputModesToggle,
+            [right - toggle_w, y, toggle_w, h],
+            show_label.then_some(show),
+            true,
+            false,
+        ));
+
+        let slop = chrome.pointer_target_slop_tenths as f32 / 10.0;
+        let dx = scale + slop * 0.5;
+        let dy = (0.5 + slop * 0.2).min(3.0) * scale;
+        for (i, &(kind, rect, caption, draw_icon, selected)) in controls.iter().enumerate() {
+            let [x, _, w, _] = rect;
+            let start = if i == 0 {
+                metrics.panel_x
+            } else {
+                let previous = controls[i - 1].1;
+                (previous[0] + previous[2] + x) * 0.5 + 0.5 * scale
+            };
+            let end = controls
+                .get(i + 1)
+                .map_or(metrics.panel_x + metrics.panel_width, |next| {
+                    (x + w + next.1[0]) * 0.5 - 0.5 * scale
+                });
+            let hit_x = (x - dx).max(start);
+            strip.targets.push(InteractiveTarget {
+                kind,
+                rect: [
+                    hit_x,
+                    y - dy,
+                    ((x + w + dx).min(end) - hit_x).max(0.0),
+                    h + dy * 2.0,
+                ],
+            });
+            let pressed = chrome.pressed_interaction == Some(kind);
+            let hovered = chrome.hovered_interaction == Some(kind);
+            let ink = if selected {
+                theme.surface
+            } else {
+                theme.text_primary
+            };
+            let radius = 8.0 * scale;
+            if selected || hovered || pressed {
+                let fill = if selected {
+                    theme.accent_text
+                } else if pressed {
+                    theme.surface_muted
+                } else {
+                    theme.surface
+                };
+                strip.quads.push(CandidateQuad::rounded(rect, fill, radius));
+            }
+            if pressed || hovered {
+                strip
+                    .quads
+                    .push(CandidateQuad::outline(rect, theme.accent, radius, scale));
+            }
+            let mut label_rect = rect;
+            if draw_icon {
+                let icon_x = if caption.is_some() {
+                    x + pad
+                } else {
+                    x + (w - icon) * 0.5
+                };
+                let bounds = [icon_x, y + (h - icon) * 0.5, icon, icon];
+                let quads = &mut strip.quads;
+                match kind {
+                    InteractionKind::InputModeButton(InputMode::VirtualKeyboard) => {
+                        append_keyboard_icon_quads(quads, bounds, ink)
+                    }
+                    InteractionKind::InputModeButton(InputMode::Dictation) => {
+                        append_mic_icon_quads(quads, bounds, ink)
+                    }
+                    InteractionKind::InputModeButton(InputMode::Handwriting) => {
+                        append_pen_icon_quads(quads, bounds, ink)
+                    }
+                    InteractionKind::InputModeButton(InputMode::Translation) => {
+                        strip.labels.push(label("文", bounds, 2.3 * scale, ink))
+                    }
+                    InteractionKind::SettingsToggle => {
+                        append_gear_icon_quads(quads, bounds, ink, theme.surface_alt)
+                    }
+                    InteractionKind::InputModesToggle => {
+                        append_chevron_icon_quads(quads, bounds, ink, expanded)
+                    }
+                    _ => unreachable!("toolbar controls are defined above"),
+                }
+                label_rect[0] += icon_slot;
+                label_rect[2] -= icon_slot;
+            }
+            if let Some(name) = caption {
+                strip.labels.push(label(name, label_rect, px, ink));
+            }
+        }
+        strip
+    }
+}
+
+fn label(text: &str, rect: [f32; 4], px: f32, color: [f32; 4]) -> TextLayout {
+    TextBlock {
+        text: text.to_owned(),
+        origin: [0.0; 2],
+        max_width: rect[2],
+        pixel_size: px,
+        letter_spacing: 0.0,
+        line_gap: 0.0,
+        max_lines: 1,
+        color,
+        align: TextAlign::Center,
+        role: TextRole::ToolButton,
+    }
+    .layout_in_rect(rect, [0.0; 2])
+}

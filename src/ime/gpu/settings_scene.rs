@@ -84,6 +84,7 @@ impl WgpuCandidateRenderer {
             "Literal digits",
             "Panel help",
             "Panel settings",
+            "Panel ↔ Assistant",
             "Switch EN/ZH",
             "Custom keys",
             "Allowed keys",
@@ -609,6 +610,17 @@ impl WgpuCandidateRenderer {
                     )
                 })
                 .collect(),
+        ));
+        // Append the focus-local command after all persisted section IDs.
+        reference_id += 1;
+        sections.push((
+            SettingsCategory::Shortcuts,
+            "Panel ↔ Assistant",
+            vec![(
+                InteractionKind::ShortcutReference(reference_id),
+                "F6",
+                false,
+            )],
         ));
         if !shortcut_error.is_empty() {
             reference_id += 1;

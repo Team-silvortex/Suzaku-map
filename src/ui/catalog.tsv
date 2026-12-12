@@ -18,6 +18,14 @@ Loading assistant settings	正在加载助手设置	アシスタント設定を�
 Saving assistant settings	正在保存助手设置	アシスタント設定を保存中	어시스턴트 설정 저장 중	Guardando ajustes del asistente	Enregistrement des réglages de l’assistant	Assistenteneinstellungen werden gespeichert	Salvando configurações do assistente
 Clearing assistant settings	正在清除助手设置	アシスタント設定を消去中	어시스턴트 설정 삭제 중	Borrando ajustes del asistente	Suppression des réglages de l’assistant	Assistenteneinstellungen werden gelöscht	Limpando configurações do assistente
 Assistant settings saved	助手设置已保存	アシスタント設定を保存しました	어시스턴트 설정 저장됨	Ajustes del asistente guardados	Réglages de l’assistant enregistrés	Assistenteneinstellungen gespeichert	Configurações do assistente salvas
+Assistant settings loaded	已加载助手设置	アシスタント設定を読み込みました	어시스턴트 설정을 불러왔습니다	Ajustes del asistente cargados	Réglages de l’assistant chargés	Assistenteneinstellungen geladen	Configurações do assistente carregadas
+Changes not applied	更改尚未应用	変更は未適用です	변경 사항이 아직 적용되지 않았습니다	Cambios sin aplicar	Modifications non appliquées	Änderungen noch nicht angewendet	Alterações não aplicadas
+Tab to edit	按 Tab 编辑	Tab で編集	Tab으로 편집	Tab para editar	Tab pour modifier	Tab zum Bearbeiten	Tab para editar
+Resume at the caret	从原光标处继续输入	元のカーソル位置から入力を再開	기존 커서 위치에서 계속 입력	Seguir escribiendo desde el cursor	Reprendre à la position du curseur	An der Cursorposition weiterschreiben	Continuar da posição do cursor
+Return to the standalone panel	返回独立输入面板	独立入力パネルに戻る	독립 입력 패널로 돌아가기	Volver al panel independiente	Revenir au panneau autonome	Zurück zum eigenständigen Eingabefeld	Voltar ao painel independente
+Close and discard this conversation	关闭助手并丢弃本次对话	閉じてこの会話を破棄	닫고 이 대화 삭제	Cerrar y descartar esta conversación	Fermer et effacer cette conversation	Schließen und Gespräch verwerfen	Fechar e descartar esta conversa
+Tab / Shift+Tab to switch fields · Esc to return	Tab / Shift+Tab 切换字段 · Esc 返回对话	Tab / Shift+Tab で項目を移動 · Esc で会話に戻る	Tab / Shift+Tab으로 필드 이동 · Esc로 대화 복귀	Tab / Mayús+Tab para cambiar de campo · Esc para volver	Tab / Maj+Tab pour changer de champ · Échap pour revenir	Tab / Umschalt+Tab zum Feldwechsel · Esc zurück	Tab / Shift+Tab para mudar de campo · Esc para voltar
+Check the connection before applying	请检查连接设置后再应用	接続設定を確認してから適用してください	적용하기 전에 연결 설정을 확인하세요	Revisa la conexión antes de aplicar los cambios	Vérifiez la connexion avant d’appliquer les modifications	Vor dem Anwenden die Verbindung prüfen	Verifique a conexão antes de aplicar
 No saved assistant settings	没有已保存的助手设置	保存されたアシスタント設定はありません	저장된 어시스턴트 설정 없음	No hay ajustes del asistente guardados	Aucun réglage de l’assistant enregistré	Keine gespeicherten Assistenteneinstellungen	Nenhuma configuração do assistente salva
 Assistant settings cleared	助手设置已清除	アシスタント設定を消去しました	어시스턴트 설정 삭제됨	Ajustes del asistente borrados	Réglages de l’assistant supprimés	Assistenteneinstellungen gelöscht	Configurações do assistente limpas
 Assistant settings changed elsewhere; reload first	助手设置已被其他程序修改；请先重新加载	アシスタント設定が別の場所で変更されました。先に再読み込みしてください	다른 곳에서 어시스턴트 설정이 변경됨; 먼저 다시 불러오세요	Los ajustes cambiaron en otro lugar; vuelve a cargarlos primero	Les réglages ont été modifiés ailleurs ; rechargez-les d’abord	Assistenteneinstellungen wurden anderswo geändert; zuerst neu laden	As configurações foram alteradas em outro lugar; recarregue primeiro
@@ -140,6 +148,23 @@ Model diagnostic: {}	模型诊断：{}	モデルの診断：{}	모델 진단: {}
 Input host snapshot: {}	输入法宿主上次报告：{}	入力ホストの最新報告：{}	입력 호스트의 마지막 보고: {}	Último estado del anfitrión de entrada: {}	Dernier état de l’hôte de saisie : {}	Letzte Meldung des Eingabehosts: {}	Último estado do serviço de entrada: {}
 Model suggestions off; local input remains available	模型联想已关闭，本地输入仍可使用	モデル候補はオフ。ローカル入力は利用可能	모델 제안 꺼짐; 로컬 입력 사용 가능	Sugerencias del modelo desactivadas; entrada local disponible	Suggestions du modèle désactivées ; saisie locale disponible	Modellvorschläge aus; lokale Eingabe verfügbar	Sugestões do modelo desativadas; entrada local disponível
 Waiting for model result; local input remains available	等待模型结果，本地输入仍可使用	モデル結果を待機中。ローカル入力は利用可能	모델 결과 대기 중; 로컬 입력 사용 가능	Esperando el resultado del modelo; entrada local disponible	En attente du modèle ; saisie locale disponible	Warten auf Modellergebnis; lokale Eingabe verfügbar	Aguardando resultado do modelo; entrada local disponível
+Deep completion · Keep typing	深度续写 · 可继续输入	文の続きの生成中 · 入力を続けられます	문장 생성 중 · 계속 입력 가능	Autocompletado profundo · Sigue escribiendo	Complétion approfondie · Continuez à écrire	Vertiefte Vervollständigung · Weitertippen möglich	Preenchimento profundo · Continue digitando
+Model pending · Keep typing	等待模型 · 可继续输入	モデル応答待ち · 入力を続けられます	모델 응답 대기 중 · 계속 입력 가능	Esperando al modelo · Sigue escribiendo	En attente du modèle · Continuez à écrire	Warte auf Modell · Weitertippen möglich	Aguardando o modelo · Continue digitando
+Model pending	等待模型回复	モデル応答待ち	모델 응답 대기 중	Modelo en espera	Modèle en attente	Warte auf Modell	Modelo em espera
+Pending	等待中	応答待ち	대기 중	Espera	Attente	Warten	Espera
+Deep completion…	深度续写中…	文の続きの生成中…	문장 생성 중…	Autocompletando…	Complétion en cours…	Satz wird ergänzt…	Completando…
+Deep…	续写中…	生成中…	생성 중…	Frase…	Suite…	Satz…	Frase…
+Model reply received	已收到模型回复	モデル応答を受信	모델 응답 수신	Respuesta del modelo recibida	Réponse du modèle reçue	Modellantwort erhalten	Resposta do modelo recebida
+Reply received	收到回复	応答を受信	응답 수신	Respuesta recibida	Réponse reçue	Antwort erhalten	Resposta recebida
+Replied	已回复	受信済み	수신됨	Llegó	Reçue	Antwort	Chegou
+Model unavailable	模型不可用	モデル利用不可	모델 사용 불가	Modelo no disponible	Modèle indisponible	Modell nicht verfügbar	Modelo indisponível
+Local input	使用本地候选	ローカル入力	로컬 입력	Entrada local	Saisie locale	Lokale Eingabe	Entrada local
+Local	本地候选	ローカル	로컬	Local	Local	Lokal	Local
+Timed out · Local input	模型超时 · 使用本地候选	時間切れ · ローカル入力	시간 초과 · 로컬 입력	Tiempo agotado · Entrada local	Délai dépassé · Saisie locale	Zeit abgelaufen · Lokale Eingabe	Tempo esgotado · Entrada local
+Timed out	模型请求超时	タイムアウト	응답 시간 초과	Tiempo agotado	Délai dépassé	Zeit abgelaufen	Tempo esgotado
+Timeout	超时	時間切れ	시간 초과	Expiró	Expiré	Timeout	Expirou
+No suggestions	暂无模型候选	候補なし	추천 없음	Sin sugerencias	Aucune suggestion	Keine Vorschläge	Sem sugestões
+No hits	无新候选	候補なし	후보 없음	Ninguna	Aucune	Keine	Nenhuma
 Model response received; local candidates may be unchanged	已收到模型响应，本地候选可能保持不变	モデル応答を受信。ローカル候補は変わらない場合があります	모델 응답 수신; 로컬 후보는 그대로일 수 있음	Respuesta del modelo recibida; los candidatos locales pueden no cambiar	Réponse du modèle reçue ; les candidats locaux peuvent rester inchangés	Modellantwort erhalten; lokale Vorschläge können unverändert bleiben	Resposta do modelo recebida; candidatos locais podem não mudar
 Model prediction inactive; local input remains available	当前输入上下文未运行模型预测，本地输入仍可使用	現在の入力ではモデル予測は非アクティブ。ローカル入力は利用可能	현재 입력에서 모델 예측 비활성; 로컬 입력 사용 가능	Predicción inactiva en esta entrada; entrada local disponible	Prédiction inactive pour cette saisie ; saisie locale disponible	Modellvorhersage für diese Eingabe inaktiv; lokale Eingabe verfügbar	Previsão inativa nesta entrada; entrada local disponível
 Model prediction idle; local input remains available	模型预测当前空闲，本地输入仍可使用	モデル予測は待機状態。ローカル入力は利用可能	모델 예측 유휴 상태; 로컬 입력 사용 가능	Predicción del modelo en reposo; entrada local disponible	Prédiction du modèle au repos ; saisie locale disponible	Modellvorhersage im Leerlauf; lokale Eingabe verfügbar	Previsão do modelo ociosa; entrada local disponível
@@ -244,6 +269,9 @@ Previous	上一候选	前の候補	이전 후보	Anterior	Précédent	Zurück	An
 Next choice	下一候选	次の候補	다음 후보	Siguiente	Suivant	Weiter	Seguinte
 Page back	上一页	前のページ	이전 페이지	Página anterior	Page précédente	Seite zurück	Página anterior
 Page forward	下一页	次のページ	다음 페이지	Página siguiente	Page suivante	Seite vor	Próxima página
+{} to adopt · Click to commit	{} 采纳续写 · 点击上屏	{} で採用 · クリックで確定	{} 선택 후 계속 · 클릭하면 확정	{} para adoptar · Clic para confirmar	{} pour adopter · Cliquer pour valider	{} übernehmen · Klick zum Bestätigen	{} para adotar · Clique para confirmar
+Waiting for input method	等待输入法确认	入力メソッドの応答待ち	입력기 응답 대기 중	Esperando al método de entrada	En attente de la méthode de saisie	Warte auf Eingabemethode	Aguardando o método de entrada
+Waiting	等待中	待機中	대기 중	En espera	En attente	Warten	Aguardando
 Adopt	采纳续写	採用して続行	선택 후 계속	Adoptar	Adopter	Übernehmen	Adotar
 Undo choice	撤回选词	選択を戻す	선택 취소	Deshacer	Annuler le choix	Auswahl zurück	Desfazer
 Continue	继续输入	入力を続行	계속 입력	Continuar	Continuer	Weiterschreiben	Continuar
@@ -251,6 +279,7 @@ Submit	提交文本	確定	텍스트 확정	Confirmar	Valider	Bestätigen	Confir
 Literal digits	输入数字	数字入力	숫자 입력	Dígitos	Chiffres	Ziffern	Dígitos
 Numpad	数字小键盘	テンキー	숫자 패드	Teclado num.	Pavé num.	Ziffernblock	Teclado num.
 Panel help	面板内帮助	パネル内ヘルプ	패널 내 도움말	Ayuda del panel	Aide du panneau	Panel-Hilfe	Ajuda do painel
+Panel ↔ Assistant	面板 ↔ 助手	パネル ↔ アシスタント	패널 ↔ 도우미	Panel ↔ Asistente	Panneau ↔ Assistant	Panel ↔ Assistent	Painel ↔ Assistente
 Search settings	搜索设置	設定を検索	설정 검색	Buscar ajustes	Rechercher un réglage	Einstellungen suchen	Buscar configurações
 No matching settings	没有匹配的设置	該当する設定なし	일치하는 설정 없음	Sin coincidencias	Aucun réglage trouvé	Keine Treffer	Nenhuma configuração encontrada
 Text	文字大小	文字サイズ	글자 크기	Texto	Texte	Textgröße	Texto
@@ -305,6 +334,9 @@ Suzaku · Input	朱雀 · 输入	Suzaku · 入力	Suzaku · 입력	Suzaku · Ent
 Baihu · Input	白虎 · 输入	Baihu · 入力	Baihu · 입력	Baihu · Entrada	Baihu · Saisie	Baihu · Eingabe	Baihu · Entrada
 Qinglong · Input	青龙 · 输入	Qinglong · 入力	Qinglong · 입력	Qinglong · Entrada	Qinglong · Saisie	Qinglong · Eingabe	Qinglong · Entrada
 Xuanwu · Input	玄武 · 输入	Xuanwu · 入力	Xuanwu · 입력	Xuanwu · Entrada	Xuanwu · Saisie	Xuanwu · Eingabe	Xuanwu · Entrada
+Keyboard	键盘	キーボード	키보드	Teclado	Clavier	Tastatur	Teclado
+Voice	语音	音声	음성	Voz	Voix	Sprache	Voz
+Handwriting	手写	手書き	손글씨	Escritura	Écriture	Handschrift	Escrita
 Keyboard input	键盘输入	キーボード入力	키보드 입력	Teclado	Clavier	Tastatureingabe	Teclado
 Tap to type	点击按键输入	タップして入力	눌러서 입력	Toca para escribir	Touchez pour saisir	Zum Tippen klicken	Toque para digitar
 Space	空格	スペース	공백	Espacio	Espace	Leertaste	Espaço
@@ -349,6 +381,10 @@ Small	小	小	작게	Pequeño	Petit	Klein	Pequeno
 Medium	中	中	보통	Mediano	Moyen	Mittel	Médio
 Large	大	大	크게	Grande	Grand	Groß	Grande
 Keep typed text	保留原文	入力を保持	입력 유지	Conservar texto	Garder le texte	Text beibehalten	Manter texto
+Tap to preview sentence	点击预览完整句子	タップして文全体をプレビュー	눌러서 문장 미리 보기	Toca para ver la frase	Touchez pour voir la phrase	Zur Satzvorschau tippen	Toque para visualizar a frase
+Tap to preview	点击预览	タップでプレビュー	눌러서 미리 보기	Toca para ver	Touchez pour voir	Zur Vorschau tippen	Toque para visualizar
+Tap to commit	点击发送	タップで確定	눌러서 확정	Toca para enviar	Touchez pour envoyer	Zum Senden tippen	Toque para enviar
+{} · tap to commit	{} · 点击发送	{} · タップで確定	{} · 눌러서 확정	{} · toca para enviar	{} · touchez pour envoyer	{} · zum Senden tippen	{} · toque para enviar
 Word · tap to commit	词语 · 点击发送	単語 · タップで確定	단어 · 눌러서 확정	Palabra · clic para enviar	Mot · clic pour envoyer	Wort · klicken zum Senden	Palavra · clique para enviar
 primary sentence selected	已选中首选句子	第一候補を選択中	첫 문장 선택됨	Frase principal elegida	Phrase principale choisie	Hauptsatz ausgewählt	Frase principal selecionada
 alternate sentence selected	已选中备选句子	別の候補を選択中	대체 문장 선택됨	Alternativa elegida	Autre phrase choisie	Alternative ausgewählt	Alternativa selecionada

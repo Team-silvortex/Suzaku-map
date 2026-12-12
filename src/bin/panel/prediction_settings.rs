@@ -87,6 +87,7 @@ impl PanelImeSettingsSync {
         self.confirmed = Some(controls);
         // A menu refresh is not an acknowledgement of the outstanding write.
         if self.in_flight.is_none() {
+            chrome.native_shortcuts = (controls.shortcuts, controls.bindings);
             // A status event can arrive before about_to_wait dispatches a UI edit.
             if previous.map_or(chrome.prediction_edit_generation[0] == 0, |old| {
                 chrome.llm_enabled == old.enabled
@@ -154,6 +155,7 @@ impl PanelImeSettingsSync {
         }
         let sent = write.sent;
         if let Some(confirmed) = self.confirmed {
+            chrome.native_shortcuts = (confirmed.shortcuts, confirmed.bindings);
             // Keep edits made after dispatch; roll back only unchanged controls on failure.
             if chrome.llm_enabled == sent.enabled
                 && chrome.prediction_edit_generation[0] == write.prediction_edits[0]
@@ -404,6 +406,39 @@ mod tests {
         sync.finish(Some(&native), &mut chrome);
         assert_eq!(native.shortcut_bindings, ShortcutBindings::default());
         assert!(sync.next_patch(&chrome).is_none());
+    }
+
+    #[test]
+    fn native_page_hints_follow_the_host_while_shortcut_edits_are_pending() {
+        let mut sync = PanelImeSettingsSync::default();
+        let mut native = ImeSettings::default();
+        let mut chrome = PanelChromeState::default();
+        sync.observe(&native, &mut chrome);
+        let action = ShortcutAction::NextPage;
+        chrome.change_shortcut_profile(ShortcutProfile::HomeRow);
+        let first = sync.next_patch(&chrome).unwrap();
+        assert_eq!(chrome.shortcut_binding_label(action), "Alt+L");
+        assert_eq!(chrome.native_page_key(true), "PageDown");
+
+        // A second choice in the settings window must not hide the active first one.
+        chrome.toggle_shortcut_recording(action);
+        assert!(chrome.record_shortcut_key('u' as u32, ShortcutChord::ALT));
+        first.apply(&mut native).unwrap();
+        sync.observe(&native, &mut chrome);
+        assert_eq!(chrome.native_page_key(true), "PageDown");
+        sync.finish(Some(&native), &mut chrome);
+        assert_eq!(chrome.shortcut_binding_label(action), "Alt+U");
+        assert_eq!(chrome.native_page_key(true), "Alt+L");
+        let second = sync.next_patch(&chrome).unwrap();
+        sync.finish(None, &mut chrome);
+        assert_eq!(chrome.native_page_key(true), "Alt+L");
+        assert_eq!(chrome.shortcut_binding_label(action), "Alt+L");
+
+        // External host changes also refresh the displayed alias.
+        second.apply(&mut native).unwrap();
+        sync.observe(&native, &mut chrome);
+        assert_eq!(chrome.native_page_key(true), "Alt+U");
+        assert_eq!(chrome.native_page_key(false), "Alt+H");
     }
 
     #[test]

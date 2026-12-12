@@ -186,8 +186,32 @@ def project_reviewed_language(source):
     return source
 
 
+def project_metadata_publisher(source):
+    """Both the bridge and companion used to publish only cursor changes."""
+    if source.count("suzaku_companion_publish_metadata") != 2:
+        raise AssertionError("Expected a metadata publisher and one remaining call")
+    return source.replace("suzaku_companion_publish_metadata", "suzaku_companion_publish_geometry")
+
+
+def project_prediction_tick(source):
+    poll = """    const gboolean changed = suzaku_host_ime_poll_prediction();
+    if (changed) {
+"""
+    end = """    if (!suzaku_host_ime_prediction_pending()) {
+"""
+    notice = """        /* A timeout, empty response or corroboration may change only the
+         * header. Keep the revision and any in-progress candidate gesture. */
+        if (!changed) { suzaku_companion_publish_metadata(); }
+"""
+    if source.count(poll) != 1 or source.count(end + notice) != 1:
+        raise AssertionError("Expected a status-only publication when prediction finishes")
+    source = source.replace(poll, "    if (suzaku_host_ime_poll_prediction()) {\n", 1)
+    return project_metadata_publisher(source.replace(end + notice, end, 1))
+
+
 def project_bridge(source):
     """Restore literal-number handling and remove the verified K/J additions."""
+    source = project_prediction_tick(source)
     number = """                /* complete() replaces the undo only when the spelling changes.
                  * A second choice of the literal row must preserve it. */
                 suzaku_host_ime_select_candidate(index);
@@ -208,6 +232,7 @@ def project_bridge(source):
 
 def project_companion(source):
     """Verify the entire J helper and the exact preservation of undo on D."""
+    source = project_metadata_publisher(source)
     if source.count(COMPANION_ADDITION) != 1 or not source.endswith(COMPANION_ADDITION):
         raise AssertionError("Owned edit projection requires the exact appended J helper")
     source = source[:-len(COMPANION_ADDITION)]

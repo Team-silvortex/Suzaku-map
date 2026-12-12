@@ -4,7 +4,7 @@ use std::sync::{Mutex, mpsc};
 use suzaku_map::{
     ime::{
         PredictionStatus,
-        companion::NativeComposition,
+        companion::{NativeCandidate, NativeComposition, NativeDisplayFrame, NativePrediction},
         gpu::{PanelLayoutMode, RenderScene, TextLayout, TextRole, ThemePreset},
     },
     prediction::{
@@ -113,6 +113,70 @@ fn assert_title(scene: &RenderScene, expected: &str) {
     );
     assert_eq!(layouts[0].lines.join(""), expected);
     assert!(layouts[0].lines.len() <= 1);
+}
+
+fn check_native_prediction(panel: &mut PanelState, brand: &str) {
+    let mut display = NativeDisplayFrame {
+        composition: NativeComposition {
+            host: "00000000-0000-0000-0000-000000000001".into(),
+            context: 2,
+            revision: 10,
+            focused: true,
+            private: false,
+            cursor: None,
+            language: "en".into(),
+            seed: "hel".into(),
+            selected: 0,
+            candidates: vec![NativeCandidate {
+                text: "hello".into(),
+                label: "hello".into(),
+                ..Default::default()
+            }],
+        },
+        prediction: Some(NativePrediction::DeepPending),
+    };
+    panel.is_focused = false;
+    panel.chrome.blur_input();
+    panel.receive_native_display(Some(display.clone()));
+    assert!(panel.native.showing);
+    let ui = panel.chrome.ui_language;
+    let (pending, _) = frame(panel);
+    assert_title(&pending, &PredictionNotice::DeepWaiting.render(ui));
+    assert_eq!(pending.hit_targets.len(), 1);
+    assert!(!panel.native_candidates_busy());
+    let press = Some(InteractionKind::Candidate(0));
+    panel.interaction.pressed_interaction = press;
+    display.prediction = Some(NativePrediction::Timeout);
+    panel.receive_native_display(Some(display.clone()));
+    let (finished, _) = frame(panel);
+    assert_title(
+        &finished,
+        &PredictionNotice::Error(PredictionError::Timeout).render(ui),
+    );
+    assert_eq!(finished.hit_targets, pending.hit_targets);
+    assert_eq!(finished.interactive_targets, pending.interactive_targets);
+    assert_eq!(panel.interaction.pressed_interaction, press);
+    // Neither a stale update nor a different payload at the same revision
+    // may replace this status. A bare ACK must not erase it either.
+    for stale in [true, false] {
+        let mut old = display.clone();
+        old.prediction = Some(NativePrediction::Received);
+        if stale {
+            old.composition.revision -= 1;
+        } else {
+            old.composition.candidates[0].text = "help".into();
+        }
+        panel.receive_native_display(Some(old));
+        assert_eq!(panel.native_prediction(), Some(NativePrediction::Timeout));
+    }
+    panel.receive_native_frame(Some(display.composition.clone()));
+    assert_eq!(panel.native_prediction(), Some(NativePrediction::Timeout));
+    display.prediction = None;
+    panel.receive_native_display(Some(display));
+    assert_title(&frame(panel).0, brand);
+    panel.receive_native_frame(None);
+    assert!(panel.native_prediction().is_none());
+    assert!(panel.interaction.pressed_interaction.is_none());
 }
 
 fn assert_render_only_state(state: &PanelState, feedback: &str, ticks: u8) {
@@ -311,6 +375,7 @@ impl ApplicationHandler<PanelUserEvent> for PredictionFeedbackProbe {
         assert_title(&private, &brand);
         panel.receive_native_frame(None);
         assert!(panel.native.frame.is_none());
+        check_native_prediction(panel, &brand);
         for (kind, native, report, compact) in [
             (PanelWindowKind::Main, true, false, false),
             (PanelWindowKind::Settings, false, false, false),

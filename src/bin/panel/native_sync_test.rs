@@ -807,7 +807,10 @@ pub(super) fn publish_wake_frames(
             .mailbox
             .lock()
             .unwrap()
-            .update = Some(frame);
+            .update = Some(frame.map(|composition| NativeDisplayFrame {
+            composition,
+            prediction: None,
+        }));
     }
     app.user_event(events, PanelUserEvent::NativeCompositionReady);
     assert!(app.native_sync.as_ref().unwrap().take_update().is_none());

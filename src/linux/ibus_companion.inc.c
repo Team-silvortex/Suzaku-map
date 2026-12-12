@@ -30,7 +30,7 @@ static gboolean suzaku_companion_send(GSocketConnection *connection, const char 
     return TRUE;
 }
 
-static void suzaku_companion_publish_geometry(void) {
+static void suzaku_companion_publish_metadata(void) {
     if (suzaku_companion_subscribers == NULL || suzaku_companion_subscribers->len == 0) { return; }
     char *frame = suzaku_companion_snapshot();
     if (frame == NULL) { return; }
@@ -44,7 +44,7 @@ static void suzaku_companion_publish_geometry(void) {
 
 static void suzaku_companion_publish(void) {
     suzaku_companion_revision++;
-    suzaku_companion_publish_geometry();
+    suzaku_companion_publish_metadata();
 }
 
 static void suzaku_companion_subscribe(GSocketConnection *connection) {

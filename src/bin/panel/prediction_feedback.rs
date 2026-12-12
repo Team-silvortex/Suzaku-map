@@ -1,6 +1,11 @@
-//! UI adapters for the independent engine; native host snapshots stay separate.
+//! Render-only notices. The independent engine and native host never supply
+//! status for one another's drafts.
 use super::PanelWindowKind;
-use suzaku_map::{ime::XRTabletImeEngine, ui::PredictionNotice};
+use suzaku_map::{
+    ime::{XRTabletImeEngine, companion::NativePrediction},
+    prediction::PredictionOutput,
+    ui::PredictionNotice,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Update {
@@ -40,7 +45,24 @@ pub(super) fn notice(
     if kind != PanelWindowKind::Main || native_context || report || compact {
         return None;
     }
+    if engine.prediction_pending()
+        && engine.prediction_output() == Some(PredictionOutput::SentenceContinuation)
+    {
+        return Some(PredictionNotice::DeepWaiting);
+    }
     PredictionNotice::from_state(engine.prediction_status(), engine.prediction_error())
+}
+
+pub(super) fn native_notice(status: NativePrediction) -> PredictionNotice {
+    match status {
+        NativePrediction::Pending => PredictionNotice::Waiting,
+        NativePrediction::DeepPending => PredictionNotice::DeepWaiting,
+        NativePrediction::Received => PredictionNotice::Received,
+        NativePrediction::Timeout => {
+            PredictionNotice::Error(suzaku_map::prediction::PredictionError::Timeout)
+        }
+        NativePrediction::Unavailable => PredictionNotice::Unavailable,
+    }
 }
 
 #[cfg(test)]
@@ -101,6 +123,46 @@ mod tests {
             assert!(!super::super::mirror_settings_chrome(&mut settings, &main));
             assert!(settings.prediction_notice.is_none());
         }
+    }
+
+    #[test]
+    fn deep_wait_keeps_choices_editable_and_retires_a_late_timeout() {
+        let (entered, entered_rx) = mpsc::channel();
+        let (reply, reply_rx) = mpsc::channel();
+        let mut engine = XRTabletImeEngine::new(EngineConfig::default());
+        engine.set_preferences_enabled(false);
+        engine.configure_prediction_provider_with_output(
+            Some(Arc::new(Controlled {
+                entered,
+                reply: Mutex::new(reply_rx),
+            })),
+            PredictionOutput::SentenceContinuation,
+        );
+        let title =
+            |engine: &XRTabletImeEngine| notice(PanelWindowKind::Main, false, false, false, engine);
+        engine.seed("hel");
+        entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(title(&engine), Some(PredictionNotice::DeepWaiting));
+        let index = engine
+            .candidates()
+            .iter()
+            .position(|c| c.text == "hello")
+            .unwrap();
+        engine.select_candidate(index);
+        assert_eq!(title(&engine), None);
+        assert_eq!(engine.selected_completion_text(true), Some("hello"));
+        engine.seed("hello ");
+        let updated = engine.snapshot();
+        // The previous provider still physically owns its worker. Its return
+        // cannot finish the second request or erase the new local candidates.
+        reply.send(PredictionError::Timeout).unwrap();
+        entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(!poll(&mut engine).changed());
+        assert_eq!(title(&engine), Some(PredictionNotice::DeepWaiting));
+        assert_eq!(engine.snapshot(), updated);
+        engine.cancel_prediction();
+        reply.send(PredictionError::Timeout).unwrap();
+        assert_eq!(title(&engine), None);
     }
 
     #[test]

@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 from fixtures.compose_fixture import require_private_compose
 from fixtures.native_probe_cleanup import (
     PendingCallbacks, preserve_primary_failure, report_native_diagnostic,
+    settings_drained, settings_worker_count,
 )
 
 
@@ -40,6 +41,30 @@ class NativeTraceTests(unittest.TestCase):
                                 SUZAKU_NATIVE_REAL_IBUS=str(self.stub))
         for name in ["DISPLAY", "WAYLAND_DISPLAY"]:
             self.environment.pop(name, None)
+
+    def test_unlinked_save_still_owns_worker_until_thread_exit(self):
+        host = SimpleNamespace(pid=123)
+        tasks = self.runtime / "task"
+        tasks.mkdir()
+        for tid, name in [(1, "linux_ime_host"), (2, "suzaku-settings"), (3, "suzaku-settings")]:
+            (tasks / str(tid)).mkdir()
+            (tasks / str(tid) / "comm").write_text(name + "\n")
+        finished = self.runtime / "control-io.finished"
+        staged = self.runtime / ".suzaku-123-1.tmp"
+        with patch("fixtures.native_probe_cleanup.Path", return_value=tasks) as proc:
+            self.assertEqual(settings_worker_count(host), 2)
+            proc.assert_called_once_with("/proc/123/task")
+            (tasks / "3/comm").unlink()  # A task disappears during enumeration.
+            self.assertEqual(settings_worker_count(host), 1)
+            finished.touch()
+            self.assertFalse(settings_drained(host, finished))  # No temp file, still busy.
+            (tasks / "2/comm").unlink()
+            self.assertTrue(settings_drained(host, finished))
+            staged.touch()
+            self.assertFalse(settings_drained(host, finished))
+            staged.unlink()
+            finished.unlink()
+            self.assertFalse(settings_drained(host, finished))
 
     def run_shim(self, *arguments, **overrides):
         return subprocess.run(["bash", str(self.shim), *arguments],

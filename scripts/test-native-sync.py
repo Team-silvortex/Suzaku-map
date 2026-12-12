@@ -29,6 +29,7 @@ from fixtures.compose_fixture import require_private_compose
 from fixtures.ibus_signal_lifetime import IBusSignalObjects
 from fixtures.native_probe_cleanup import (
     PendingCallbacks, preserve_primary_failure, report_native_diagnostic,
+    settings_drained, settings_worker_count,
 )
 
 NATIVE_ONLY_FLAGS = (
@@ -238,6 +239,8 @@ class Watch:
                 assert "committed_text" not in frame and "surrounding_text" not in frame
                 if not frame["focused"] or frame["private"]:
                     assert not frame["seed"] and not frame["candidates"]
+                if not frame["seed"]:
+                    assert "prediction" not in frame, "a hidden draft leaked model activity"
                 self.frames.append(frame)
                 self.latest = frame
             assert len(self.buffer) <= 65536
@@ -1122,6 +1125,7 @@ def check_language_pending_adoption(bus):
                     assert time.monotonic() - started < .25, "pending switch blocked input"
                     assert not peer.process_key_event(IBus.KEY_space, 57, release)
                     wait(entered.exists, "pending switch reached controlled durable-write barrier")
+                    assert settings_worker_count(active_host()) == 1, "expected one blocked settings worker"
                     assert json.loads(command("S", timeout=.25))["settings"]["language"] == original
                     assert config.read_bytes() == before_disk
                     assert "正在切换" in feedback["text"], feedback["text"]
@@ -1148,7 +1152,7 @@ def check_language_pending_adoption(bus):
                     if case == "failed-adopt":
                         failed.touch()
                     released.touch()
-                    wait(lambda: finished.exists() and not list(runtime.glob(".suzaku-*.tmp")),
+                    wait(lambda: settings_drained(active_host(), finished),
                          "pending language worker finished without temporary files")
                     if case == "failed-adopt":
                         wait(lambda: "未保存" in feedback["text"], "failed pending switch feedback")
@@ -1180,7 +1184,7 @@ def check_language_pending_adoption(bus):
                         peer.close()
                         peer.connection.signal_unsubscribe(subscription)
                         if entered.exists():
-                            wait(lambda: finished.exists() and not list(runtime.glob(".suzaku-*.tmp")),
+                            wait(lambda: settings_drained(active_host(), finished),
                                  "pending language cleanup retires its worker")
         assert checked == 8
         print("PASS: 8 controlled pending EN/ZH switches keep progress visible, adoption editable and success/failure undo correctly scoped")
@@ -1404,6 +1408,7 @@ def check_held_language_pending(bus):
                     assert peer.process_key_event(IBus.KEY_space, 57, chord)
                     assert time.monotonic() - started < .25, "held switch blocked the input loop"
                     wait(entered.exists, "held switch reached controlled durable-write barrier")
+                    assert settings_worker_count(active_host()) == 1, "expected one blocked settings worker"
                     assert json.loads(command("S", timeout=.25))["settings"]["language"] == "en"
                     assert config.read_bytes() == before_disk
                     assert "正在切换" in feedback["text"], feedback["text"]
@@ -1419,7 +1424,7 @@ def check_held_language_pending(bus):
                     if case == "failure":
                         failed.touch()
                     released.touch()
-                    wait(lambda: finished.exists() and not list(runtime.glob(".suzaku-*.tmp")),
+                    wait(lambda: settings_drained(active_host(), finished),
                          "held language worker retires temporary settings")
                     if case == "failure":
                         wait(lambda: "未保存" in feedback["text"], "held failed language feedback")
@@ -1460,7 +1465,7 @@ def check_held_language_pending(bus):
                         peer.close()
                         peer.connection.signal_unsubscribe(subscription)
                         if entered.exists():
-                            wait(lambda: finished.exists() and not list(runtime.glob(".suzaku-*.tmp")),
+                            wait(lambda: settings_drained(active_host(), finished),
                                  "pending held cleanup retires worker")
         assert checked == 4
         print("PASS: 4 controlled held language saves preserve repeats through pending/success/failure, boundary paging, branch-specific undo and exact commits")
@@ -2413,7 +2418,8 @@ def check_language_shortcut_slow_io(bus):
     cases = ["typing", "timeout", "reset", "escape", "commit", "focus", "private", "compose", "compose-completed", "destroy"]
     try:
         for case in cases:
-            assert json.loads(command("Len"))["ok"]
+            result = json.loads(command("Len"))
+            assert result["ok"], (case, result["error"])
             before = config.read_bytes()
             peer, other = EnginePeer(bus), EnginePeer(bus)
             try:
@@ -2428,6 +2434,7 @@ def check_language_shortcut_slow_io(bus):
                 assert time.monotonic() - started < .25, "language shortcut blocked the input loop"
                 assert not peer.process_key_event(IBus.KEY_space, 57, IBus.ModifierType.RELEASE_MASK)
                 wait(entered.exists, "slow keyboard setting entered durable-write barrier")
+                assert settings_worker_count(active_host()) == 1, "expected one blocked settings worker"
                 assert json.loads(command("S", timeout=.25))["settings"]["language"] == "en"
                 assert config.read_bytes() == before
                 if case == "typing":
@@ -2463,7 +2470,7 @@ def check_language_shortcut_slow_io(bus):
                 busy = json.loads(command("P0", timeout=.25))
                 assert not busy["ok"] and "正在保存" in busy["error"], "cancellation must not release a still-running disk worker"
                 released.touch()
-                wait(lambda: finished.exists() and not list(runtime.glob(".suzaku-*.tmp")),
+                wait(lambda: settings_drained(active_host(), finished),
                      "language worker finishes and discards canceled temporary settings")
                 target = "zh-Hans" if case == "typing" else "en"
                 assert json.loads(command("S"))["settings"]["language"] == target
@@ -6232,6 +6239,9 @@ def check_model_unavailable_vocabulary(context, watch, commits, lookup):
                     assert json.loads(command("R"))["ok"]
                     wait(gate["received"].is_set, "fallback request reached the HTTP fixture")
                     assert json.loads(command("S"))["prediction"] == "Pending"
+                    wait(lambda: watch.latest.get("prediction") == "pending",
+                         "the host advertises prediction without blocking local input")
+                    pending_frame = watch.latest
                     assert watch.latest["seed"] == seed and watch.latest["candidates"] == local
                     if failure == "http-503":
                         gate["release"].set()
@@ -6239,6 +6249,11 @@ def check_model_unavailable_vocabulary(context, watch, commits, lookup):
                          "failed model publishes Unavailable without removing local candidates")
                     error = json.loads(command("S"))["prediction_error"]
                     assert ("超时" if failure == "timeout" else "返回错误") in error, error
+                    status = "timeout" if failure == "timeout" else "unavailable"
+                    wait(lambda: watch.latest.get("prediction") == status,
+                         "unchanged candidates still retire the pending notice")
+                    assert watch.latest == dict(pending_frame, prediction=status), (
+                        "a status-only change must preserve the candidate revision and payload")
                     wait(gate["finished"].is_set, "failed HTTP fixture completed")
                     if failure == "timeout":
                         assert "cancelled_at" in gate, "deadline did not close the HTTP socket"
@@ -7076,6 +7091,7 @@ def check_sentence_continuation(context, watch, commits, lookup):
     assert all(row["source"] != "model" for row in local)
     try:
         start = len(model_requests)
+        first_frame = len(watch.frames)
         config.write_text(json.dumps(dict(saved, llm_completion_mode="deep")))
         result = json.loads(command("R"))
         assert result["ok"] and result["settings"]["llm_completion_mode"] == "deep"
@@ -7088,6 +7104,9 @@ def check_sentence_continuation(context, watch, commits, lookup):
             assert all(row["text"].startswith(seed) for row in watch.latest["candidates"]
                        if row["source"] == "model")
             if attempt == 0:
+                assert any(f.get("prediction") == "deep_pending" and f["seed"] == seed
+                           and f["candidates"] == local for f in watch.frames[first_frame:])
+                assert watch.latest.get("prediction") == "received"
                 assert len(model_requests) == start + 1
                 request = model_requests[start]
                 assert request["model"] == saved["llm_model"]

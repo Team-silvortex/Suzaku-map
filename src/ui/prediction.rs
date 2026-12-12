@@ -5,6 +5,7 @@ use crate::{ime::PredictionStatus, prediction::PredictionError};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PredictionNotice {
     Waiting,
+    DeepWaiting,
     Received,
     Unavailable,
     Error(PredictionError),
@@ -27,6 +28,7 @@ impl PredictionNotice {
             Self::Waiting => ui
                 .tr("Waiting for model result; local input remains available")
                 .into(),
+            Self::DeepWaiting => ui.tr("Deep completion · Keep typing").into(),
             // Ready includes local corroboration, not necessarily a new AI row.
             Self::Received => ui
                 .tr("Model response received; local candidates may be unchanged")
@@ -34,6 +36,37 @@ impl PredictionNotice {
             Self::Unavailable => ui.tr("Model unavailable; local candidates retained").into(),
             Self::Error(error) => ui.diagnostic(&error.to_string()).into_owned(),
         }
+    }
+
+    /// Shorter versions of the same state, in preference order. Keep actionable
+    /// errors specific: a missing credential is not a timeout or a refusal.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn title(&self, ui: UiLanguage, fits: impl Fn(&str) -> bool) -> String {
+        let full = self.render(ui);
+        let alternatives: &[&str] = match self {
+            Self::Waiting => &["Model pending · Keep typing", "Model pending", "Pending"],
+            Self::DeepWaiting => &["Deep completion…", "Deep…"],
+            Self::Received => &["Model reply received", "Reply received", "Replied"],
+            Self::Unavailable | Self::Error(PredictionError::Unavailable) => {
+                &["Model unavailable", "Local input", "Local"]
+            }
+            Self::Error(PredictionError::Timeout) => {
+                &["Timed out · Local input", "Timed out", "Timeout"]
+            }
+            Self::Error(PredictionError::NoCandidates) => &["No suggestions", "No hits"],
+            Self::Error(_) => return full,
+        };
+        if fits(&full) {
+            return full;
+        }
+        let mut label = full.as_str();
+        for key in alternatives {
+            label = ui.tr(key);
+            if fits(label) {
+                break;
+            }
+        }
+        label.to_owned()
     }
 }
 

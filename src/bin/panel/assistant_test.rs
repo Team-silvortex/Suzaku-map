@@ -509,6 +509,123 @@ fn disabled_unfocused_and_private_frames_never_qualify_as_execution_targets() {
 }
 
 #[test]
+fn strip_shows_the_last_result_instead_of_an_inert_prepare_button() {
+    let mut control = control();
+    let chrome = PanelChromeState {
+        ui_language: suzaku_map::ui::UiLanguage::English,
+        ..Default::default()
+    };
+    for status in [
+        None,
+        Some("Operation confirmed"),
+        Some("Operation unconfirmed; prepare again"),
+    ] {
+        control.status = status;
+        let (geometry, labels) = control.strip_layout(&chrome, [0.0, 0.0, 320.0, 27.3], None, true);
+        assert_eq!(geometry.rectangles.len(), 1);
+        assert!(geometry.rectangles[0].0 == Button::Open);
+        assert_eq!(labels.len(), 2);
+        assert_eq!(labels[1].role, TextRole::ToolLabel);
+        assert!(!labels[1].truncated);
+        if let Some(status) = status {
+            assert_eq!(labels[1].lines.join(" "), status);
+        }
+    }
+    control.prepare("/completion deep").unwrap();
+    let (geometry, labels) = control.strip_layout(&chrome, [0.0, 0.0, 420.0, 42.0], None, true);
+    assert!(geometry.rectangles[1].0 == Button::Review);
+    assert_eq!(labels[2].lines.join(" "), "Review in Assistant");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn strip_keeps_the_number_and_one_time_grant_readable_at_small_sizes() {
+    use suzaku_map::{ime::gpu::DisplayTextScale, ui::UiLanguage};
+    let mut control = control();
+    control.prepare("/adopt 2").unwrap();
+    let target = frame();
+    for ui_language in UiLanguage::ALL
+        .into_iter()
+        .filter(|ui| *ui != UiLanguage::System)
+    {
+        for (width, height) in [(320.0, 27.3), (420.0, 42.0), (900.0, 65.1)] {
+            let chrome = PanelChromeState {
+                ui_language,
+                text_scale: DisplayTextScale::Large,
+                ..Default::default()
+            };
+            let (geometry, labels) =
+                control.strip_layout(&chrome, [0.0, 0.0, width, height], Some(&target), true);
+            assert!(
+                geometry
+                    .rectangles
+                    .iter()
+                    .any(|(button, _)| *button == Button::Execute),
+                "{ui_language:?} {width}"
+            );
+            assert_eq!(labels.len(), 3);
+            assert_eq!(labels[1].role, TextRole::ToolLabel);
+            assert!(labels[1].lines[0].starts_with("#2"));
+            assert_eq!(labels[2].role, TextRole::ToolButton);
+            assert_eq!(labels[2].lines.join(" "), ui_language.tr("Authorize once"));
+            for label in labels {
+                assert!(
+                    !label.truncated,
+                    "{ui_language:?} {width} {:?}",
+                    label.lines
+                );
+                assert!(
+                    label.bounds[0] >= 0.0 && label.bounds[0] + label.bounds[2] <= width + 0.001
+                );
+                assert!(
+                    label.bounds[1] >= 0.0 && label.bounds[1] + label.bounds[3] <= height + 0.001
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn strip_never_paints_or_accepts_a_grant_on_a_blocked_or_clipped_action() {
+    use suzaku_map::{ime::gpu::with_font_metrics, ui::UiLanguage};
+    let mut control = control();
+    control.prepare("/adopt 2").unwrap();
+    let chrome = PanelChromeState {
+        ui_language: UiLanguage::English,
+        ..Default::default()
+    };
+    let bounds = [0.0, 0.0, 420.0, 42.0];
+    let target = frame();
+    let (active, _) = control.strip_layout(&chrome, bounds, Some(&target), true);
+    let rect = active.rectangles[1].1;
+    let point = [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5];
+    let mut missing = target.clone();
+    missing.candidates.truncate(1);
+    let mut private = target.clone();
+    private.private = true;
+    let mut strip = Strip::default();
+    let wide = "Authorize once".chars().map(|ch| (ch, 14.0)).collect();
+    for (geometry, labels) in [
+        control.strip_layout(&chrome, bounds, None, true),
+        control.strip_layout(&chrome, bounds, Some(&missing), true),
+        control.strip_layout(&chrome, bounds, Some(&private), true),
+        control.strip_layout(&chrome, bounds, Some(&target), false),
+        with_font_metrics(std::sync::Arc::new(wide), || {
+            control.strip_layout(&chrome, bounds, Some(&target), true)
+        }),
+    ] {
+        assert_eq!(geometry.rectangles.len(), 1);
+        assert_eq!(labels[2].role, TextRole::ToolLabel);
+        strip.presented = Some(active.clone());
+        assert!(strip.press(point, PointerSource::Mouse));
+        strip.presented = Some(geometry);
+        assert!(strip.release(point, PointerSource::Mouse).is_none());
+        assert!(!strip.press(point, PointerSource::Mouse));
+    }
+}
+
+#[test]
 fn strip_requires_presentation_and_a_matching_press_before_release() {
     let initial = frame();
     let mut strip = Strip {

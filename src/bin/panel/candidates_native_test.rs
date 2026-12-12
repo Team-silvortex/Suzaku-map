@@ -425,6 +425,17 @@ fn check_editable_keyboard_choices(state: &mut PanelState) {
     state.engine.select_candidate(word);
     state.continue_composition_with_space();
     assert_eq!(
+        state.chrome.seed_text, "hel",
+        "unpresented Space adopted a word"
+    );
+    assert_eq!(state.engine.selected_completion_text(true), Some("hello"));
+    crate::native_sync::present_test_frame(state);
+    assert_eq!(
+        state.chrome.seed_text, "hel",
+        "redraw replayed a stale Space"
+    );
+    state.continue_composition_with_space();
+    assert_eq!(
         state.chrome.seed_text, "hello ",
         "Space lost an explicit selection"
     );

@@ -248,6 +248,9 @@ impl PanelState {
     pub(super) fn restore_local_recovery(&mut self, recovery: Option<String>) {
         if let Some(text) = recovery {
             self.chrome.set_seed_text(text);
+            // Native recovery carries no caret, so append to that text. A
+            // refocus without replacement keeps the local insertion point.
+            self.chrome.move_caret_to_end();
             self.sync_manual_seed_base();
             self.refresh_seed();
         }
@@ -267,7 +270,6 @@ impl PanelState {
             Ok(()) => {
                 self.restore_local_recovery(recovery);
                 self.chrome.focus_input();
-                self.chrome.move_caret_to_end();
             }
             Err(_) => {
                 // Focus failure must not erase a draft recovered from native typing.
@@ -325,8 +327,10 @@ impl PanelState {
     /// measuring can clamp navigation before its ordinary frame is requested.
     pub(super) fn sync_text_input_permission(&mut self) -> bool {
         if let Some(view) = self.assistant_view.as_mut() {
-            let allowed =
-                self.is_focused && self.assistant_composer_focused && view.editor_presented();
+            let allowed = self.is_focused
+                && !self.native.occluded
+                && view.editor_focused()
+                && view.editor_presented();
             if self.text_input.allowed != allowed {
                 self.text_input.allowed = allowed;
                 self.text_input.cursor_area = None;

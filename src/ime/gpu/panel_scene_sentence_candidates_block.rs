@@ -1,11 +1,9 @@
 {
-        let separator_divider = compact_divider;
-
     let actual_chip_section_h = (candidate_area_bottom - suggestions_y - 4.0 * responsive_scale)
         .max(0.0)
         .min(metrics.chip_section_h);
     let sentence_y = suggestions_y + actual_chip_section_h + metrics.sentence_section_gap;
-    let available_sentence_area = (candidate_area_bottom - sentence_y).max(0.0);
+
     let panel_right = panel_x + panel_width;
     let candidate_columns = metrics.candidate_columns;
     let candidate_gap_x = if collapsed_daily_mode {
@@ -14,175 +12,74 @@
         7.0 * responsive_scale
     };
     let candidate_count = visible_sentence_candidates.len();
-    let has_hero_card = !collapsed_daily_mode
-        && hero_cards_enabled
-        && !visible_sentence_candidates.is_empty();
+    let has_hero_card =
+        !collapsed_daily_mode && hero_cards_enabled && !visible_sentence_candidates.is_empty();
     let alternate_count = candidate_count.saturating_sub(has_hero_card as usize);
-    let candidate_count_f = candidate_count as f32;
-    let min_candidate_w = 40.0 * responsive_scale;
-    let collapsed_fallback_card_w = {
-        let gap_count = (candidate_count_f - 1.0).max(0.0);
-        ((panel_width - candidate_gap_x * gap_count).max(0.0) / candidate_count_f.max(1.0))
-            .max(min_candidate_w)
-    };
-    let wide_candidate_text = visible_sentence_candidates.iter().any(|(_, label)|
-        label.chars().any(|ch| unicode_width::UnicodeWidthChar::width(ch) == Some(2)));
-    let word_candidates = visible_sentence_candidates.iter().all(|(_, label)|
-        label.split_whitespace().count() == 1 && label.chars().count() <= 24);
-    let (collapsed_primary_w, collapsed_primary_uses_equal_width) = if collapsed_daily_mode && (wide_candidate_text || word_candidates) {
-        // A Latin-sized trailing slot can otherwise contain only its number and ellipsis.
-        (collapsed_fallback_card_w, true)
-    } else if collapsed_daily_mode {
-        let trailing_count = candidate_count.saturating_sub(1);
-        if trailing_count == 0 {
-            (panel_width, false)
+    // Give longer Latin phrases a larger first slot only when all other
+    // slots still have room for their shortcut and some readable text.
+    let (collapsed_primary_w, candidate_card_w) = if collapsed_daily_mode {
+        let trailing = candidate_count.saturating_sub(1) as f32;
+        let usable_width = (panel_width - candidate_gap_x * trailing).max(0.0);
+        let equal = usable_width / candidate_count.max(1) as f32;
+        let wide_text = visible_sentence_candidates.iter().any(|(_, label)| {
+            label
+                .chars()
+                .any(|ch| unicode_width::UnicodeWidthChar::width(ch) == Some(2))
+        });
+        let words = visible_sentence_candidates
+            .iter()
+            .all(|(_, label)| label.split_whitespace().count() == 1 && label.chars().count() <= 24);
+        if trailing == 0.0 || wide_text || words {
+            (equal, equal)
         } else {
-            let trailing_gap = candidate_gap_x * trailing_count as f32;
-            let preferred_primary = (panel_width * 0.68).max(min_candidate_w);
-            let trailing_width_guess =
-                ((panel_width - preferred_primary - trailing_gap) / trailing_count as f32)
-                    .max(min_candidate_w);
-            let required_width =
-                preferred_primary + trailing_gap + trailing_width_guess * trailing_count as f32;
-            if required_width <= panel_width {
-                (preferred_primary, false)
-            } else {
-                (collapsed_fallback_card_w, true)
-            }
+            let minimum = 38.0 * responsive_scale + chip_px * 4.65 * 6.0;
+            let primary = (panel_width * 0.68)
+                .min(usable_width - minimum * trailing)
+                .max(equal);
+            (primary, (usable_width - primary) / trailing)
         }
     } else {
-        (0.0, false)
+        let width = (panel_width - candidate_gap_x * (candidate_columns.saturating_sub(1) as f32))
+            / candidate_columns.max(1) as f32;
+        (0.0, width)
     };
-    let candidate_card_w = if collapsed_daily_mode {
-        let trailing_count = candidate_count.saturating_sub(1);
-        if trailing_count == 0 {
-            panel_width
-        } else {
-            let remaining = panel_width - collapsed_primary_w - candidate_gap_x * trailing_count as f32;
-            let normal = (remaining / trailing_count as f32).max(min_candidate_w);
-            if collapsed_primary_uses_equal_width {
-                collapsed_fallback_card_w
-            } else {
-                normal
-            }
-        }
-    } else if candidate_columns > 1 {
-        (panel_width - candidate_gap_x * (candidate_columns.saturating_sub(1) as f32))
-            / candidate_columns as f32
-    } else {
-        panel_width
-    };
-    let hero_card_height = if collapsed_daily_mode {
-        33.0 * responsive_scale
-} else {
-    metrics.hero_item_height
-};
-    let hero_row_offset = if !collapsed_daily_mode && hero_cards_enabled && !visible_sentence_candidates.is_empty() {
+    let hero_card_height = metrics.hero_item_height;
+    let hero_row_offset = if has_hero_card {
         hero_card_height + metrics.item_gap
     } else {
         0.0
     };
-    if !visible_sentence_candidates.is_empty() && available_sentence_area > 0.0 {
-        let alternate_rows = if collapsed_daily_mode || alternate_count == 0 {
-            0
-        } else {
-        alternate_count.div_ceil(candidate_columns)
-    };
-    let sentence_section_h = if collapsed_daily_mode {
-        42.0 * responsive_scale
-        } else if has_hero_card {
-            hero_card_height
-                + if alternate_rows == 0 {
-                    0.0
-                } else {
-                    metrics.item_gap
-                        + alternate_rows as f32 * metrics.item_height
-                        + (alternate_rows as f32 - 1.0).max(0.0) * metrics.item_gap
-                }
-        } else {
-            alternate_rows as f32 * metrics.item_height
-                + (alternate_rows as f32 - 1.0).max(0.0) * metrics.item_gap
-        };
-        let sentence_section_h = sentence_section_h.min(available_sentence_area);
-        let sentence_section_top = sentence_y;
-        let sentence_interaction_hovered =
-            matches!(chrome.hovered_interaction, Some(InteractionKind::Candidate(_)));
-        let sentence_interaction_pressed =
-            matches!(chrome.pressed_interaction, Some(InteractionKind::Candidate(_)));
-        if sentence_section_h > 0.0 {
-            let section_radius = (10.8 * responsive_scale).max(6.0);
-            append_soft_card_quads(
-                &mut quads,
-                [panel_x, sentence_section_top, panel_width, sentence_section_h],
-                if collapsed_daily_mode {
-                    surface_muted
-                } else {
-                    surface
-                },
-                border_dark,
-                soft_shadow,
-                shell,
-                section_radius,
-            );
-                quads.push(CandidateQuad { shape: Default::default(), clip_rect: None,
-                    rect: [
-                        panel_x + 8.0 * responsive_scale,
-                        sentence_section_top + 4.0 * responsive_scale,
-                        panel_width - 16.0 * responsive_scale,
-                        1.8 * responsive_scale,
-                    ],
-                    color: panel_glass_layer_color(
-                        sentence_interaction_hovered,
-                        chrome.input_focused,
-                        sentence_interaction_pressed,
-                    ),
-                });
-                if !collapsed_daily_mode && hero_cards_enabled {
-                    quads.push(CandidateQuad { shape: Default::default(), clip_rect: None,
-                        rect: [
-                            panel_x + 14.0 * responsive_scale,
-                            sentence_section_top + hero_card_height + 2.4 * responsive_scale,
-                            panel_width - 28.0 * responsive_scale,
-                            1.6 * responsive_scale,
-                        ],
-                        color: panel_glass_layer_color(
-                            sentence_interaction_hovered,
-                            chrome.input_focused,
-                            sentence_interaction_pressed,
-                        ),
-                    });
-                }
-            }
-    }
     for (display_index, (source_index, label)) in visible_sentence_candidates.iter().enumerate() {
         let is_hero = !collapsed_daily_mode && hero_cards_enabled && display_index == 0;
         let literal_english = snapshot.active_language == "en" && label == &snapshot.seed_text;
-        let style_key = if literal_english { "Typed" } else {
+        let style_key = if literal_english {
+            "Typed"
+        } else {
             crate::panel_support::sentence_candidate_style_label(label, is_hero)
         };
         // This describes the candidate; the candidate text itself is never localized.
         let style_label = ui.tr(style_key);
         let (x, y, mut card_width, card_height) = if is_hero {
             (panel_x, sentence_y, panel_width, hero_card_height)
-    } else if collapsed_daily_mode {
-        let trailing_index = display_index.saturating_sub(1);
-        (
-            if display_index == 0 {
-                panel_x
-            } else {
-                panel_x
-                    + collapsed_primary_w
-                    + candidate_gap_x
-                    + trailing_index as f32 * (candidate_card_w + candidate_gap_x)
-            },
-            sentence_y,
-            if display_index == 0 {
-                collapsed_primary_w
-            } else {
-                candidate_card_w
-            },
-            33.0 * responsive_scale,
-        )
+        } else if collapsed_daily_mode {
+            let trailing_index = display_index.saturating_sub(1);
+            (
+                if display_index == 0 {
+                    panel_x
+                } else {
+                    panel_x
+                        + collapsed_primary_w
+                        + candidate_gap_x
+                        + trailing_index as f32 * (candidate_card_w + candidate_gap_x)
+                },
+                sentence_y,
+                if display_index == 0 {
+                    collapsed_primary_w
+                } else {
+                    candidate_card_w
+                },
+                33.0 * responsive_scale,
+            )
         } else {
             let alternate_index = display_index.saturating_sub(has_hero_card as usize);
             let column = alternate_index % candidate_columns;
@@ -192,7 +89,9 @@
                 && alternate_index + 1 == alternate_count;
             (
                 panel_x + column as f32 * (candidate_card_w + candidate_gap_x),
-                sentence_y + hero_row_offset + row as f32 * (metrics.item_height + metrics.item_gap),
+                sentence_y
+                    + hero_row_offset
+                    + row as f32 * (metrics.item_height + metrics.item_gap),
                 if is_last_single_card {
                     panel_width
                 } else {
@@ -213,71 +112,53 @@
         let selected = *source_index == snapshot.selected_index;
         let kind = InteractionKind::Candidate(*source_index);
         let (hovered, pressed) = interaction_state(kind);
-        let quad = CandidateQuad { shape: Default::default(), clip_rect: None,
-        rect: [x, y, card_width, card_height],
-        color: [0.0, 0.0, 0.0, 0.0],
-    };
-    let visual_rect = animated_rect(quad.rect, hovered, pressed);
-    let collapsed_primary = collapsed_daily_mode && display_index == 0;
-    append_soft_card_quads(
-        &mut quads,
-        visual_rect,
-        if pressed {
-            press_surface
-        } else if collapsed_primary || selected {
-            accent_soft
-        } else if is_hero {
-            surface_bright
-        } else if hovered {
-            hover_surface
-        } else if collapsed_daily_mode {
-            surface_alt
-        } else if snapshot.degraded {
-            surface_muted
-        } else {
-            surface
-        },
-        if pressed || collapsed_primary || selected || is_hero {
-            accent
-        } else if hovered {
-            hover_border
-        } else {
-            border_dark
-        },
-        animated_shadow(soft_shadow, hovered, pressed),
-        surface,
-            (10.2 * responsive_scale).max(6.0),
-    );
-    if collapsed_primary && !chrome.theme_preset.is_guardian() {
-        append_rounded_rect_quads(
+        let card = [x, y, card_width, card_height];
+        let visual_rect = animated_rect(card, hovered, pressed);
+        // The first slot can be wider, but only the selected source should
+        // look like the choice that Enter will use.
+        append_soft_card_quads(
             &mut quads,
-            [
-                visual_rect[0] + 3.0 * responsive_scale,
-                visual_rect[1] + 3.0 * responsive_scale,
-                visual_rect[2] - 6.0 * responsive_scale,
-                visual_rect[3] - 6.0 * responsive_scale,
-            ],
-            separator_divider,
-            9.0 * responsive_scale,
+            visual_rect,
+            if pressed {
+                press_surface
+            } else if selected {
+                accent_soft
+            } else if is_hero {
+                surface_bright
+            } else if hovered {
+                hover_surface
+            } else if collapsed_daily_mode {
+                surface_alt
+            } else if snapshot.degraded {
+                surface_muted
+            } else {
+                surface
+            },
+            if pressed || selected || is_hero {
+                accent
+            } else if hovered {
+                hover_border
+            } else {
+                border_dark
+            },
+            animated_shadow(soft_shadow, hovered, pressed),
+            surface,
+            (10.2 * responsive_scale).max(6.0),
         );
-    } else if collapsed_daily_mode && display_index > 0 {
-        quads.push(CandidateQuad { shape: Default::default(), clip_rect: None,
-            rect: [
-                visual_rect[0] - candidate_gap_x * 0.5,
-                visual_rect[1] + 7.0 * responsive_scale,
-                1.0,
-                visual_rect[3] - 14.0 * responsive_scale,
-            ],
-            color: compact_divider,
-        });
-    }
-    if chrome.theme_preset.is_guardian() && (selected || collapsed_primary) {
-        append_rounded_rect_quads(&mut quads,
-            [visual_rect[0] + 3.0 * responsive_scale, visual_rect[1] + 8.0 * responsive_scale,
-             2.0 * responsive_scale, (visual_rect[3] - 16.0 * responsive_scale).max(0.0)],
-            accent, responsive_scale);
-    }
-    if is_hero {
+        if chrome.theme_preset.is_guardian() && selected {
+            append_rounded_rect_quads(
+                &mut quads,
+                [
+                    visual_rect[0] + 3.0 * responsive_scale,
+                    visual_rect[1] + 8.0 * responsive_scale,
+                    2.0 * responsive_scale,
+                    (visual_rect[3] - 16.0 * responsive_scale).max(0.0),
+                ],
+                accent,
+                responsive_scale,
+            );
+        }
+        if is_hero {
             append_rounded_rect_quads(
                 &mut quads,
                 [
@@ -289,248 +170,230 @@
                 panel_glass_layer_color(hovered, chrome.input_focused, pressed),
                 9.8 * responsive_scale,
             );
-    }
-    hit_targets.push(HitTarget {
-        index: *source_index,
-        rect: quad.rect,
-    });
-    interactive_targets.push(InteractiveTarget {
-        kind,
-        rect: interaction_hit_rect(quad.rect),
-    });
-    let primary_pixel_size = if is_hero {
-        hero_px
-    } else if collapsed_daily_mode {
-        chip_px * 1.02
-    } else if candidate_columns >= 3 {
-        // Preserve complete short sentences when the default desktop layout fills one row.
-        input_value_px * 0.80
-    } else {
-        input_value_px * 1.02
-    };
-    let mut primary_text = if collapsed_daily_mode {
-        if display_index == 0 {
-            format!("{}  {}", display_index + 1, label)
-        } else {
-            format!("{} {}", display_index + 1, label)
         }
-    } else {
-        label.clone()
-    };
-    let primary_max_width = (visual_rect[2]
-        - if collapsed_daily_mode {
-            20.0 * responsive_scale
+        hit_targets.push(HitTarget {
+            index: *source_index,
+            rect: card,
+        });
+        interactive_targets.push(InteractiveTarget {
+            kind,
+            rect: cell_target(card, candidate_gap_x, metrics.item_gap),
+        });
+        let primary_pixel_size = if is_hero {
+            hero_px
+        } else if collapsed_daily_mode {
+            chip_px * 1.02
+        } else if candidate_columns >= 3 {
+            // Preserve complete short sentences when the default desktop layout fills one row.
+            input_value_px * 0.80
         } else {
-            36.0 * responsive_scale
-        })
-        .max(4.0 * responsive_scale);
-    let primary_top_padding = if collapsed_daily_mode {
-        9.0 * responsive_scale
-    } else {
-        8.0 * responsive_scale
-    };
-    let primary_origin = [
-        visual_rect[0]
-            + if collapsed_daily_mode {
-                10.0 * responsive_scale
-            } else {
-                18.0 * responsive_scale
-            },
-        visual_rect[1] + primary_top_padding,
-    ];
-    let primary_color = if collapsed_primary || selected {
-        accent_text
-    } else {
-        text_primary
-    };
-    let single_line_height = primary_pixel_size * 7.0;
-    let primary_available_height =
-        (visual_rect[3] - primary_top_padding - 3.0 * responsive_scale).max(0.0);
-    let primary_max_lines = if !collapsed_daily_mode
-        && primary_available_height >= single_line_height * 2.0 + base_line_gap
-    {
-        2
-    } else {
-        1
-    };
-    let build_primary_layout = |text: &str, max_lines: usize| {
-        TextBlock {
-            text: text.to_string(),
-            origin: primary_origin,
-            max_width: primary_max_width,
-            pixel_size: primary_pixel_size,
-            letter_spacing: heading_tracking,
-            line_gap: base_line_gap,
-            max_lines,
-            color: primary_color,
-            align: TextAlign::Left,
-            role: TextRole::CandidatePrimary,
-        }
-        .layout()
-    };
-    let mut primary_layout = build_primary_layout(&primary_text, primary_max_lines);
-    if primary_layout.lines.is_empty() {
-        primary_layout = build_primary_layout("", 1);
-    }
-    if primary_layout.truncated {
-        sentence_candidate_truncated.push(*source_index);
-    }
-
-    if let Some(&(scroll_index, started_at)) = sentence_candidate_scroll
-        && scroll_index == *source_index
-        && primary_layout.truncated
-    {
-        let scrolled = scrolling_text(
-            &primary_text,
-            started_at.elapsed(),
-            primary_pixel_size,
-            heading_tracking,
-            (visual_rect[2]
-                - if collapsed_daily_mode {
-                    20.0 * responsive_scale
-                } else {
-                    36.0 * responsive_scale
-                })
-                .max(4.0 * responsive_scale),
-        );
-        primary_text = scrolled;
-        primary_layout = TextBlock {
-            text: primary_text,
-            origin: primary_origin,
-            max_width: (visual_rect[2]
-                - if collapsed_daily_mode {
-                    20.0 * responsive_scale
-                } else {
-                    36.0 * responsive_scale
-                })
-                .max(4.0 * responsive_scale),
-            pixel_size: primary_pixel_size,
-            letter_spacing: heading_tracking,
-            line_gap: base_line_gap,
-            max_lines: 1,
-            color: if collapsed_primary || selected {
-                accent_text
-            } else {
-                text_primary
-            },
-            align: TextAlign::Left,
-            role: TextRole::CandidatePrimary,
-        }
-        .layout();
-    }
-    let mut candidate_layouts = Vec::new();
-    let primary_bottom = primary_layout.bounds[1] + primary_layout.bounds[3];
-    candidate_layouts.push(primary_layout);
-
-    if !collapsed_daily_mode {
-        let meta_label = if literal_english {
-            ui.tr("Keep typed text").to_string()
-        } else if snapshot.active_language == "en" && label.split_whitespace().count() == 1 {
-            ui.tr("Word · tap to commit").to_string()
-        } else if selected && is_hero {
-            ui.tr("primary sentence selected").to_string()
-        } else if selected {
-            ui.tr("alternate sentence selected").to_string()
-        } else if is_hero {
-            ui.tr("sentence best match · tap to commit").to_string()
-        } else {
-            ui.message(&format!("sentence {style_label} phrase · tap to commit")).into_owned()
+            input_value_px * 1.02
         };
-
-        let meta_height = helper_px * 7.0;
-        let preferred_meta_y = visual_rect[1] + visual_rect[3]
-            - meta_height
-            - 1.5 * responsive_scale;
-        let meta_max_lines = usize::from(
-            preferred_meta_y >= primary_bottom + 2.0 * responsive_scale,
-        );
-
-        if meta_max_lines > 0 {
-            candidate_layouts.push(
-                TextBlock {
-                    text: meta_label,
-                    origin: [visual_rect[0] + 18.0 * responsive_scale, preferred_meta_y],
-                    max_width: (visual_rect[2] - 36.0 * responsive_scale)
-                        .max(4.0 * responsive_scale),
-                    pixel_size: helper_px,
-                    letter_spacing: ui_tracking,
-                    line_gap: base_line_gap,
-                    max_lines: 1,
-                    color: if selected {
-                        selected_meta_text
-                    } else {
-                        text_secondary
-                    },
-                    align: TextAlign::Left,
-                    role: TextRole::CandidateMeta,
-                }
-                .layout(),
+        let badge_width = if is_hero {
+            let width = measure_text_prefix_width(
+                style_label,
+                usize::MAX,
+                badge_meta_px,
+                ui_tracking * 0.7,
             );
+            (width.ceil() + 18.0 * responsive_scale).min(card_width * 0.5)
+        } else {
+            0.0
+        };
+        let left_inset = if collapsed_daily_mode { 32.0 } else { 16.0 } * responsive_scale;
+        let right_inset = if collapsed_daily_mode { 6.0 } else { 16.0 } * responsive_scale;
+        let primary_max_width = (visual_rect[2] - left_inset - right_inset - badge_width).max(1.0);
+        let primary_top_padding = if collapsed_daily_mode {
+            (visual_rect[3] - primary_pixel_size * 7.0) * 0.5
+        } else {
+            7.0 * responsive_scale
+        };
+        let primary_origin = [
+            visual_rect[0] + left_inset,
+            visual_rect[1] + primary_top_padding,
+        ];
+        let primary_color = if selected {
+            accent_text
+        } else {
+            text_primary
+        };
+        let single_line_height = primary_pixel_size * 7.0;
+        let primary_available_height =
+            (visual_rect[3] - primary_top_padding - 3.0 * responsive_scale).max(0.0);
+        let primary_max_lines = if !collapsed_daily_mode
+            && primary_available_height >= single_line_height * 2.0 + base_line_gap
+        {
+            2
+        } else {
+            1
+        };
+        let build_primary_layout = |text: &str, max_lines: usize| {
+            TextBlock {
+                text: text.to_string(),
+                origin: primary_origin,
+                max_width: primary_max_width,
+                pixel_size: primary_pixel_size,
+                letter_spacing: heading_tracking,
+                line_gap: base_line_gap,
+                max_lines,
+                color: primary_color,
+                align: TextAlign::Left,
+                role: TextRole::CandidatePrimary,
+            }
+            .layout()
+        };
+        let mut primary_layout = build_primary_layout(label, primary_max_lines);
+        if primary_layout.lines.is_empty() {
+            primary_layout = build_primary_layout("", 1);
         }
-    }
-
-    if is_hero && collapsed_daily_mode {
-        let available_badge_width = (visual_rect[2] - 6.0 * responsive_scale).max(0.0);
-        if available_badge_width > 0.0 {
-            let badge_width = (66.0 * responsive_scale).min(available_badge_width);
-            if badge_width > 0.0 {
-                let badge_rect = [
-                    visual_rect[0] + visual_rect[2] - badge_width,
-                    visual_rect[1] + 9.2 * responsive_scale,
-                    badge_width,
-                    17.0 * responsive_scale,
-                ];
-                quads.push(CandidateQuad { shape: Default::default(), clip_rect: None,
-                    rect: badge_rect,
-                    color: badge_fill,
-                });
+        let truncated = primary_layout.truncated;
+        let scroll = sentence_candidate_scroll.filter(|(index, _)| *index == *source_index);
+        if truncated {
+            sentence_candidate_truncated.push(*source_index);
+            // In compact cards the first tap on clipped text previews it.
+            // Keep a line free for that action instead of promising a commit.
+            if chrome.preview_style == PreviewStyle::Compact
+                && primary_max_lines > 1
+                && scroll.is_none()
+            {
+                primary_layout = build_primary_layout(label, 1);
             }
         }
-    }
-    for layout in &candidate_layouts {
-        text_quads.extend(layout.quads.iter().copied());
-        atlas_glyphs.extend(layout.atlas_glyphs.iter().cloned());
-    }
-    text_sections.push(TextSection {
-        role: TextRole::CandidatePrimary,
-        layouts: candidate_layouts,
-    });
-    if is_hero {
-        let available_badge_width = (visual_rect[2] - 6.0 * responsive_scale).max(0.0);
-        let localized_badge_width = measure_text_prefix_width(
-            style_label,
-            style_label.chars().count(),
-            badge_meta_px,
-            ui_tracking * 0.7,
-        ).ceil() + 16.0 * responsive_scale;
-        let badge_width = localized_badge_width
-            .max(66.0 * responsive_scale)
-            .min(available_badge_width);
-        let badge_layout = TextBlock {
-            text: style_label.to_string(),
-            origin: [
-                visual_rect[0]
-                    + visual_rect[2]
-                    - badge_width
-                    + 8.0 * responsive_scale,
-                visual_rect[1] + 10.0 * responsive_scale,
-            ],
-            max_width: (badge_width - 16.0 * responsive_scale).max(0.0),
-            pixel_size: badge_meta_px,
-            letter_spacing: ui_tracking * 0.7,
-            line_gap: base_line_gap,
-            max_lines: 1,
-            color: badge_text,
-            align: TextAlign::Center,
-            role: TextRole::CandidateMeta,
+
+        if let Some((_, started_at)) = scroll
+            && truncated
+        {
+            let scrolled = scrolling_text(
+                label,
+                started_at.elapsed(),
+                primary_pixel_size,
+                heading_tracking,
+                primary_max_width,
+            );
+            primary_layout = build_primary_layout(&scrolled, 1);
         }
-        .layout();
-        text_quads.extend(badge_layout.quads.iter().copied());
-        atlas_glyphs.extend(badge_layout.atlas_glyphs.iter().cloned());
+        let mut candidate_layouts = Vec::new();
+        let primary_bottom = primary_layout.bounds[1] + primary_layout.bounds[3];
+        candidate_layouts.push(primary_layout);
+
+        if !collapsed_daily_mode {
+            let preview = truncated && scroll.is_none();
+            let action = ui.tr(if preview {
+                "Tap to preview"
+            } else {
+                "Tap to commit"
+            });
+            let meta_label = if preview && is_hero && !literal_english {
+                ui.tr("Tap to preview sentence").to_owned()
+            } else if truncated {
+                format!("{style_label} · {action}")
+            } else if literal_english {
+                ui.tr("Keep typed text").to_string()
+            } else if snapshot.active_language == "en" && label.split_whitespace().count() == 1 {
+                ui.tr("Word · tap to commit").to_string()
+            } else if selected && is_hero {
+                ui.tr("primary sentence selected").to_string()
+            } else if selected {
+                ui.tr("alternate sentence selected").to_string()
+            } else if is_hero {
+                ui.tr("sentence best match · tap to commit").to_string()
+            } else {
+                let template = if chrome.preview_style == PreviewStyle::Compact {
+                    "{} · tap to commit"
+                } else {
+                    "sentence {} phrase · tap to commit"
+                };
+                ui.tr(template).replace("{}", style_label)
+            };
+
+            let meta_px = (helper_px * 0.84).max(1.8 * responsive_scale);
+            let preferred_meta_y =
+                visual_rect[1] + visual_rect[3] - meta_px * 7.0 - 5.0 * responsive_scale;
+            if preferred_meta_y >= primary_bottom + 2.0 * responsive_scale {
+                let mut block = TextBlock {
+                    text: meta_label,
+                    origin: [primary_origin[0], preferred_meta_y],
+                    max_width: (visual_rect[2] - 32.0 * responsive_scale).max(0.0),
+                    pixel_size: meta_px,
+                    letter_spacing: ui_tracking,
+                    line_gap: 0.0,
+                    max_lines: 1,
+                    color: text_secondary,
+                    align: TextAlign::Left,
+                    role: TextRole::CandidateMeta,
+                };
+                let mut caption = block.layout();
+                if caption.truncated {
+                    block.text = action.to_owned();
+                    caption = block.layout();
+                }
+                if !caption.truncated {
+                    candidate_layouts.push(caption);
+                }
+            }
+        }
+
+        for layout in &candidate_layouts {
+            text_quads.extend(layout.quads.iter().copied());
+            atlas_glyphs.extend(layout.atlas_glyphs.iter().cloned());
+        }
         text_sections.push(TextSection {
-            role: TextRole::CandidateMeta,
-            layouts: vec![badge_layout],
+            role: TextRole::CandidatePrimary,
+            layouts: candidate_layouts,
         });
+        // The shortcut stays stationary while a long candidate scrolls. An
+        // expanded hero reserves its label's measured width before wrapping.
+        if is_hero || collapsed_daily_mode {
+            let unit = responsive_scale;
+            let (caption, bounds) = if collapsed_daily_mode {
+                (
+                    (display_index + 1).to_string(),
+                    [
+                        visual_rect[0] + 7.0 * unit,
+                        visual_rect[1] + 7.0 * unit,
+                        19.0 * unit,
+                        19.0 * unit,
+                    ],
+                )
+            } else {
+                (
+                    style_label.to_owned(),
+                    [
+                        visual_rect[0] + visual_rect[2] - badge_width - 9.0 * unit,
+                        visual_rect[1] + 7.0 * unit,
+                        badge_width,
+                        20.0 * unit,
+                    ],
+                )
+            };
+            quads.push(CandidateQuad::rounded(
+                bounds,
+                if selected {
+                    accent_text
+                } else {
+                    surface_muted
+                },
+                6.0 * unit,
+            ));
+            let badge_layout = TextBlock {
+                text: caption,
+                origin: [0.0; 2],
+                max_width: bounds[2],
+                pixel_size: badge_meta_px,
+                letter_spacing: ui_tracking * 0.7,
+                line_gap: 0.0,
+                max_lines: 1,
+                color: if selected { surface } else { text_primary },
+                align: TextAlign::Center,
+                role: TextRole::CandidateMeta,
+            }
+            .layout_in_rect(bounds, [2.0 * unit, 1.0 * unit]);
+            text_quads.extend(badge_layout.quads.iter().copied());
+            atlas_glyphs.extend(badge_layout.atlas_glyphs.iter().cloned());
+            text_sections.push(TextSection {
+                role: TextRole::CandidateMeta,
+                layouts: vec![badge_layout],
+            });
+        }
     }
-}
 }

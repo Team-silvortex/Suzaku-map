@@ -116,6 +116,10 @@ Each text item in the companion protocol is limited to 8,192 UTF-8 bytes, not ch
 
 ## Candidate display and focus
 
+**Try the first row on page two.** Press `1` to keep writing from the seventh candidate. If that changes the draft, press Backspace immediately to undo the change. Clicking the row commits the full candidate to the application, even if the panel shortened its label. In [Assistant](assistant.md#quick-actions), `/adopt 7` counts from the start of the list and requires one confirmation in the input panel.
+
+Suzaku's own IBus panel shows the number keys available on the current page. If the last page has two candidates, the hint reads `1–2`. With more space it also explains the click action and shows the available page shortcuts. While a new shortcut is being saved, the hint keeps the last key confirmed by the input method. During a pending draft edit, any remaining rows stay in place and cannot be clicked.
+
 The current source prefers Suzaku's own candidate panel once it has actually drawn the public draft. While it owns display, Suzaku hides its IBus lookup table and auxiliary preview but keeps the IBus engine running. The system candidate window remains the fallback when the panel is absent, hidden, collapsed, obscured, in settings, or editing a local draft.
 
 Display ownership uses a short lease renewed by a live UI thread. After the last valid renewal, IBus display resumes within about 1.2 seconds without another keypress. The UI heartbeat may be up to 600 ms old, so fallback from a UI stall can approach 1.8 seconds. Hiding or exiting first attempts to release ownership. Ordinary status subscription does not claim display, and a privacy or input-field change cannot inherit old ownership. Both panel and host must support this protocol; visibility still depends on the desktop, particularly under native Wayland.
@@ -144,7 +148,9 @@ Screen Backspace and Space use host semantics. Backspace first cancels Compose, 
 
 The queue holds at most 64 operations and 8,192 bytes of unsent text. Further events report the limit while retaining the old queue. While a semantic Backspace or Space awaits confirmation, old candidates may remain gray and disabled to avoid keyboard layout jumps. Ordinary unconfirmed text does not expose old candidates. A weight-only refresh does not cancel a held stable letter key; host, field, language, or privacy changes cancel old presses and queued input.
 
-Timeout, rejection, disconnection, or a physical-keyboard conflict stops the queue without replay or automatic overwrite. Click the panel's draft field to recover retained text into the independent editor; recovery itself does not commit. Disconnected recovery includes the last confirmed public prefix for the same field and unsent literal text. Unconfirmed semantic operations are not replayed during recovery. If physical input changes the selected candidate while adoption is pending, an old queued Space stops rather than adopting the new row.
+Timeout, rejection, disconnection, or a physical-keyboard conflict stops the queue without replay or automatic overwrite. Click the panel's draft field to recover retained text into the independent editor. The caret moves to the end of the recovered text. Recovery itself does not commit. Disconnected recovery includes the last confirmed public prefix for the same field and unsent literal text. Unconfirmed semantic operations are not replayed during recovery. If physical input changes the selected candidate while adoption is pending, an old queued Space stops rather than adopting the new row.
+
+Returning to an unchanged independent draft preserves its insertion point. [F6 switches between the standalone panel and Assistant](assistant.md#switch-windows-and-resume-a-draft). That shortcut cannot restore a detached keyboard draft or move focus to an external application.
 
 An unsupported older host rejects semantic operations instead of guessing an equivalent whole-draft replacement. A semantic operation may already have succeeded even if its result exceeds the 8,192-byte mirror limit and only a hidden snapshot can be returned. The queue then stops; use physical Backspace to shorten the native draft. Missing confirmation does not prove an action was unapplied. Check the application before manually retrying. Draft recovery is in memory only and does not survive a crash.
 

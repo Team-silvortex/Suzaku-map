@@ -676,6 +676,28 @@ impl XRTabletImeEngine {
         self.rebuild();
     }
 
+    /// Task bound to the live provider, independent of pending settings edits.
+    pub fn prediction_output(&self) -> Option<PredictionOutput> {
+        self.prediction.as_ref().map(|worker| worker.output)
+    }
+
+    /// Switch tasks on the same provider. An explicit choice freezes the current
+    /// list until the next edit, even when the chosen item is the literal row.
+    pub fn set_prediction_output(&mut self, output: PredictionOutput) {
+        let Some(worker) = self.prediction.as_mut() else {
+            return;
+        };
+        if worker.output == output {
+            return;
+        }
+        worker.output = output;
+        if self.selection_locked {
+            self.cancel_prediction();
+        } else {
+            self.rebuild();
+        }
+    }
+
     pub fn prediction_status(&self) -> PredictionStatus {
         self.prediction_status
     }

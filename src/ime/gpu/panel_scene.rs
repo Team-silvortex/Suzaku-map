@@ -2,6 +2,49 @@ use super::*;
 use crate::platform::voice_host::voice_transcript_placeholder;
 use std::time::Instant;
 
+/// The native projection is a contiguous slice of at most six host candidates.
+/// Keep the slot range intact as the header narrows, even on a partial last page.
+fn native_action_hint(
+    chrome: &PanelChromeState,
+    page: NativeCandidatePage,
+    visible: usize,
+    fits: impl Fn(&str) -> bool,
+) -> String {
+    let ui = chrome.ui_language;
+    if page.busy {
+        let waiting = ui.tr("Waiting for input method");
+        return if fits(waiting) {
+            waiting
+        } else {
+            ui.tr("Waiting")
+        }
+        .to_owned();
+    }
+    let slots = if visible == 1 {
+        "1".to_owned()
+    } else {
+        format!("1–{visible}")
+    };
+    let actions = ui.tr("{} to adopt · Click to commit").replace("{}", &slots);
+    if !fits(&actions) {
+        let short = format!("{slots} · {}", ui.tr("Adopt"));
+        return if fits(&short) { short } else { slots };
+    }
+    let mut keys = [false, true]
+        .into_iter()
+        .filter(|&forward| page.target(forward).is_some())
+        .map(|forward| chrome.native_page_key(forward));
+    let Some(first) = keys.next() else {
+        return actions;
+    };
+    let mut full = format!("{actions} · {first}");
+    if let Some(next) = keys.next() {
+        full.push_str(" / ");
+        full.push_str(&next);
+    }
+    if fits(&full) { full } else { actions }
+}
+
 impl WgpuCandidateRenderer {
     pub fn build_panel_scene(
         &self,
@@ -49,13 +92,6 @@ impl WgpuCandidateRenderer {
             (input_surface[2] + (1.0 - input_surface[2]) * 0.05).min(1.0),
             1.0,
         ];
-        let badge_text = [
-            (text_muted[0] * 0.94 + text_primary[0] * 0.06),
-            (text_muted[1] * 0.94 + text_primary[1] * 0.06),
-            (text_muted[2] * 0.94 + text_primary[2] * 0.06),
-            1.0,
-        ];
-        let selected_meta_text = text_secondary;
         let voice_success_text = match chrome.theme_preset {
             ThemePreset::Suzaku | ThemePreset::Baihu | ThemePreset::Qinglong => {
                 srgb_color(0x386747)
@@ -142,14 +178,6 @@ impl WgpuCandidateRenderer {
             (border_dark[2] * 0.34 + accent[2] * 0.66),
             1.0,
         ];
-        let badge_fill = match chrome.theme_preset {
-            ThemePreset::Suzaku => srgb_color(0xB5393F),
-            ThemePreset::Baihu | ThemePreset::Qinglong | ThemePreset::Xuanwu => accent,
-            ThemePreset::Daylight => [0.24, 0.56, 0.86, 1.0],
-            ThemePreset::Solarized => [0.57, 0.46, 0.34, 1.0],
-            ThemePreset::DeviceDark => [0.32, 0.60, 0.98, 1.0],
-            ThemePreset::HighContrast => [0.14, 0.82, 1.0, 1.0],
-        };
         // The window dimensions already include `window_scale`. Applying it again here made
         // controls and text grow quadratically, which squeezed the candidate stack out of view.
         let responsive_scale = (self.responsive_scale() * 1.12).clamp(0.9, 2.4);
@@ -242,10 +270,8 @@ impl WgpuCandidateRenderer {
         let panel_input_radius = 10.8 * responsive_scale;
         let panel_focus_ring_radius = 10.2 * responsive_scale;
         let panel_focus_edge_radius = 10.6 * responsive_scale;
-        let panel_tools_header_radius = 11.2 * responsive_scale;
         let panel_tool_button_radius = 8.8 * responsive_scale;
         let panel_tool_panel_radius = 11.4 * responsive_scale;
-        let panel_tool_drawer_radius = 10.0 * responsive_scale;
         let ui_tracking = tracking * 0.16 - 0.02 * responsive_scale;
         let heading_tracking = tracking * 0.10 - 0.01 * responsive_scale;
         let visible_sentence_candidates: Vec<(usize, String)> = chrome
@@ -407,6 +433,19 @@ impl WgpuCandidateRenderer {
                 [1.0, 1.0],
                 true,
             )
+        };
+        // Share gutters symmetrically. Do not let a later control take hits
+        // inside a visible neighbouring key, chip or candidate.
+        let cell_target = |rect: [f32; 4], gap_x: f32, gap_y: f32| {
+            let expanded = interaction_hit_rect(rect);
+            let dx = (expanded[2] - rect[2]).clamp(0.0, gap_x * 0.9);
+            let dy = (expanded[3] - rect[3]).clamp(0.0, gap_y * 0.9);
+            [
+                rect[0] - dx * 0.5,
+                rect[1] - dy * 0.5,
+                rect[2] + dx,
+                rect[3] + dy,
+            ]
         };
         // No full-screen background here to keep panel bounds-based layout tests stable.
         // Candidate scenes are rendered on top of the host surface directly.
@@ -581,12 +620,27 @@ impl WgpuCandidateRenderer {
             },
             2.0 * responsive_scale,
         );
+        let title_rect = [
+            panel_x + 16.0 * responsive_scale,
+            input_box_y + 6.0 * responsive_scale,
+            (panel_width - 244.0 * responsive_scale).max(0.0),
+            20.0 * responsive_scale,
+        ];
+        let title_padding = [0.0, responsive_scale];
+        // Match layout_in_rect's height cap. A Large setting often reaches it,
+        // so using the requested size would discard useful words too early.
+        let header_px = title_px.min((title_rect[3] - 2.0 * title_padding[1]) / 7.0);
         let header_layouts = vec![
             TextBlock {
                 text: chrome
                     .prediction_notice
                     .as_ref()
-                    .map(|notice| notice.render(ui))
+                    .map(|notice| {
+                        notice.title(ui, |text| {
+                            measure_text_prefix_width(text, usize::MAX, header_px, heading_tracking)
+                                <= title_rect[2]
+                        })
+                    })
                     .unwrap_or_else(|| {
                         ui.tr(match chrome.theme_preset {
                             ThemePreset::Suzaku => "Suzaku · Input",
@@ -597,28 +651,17 @@ impl WgpuCandidateRenderer {
                         })
                         .to_string()
                     }),
-                origin: [
-                    panel_x + 16.0 * responsive_scale,
-                    input_box_y + 9.0 * responsive_scale,
-                ],
-                max_width: (panel_width - 240.0 * responsive_scale).max(0.0),
-                pixel_size: title_px,
+                origin: [title_rect[0], title_rect[1]],
+                max_width: title_rect[2],
+                pixel_size: header_px,
                 letter_spacing: heading_tracking,
                 line_gap: base_line_gap,
                 max_lines: 1,
-                color: text_secondary,
+                color: accent_text,
                 align: TextAlign::Left,
                 role: TextRole::InputLabel,
             }
-            .layout_in_rect(
-                [
-                    panel_x + 16.0 * responsive_scale,
-                    input_box_y + 6.0 * responsive_scale,
-                    (panel_width - 244.0 * responsive_scale).max(0.0),
-                    20.0 * responsive_scale,
-                ],
-                [0.0, responsive_scale],
-            ),
+            .layout_in_rect(title_rect, title_padding),
             input_layout,
         ];
         for layout in &header_layouts {
@@ -650,47 +693,6 @@ impl WgpuCandidateRenderer {
             close_button_rect[2],
             close_button_rect[3],
         ];
-        let window_drag_rect = [
-            panel_x + panel_width * 0.5 - 34.0 * responsive_scale,
-            input_box_y + 1.8 * responsive_scale,
-            68.0 * responsive_scale,
-            10.0 * responsive_scale,
-        ];
-        let (window_drag_hovered, window_drag_pressed) =
-            interaction_state(InteractionKind::DragWindow);
-        if window_drag_hovered || window_drag_pressed {
-            append_rounded_rect_quads(
-                &mut quads,
-                window_drag_rect,
-                if window_drag_pressed {
-                    press_surface
-                } else {
-                    hover_surface
-                },
-                5.0 * responsive_scale,
-            );
-        }
-        append_rounded_rect_quads(
-            &mut quads,
-            [
-                window_drag_rect[0] + 20.0 * responsive_scale,
-                window_drag_rect[1] + 3.7 * responsive_scale,
-                window_drag_rect[2] - 40.0 * responsive_scale,
-                2.0 * responsive_scale,
-            ],
-            if window_drag_pressed {
-                accent
-            } else if window_drag_hovered {
-                text_secondary
-            } else {
-                text_muted
-            },
-            responsive_scale,
-        );
-        interactive_targets.push(InteractiveTarget {
-            kind: InteractionKind::DragWindow,
-            rect: window_drag_rect,
-        });
         let scale_button_size = 27.0 * responsive_scale;
         let scale_button_spacing = 7.0 * responsive_scale;
         // Respect the user's hit slop without overlapping adjacent controls or the text row.
@@ -706,7 +708,7 @@ impl WgpuCandidateRenderer {
             )
         };
         // Four digits (for example `100%`) need more room with the runtime system-font atlas.
-        let scale_label_width = 38.0 * responsive_scale;
+        let scale_label_width = 46.0 * responsive_scale;
         let scale_plus_rect = [
             compact_button_rect[0] - scale_button_spacing - scale_button_size,
             compact_button_rect[1],
@@ -725,575 +727,172 @@ impl WgpuCandidateRenderer {
             scale_button_size,
             scale_button_size,
         ];
+        // A drag starts on the percentage itself. The three buttons remain
+        // independent, including when one is disabled at a scale limit.
+        let scale_text_x = scale_minus_rect[0] - scale_label_width - 7.0 * responsive_scale;
         let scale_drag_rect = [
-            scale_minus_rect[0],
+            scale_text_x,
             compact_button_rect[1],
-            (scale_plus_rect[0] + scale_plus_rect[2] - scale_minus_rect[0]).max(scale_button_size),
+            scale_label_width,
             scale_button_size,
         ];
-        let scale_text_x = (scale_minus_rect[0] - scale_label_width - 3.0 * responsive_scale)
-            .max(panel_x + 8.0 * responsive_scale);
-        let can_decrease_scale = chrome.can_decrease_window_scale();
-        let can_increase_scale = chrome.can_increase_window_scale();
-        let can_reset_scale = chrome.can_reset_window_scale();
-        if (scale_minus_rect[0] - scale_text_x) >= (18.0 * responsive_scale) {
-            let scale_text = TextBlock {
-                text: format!(
+        let window_drag_rect = [
+            panel_x + panel_width * 0.5 - 34.0 * responsive_scale,
+            input_box_y + 1.8 * responsive_scale,
+            68.0 * responsive_scale,
+            10.0 * responsive_scale,
+        ];
+        if window_drag_rect[0] + window_drag_rect[2] < scale_text_x - 3.0 * responsive_scale {
+            let (hovered, pressed) = interaction_state(InteractionKind::DragWindow);
+            append_rounded_rect_quads(
+                &mut quads,
+                [
+                    window_drag_rect[0] + 20.0 * responsive_scale,
+                    window_drag_rect[1] + 1.5 * responsive_scale,
+                    window_drag_rect[2] - 40.0 * responsive_scale,
+                    2.4 * responsive_scale,
+                ],
+                if pressed {
+                    accent
+                } else if hovered {
+                    text_secondary
+                } else {
+                    text_muted
+                },
+                1.2 * responsive_scale,
+            );
+            interactive_targets.push(InteractiveTarget {
+                kind: InteractionKind::DragWindow,
+                rect: window_drag_rect,
+            });
+        }
+        // Keep the percentage and scale controls together. Only enabled
+        // actions get a hit target; all other header space remains draggable.
+        if scale_text_x >= panel_x {
+            quads.push(CandidateQuad::rounded(
+                [
+                    scale_text_x,
+                    scale_drag_rect[1],
+                    scale_plus_rect[0] + scale_button_size - scale_text_x,
+                    scale_button_size,
+                ],
+                surface_alt,
+                panel_tool_button_radius,
+            ));
+        }
+        let mut scale_labels = Vec::with_capacity(3);
+        for (kind, rect, enabled) in [
+            (
+                InteractionKind::DragWindowScale,
+                scale_drag_rect,
+                scale_text_x >= panel_x,
+            ),
+            (
+                InteractionKind::DecreaseWindowScale,
+                scale_minus_rect,
+                chrome.can_decrease_window_scale(),
+            ),
+            (
+                InteractionKind::ResetWindowScale,
+                scale_reset_rect,
+                chrome.can_reset_window_scale(),
+            ),
+            (
+                InteractionKind::IncreaseWindowScale,
+                scale_plus_rect,
+                chrome.can_increase_window_scale(),
+            ),
+            (
+                InteractionKind::ToggleCompactMode,
+                compact_button_rect,
+                true,
+            ),
+            (InteractionKind::ClosePanel, close_button_rect, true),
+        ] {
+            if !enabled && kind == InteractionKind::DragWindowScale {
+                continue;
+            }
+            if enabled {
+                interactive_targets.push(InteractiveTarget {
+                    kind,
+                    rect: header_hit_rect(rect),
+                });
+            }
+            let (hovered, pressed) = interaction_state(kind);
+            let active = enabled && (hovered || pressed);
+            if active {
+                quads.push(CandidateQuad::rounded(
+                    rect,
+                    if pressed { press_surface } else { accent_soft },
+                    panel_tool_button_radius,
+                ));
+            }
+            let ink = if !enabled {
+                text_muted
+            } else if active || kind == InteractionKind::ResetWindowScale {
+                accent_text
+            } else {
+                text_primary
+            };
+            let text = match kind {
+                InteractionKind::ToggleCompactMode => {
+                    append_chevron_icon_quads(&mut quads, rect, ink, false);
+                    continue;
+                }
+                InteractionKind::ClosePanel => {
+                    append_close_icon_quads(&mut quads, rect, ink);
+                    continue;
+                }
+                InteractionKind::ResetWindowScale => {
+                    let pad = 3.0 * responsive_scale;
+                    append_refresh_icon_quads(
+                        &mut quads,
+                        [
+                            rect[0] + pad,
+                            rect[1] + pad,
+                            rect[2] - 2.0 * pad,
+                            rect[3] - 2.0 * pad,
+                        ],
+                        ink,
+                    );
+                    continue;
+                }
+                InteractionKind::DecreaseWindowScale => "-".into(),
+                InteractionKind::IncreaseWindowScale => "+".into(),
+                InteractionKind::DragWindowScale => format!(
                     "{}%",
                     (chrome.window_scale * 100.0).round().clamp(1.0, 999.0) as i32
                 ),
-                origin: [
-                    scale_text_x,
-                    compact_button_rect[1] + 3.8 * responsive_scale,
-                ],
-                max_width: scale_label_width,
-                pixel_size: micro_px.min(scale_label_width / (4.0 * 4.65)),
+                _ => unreachable!("only header controls are drawn here"),
+            };
+            let label = TextBlock {
+                text,
+                origin: [0.0; 2],
+                max_width: rect[2],
+                pixel_size: if kind == InteractionKind::DragWindowScale {
+                    micro_px.min((scale_label_width - 4.0 * responsive_scale) / (4.0 * 4.65))
+                } else {
+                    2.55 * responsive_scale
+                },
                 letter_spacing: ui_tracking,
-                line_gap: base_line_gap,
+                line_gap: 0.0,
                 max_lines: 1,
-                color: if chrome.window_scale == 1.0 {
-                    text_muted
-                } else {
-                    text_primary
-                },
-                align: TextAlign::Left,
+                color: ink,
+                align: TextAlign::Center,
                 role: TextRole::ToolButton,
             }
-            .layout_in_rect(
-                [
-                    scale_text_x,
-                    compact_button_rect[1],
-                    scale_label_width,
-                    scale_minus_rect[3],
-                ],
-                [0.0, 2.0 * responsive_scale],
-            );
-            text_quads.extend(scale_text.quads.iter().copied());
-            atlas_glyphs.extend(scale_text.atlas_glyphs.iter().cloned());
-            text_sections.push(TextSection {
-                role: TextRole::ToolButton,
-                layouts: vec![scale_text],
-            });
+            .layout_in_rect(rect, [2.0 * responsive_scale; 2]);
+            text_quads.extend(label.quads.iter().copied());
+            atlas_glyphs.extend(label.atlas_glyphs.iter().cloned());
+            scale_labels.push(label);
         }
-        let (drag_hovered, drag_pressed) = interaction_state(InteractionKind::DragWindowScale);
-        let drag_visual_rect = animated_rect(scale_drag_rect, drag_hovered, drag_pressed);
-        append_soft_card_quads(
-            &mut quads,
-            drag_visual_rect,
-            if can_decrease_scale || can_increase_scale {
-                if drag_hovered || drag_pressed {
-                    surface_alt
-                } else {
-                    surface_muted
-                }
-            } else {
-                surface_muted
-            },
-            border_dark,
-            animated_shadow(soft_shadow, drag_hovered, drag_pressed),
-            surface,
-            panel_tool_button_radius + 0.4 * responsive_scale,
-        );
-        interactive_targets.push(InteractiveTarget {
-            kind: InteractionKind::DragWindowScale,
-            rect: header_hit_rect(scale_drag_rect),
-        });
-        append_soft_card_quads(
-            &mut quads,
-            compact_button_rect,
-            surface_alt,
-            border_dark,
-            soft_shadow,
-            if chrome.input_focused {
-                input_focus_surface
-            } else {
-                input_surface
-            },
-            panel_tool_button_radius,
-        );
-        interactive_targets.push(InteractiveTarget {
-            kind: InteractionKind::ToggleCompactMode,
-            rect: header_hit_rect(compact_button_rect),
-        });
-        let compact_icon = TextBlock {
-            text: "".to_string(),
-            origin: [
-                compact_button_rect[0] + 3.4 * responsive_scale,
-                compact_button_rect[1] + 3.8 * responsive_scale,
-            ],
-            max_width: (compact_button_rect[2] - 7.0 * responsive_scale).max(0.0),
-            pixel_size: micro_px,
-            letter_spacing: ui_tracking,
-            line_gap: base_line_gap,
-            max_lines: 1,
-            color: text_secondary,
-            align: TextAlign::Center,
-            role: TextRole::ToolButton,
-        }
-        .layout_in_rect(
-            compact_button_rect,
-            [3.0 * responsive_scale, 2.0 * responsive_scale],
-        );
-        text_quads.extend(compact_icon.quads.iter().copied());
-        atlas_glyphs.extend(compact_icon.atlas_glyphs.iter().cloned());
         text_sections.push(TextSection {
             role: TextRole::ToolButton,
-            layouts: vec![compact_icon],
-        });
-        append_chevron_icon_quads(&mut quads, compact_button_rect, text_secondary, false);
-
-        let (close_hovered, close_pressed) = interaction_state(InteractionKind::ClosePanel);
-        let close_visual_rect = animated_rect(close_button_rect, close_hovered, close_pressed);
-        append_soft_card_quads(
-            &mut quads,
-            close_visual_rect,
-            if close_pressed {
-                press_surface
-            } else if close_hovered {
-                hover_surface
-            } else {
-                surface_alt
-            },
-            if close_hovered || close_pressed {
-                hover_border
-            } else {
-                border_dark
-            },
-            animated_shadow(soft_shadow, close_hovered, close_pressed),
-            if chrome.input_focused {
-                input_focus_surface
-            } else {
-                input_surface
-            },
-            panel_tool_button_radius,
-        );
-        interactive_targets.push(InteractiveTarget {
-            kind: InteractionKind::ClosePanel,
-            rect: header_hit_rect(close_button_rect),
-        });
-        append_close_icon_quads(
-            &mut quads,
-            close_visual_rect,
-            if close_hovered || close_pressed {
-                accent
-            } else {
-                text_secondary
-            },
-        );
-        let close_icon = TextBlock {
-            text: String::new(),
-            origin: [
-                close_visual_rect[0] + 4.0 * responsive_scale,
-                close_visual_rect[1] + 3.8 * responsive_scale,
-            ],
-            max_width: (close_visual_rect[2] - 8.0 * responsive_scale).max(0.0),
-            pixel_size: (micro_px * 1.04).max(1.8 * responsive_scale),
-            letter_spacing: ui_tracking,
-            line_gap: base_line_gap,
-            max_lines: 1,
-            color: if close_hovered || close_pressed {
-                [0.82, 0.25, 0.28, 1.0]
-            } else {
-                text_secondary
-            },
-            align: TextAlign::Center,
-            role: TextRole::ToolButton,
-        }
-        .layout_in_rect(
-            close_visual_rect,
-            [3.0 * responsive_scale, 2.0 * responsive_scale],
-        );
-        text_quads.extend(close_icon.quads.iter().copied());
-        atlas_glyphs.extend(close_icon.atlas_glyphs.iter().cloned());
-        text_sections.push(TextSection {
-            role: TextRole::ToolButton,
-            layouts: vec![close_icon],
+            layouts: scale_labels,
         });
 
-        let (decrease_hovered, decrease_pressed) = if can_decrease_scale {
-            interaction_state(InteractionKind::DecreaseWindowScale)
-        } else {
-            (false, false)
-        };
-        let decrease_visual_rect =
-            animated_rect(scale_minus_rect, decrease_hovered, decrease_pressed);
-        append_soft_card_quads(
-            &mut quads,
-            decrease_visual_rect,
-            if can_decrease_scale {
-                surface_bright
-            } else {
-                surface_muted
-            },
-            border_dark,
-            if can_decrease_scale {
-                animated_shadow(soft_shadow, decrease_hovered, decrease_pressed)
-            } else {
-                animated_shadow(border_dark, false, false)
-            },
-            surface,
-            panel_tool_button_radius - 0.6 * responsive_scale,
-        );
-        if can_decrease_scale {
-            interactive_targets.push(InteractiveTarget {
-                kind: InteractionKind::DecreaseWindowScale,
-                rect: header_hit_rect(scale_minus_rect),
-            });
-        }
-        let minus_text = TextBlock {
-            text: "-".to_string(),
-            origin: [
-                scale_minus_rect[0] + (scale_minus_rect[2] - 3.2 * responsive_scale) / 2.0,
-                compact_button_rect[1] + 3.8 * responsive_scale,
-            ],
-            max_width: scale_minus_rect[2].max(6.0),
-            pixel_size: micro_px,
-            letter_spacing: ui_tracking,
-            line_gap: base_line_gap,
-            max_lines: 1,
-            color: if can_decrease_scale {
-                text_primary
-            } else {
-                text_muted
-            },
-            align: TextAlign::Center,
-            role: TextRole::ToolButton,
-        }
-        .layout_in_rect(
-            decrease_visual_rect,
-            [2.0 * responsive_scale, 2.0 * responsive_scale],
-        );
-        text_quads.extend(minus_text.quads.iter().copied());
-        atlas_glyphs.extend(minus_text.atlas_glyphs.iter().cloned());
-        text_sections.push(TextSection {
-            role: TextRole::ToolButton,
-            layouts: vec![minus_text],
-        });
-
-        let (reset_hovered, reset_pressed) = if can_reset_scale {
-            interaction_state(InteractionKind::ResetWindowScale)
-        } else {
-            (false, false)
-        };
-        let reset_visual_rect = animated_rect(scale_reset_rect, reset_hovered, reset_pressed);
-        append_soft_card_quads(
-            &mut quads,
-            reset_visual_rect,
-            if !can_reset_scale {
-                surface_muted
-            } else if chrome.window_scale == 1.0 {
-                surface
-            } else {
-                accent_soft
-            },
-            if chrome.window_scale == 1.0 {
-                border_dark
-            } else {
-                accent
-            },
-            if can_reset_scale {
-                animated_shadow(soft_shadow, reset_hovered, reset_pressed)
-            } else {
-                animated_shadow(border_dark, false, false)
-            },
-            surface,
-            panel_tool_button_radius - 0.6 * responsive_scale,
-        );
-        if can_reset_scale {
-            interactive_targets.push(InteractiveTarget {
-                kind: InteractionKind::ResetWindowScale,
-                rect: header_hit_rect(scale_reset_rect),
-            });
-        }
-        append_refresh_icon_quads(
-            &mut quads,
-            reset_visual_rect,
-            if !can_reset_scale {
-                text_muted
-            } else if chrome.window_scale == 1.0 {
-                text_secondary
-            } else {
-                accent_text
-            },
-        );
-        let (increase_hovered, increase_pressed) = if can_increase_scale {
-            interaction_state(InteractionKind::IncreaseWindowScale)
-        } else {
-            (false, false)
-        };
-        let increase_visual_rect =
-            animated_rect(scale_plus_rect, increase_hovered, increase_pressed);
-        append_soft_card_quads(
-            &mut quads,
-            increase_visual_rect,
-            if can_increase_scale {
-                surface_bright
-            } else {
-                surface_muted
-            },
-            border_dark,
-            if can_increase_scale {
-                animated_shadow(soft_shadow, increase_hovered, increase_pressed)
-            } else {
-                animated_shadow(border_dark, false, false)
-            },
-            surface,
-            panel_tool_button_radius - 0.6 * responsive_scale,
-        );
-        if can_increase_scale {
-            interactive_targets.push(InteractiveTarget {
-                kind: InteractionKind::IncreaseWindowScale,
-                rect: header_hit_rect(scale_plus_rect),
-            });
-        }
-        let plus_text = TextBlock {
-            text: "+".to_string(),
-            origin: [
-                scale_plus_rect[0] + (scale_plus_rect[2] - 3.2 * responsive_scale) / 2.0,
-                compact_button_rect[1] + 3.8 * responsive_scale,
-            ],
-            max_width: scale_plus_rect[2].max(6.0),
-            pixel_size: micro_px,
-            letter_spacing: ui_tracking,
-            line_gap: base_line_gap,
-            max_lines: 1,
-            color: if can_increase_scale {
-                text_primary
-            } else {
-                text_muted
-            },
-            align: TextAlign::Center,
-            role: TextRole::ToolButton,
-        }
-        .layout_in_rect(
-            increase_visual_rect,
-            [2.0 * responsive_scale, 2.0 * responsive_scale],
-        );
-        text_quads.extend(plus_text.quads.iter().copied());
-        atlas_glyphs.extend(plus_text.atlas_glyphs.iter().cloned());
-        text_sections.push(TextSection {
-            role: TextRole::ToolButton,
-            layouts: vec![plus_text],
-        });
-
-        let tools_header_rect = [panel_x, tools_y, panel_width, metrics.tools_header_h];
-        let (settings_hovered, settings_pressed) =
-            interaction_state(InteractionKind::SettingsToggle);
-        let (virtual_keyboard_hovered, virtual_keyboard_pressed) = if chrome.input_modes_expanded {
-            interaction_state(InteractionKind::InputModeButton(InputMode::VirtualKeyboard))
-        } else {
-            (false, false)
-        };
-        let (dictation_hovered, dictation_pressed) = if chrome.input_modes_expanded {
-            interaction_state(InteractionKind::InputModeButton(InputMode::Dictation))
-        } else {
-            (false, false)
-        };
-        let (handwriting_hovered, handwriting_pressed) = if chrome.input_modes_expanded {
-            interaction_state(InteractionKind::InputModeButton(InputMode::Handwriting))
-        } else {
-            (false, false)
-        };
-        let (tools_toggle_hovered, tools_toggle_pressed) =
-            interaction_state(InteractionKind::InputModesToggle);
-        let tools_group_hovered = settings_hovered
-            || virtual_keyboard_hovered
-            || dictation_hovered
-            || handwriting_hovered
-            || tools_toggle_hovered;
-        let tools_group_pressed = settings_pressed
-            || virtual_keyboard_pressed
-            || dictation_pressed
-            || handwriting_pressed
-            || tools_toggle_pressed;
-        append_soft_card_quads(
-            &mut quads,
-            tools_header_rect,
-            surface_alt,
-            border_dark,
-            soft_shadow,
-            shell,
-            panel_tools_header_radius,
-        );
-        let toolbar_button_size = metrics.tool_button_h;
-        let icon_gap = metrics.tool_gap;
-        let mut toolbar_buttons: Vec<(InteractionKind, bool)> =
-            vec![(InteractionKind::SettingsToggle, chrome.settings_open)];
-        if chrome.input_modes_expanded {
-            toolbar_buttons.extend([
-                (
-                    InteractionKind::InputModeButton(InputMode::VirtualKeyboard),
-                    chrome.active_input_mode == InputMode::VirtualKeyboard,
-                ),
-                (
-                    InteractionKind::InputModeButton(InputMode::Dictation),
-                    chrome.active_input_mode == InputMode::Dictation,
-                ),
-                (
-                    InteractionKind::InputModeButton(InputMode::Handwriting),
-                    chrome.active_input_mode == InputMode::Handwriting,
-                ),
-                (
-                    InteractionKind::InputModeButton(InputMode::Translation),
-                    chrome.active_input_mode == InputMode::Translation,
-                ),
-            ]);
-        }
-        let toolbar_margin_x = 8.0 * responsive_scale;
-        let toolbar_button_count = toolbar_buttons.len() as f32;
-        let toolbar_total_w =
-            toolbar_button_count * toolbar_button_size + (toolbar_button_count - 1.0) * icon_gap;
-        // The fold toggle is always present, even when Settings is the only
-        // other control. Reserve its column in both panel layouts.
-        let trailing_toggle_w =
-            toolbar_button_size + if bottom_dock { 6.0 } else { 4.2 } * responsive_scale;
-        let toolbar_available_w =
-            (panel_width - toolbar_margin_x * 2.0 - trailing_toggle_w).max(0.0);
-        let toolbar_scale = if toolbar_total_w > toolbar_available_w && toolbar_total_w > 0.0 {
-            (toolbar_available_w / toolbar_total_w).clamp(0.72, 1.0)
-        } else {
-            1.0
-        };
-        let toolbar_button_size = toolbar_button_size * toolbar_scale;
-        let icon_gap = icon_gap * toolbar_scale;
-        let toolbar_total_w =
-            toolbar_button_count * toolbar_button_size + (toolbar_button_count - 1.0) * icon_gap;
-        let icon_x = panel_x + panel_width - toolbar_total_w - trailing_toggle_w - toolbar_margin_x;
-        let toolbar_y =
-            tools_y + (metrics.tools_header_h - toolbar_button_size) * 0.5 + 0.5 * responsive_scale;
-        let toggle_x = panel_x + panel_width - toolbar_button_size - 3.8 * responsive_scale;
-        let folded_divider_x = (icon_x + toolbar_total_w + toggle_x) * 0.5;
-        let toolbar_hit_rect = |rect: [f32; 4], toggle: bool| {
-            let hit_rect = interaction_hit_rect(rect);
-            if chrome.input_modes_expanded {
-                return hit_rect;
-            }
-            // Large pointer slop must not let the later toggle steal the
-            // Settings button's edge. Separate only their horizontal cells;
-            // vertical slop must keep growing for the accessibility preference.
-            let seam = 0.5 * responsive_scale;
-            let left = if toggle {
-                folded_divider_x + seam
-            } else {
-                panel_x
-            };
-            let right = if toggle {
-                panel_x + panel_width
-            } else {
-                folded_divider_x - seam
-            };
-            intersect_rect(
-                hit_rect,
-                [left, hit_rect[1], (right - left).max(0.0), hit_rect[3]],
-            )
-        };
-        for (index, (kind, selected)) in toolbar_buttons.iter().enumerate() {
-            let rect = [
-                icon_x + index as f32 * (toolbar_button_size + icon_gap),
-                toolbar_y,
-                toolbar_button_size,
-                toolbar_button_size,
-            ];
-            let (hovered, pressed) = interaction_state(*kind);
-            let visual_rect = animated_rect(rect, hovered, pressed);
-            append_soft_card_quads(
-                &mut quads,
-                visual_rect,
-                if *selected {
-                    accent_soft
-                } else if hovered {
-                    surface_bright
-                } else {
-                    surface
-                },
-                if *selected {
-                    accent
-                } else if hovered {
-                    hover_border
-                } else {
-                    border_dark
-                },
-                animated_shadow(soft_shadow, hovered, pressed),
-                surface,
-                panel_tool_button_radius,
-            );
-            interactive_targets.push(InteractiveTarget {
-                kind: *kind,
-                rect: toolbar_hit_rect(rect, false),
-            });
-            let icon_color = if *selected { accent_text } else { text_primary };
-            match kind {
-                InteractionKind::InputModeButton(InputMode::VirtualKeyboard) => {
-                    append_keyboard_icon_quads(&mut quads, visual_rect, icon_color)
-                }
-                InteractionKind::InputModeButton(InputMode::Dictation) => {
-                    append_mic_icon_quads(&mut quads, visual_rect, icon_color)
-                }
-                InteractionKind::InputModeButton(InputMode::Handwriting) => {
-                    append_pen_icon_quads(&mut quads, visual_rect, icon_color)
-                }
-                InteractionKind::InputModeButton(InputMode::Translation) => {
-                    // Code-native vector/text icon, consistent with the existing toolbar.
-                    let layout = TextBlock {
-                        text: "文".into(),
-                        origin: [0.0; 2],
-                        max_width: visual_rect[2],
-                        pixel_size: micro_px,
-                        letter_spacing: 0.0,
-                        line_gap: 0.0,
-                        max_lines: 1,
-                        color: icon_color,
-                        align: TextAlign::Center,
-                        role: TextRole::ToolButton,
-                    }
-                    .layout_in_rect(visual_rect, [1.0, 1.0]);
-                    text_quads.extend(layout.quads.iter().copied());
-                    atlas_glyphs.extend(layout.atlas_glyphs.iter().cloned());
-                    text_sections.push(TextSection {
-                        role: TextRole::ToolButton,
-                        layouts: vec![layout],
-                    });
-                }
-                InteractionKind::SettingsToggle => append_gear_icon_quads(
-                    &mut quads,
-                    visual_rect,
-                    icon_color,
-                    if *selected { accent_soft } else { surface },
-                ),
-                _ => {}
-            }
-        }
-        {
-            let toggle_rect = [
-                toggle_x,
-                toolbar_y,
-                toolbar_button_size,
-                toolbar_button_size,
-            ];
-            let (toggle_hovered, toggle_pressed) =
-                interaction_state(InteractionKind::InputModesToggle);
-            let toggle_visual_rect = animated_rect(toggle_rect, toggle_hovered, toggle_pressed);
-            append_soft_card_quads(
-                &mut quads,
-                toggle_visual_rect,
-                accent_soft,
-                accent,
-                animated_shadow(soft_shadow, toggle_hovered, toggle_pressed),
-                surface,
-                panel_tool_button_radius,
-            );
-            interactive_targets.push(InteractiveTarget {
-                kind: InteractionKind::InputModesToggle,
-                rect: toolbar_hit_rect(toggle_rect, true),
-            });
-            append_chevron_icon_quads(
-                &mut quads,
-                toggle_visual_rect,
-                accent_text,
-                chrome.input_modes_expanded,
-            );
-        }
-
+        // The tab bar and its active tool form a single surface. The body
+        // keeps its own clip boundary even during a compositor resize.
         let tools_panel_rect = [
             panel_x,
             tools_y + metrics.tools_header_h + 1.2 * responsive_scale,
@@ -1302,47 +901,39 @@ impl WgpuCandidateRenderer {
         ];
         let show_expanded_tool_panel =
             chrome.input_modes_expanded && metrics.tools_content_h >= 40.0 * responsive_scale;
+        let group_height = if show_expanded_tool_panel {
+            metrics.tools_header_h + metrics.tools_content_h
+        } else {
+            metrics.tools_header_h
+        };
+        quads.push(CandidateQuad::rounded(
+            [panel_x, tools_y, panel_width, group_height],
+            surface_alt,
+            panel_tool_panel_radius,
+        ));
+        let toolbar = toolbar::Toolbar::build(chrome, &theme, &metrics, tools_y, responsive_scale);
+        quads.extend(toolbar.quads);
+        interactive_targets.extend(toolbar.targets);
+        for label in &toolbar.labels {
+            text_quads.extend(label.quads.iter().copied());
+            atlas_glyphs.extend(label.atlas_glyphs.iter().cloned());
+        }
+        if !toolbar.labels.is_empty() {
+            text_sections.push(TextSection {
+                role: TextRole::ToolButton,
+                layouts: toolbar.labels,
+            });
+        }
         if show_expanded_tool_panel {
-            append_soft_card_quads(
-                &mut quads,
-                tools_panel_rect,
-                surface,
-                border_dark,
-                soft_shadow,
-                shell,
-                panel_tool_panel_radius,
-            );
-            if tools_panel_rect[3] > 3.0 * responsive_scale {
-                quads.push(CandidateQuad {
-                    shape: Default::default(),
-                    clip_rect: None,
-                    rect: [
-                        tools_panel_rect[0] + 7.0 * responsive_scale,
-                        tools_panel_rect[1] + 4.0 * responsive_scale,
-                        tools_panel_rect[2] - 14.0 * responsive_scale,
-                        2.0 * responsive_scale,
-                    ],
-                    color: panel_glass_layer_color(
-                        tools_group_hovered,
-                        chrome.input_focused,
-                        tools_group_pressed,
-                    ),
-                });
-            }
             quads.push(CandidateQuad {
-                shape: Default::default(),
-                clip_rect: None,
                 rect: [
-                    tools_panel_rect[0] + 10.0 * responsive_scale,
-                    tools_panel_rect[1] + 5.2 * responsive_scale,
-                    tools_panel_rect[2] - 16.0 * responsive_scale,
-                    2.0 * responsive_scale,
+                    panel_x + 10.0 * responsive_scale,
+                    tools_y + metrics.tools_header_h,
+                    panel_width - 20.0 * responsive_scale,
+                    responsive_scale,
                 ],
-                color: panel_glass_layer_color(
-                    tools_group_hovered,
-                    chrome.input_focused,
-                    tools_group_pressed,
-                ),
+                color: compact_divider,
+                ..Default::default()
             });
             let drawer_rect = [
                 tools_panel_rect[0] + 6.0 * responsive_scale,
@@ -1350,45 +941,6 @@ impl WgpuCandidateRenderer {
                 tools_panel_rect[2] - 12.0 * responsive_scale,
                 tools_panel_rect[3] - 6.4 * responsive_scale,
             ];
-            append_soft_card_quads(
-                &mut quads,
-                drawer_rect,
-                surface_alt,
-                border_dark,
-                soft_shadow,
-                surface,
-                panel_tool_drawer_radius,
-            );
-            if drawer_rect[3] > 6.0 * responsive_scale {
-                quads.push(CandidateQuad {
-                    shape: Default::default(),
-                    clip_rect: None,
-                    rect: [
-                        drawer_rect[0] + 4.0 * responsive_scale,
-                        drawer_rect[1] + 4.0 * responsive_scale,
-                        drawer_rect[2] - 8.0 * responsive_scale,
-                        1.8 * responsive_scale,
-                    ],
-                    color: panel_glass_layer_color(
-                        tools_group_hovered,
-                        chrome.input_focused,
-                        tools_group_pressed,
-                    ),
-                });
-            }
-            let handle_w = 44.0 * responsive_scale;
-            quads.push(CandidateQuad {
-                shape: Default::default(),
-                clip_rect: None,
-                rect: [
-                    drawer_rect[0] + (drawer_rect[2] - handle_w) * 0.5,
-                    drawer_rect[1] + 6.0 * responsive_scale,
-                    handle_w,
-                    3.2 * responsive_scale,
-                ],
-                color: compact_divider,
-            });
-
             let tool_quads_start = quads.len();
             let tool_text_start = text_quads.len();
             let tool_glyphs_start = atlas_glyphs.len();

@@ -5,7 +5,7 @@ use super::assistant_plan::SettingsTask;
 use super::assistant_settings::{
     AssistantSettings, Kind as SettingsKind, Operation as SettingsOperation,
 };
-use super::assistant_view::{AssistantUiAction, AssistantView, PointerSource};
+use super::assistant_view::{AssistantUiAction, AssistantView, PointerSource, READY};
 use super::{PanelApp, PanelState};
 use suzaku_map::assistant::{AssistantError, AssistantRuntime};
 use suzaku_map::languages::BuiltinLanguage;
@@ -76,6 +76,7 @@ impl PanelApp {
     }
 
     pub(super) fn close_assistant(&mut self) {
+        self.assistant_switch = None;
         if self.assistant.is_none()
             && self
                 .panel
@@ -84,28 +85,48 @@ impl PanelApp {
         {
             return;
         }
+        self.retire_assistant_conversation();
         if let Some(panel) = self.panel.as_mut() {
-            panel.assistant_control.cancel_proposal();
             panel.assistant_control.enabled = false;
-            panel.assistant_control.output = None;
             panel.assistant_pointer_capture = None;
             panel.invalidate_pointer_scene();
             panel.fit_window_to_content();
             panel.window.request_redraw();
         }
         // Drop the composer/history, never persist or copy them into the seed.
+        self.assistant = None;
+        self.refresh_assistant_input_owner();
+    }
+
+    /// Retire the previous conversation at the user's action, never again on
+    /// the file worker's receipt. A local command can be prepared during Load.
+    fn retire_assistant_conversation(&mut self) {
+        let model_pending = self
+            .assistant_model
+            .as_ref()
+            .is_some_and(AssistantRuntime::is_pending);
         if let Some(runtime) = &mut self.assistant_model {
             runtime.clear();
         }
-        self.assistant = None;
-        self.refresh_assistant_input_owner();
+        if let Some(panel) = &mut self.panel {
+            let control = &mut panel.assistant_control;
+            control.status = None;
+            control.cancel_proposal();
+            control.output = None;
+            if model_pending {
+                control.status = Some(assistant_error_status(AssistantError::Cancelled));
+            }
+        }
+        if let Some(state) = &mut self.assistant {
+            state.assistant_view.as_mut().unwrap().clear_messages();
+        }
     }
 
     pub(super) fn refresh_assistant_input_owner(&mut self) {
         let owned = self
             .assistant
             .as_ref()
-            .is_some_and(|state| state.is_focused || state.assistant_composer_focused)
+            .is_some_and(|state| state.is_focused || state.assistant_editor_focused())
             || self.settings.as_ref().is_some_and(|state| state.is_focused)
             || self.panel.as_ref().is_some_and(|state| state.is_focused);
         if let Some(panel) = self.panel.as_mut() {
@@ -219,6 +240,7 @@ impl PanelApp {
 
     pub(super) fn sync_assistant_view(&mut self) {
         let ready = self.can_review_settings();
+        let panel_available = self.local_panel_available();
         let (Some(panel), Some(state)) = (self.panel.as_mut(), self.assistant.as_mut()) else {
             return;
         };
@@ -245,6 +267,9 @@ impl PanelApp {
             state.window.request_redraw();
         }
         let view = state.assistant_view.as_mut().unwrap();
+        if view.set_panel_available(panel_available) {
+            state.window.request_redraw();
+        }
         view.set_plan(panel.assistant_control.plan_preview().as_deref());
         if view.set_settings_review(
             panel
@@ -268,9 +293,7 @@ impl PanelApp {
                 .as_ref()
                 .is_some_and(AssistantSettings::is_busy),
         );
-        if let Some(status) = panel.assistant_control.status {
-            view.set_status(status);
-        }
+        view.set_status(panel.assistant_control.status.unwrap_or(READY));
         if let Some(output) = panel.assistant_control.output.take() {
             view.add_native_result(&output);
         }
@@ -319,16 +342,11 @@ impl PanelApp {
                             Err(status) => view.set_status(status),
                         }
                     }
-                } else if self
+                } else if !self
                     .assistant_settings
                     .as_ref()
                     .is_some_and(AssistantSettings::is_busy)
-                {
-                    if let Some(panel) = &mut self.panel {
-                        panel.assistant_control.status =
-                            Some("Wait for assistant settings to finish");
-                    }
-                } else if let Err(error) = self.send_assistant_message(&text)
+                    && let Err(error) = self.send_assistant_message(&text)
                     && let Some(panel) = &mut self.panel
                 {
                     panel.assistant_control.status = Some(assistant_error_status(error));
@@ -474,16 +492,7 @@ impl PanelApp {
             AssistantUiAction::ReloadModelSettings | AssistantUiAction::ClearModelSettings
         ) {
             // Even reloading identical settings must retire in-flight replies.
-            if let Some(runtime) = &mut self.assistant_model {
-                runtime.clear();
-            }
-            if let Some(panel) = &mut self.panel {
-                panel.assistant_control.cancel_proposal();
-                panel.assistant_control.output = None;
-            }
-            if let Some(state) = &mut self.assistant {
-                state.assistant_view.as_mut().unwrap().clear_messages();
-            }
+            self.retire_assistant_conversation();
             self.apply_assistant_config(Default::default(), false)?;
             if let Some(state) = &mut self.assistant {
                 state
@@ -512,7 +521,20 @@ impl PanelApp {
                     .unwrap_or_default();
                 config.set_connection(Some(ModelConnection::from(&source)))?;
             }
-            AssistantUiAction::ToggleModelEnabled => config.enabled = !config.enabled,
+            AssistantUiAction::ToggleModelEnabled => {
+                // Recheck a queued click against the current settings editor.
+                // An unapplied recipient must not silently enable the old one.
+                if !config.enabled
+                    && !self
+                        .assistant
+                        .as_ref()
+                        .and_then(|state| state.assistant_view.as_ref())
+                        .is_some_and(AssistantView::can_toggle_model)
+                {
+                    return Ok(());
+                }
+                config.enabled = !config.enabled;
+            }
             AssistantUiAction::ToggleCloudConsent => {
                 if !config.cloud_consent {
                     let displayed = self
@@ -546,6 +568,9 @@ impl PanelApp {
             _ => return Ok(()),
         }
         config.validate()?;
+        if config != self.assistant_model_config {
+            self.retire_assistant_conversation();
+        }
         self.apply_assistant_config(config, false)?;
         if action == AssistantUiAction::UseInputConnection
             && let Some(state) = &mut self.assistant
@@ -561,9 +586,6 @@ impl PanelApp {
         if let Some(settings) = &mut self.assistant_settings {
             let _ = settings.submit(SettingsOperation::Save(self.assistant_model_config.clone()));
         }
-        if let Some(panel) = &mut self.panel {
-            panel.assistant_control.status = Some("Assistant settings applied for this session");
-        }
         Ok(())
     }
 
@@ -578,13 +600,6 @@ impl PanelApp {
                 config = apply_runtime_config(runtime, config, restore_saved_consent)?;
             }
             self.assistant_model_config = config;
-            if let Some(panel) = &mut self.panel {
-                panel.assistant_control.cancel_proposal();
-                panel.assistant_control.output = None;
-            }
-            if let Some(state) = &mut self.assistant {
-                state.assistant_view.as_mut().unwrap().clear_messages();
-            }
         }
         Ok(())
     }
@@ -646,7 +661,14 @@ fn assistant_chrome(source: &super::PanelChromeState) -> super::PanelChromeState
 }
 
 impl PanelState {
+    pub(super) fn assistant_editor_focused(&self) -> bool {
+        self.assistant_view
+            .as_ref()
+            .is_some_and(AssistantView::editor_focused)
+    }
+
     fn assistant_action(&mut self, action: AssistantUiAction) {
+        self.assistant_escape_action = None;
         let view = self.assistant_view.as_mut().unwrap();
         let Some(action) = view.confirm_action(action) else {
             self.window.request_redraw();
@@ -670,14 +692,11 @@ impl PanelState {
             AssistantUiAction::Close => Some(AssistantRequest::Close),
             AssistantUiAction::ToggleModelSettings => {
                 view.toggle_model_settings();
-                self.assistant_composer_focused = false;
                 self.sync_text_input_permission();
                 None
             }
             AssistantUiAction::FocusModelField(field) => {
                 view.focus_model_field(field);
-                self.assistant_composer_focused = true;
-                self.window.focus_window();
                 self.sync_text_input_permission();
                 self.sync_assistant_cursor();
                 None
@@ -708,8 +727,6 @@ impl PanelState {
             }
             AssistantUiAction::FocusComposer => {
                 view.focus_composer();
-                self.assistant_composer_focused = true;
-                self.window.focus_window();
                 self.sync_text_input_permission();
                 self.sync_assistant_cursor();
                 None
@@ -721,7 +738,7 @@ impl PanelState {
 
     fn sync_assistant_cursor(&self) {
         if self.is_focused
-            && self.assistant_composer_focused
+            && self.assistant_editor_focused()
             && let Some(rect) = self
                 .assistant_view
                 .as_ref()
@@ -735,7 +752,7 @@ impl PanelState {
     }
 
     pub(super) fn handle_assistant_ime(&mut self, event: Ime) {
-        if !self.is_focused || !self.assistant_composer_focused {
+        if !self.is_focused || self.native.occluded || !self.assistant_editor_focused() {
             return;
         }
         let view = self.assistant_view.as_mut().unwrap();
@@ -744,9 +761,11 @@ impl PanelState {
         }
         match event {
             Ime::Preedit(text, cursor) => {
+                self.assistant_escape_action = None;
                 view.set_preedit(&text, cursor);
             }
             Ime::Commit(text) => {
+                self.assistant_escape_action = None;
                 view.clear_preedit();
                 view.append(&text);
             }
@@ -768,15 +787,23 @@ impl PanelState {
         }
         if state == ElementState::Released {
             self.text_input.consume_owned_hold(key, false);
-            if self.assistant_close_key == Some(key) {
-                self.assistant_close_key = None;
-                self.assistant_request = Some(AssistantRequest::Close);
+            if let PhysicalKey::Code(code) = key {
+                self.assistant_view.as_mut().unwrap().release_edit_key(code);
+            }
+            if key == PhysicalKey::Code(KeyCode::Escape)
+                && let Some(action) = self.assistant_escape_action.take()
+                && self.modifiers.is_empty()
+                && !self.native.occluded
+                && !self.assistant_view.as_ref().unwrap().is_composing()
+            {
+                self.assistant_action(action);
             }
             return;
         }
-        if self.text_input.consume_owned_hold(key, true) {
+        if self.native.occluded || self.text_input.consume_owned_hold(key, true) {
             return;
         }
+        self.assistant_escape_action = None;
         let view = self.assistant_view.as_mut().unwrap();
         if view.is_composing() {
             self.text_input.hold_owned_key(key);
@@ -784,8 +811,23 @@ impl PanelState {
         }
         if key == PhysicalKey::Code(KeyCode::Escape) {
             self.text_input.hold_owned_key(key);
-            if !repeat {
-                self.assistant_close_key = Some(key);
+            if !repeat && self.modifiers.is_empty() {
+                // Bind the release to the surface the user actually saw.
+                self.assistant_escape_action = Some(if view.editing_model_settings() {
+                    AssistantUiAction::ToggleModelSettings
+                } else {
+                    AssistantUiAction::Close
+                });
+            }
+        } else if key == PhysicalKey::Code(KeyCode::Tab) {
+            self.text_input.hold_owned_key(key);
+            if !repeat
+                && !self.modifiers.control_key()
+                && !self.modifiers.alt_key()
+                && !self.modifiers.super_key()
+                && let Some(action) = view.tab_target(self.modifiers.shift_key())
+            {
+                self.assistant_action(action);
             }
         } else if !view.editing_model_settings()
             && !self.modifiers.control_key()
@@ -799,12 +841,15 @@ impl PanelState {
             } else {
                 view.previous_page();
             }
-        } else if self.assistant_composer_focused
-            && super::keyboard::text_modifiers_allowed(self.modifiers)
-        {
+        } else if view.editor_focused() && super::keyboard::text_modifiers_allowed(self.modifiers) {
             if !view.editor_presented() {
                 self.text_input.hold_owned_key(key);
                 return;
+            }
+            match key {
+                PhysicalKey::Code(code) if !view.accept_edit_press(code, repeat) => return,
+                PhysicalKey::Unidentified(_) if repeat => return,
+                _ => {}
             }
             if self.modifiers.control_key() || self.modifiers.alt_key() {
                 // AltGr and macOS Option may produce real text, but modified
@@ -818,7 +863,7 @@ impl PanelState {
             match key {
                 PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => {
                     self.text_input.hold_owned_key(key);
-                    if !repeat {
+                    if !repeat && self.modifiers.is_empty() {
                         self.assistant_action(AssistantUiAction::Prepare);
                     }
                 }
@@ -844,6 +889,23 @@ impl PanelState {
         self.window.request_redraw();
     }
 
+    pub(super) fn set_assistant_focus(&mut self, focused: bool) {
+        if self.is_focused == focused {
+            return;
+        }
+        self.is_focused = focused;
+        self.modifiers = Default::default();
+        self.assistant_escape_action = None;
+        self.text_input.clear_shortcut_hold();
+        if !focused {
+            self.assistant_view.as_mut().unwrap().blur_editor();
+        }
+        self.invalidate_pointer_scene();
+        self.sync_text_input_permission();
+        self.sync_assistant_cursor();
+        self.window.request_redraw();
+    }
+
     /// All editor events stay here; never enter settings-search or seed editing.
     pub(super) fn handle_assistant_window_event(
         &mut self,
@@ -855,20 +917,7 @@ impl PanelState {
         }
         match event {
             WindowEvent::CloseRequested => self.assistant_request = Some(AssistantRequest::Close),
-            WindowEvent::Focused(focused) => {
-                self.is_focused = focused;
-                self.modifiers = Default::default();
-                self.assistant_close_key = None;
-                self.text_input.clear_shortcut_hold();
-                if !focused {
-                    self.assistant_composer_focused = false;
-                    self.assistant_view.as_mut().unwrap().clear_preedit();
-                }
-                self.invalidate_pointer_scene();
-                self.sync_text_input_permission();
-                self.sync_assistant_cursor();
-                self.window.request_redraw();
-            }
+            WindowEvent::Focused(focused) => self.set_assistant_focus(focused),
             WindowEvent::Resized(size) => {
                 self.assistant_view.as_mut().unwrap().unpresent();
                 self.resize(size.width, size.height);
@@ -883,8 +932,10 @@ impl PanelState {
                 self.native.occluded = value;
                 self.invalidate_pointer_scene();
                 if value {
+                    self.assistant_escape_action = None;
                     self.assistant_view.as_mut().unwrap().unpresent();
-                    self.assistant_view.as_mut().unwrap().clear_preedit();
+                    self.assistant_view.as_mut().unwrap().blur_editor();
+                    self.sync_text_input_permission();
                 }
                 self.window.request_redraw();
             }
@@ -1042,6 +1093,29 @@ mod persistence_tests {
     use super::*;
     use suzaku_map::assistant::AssistantConfig;
     use suzaku_map::model::ModelProtocol;
+
+    #[test]
+    fn cancelling_distinguishes_idle_proposal_and_handed_off_write() {
+        let mut control = super::super::assistant::AssistantControl::default();
+        control.enabled = true;
+        let mut chrome = super::super::PanelChromeState::default();
+        control.cancel_proposal();
+        assert_eq!(control.status, None);
+        control.prepare("/completion deep").unwrap();
+        control.cancel_proposal();
+        assert_eq!(control.status, Some("Proposal cancelled"));
+
+        control.prepare("/completion deep").unwrap();
+        let review = control.settings_review(&chrome, true).unwrap();
+        assert!(control.confirm_settings(&mut chrome, review, true));
+        control.cancel_proposal();
+        assert_eq!(control.status, Some("Operation unconfirmed; prepare again"));
+        control.finish_completion(Some(chrome.completion_mode));
+        assert_eq!(control.status, Some("Operation unconfirmed; prepare again"));
+        control.status = Some("Assistant reply ready");
+        control.cancel_proposal();
+        assert_eq!(control.status, Some("Assistant reply ready"));
+    }
 
     #[test]
     fn saved_consent_restores_after_reload_but_ordinary_recipient_edits_revoke_it() {

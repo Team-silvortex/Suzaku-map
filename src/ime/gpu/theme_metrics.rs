@@ -473,7 +473,6 @@ pub(super) struct PanelSceneMetrics {
     pub(super) chip_section_h: f32,
     pub(super) sentence_section_gap: f32,
     pub(super) candidate_columns: usize,
-    pub(super) stacked_token_header: bool,
 }
 
 impl PanelSceneMetrics {
@@ -522,16 +521,15 @@ impl PanelSceneMetrics {
         // Header controls and editable text occupy separate rows, including at Large text size.
         let input_box_h =
             29.0 * responsive_scale + input_value_px * 7.0 + 9.0 * responsive_scale * spacing_scale;
-        let tools_header_h = if bottom_dock {
-            38.0 * responsive_scale
+        let tool_button_h = if bottom_dock {
+            32.0
         } else if collapsed_daily_mode {
-            21.0 * responsive_scale
+            24.0
         } else {
-            19.0 * responsive_scale
-        };
-        let tool_button_h =
-            if bottom_dock { 32.0 } else { 16.2 } * responsive_scale * spacing_scale;
-        let tool_gap = if bottom_dock { 6.0 } else { 2.8 } * responsive_scale * spacing_scale;
+            27.0
+        } * responsive_scale;
+        let tools_header_h = tool_button_h + 6.0 * responsive_scale;
+        let tool_gap = if bottom_dock { 6.0 } else { 4.0 } * responsive_scale * spacing_scale;
         let section_gap = 2.9 * responsive_scale * spacing_scale;
 
         let expanded_input_panel_h = if chrome.input_modes_expanded {
@@ -578,10 +576,6 @@ impl PanelSceneMetrics {
             3.0
         } * responsive_scale;
 
-        let stacked_token_header = !collapsed_daily_mode
-            && max_panel_width < 560.0
-            && !chrome.next_token_candidates.is_empty();
-
         let chip_section_h = if translating
             || (chrome.next_token_candidates.is_empty() && chrome.composed_tokens.is_empty())
         {
@@ -593,7 +587,9 @@ impl PanelSceneMetrics {
             // Large history heading and card insets, without empty chip rows.
             40.0 * responsive_scale
         } else {
-            (if stacked_token_header { 45.0 } else { 72.0 }) * responsive_scale
+            // The label and undo share a line at every width. Keep a complete
+            // row of choices underneath, independent of the previous viewport.
+            58.0 * responsive_scale
         };
 
         let alternate_count = if hero_cards_enabled {
@@ -791,7 +787,6 @@ impl PanelSceneMetrics {
                 0.0
             },
             candidate_columns: sentence_columns,
-            stacked_token_header,
         }
     }
 }

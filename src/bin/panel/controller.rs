@@ -433,10 +433,6 @@ impl PanelState {
             return;
         }
         if !self.native.showing {
-            if !self.keyboard_candidates_presented() {
-                self.window.request_redraw();
-                return;
-            }
             let explicit = self.engine.selected_completion_text(true).is_some();
             let source = if explicit {
                 Some(self.engine.snapshot().selected_index)
@@ -478,8 +474,9 @@ impl PanelState {
             && self.pointer_geometry_is_current()
     }
 
-    fn local_keyboard_choice_presented(&self, index: usize) -> bool {
-        self.resolve_sentence_candidate_index(index) == Some(index)
+    pub(super) fn local_keyboard_choice_presented(&self, index: usize) -> bool {
+        self.keyboard_candidates_presented()
+            && self.resolve_sentence_candidate_index(index) == Some(index)
             && self.last_scene.as_ref().is_some_and(|scene| {
                 scene
                     .interactive_targets
@@ -665,18 +662,21 @@ impl PanelState {
                 let mut chrome = self.chrome.clone();
                 // Local render-only state: never mirror it into Settings or
                 // mistake the independent engine for the focused IBus host.
-                chrome.prediction_notice = super::prediction_feedback::notice(
-                    self.kind,
-                    self.native.showing
-                        || self
-                            .native
+                chrome.prediction_notice = if self.native.showing {
+                    self.native_prediction()
+                        .map(super::prediction_feedback::native_notice)
+                } else {
+                    super::prediction_feedback::notice(
+                        self.kind,
+                        self.native
                             .frame
                             .as_ref()
                             .is_some_and(|frame| frame.focused),
-                    false,
-                    chrome.compact_mode,
-                    &self.engine,
-                );
+                        false,
+                        chrome.compact_mode,
+                        &self.engine,
+                    )
+                };
                 if self.native.showing {
                     chrome.input_focused = false;
                 }

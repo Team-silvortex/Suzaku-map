@@ -3,6 +3,7 @@
 use super::candidate_mix::{CandidateKind, CandidateSource, display_label_for_seed};
 use super::{Candidate, InputSource, Mode, Snapshot};
 use crate::languages::BuiltinLanguage;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub const MAX_FRAME_BYTES: usize = 65536;
@@ -130,6 +131,78 @@ pub struct NativeComposition {
     pub candidates: Vec<NativeCandidate>,
 }
 
+/// Optional display metadata. No provider messages, credentials or model text
+/// cross this channel, and a status change does not change an edit target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NativePrediction {
+    Pending,
+    DeepPending,
+    Received,
+    Timeout,
+    Unavailable,
+}
+
+impl NativePrediction {
+    pub(crate) fn from_engine(engine: &super::XRTabletImeEngine) -> Option<Self> {
+        use super::PredictionStatus;
+        use crate::prediction::{PredictionError, PredictionOutput};
+        match engine.prediction_status() {
+            PredictionStatus::Disabled | PredictionStatus::Idle => None,
+            PredictionStatus::Pending => Some(
+                if engine.prediction_output() == Some(PredictionOutput::SentenceContinuation) {
+                    Self::DeepPending
+                } else {
+                    Self::Pending
+                },
+            ),
+            PredictionStatus::Ready => Some(Self::Received),
+            PredictionStatus::Unavailable => Some(match engine.prediction_error() {
+                Some(PredictionError::Timeout) => Self::Timeout,
+                _ => Self::Unavailable,
+            }),
+        }
+    }
+}
+
+/// Only the subscription consumes presentation hints. Actions, assistant
+/// authorizations and edit receipts still use the bare composition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NativeDisplayFrame {
+    pub composition: NativeComposition,
+    pub prediction: Option<NativePrediction>,
+}
+
+impl NativeDisplayFrame {
+    pub fn parse(raw: &[u8]) -> Result<Self, String> {
+        if raw.len() > MAX_FRAME_BYTES {
+            return Err("Native frame too large".into());
+        }
+        let v: Value = serde_json::from_slice(raw).map_err(|_| "Invalid native frame")?;
+        let composition = NativeComposition::from_json(&v)?;
+        // Older hosts omit the hint. Ignore unknown future values without
+        // throwing away an otherwise valid local candidate list.
+        let prediction = v
+            .get("prediction")
+            .filter(|value| composition.visible() && value.is_string())
+            .and_then(|value| NativePrediction::deserialize(value).ok());
+        Ok(Self {
+            composition,
+            prediction,
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut v = self.composition.to_json();
+        if self.composition.visible()
+            && let Some(status) = self.prediction
+        {
+            v["prediction"] = json!(status);
+        }
+        v
+    }
+}
+
 impl NativeComposition {
     pub fn visible(&self) -> bool {
         self.focused && !self.private && !self.seed.is_empty()
@@ -145,10 +218,10 @@ impl NativeComposition {
     }
 
     pub fn parse(raw: &[u8]) -> Result<Self, String> {
-        if raw.len() > MAX_FRAME_BYTES {
-            return Err("Native frame too large".into());
-        }
-        let v: Value = serde_json::from_slice(raw).map_err(|_| "Invalid native frame")?;
+        NativeDisplayFrame::parse(raw).map(|frame| frame.composition)
+    }
+
+    fn from_json(v: &Value) -> Result<Self, String> {
         let text = |value: &Value| -> Result<String, String> {
             let s = value.as_str().ok_or("Missing native text")?;
             if s.len() > MAX_TEXT_BYTES || s.chars().any(char::is_control) {
@@ -301,6 +374,55 @@ mod tests {
             }],
         }
     }
+    #[test]
+    fn prediction_is_optional_public_display_metadata_only() {
+        let composition = sample();
+        let display = NativeDisplayFrame {
+            composition: composition.clone(),
+            prediction: Some(NativePrediction::DeepPending),
+        };
+        let mut value = display.to_json();
+        assert_eq!(value["prediction"], "deep_pending");
+        let bytes = value.to_string();
+        assert_eq!(
+            NativeDisplayFrame::parse(bytes.as_bytes()).unwrap(),
+            display
+        );
+        assert_eq!(
+            NativeComposition::parse(bytes.as_bytes()).unwrap(),
+            composition
+        );
+        for unknown in [json!("new_status"), json!({"received":null}), json!(42)] {
+            value["prediction"] = unknown;
+            let parsed = NativeDisplayFrame::parse(value.to_string().as_bytes()).unwrap();
+            assert_eq!(parsed.prediction, None);
+            assert_eq!(parsed.composition, composition);
+        }
+        let legacy = composition.to_json();
+        assert_eq!(
+            NativeDisplayFrame::parse(legacy.to_string().as_bytes())
+                .unwrap()
+                .prediction,
+            None
+        );
+        for (focused, private) in [(false, false), (true, true), (true, false)] {
+            let mut blank = display.clone();
+            blank.composition.focused = focused;
+            blank.composition.private = private;
+            blank.composition.seed.clear();
+            blank.composition.candidates.clear();
+            let mut wire = blank.to_json();
+            assert!(wire.get("prediction").is_none());
+            wire["prediction"] = json!("deep_pending");
+            assert_eq!(
+                NativeDisplayFrame::parse(wire.to_string().as_bytes())
+                    .unwrap()
+                    .prediction,
+                None
+            );
+        }
+    }
+
     #[test]
     fn native_frame_roundtrip_preserves_full_candidates_and_selection() {
         let frame = sample();

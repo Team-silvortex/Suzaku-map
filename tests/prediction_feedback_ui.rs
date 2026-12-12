@@ -19,13 +19,58 @@ fn scene(chrome: &PanelChromeState, width: f32) -> RenderScene {
     )
 }
 
+fn assert_title(title: &TextLayout, notice: &PredictionNotice, ui: UiLanguage, width: f32) {
+    let full = notice.render(ui);
+    let compact: &[&str] = match notice {
+        PredictionNotice::Waiting => &["Model pending · Keep typing", "Model pending", "Pending"],
+        PredictionNotice::DeepWaiting => &["Deep completion…", "Deep…"],
+        PredictionNotice::Received => &["Model reply received", "Reply received", "Replied"],
+        PredictionNotice::Unavailable | PredictionNotice::Error(PredictionError::Unavailable) => {
+            &["Model unavailable", "Local input", "Local"]
+        }
+        PredictionNotice::Error(PredictionError::Timeout) => {
+            &["Timed out · Local input", "Timed out", "Timeout"]
+        }
+        PredictionNotice::Error(PredictionError::NoCandidates) => &["No suggestions", "No hits"],
+        PredictionNotice::Error(_) => {
+            if !title.truncated {
+                assert_eq!(title.lines.join(""), full);
+            }
+            return;
+        }
+    };
+    // Independently lay out each copy variant in the original title slot.
+    // A shorter label is only valid if the longer ones would have clipped.
+    let scale = (width / 1000.0 * 1.12).clamp(0.9, 2.4);
+    let expected = std::iter::once(full.as_str())
+        .chain(compact.iter().map(|key| ui.tr(key)))
+        .find(|text| {
+            let block = TextBlock {
+                text: (*text).to_owned(),
+                origin: [0.0; 2],
+                max_width: width - (24.0 + 244.0) * scale,
+                pixel_size: title.bounds[3] / 7.0,
+                letter_spacing: -0.042 * scale,
+                line_gap: 0.0,
+                max_lines: 1,
+                color: [1.0; 4],
+                align: TextAlign::Left,
+                role: TextRole::InputLabel,
+            };
+            !block.layout().truncated
+        })
+        .unwrap_or_else(|| panic!("no readable title for {ui:?} {notice:?} {width}"));
+    assert!(!title.truncated, "{ui:?} {notice:?} {width}");
+    assert_eq!(title.lines, [expected], "{ui:?} {notice:?} {width}");
+}
+
 #[test]
 fn notices_replace_only_the_existing_single_line_header_without_reflow_or_new_targets() {
     for ui_language in UiLanguage::ALL
         .into_iter()
         .filter(|ui| *ui != UiLanguage::System)
     {
-        for width in [420.0, 650.0, 900.0] {
+        for width in [320.0, 420.0, 650.0, 900.0] {
             for text_scale in [
                 DisplayTextScale::Small,
                 DisplayTextScale::Medium,
@@ -34,13 +79,18 @@ fn notices_replace_only_the_existing_single_line_header_without_reflow_or_new_ta
                 let mut chrome = PanelChromeState {
                     ui_language,
                     text_scale,
+                    text_spacing: TextSpacing::Normal,
                     seed_text: "hel".into(),
                     ..Default::default()
                 };
                 let before = scene(&chrome, width);
                 for notice in [
                     PredictionNotice::Waiting,
+                    PredictionNotice::DeepWaiting,
                     PredictionNotice::Received,
+                    PredictionNotice::Unavailable,
+                    PredictionNotice::Error(PredictionError::Unavailable),
+                    PredictionNotice::Error(PredictionError::NoCandidates),
                     PredictionNotice::Error(PredictionError::Timeout),
                     PredictionNotice::Error(PredictionError::MissingCredentials),
                     PredictionNotice::Error(PredictionError::CloudConsentRequired),
@@ -69,15 +119,46 @@ fn notices_replace_only_the_existing_single_line_header_without_reflow_or_new_ta
                     assert!(title.lines.len() <= 1);
                     assert_eq!(title.bounds[0], baseline.layouts[0].bounds[0]);
                     assert_eq!(title.bounds[1], baseline.layouts[0].bounds[1]);
+                    assert_eq!(title.bounds[3], baseline.layouts[0].bounds[3]);
                     assert!(title.bounds[0] >= 0.0 && title.bounds[0] + title.bounds[2] <= width);
-                    let expected = notice.render(ui_language);
-                    if !title.truncated {
-                        assert_eq!(title.lines.join(""), expected);
-                    }
+                    assert_title(title, &notice, ui_language, width);
                 }
             }
         }
     }
+}
+
+#[test]
+fn deep_waiting_refits_to_the_live_font_in_the_same_viewport() {
+    let chrome = PanelChromeState {
+        ui_language: UiLanguage::English,
+        prediction_notice: Some(PredictionNotice::DeepWaiting),
+        text_scale: DisplayTextScale::Large,
+        seed_text: "hel".into(),
+        ..Default::default()
+    };
+    let label = |width| {
+        let scene = scene(&chrome, width);
+        let header = scene
+            .text_sections
+            .iter()
+            .find(|s| s.role == TextRole::InputLabel)
+            .unwrap();
+        assert!(!header.layouts[0].truncated);
+        header.layouts[0].lines.join("")
+    };
+    let full = "Deep completion · Keep typing";
+    assert_eq!(label(320.0), "Deep…");
+    assert_eq!(label(420.0), "Deep completion…");
+    let narrow = full.chars().map(|ch| (ch, 2.0)).collect();
+    with_font_metrics(std::sync::Arc::new(narrow), || {
+        assert_eq!(label(420.0), full);
+    });
+    assert_eq!(label(420.0), "Deep completion…");
+    assert_eq!(
+        PredictionNotice::DeepWaiting.render(UiLanguage::ChineseSimplified),
+        "深度续写 · 可继续输入"
+    );
 }
 
 #[test]

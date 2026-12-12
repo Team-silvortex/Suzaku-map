@@ -29,6 +29,22 @@ cover independent one-step undo on isolated drafts and native IBus,
 one-based candidate review, and the full paginated read result. The native
 host owns the previous spelling and decides whether it can still be restored.
 
+### Follow a candidate across surfaces
+
+Use the [first row on page two](ibus-candidates.md#candidate-display-and-focus) to compare the panel, IBus and Assistant. Follow `paging` to the drawing and settings tests. A partial page should identify only visible slots. Keep the active page keys visible until the host confirms a new binding and keep rows read-only during a pending edit.
+
+### Keep local choices available during prediction
+
+Follow [prediction status](model-providers.md#read-prediction-status) through R03 and R05. In a version 1 subscription, the optional `prediction` field can refresh the title of the same public draft without advancing its revision, moving a click target or acknowledging an edit. Missing or unknown status leaves the draft usable.
+
+Test timeouts, late replies, focus changes and a mode switch after an explicit choice. The independent editor requires the selected card to be visible before adopting it with a number or Space. Record the source snapshot and outstanding desktop checks separately.
+
+### Review an assistant action
+
+Test [F6 between editors](assistant.md#switch-windows-and-resume-a-draft) with the caret mid-word. Deliver focus to the destination first. Late commits and assistant preedit must leave the original draft and caret intact. A fresh external context must still display candidates.
+
+Follow [Assistant settings](assistant.md#configure-and-save) through R06–R08. Reload the configuration, prepare `/draft` during the read and check that the new proposal survives the receipt. Compare an unapplied edit with a successful save and a failed write. For [one-time authorization](assistant.md#converse-and-review-proposals), resize the candidate panel while pressing the button. Only the fully displayed action on the same target can execute.
+
 ## Current capability index
 
 The tensor contains 10 architecture domains, 75 features, 57 implementation slices, and 87 populated associations. Each association has four maturity slots, producing 348 COO records, not 348 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature. Schema v2 adds contract relationships without promoting the previous 81 maturity vectors; six new scoped associations use `[2,2,null,null]`. The [recalibration record](history/2026-12/functional-network-recalibration.md) records the change and structural verification without new runtime acceptance.

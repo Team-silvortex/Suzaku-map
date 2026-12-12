@@ -110,6 +110,39 @@ def replace_once(source, before, after):
     return source.replace(before, after, 1)
 
 
+def project_prediction_notices(source):
+    """Verify each display assertion at its call site before comparing older fixtures."""
+    additions = (
+        ('                self.frames.append(frame)\n',
+         '''                if not frame["seed"]:
+                    assert "prediction" not in frame, "a hidden draft leaked model activity"
+'''),
+        ('                    assert watch.latest["seed"] == seed and watch.latest["candidates"] == local\n'
+         '                    if failure == "http-503":\n',
+         '''                    wait(lambda: watch.latest.get("prediction") == "pending",
+                         "the host advertises prediction without blocking local input")
+                    pending_frame = watch.latest
+'''),
+        ('                    wait(gate["finished"].is_set, "failed HTTP fixture completed")\n',
+         '''                    status = "timeout" if failure == "timeout" else "unavailable"
+                    wait(lambda: watch.latest.get("prediction") == status,
+                         "unchanged candidates still retire the pending notice")
+                    assert watch.latest == dict(pending_frame, prediction=status), (
+                        "a status-only change must preserve the candidate revision and payload")
+'''),
+        ('        config.write_text(json.dumps(dict(saved, llm_completion_mode="deep")))\n',
+         '        first_frame = len(watch.frames)\n'),
+        ('                assert len(model_requests) == start + 1\n',
+         '''                assert any(f.get("prediction") == "deep_pending" and f["seed"] == seed
+                           and f["candidates"] == local for f in watch.frames[first_frame:])
+                assert watch.latest.get("prediction") == "received"
+'''),
+    )
+    for anchor, addition in additions:
+        source = replace_once(source, addition + anchor, anchor)
+    return source
+
+
 def project_sentence_continuation(source):
     """Require the extra case at its original call site, then recover the prior suite."""
     before = '            candidates = [{"text": "hello sunshine today.", "kind": "sentence"}]\n'
@@ -149,9 +182,35 @@ def project_reviewed_language(source):
     return replace_once(source, block, "")
 
 
+def project_settings_drain(source):
+    """Check the stronger worker barriers before comparing the original language cases."""
+    source = replace_once(source, '    settings_drained, settings_worker_count,\n', '')
+    source = replace_once(source,
+                          '            result = json.loads(command("Len"))\n'
+                          '            assert result["ok"], (case, result["error"])\n',
+                          '            assert json.loads(command("Len"))["ok"]\n')
+    for indent, label in (
+        (16, "slow keyboard setting entered durable-write barrier"),
+        (20, "pending switch reached controlled durable-write barrier"),
+        (20, "held switch reached controlled durable-write barrier"),
+    ):
+        anchor = f'wait(entered.exists, "{label}")\n'
+        check = 'assert settings_worker_count(active_host()) == 1, "expected one blocked settings worker"\n'
+        source = replace_once(source, anchor + ' ' * indent + check, anchor)
+    # Only these five waits lacked worker evidence. The frozen bytes below
+    # still constrain their exact positions, labels, deadlines and assertions.
+    required = 'wait(lambda: settings_drained(active_host(), finished),'
+    prior = 'wait(lambda: finished.exists() and not list(runtime.glob(".suzaku-*.tmp")),'
+    if source.count(required) != 5 or prior in source:
+        raise AssertionError("All five language waits must observe the settings worker exit")
+    return source.replace(required, prior)
+
+
 def project_native(source):
     if "native_core_partition" not in source:
         return source
+    source = project_settings_drain(source)
+    source = project_prediction_notices(source)
     source = project_reviewed_language(source)
     source = project_sentence_continuation(source)
     source = replace_once(source, SELECTOR, "")

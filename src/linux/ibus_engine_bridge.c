@@ -77,7 +77,7 @@ static gchar *suzaku_ipc_socket_path = NULL;
 static guint suzaku_prediction_source = 0;
 static void suzaku_ibus_schedule_prediction(void);
 static void suzaku_companion_publish(void);
-static void suzaku_companion_publish_geometry(void);
+static void suzaku_companion_publish_metadata(void);
 static gchar *suzaku_companion_host_id = NULL;
 static guint64 suzaku_companion_context = 0;
 static guint64 suzaku_companion_revision = 0;
@@ -333,7 +333,8 @@ static gboolean suzaku_ibus_engine_complete(SuzakuIBusEngine *self, gboolean app
 
 static gboolean suzaku_ibus_prediction_tick(gpointer data) {
     (void)data;
-    if (suzaku_host_ime_poll_prediction()) {
+    const gboolean changed = suzaku_host_ime_poll_prediction();
+    if (changed) {
         GObject *focused = g_weak_ref_get(&suzaku_last_focused_engine);
         if (focused != NULL) {
             suzaku_ibus_engine_render((SuzakuIBusEngine *)focused);
@@ -341,6 +342,9 @@ static gboolean suzaku_ibus_prediction_tick(gpointer data) {
         }
     }
     if (!suzaku_host_ime_prediction_pending()) {
+        /* A timeout, empty response or corroboration may change only the
+         * header. Keep the revision and any in-progress candidate gesture. */
+        if (!changed) { suzaku_companion_publish_metadata(); }
         suzaku_prediction_source = 0;
         return G_SOURCE_REMOVE;
     }
@@ -782,7 +786,7 @@ static void suzaku_ibus_engine_set_cursor_location(
     }
     /* A move is presentation-only: it must not retire candidate actions,
      * alter selection/adoption undo, or revoke a native presentation lease. */
-    if (changed) { suzaku_companion_publish_geometry(); }
+    if (changed) { suzaku_companion_publish_metadata(); }
 }
 
 static void suzaku_ibus_engine_cursor_down(IBusEngine *engine) {

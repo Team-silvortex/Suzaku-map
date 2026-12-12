@@ -6,6 +6,12 @@ Suzaku's Linux IBus shortcuts keep text editable until you explicitly commit it.
 
 Shortcuts act inside the active IBus context or Suzaku's own focused window. They do not install global key grabs, take another application's focus, or change desktop bindings, keyboard mappings, Caps Lock, or Num Lock. Source changes require an updated native host to affect an existing installation.
 
+## Return to the original draft
+
+In the expanded standalone panel, press **F6** to open Assistant, then **Tab** to edit the message. Press **F6** again to continue the panel draft at its original caret. Finish composing a word first. The shortcut stays inside Suzaku and leaves other applications alone.
+
+Use **Esc** in model settings to return to the conversation. In the conversation, **Esc** closes Assistant and discards its unsent message and chat history. See [Switch windows and resume a draft](assistant.md#switch-windows-and-resume-a-draft).
+
 ## Choose a shortcut profile
 
 With the panel focused, press `F1` to open **Settings → Shortcuts**, or `Ctrl+,` to open settings. These commands are ignored while text composition is unfinished. The page offers two profiles:

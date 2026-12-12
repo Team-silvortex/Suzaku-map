@@ -1,23 +1,13 @@
 {
-    let chip_section_y = suggestions_y;
-    // Use the same history-aware reservation as window sizing and sentence layout.
-    let available_section_h = (candidate_area_bottom - chip_section_y - 4.0 * responsive_scale)
+    let unit = responsive_scale;
+    let section_h = (candidate_area_bottom - suggestions_y - 4.0 * unit)
         .max(0.0)
         .min(metrics.chip_section_h);
-    if available_section_h > 0.0 {
-        let chip_section_rect = [
-            panel_x,
-            if collapsed_daily_mode {
-                chip_section_y
-            } else {
-                chip_section_y - 3.0 * responsive_scale
-            },
-            panel_width,
-            available_section_h,
-        ];
+    if section_h > 0.0 {
+        let section = [panel_x, suggestions_y, panel_width, section_h];
         append_soft_card_quads(
             &mut quads,
-            chip_section_rect,
+            section,
             if collapsed_daily_mode {
                 surface_alt
             } else {
@@ -26,293 +16,218 @@
             border_dark,
             soft_shadow,
             shell,
-                9.4 * responsive_scale,
+            9.4 * unit,
         );
+
+        let history = !chrome.composed_tokens.is_empty();
+        let left = panel_x + 7.0 * unit;
+        let right = panel_x + panel_width - 7.0 * unit;
+        let header_h = if chrome.next_token_candidates.is_empty() || collapsed_daily_mode {
+            section_h
+        } else {
+            27.0 * unit
+        };
+        let back_w = if !history {
+            0.0
+        } else if collapsed_daily_mode {
+            36.0 * unit
+        } else {
+            82.0 * unit
+        };
+        let gap = 5.0 * unit;
+        let back_x = right - back_w;
+
         if !collapsed_daily_mode {
-            let next_label_layouts = vec![
-                TextBlock {
-                    text: if chrome.composed_tokens.is_empty() {
-                        ui.tr("Word suggestions").to_string()
-                    } else {
-                        ui.message(&format!("Word suggestions  |  {}", chrome.composed_tokens.join(" "))).into_owned()
-                    },
-                    origin: [
-                        panel_x + 6.0 * responsive_scale,
-                        chip_section_y + 5.0 * responsive_scale,
-                    ],
-                    max_width: (panel_width - 96.0 * responsive_scale).max(0.0),
-                    pixel_size: title_px,
-                    letter_spacing: heading_tracking,
-                    line_gap: base_line_gap,
-                    max_lines: 1,
-                    color: text_secondary,
-                    align: TextAlign::Left,
-                    role: TextRole::NextTokenLabel,
-                }
-                .layout(),
-            ];
-            for layout in &next_label_layouts {
-                text_quads.extend(layout.quads.iter().copied());
-                atlas_glyphs.extend(layout.atlas_glyphs.iter().cloned());
+            let caption = if history {
+                ui.message(&format!(
+                    "Word suggestions  |  {}",
+                    chrome.composed_tokens.join(" ")
+                ))
+                .into_owned()
+            } else {
+                ui.tr("Word suggestions").to_string()
+            };
+            let label = TextBlock {
+                text: caption,
+                origin: [0.0; 2],
+                max_width: panel_width,
+                pixel_size: helper_px,
+                letter_spacing: heading_tracking,
+                line_gap: 0.0,
+                max_lines: 1,
+                color: text_secondary,
+                align: TextAlign::Left,
+                role: TextRole::NextTokenLabel,
             }
+            .layout_in_rect(
+                [left, suggestions_y, back_x - gap - left, header_h],
+                [1.0, 2.0],
+            );
+            text_quads.extend(label.quads.iter().copied());
+            atlas_glyphs.extend(label.atlas_glyphs.iter().cloned());
             text_sections.push(TextSection {
                 role: TextRole::NextTokenLabel,
-                layouts: next_label_layouts,
+                layouts: vec![label],
             });
         }
-
-        if !chrome.composed_tokens.is_empty() {
-            let back_rect = if collapsed_daily_mode {
-                [
-                    panel_x + panel_width - 66.0 * responsive_scale,
-                    chip_section_y + 7.0 * responsive_scale,
-                    60.0 * responsive_scale,
-                    21.0 * responsive_scale,
-                ]
-            } else if metrics.stacked_token_header {
-                [
-                    panel_x + 2.2 * responsive_scale,
-                    chip_section_y + 23.4 * responsive_scale,
-                    76.0 * responsive_scale,
-                    22.0 * responsive_scale,
-                ]
-            } else {
-                [
-                    panel_x + panel_width - 80.0 * responsive_scale,
-                    chip_section_y - 1.4 * responsive_scale,
-                    80.0 * responsive_scale,
-                    22.0 * responsive_scale,
-                ]
-            };
-            let (hovered, pressed) = interaction_state(InteractionKind::RewindNextToken);
-            let visual_back_rect = animated_rect(back_rect, hovered, pressed);
+        if history {
+            let h = 22.0 * unit;
+            let back = [back_x, suggestions_y + (header_h - h) * 0.5, back_w, h];
+            let kind = InteractionKind::RewindNextToken;
+            let (hovered, pressed) = interaction_state(kind);
+            let visual = animated_rect(back, hovered, pressed);
             append_soft_card_quads(
                 &mut quads,
-                visual_back_rect,
+                visual,
                 if pressed {
-                    [0.67, 0.82, 0.97, 1.0]
+                    accent_soft
                 } else if hovered {
                     surface_bright
                 } else {
                     surface_muted
                 },
-                if pressed {
-                    [0.08, 0.35, 0.68, 1.0]
-                } else if hovered {
-                    [0.46, 0.62, 0.82, 1.0]
+                if pressed || hovered {
+                    accent
                 } else {
                     border_dark
                 },
                 animated_shadow(soft_shadow, hovered, pressed),
                 surface,
-                7.2 * responsive_scale,
+                7.2 * unit,
             );
             interactive_targets.push(InteractiveTarget {
-                kind: InteractionKind::RewindNextToken,
-                rect: interaction_hit_rect(back_rect),
+                kind,
+                rect: cell_target(back, gap, (header_h - h).max(0.0)),
             });
-            let back_layout = TextBlock {
+            let label = TextBlock {
                 text: if collapsed_daily_mode {
-                    "←".to_string()
+                    "←"
                 } else {
-                    ui.tr("Back").to_string()
-                },
-            origin: [
-                    visual_back_rect[0] + 6.8 * responsive_scale,
-                    visual_back_rect[1] + 5.2 * responsive_scale,
-                ],
-                max_width: (visual_back_rect[2] - 16.0 * responsive_scale).max(0.0),
+                    ui.tr("Back")
+                }
+                .into(),
+                origin: [0.0; 2],
+                max_width: back_w,
                 pixel_size: micro_px,
                 letter_spacing: ui_tracking,
-                line_gap: base_line_gap,
+                line_gap: 0.0,
                 max_lines: 1,
                 color: text_primary,
                 align: TextAlign::Center,
                 role: TextRole::NextTokenChip,
             }
-            .layout_in_rect(visual_back_rect, [6.0 * responsive_scale, 2.0 * responsive_scale]);
-            text_quads.extend(back_layout.quads.iter().copied());
-            atlas_glyphs.extend(back_layout.atlas_glyphs.iter().cloned());
+            .layout_in_rect(visual, [4.0 * unit, 2.0 * unit]);
+            text_quads.extend(label.quads.iter().copied());
+            atlas_glyphs.extend(label.atlas_glyphs.iter().cloned());
             text_sections.push(TextSection {
                 role: TextRole::NextTokenChip,
-                layouts: vec![back_layout],
+                layouts: vec![label],
             });
         }
 
-        let chip_y = if collapsed_daily_mode {
-            chip_section_y + 6.8 * responsive_scale
-        } else if metrics.stacked_token_header {
-            chip_section_y + 46.0 * responsive_scale
+        // Only the sentence row responds to number keys. Word chips are
+        // direct edits and must not advertise a second set of shortcuts.
+        let px = if collapsed_daily_mode {
+            chip_px * 0.95
         } else {
-            chip_section_y + 27.5 * responsive_scale
+            chip_px
         };
-        let chip_content_span = if !collapsed_daily_mode {
-            available_section_h - (chip_y - chip_section_y)
+        let row_top = suggestions_y + if collapsed_daily_mode { 0.0 } else { header_h };
+        let row_h = (suggestions_y + section_h - row_top).max(0.0);
+        let h = (if collapsed_daily_mode { 22.0 } else { 24.0 } * unit).min(row_h);
+        let row_end = if collapsed_daily_mode && history {
+            back_x - gap
         } else {
-            available_section_h
+            right
         };
-        let chip_height = if collapsed_daily_mode {
-            20.0 * responsive_scale
-        } else {
-            22.2 * responsive_scale
-        };
-        let chip_inner_x = panel_x + 6.0 * responsive_scale;
-        let chip_inner_width = panel_width - 12.0 * responsive_scale;
-        let chip_inner_right = chip_inner_x + chip_inner_width;
-        let row_gap = if collapsed_daily_mode {
-            0.0
-        } else {
-            chip_height + 4.5 * responsive_scale
-        };
-        let chip_content_span = chip_content_span.max(0.0);
-        let max_rows = if chip_content_span < chip_height + 2.0 * responsive_scale {
-            0
-        } else if collapsed_daily_mode {
-            1
-        } else {
-            (((chip_content_span - 2.0 * responsive_scale - chip_height) / row_gap)
-                .floor()
-                .max(0.0) as usize
-                + 1)
-            .min(2)
-        };
-        let chip_h_gap = if collapsed_daily_mode {
-            5.2 * responsive_scale
-        } else {
-            5.6 * responsive_scale
-        };
-
-        let mut chip_x = chip_inner_x;
-        let mut row = 0;
+        let words = chrome.next_token_candidates.iter().take(6);
+        let mut widths = [0.0; 6];
+        for (width, word) in widths.iter_mut().zip(words.clone()) {
+            *width = (measure_text_prefix_width(word, usize::MAX, px, ui_tracking) + 16.0 * unit)
+                .max(56.0 * unit);
+        }
+        // Short words keep their natural width. Share what remains among
+        // longer ones so the first long suggestion cannot crowd out the rest.
+        let mut sorted = widths;
+        sorted.sort_unstable_by(f32::total_cmp);
+        let mut remaining = (row_end - left - gap * words.len().saturating_sub(1) as f32).max(0.0);
+        let mut cap = remaining;
+        for (i, width) in sorted.into_iter().enumerate() {
+            cap = remaining / (sorted.len() - i) as f32;
+            if width >= cap {
+                break;
+            }
+            remaining -= width;
+        }
+        let mut x = left;
         let mut chip_layouts = Vec::new();
-        for (index, token) in chrome.next_token_candidates.iter().take(6).enumerate() {
+        for (index, word) in words.enumerate() {
+            let w = widths[index].min(cap);
+            if h < 1.0 || w < 1.0 {
+                break;
+            }
+            let rect = [x, row_top + (row_h - h) * 0.5, w, h];
             let kind = InteractionKind::SelectNextToken(index);
             let (hovered, pressed) = interaction_state(kind);
-            let display_text = if collapsed_daily_mode {
-                format!("{} {}", index + 1, token)
-            } else { token.clone() };
-            let chip_pixel_size = if collapsed_daily_mode { chip_px * 0.95 } else { chip_px };
-            // Measure the actual displayed text, including numbers and current text scale.
-            // A fixed per-letter estimate used to turn even "hello" into "hel…".
-            let text_width: f32 = display_text.chars()
-                .map(|ch| text_char_advance(ch, chip_pixel_size, ui_tracking)).sum();
-            let base_chip_w = (text_width + 16.0 * responsive_scale).max(72.0 * responsive_scale);
-            if chip_x > chip_inner_x && chip_x + base_chip_w > chip_inner_right {
-                row += 1;
-                chip_x = chip_inner_x;
-            }
-            if row >= max_rows {
-                break;
-            }
-            let mut available_chip_w = chip_inner_right - chip_x;
-            while available_chip_w <= 0.0 && row + 1 < max_rows {
-                row += 1;
-                chip_x = chip_inner_x;
-                available_chip_w = chip_inner_right - chip_x;
-            }
-            if row >= max_rows || available_chip_w <= 0.0 {
-                break;
-            }
-
-            let chip_w = base_chip_w.min(available_chip_w);
-            if chip_w <= 0.0 {
-                continue;
-            }
-            let rect = [
-                chip_x,
-                chip_y + row as f32 * row_gap,
-                chip_w,
-                chip_height,
-            ];
-            if rect[1] + chip_height > chip_section_y + available_section_h {
-                break;
-            }
-            let visual_rect = animated_rect(rect, hovered, pressed);
+            let visual = animated_rect(rect, hovered, pressed);
+            let active = pressed || index == 0;
             append_soft_card_quads(
                 &mut quads,
-                visual_rect,
-                if pressed {
-                    [0.67, 0.82, 0.97, 1.0]
-                } else if index == 0 {
+                visual,
+                if active {
                     accent_soft
                 } else if hovered {
                     surface_bright
                 } else {
                     surface
                 },
-                if pressed {
-                    [0.08, 0.35, 0.68, 1.0]
-                } else if index == 0 {
+                if active || hovered {
                     accent
-                } else if hovered {
-                    [0.46, 0.62, 0.82, 1.0]
                 } else {
                     border_dark
                 },
                 animated_shadow(soft_shadow, hovered, pressed),
                 surface,
-                8.4 * responsive_scale,
+                8.4 * unit,
             );
             interactive_targets.push(InteractiveTarget {
                 kind,
-                rect: interaction_hit_rect(rect),
+                rect: cell_target(rect, gap, (row_h - h).max(0.0)),
             });
-            let layout = TextBlock {
-                text: display_text.clone(),
-                origin: [
-                    visual_rect[0] + 7.2 * responsive_scale,
-                    visual_rect[1] + 5.8 * responsive_scale,
-                ],
-                max_width: (visual_rect[2] - 14.0 * responsive_scale).max(0.0),
-                pixel_size: if collapsed_daily_mode { chip_px * 0.95 } else { chip_px },
+            let inset = (7.0 * unit).min(w * 0.12);
+            let mut block = TextBlock {
+                text: word.clone(),
+                origin: [0.0; 2],
+                max_width: w,
+                pixel_size: px,
                 letter_spacing: ui_tracking,
-                line_gap: base_line_gap,
+                line_gap: 0.0,
                 max_lines: 1,
-                color: if index == 0 { accent_text } else { text_primary },
+                color: if active { accent_text } else { text_primary },
                 align: TextAlign::Center,
                 role: TextRole::NextTokenChip,
-            }
-            .layout_in_rect(visual_rect, [7.0 * responsive_scale, 2.0 * responsive_scale]);
-            let is_wrapped = layout.lines.len() > 1;
-            let needs_single_line_truncate = layout.truncated || is_wrapped;
-
-            let mut final_text = display_text;
-            if needs_single_line_truncate {
+            };
+            let padding = [inset, 2.0 * unit];
+            let mut layout = block.layout_in_rect(visual, padding);
+            if layout.truncated {
                 next_token_candidate_truncated.push(index);
+                if let Some(&(scroll_index, started_at)) = next_token_candidate_scroll
+                    && scroll_index == index
+                {
+                    block.text = scrolling_text(
+                        word,
+                        started_at.elapsed(),
+                        px,
+                        ui_tracking,
+                        w - 2.0 * inset,
+                    );
+                    layout = block.layout_in_rect(visual, padding);
+                }
             }
-            if let Some(&(scroll_index, started_at)) = next_token_candidate_scroll
-                && scroll_index == index
-                && layout.truncated
-            {
-                final_text = scrolling_text(
-                    &final_text,
-                    started_at.elapsed(),
-                    if collapsed_daily_mode { chip_px * 0.95 } else { chip_px },
-                    ui_tracking,
-                    (visual_rect[2] - 14.0 * responsive_scale).max(0.0),
-                );
-            }
-
-            let layout = TextBlock {
-                text: final_text,
-                origin: [
-                    visual_rect[0] + 7.2 * responsive_scale,
-                    visual_rect[1] + 5.8 * responsive_scale,
-                ],
-                max_width: (visual_rect[2] - 14.0 * responsive_scale).max(0.0),
-                pixel_size: if collapsed_daily_mode { chip_px * 0.95 } else { chip_px },
-                letter_spacing: ui_tracking,
-                line_gap: base_line_gap,
-                max_lines: 1,
-                color: if index == 0 { accent_text } else { text_primary },
-                align: TextAlign::Center,
-                role: TextRole::NextTokenChip,
-            }
-            .layout_in_rect(visual_rect, [7.0 * responsive_scale, 2.0 * responsive_scale]);
             text_quads.extend(layout.quads.iter().copied());
             atlas_glyphs.extend(layout.atlas_glyphs.iter().cloned());
             chip_layouts.push(layout);
-            chip_x += chip_w + chip_h_gap;
+            x += w + gap;
         }
         if !chip_layouts.is_empty() {
             text_sections.push(TextSection {

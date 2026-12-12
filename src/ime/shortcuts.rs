@@ -55,6 +55,17 @@ impl ShortcutAction {
     pub fn index(self) -> usize {
         self as usize - 1
     }
+
+    fn standard_keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Previous => &["Shift+Tab", "↑"],
+            Self::Next => &["Tab", "↓"],
+            Self::PreviousPage => &["PageUp"],
+            Self::NextPage => &["PageDown"],
+            Self::Adopt => &["1–6", "Shift+Enter"],
+            Self::SwitchLanguage => &["Ctrl+Shift+Space"],
+        }
+    }
 }
 
 /// A deliberately small logical-key protocol, independent of native modifier masks.
@@ -151,6 +162,14 @@ pub struct ShortcutBindings {
 impl ShortcutBindings {
     pub fn get(self, action: ShortcutAction) -> Option<ShortcutChord> {
         self.chords[action.index()]
+    }
+
+    /// Preferred display label, including a user-defined chord when present.
+    pub fn key_label(self, profile: ShortcutProfile, action: ShortcutAction) -> String {
+        if let Some(chord) = self.get(action) {
+            return chord.display();
+        }
+        profile.preferred_key(action).to_owned()
     }
 
     pub fn with_binding(mut self, action: ShortcutAction, chord: Option<ShortcutChord>) -> Self {
@@ -278,16 +297,37 @@ impl ShortcutProfile {
         }
     }
 
+    fn home_row_key(self, action: ShortcutAction) -> Option<&'static str> {
+        if self != Self::HomeRow {
+            return None;
+        }
+        HOME_ROW_BINDINGS
+            .iter()
+            .find(|(_, binding, _)| *binding == action)
+            .map(|(_, _, key)| *key)
+    }
+
+    /// Draw a live hint without building the entire settings reference every frame.
+    fn preferred_key(self, action: ShortcutAction) -> &'static str {
+        self.home_row_key(action)
+            .unwrap_or_else(|| action.standard_keys()[0])
+    }
+
     /// Searchable read-only reference, including the unchanged writing-stream keys.
     pub fn reference(self) -> Vec<(&'static str, Vec<&'static str>)> {
-        let mut rows = vec![
+        let row = |action: ShortcutAction| {
+            let mut keys = action.standard_keys().to_vec();
+            keys.extend(self.home_row_key(action));
+            (action.label(), keys)
+        };
+        vec![
             ("Scope", vec!["IBus", "Focused input"]),
-            ("Switch EN/ZH", vec!["Ctrl+Shift+Space"]),
-            ("Previous", vec!["Shift+Tab", "↑"]),
-            ("Next choice", vec!["Tab", "↓"]),
-            ("Page back", vec!["PageUp"]),
-            ("Page forward", vec!["PageDown"]),
-            ("Adopt", vec!["1–6", "Shift+Enter"]),
+            row(ShortcutAction::SwitchLanguage),
+            row(ShortcutAction::Previous),
+            row(ShortcutAction::Next),
+            row(ShortcutAction::PreviousPage),
+            row(ShortcutAction::NextPage),
+            row(ShortcutAction::Adopt),
             ("Undo choice", vec!["Backspace"]),
             ("Continue", vec!["Space"]),
             ("Submit", vec!["Enter"]),
@@ -295,13 +335,7 @@ impl ShortcutProfile {
             ("Literal digits", vec!["Alt+0–9", "Numpad"]),
             ("Panel help", vec!["F1"]),
             ("Panel settings", vec!["Ctrl+,"]),
-        ];
-        if self == Self::HomeRow {
-            for ((_, _, key), (_, keys)) in HOME_ROW_BINDINGS.iter().zip(&mut rows[2..7]) {
-                keys.push(key);
-            }
-        }
-        rows
+        ]
     }
 }
 

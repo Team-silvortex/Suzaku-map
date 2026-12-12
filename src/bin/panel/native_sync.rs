@@ -10,7 +10,7 @@ use std::thread::JoinHandle;
 use suzaku_map::ime::{
     Mode, Snapshot,
     candidate_mix::native_display_label_for_seed,
-    companion::{NativeComposition, NativeOperation},
+    companion::{NativeComposition, NativeDisplayFrame, NativeOperation, NativePrediction},
     gpu::{InputMode, InteractionKind, NativeCandidatePage, PanelLayoutMode},
 };
 use winit::event_loop::EventLoopProxy;
@@ -89,10 +89,14 @@ pub(super) use tests::present_test_frame;
 #[derive(Default)]
 pub(super) struct NativeView {
     pub frame: Option<NativeComposition>,
+    prediction: Option<NativePrediction>,
     pub showing: bool,
     pub(super) presented: Option<super::native_presentation::PresentationTarget>,
     pub(super) occluded: bool,
     draft: Option<(String, usize, bool)>,
+    // A preedit observed in our own editor must not start an external mirror,
+    // even if a later update for that same context arrives just after blur.
+    local_editor_context: Option<(String, u64)>,
     // Only an already displayed public composition may retain its empty docked
     // keyboard. View ownership alone survives focus/disconnect boundaries.
     retained_keyboard_context: Option<(String, u64)>,
@@ -144,7 +148,7 @@ pub(super) struct ActionRequest {
 
 #[derive(Default)]
 struct Mailbox {
-    update: Option<Option<NativeComposition>>,
+    update: Option<Option<NativeDisplayFrame>>,
     // A reconnect may overwrite the latest None with the same public frame.
     // Keep the authority boundary independently sticky until the UI consumes it.
     disconnect_generation: u64,
@@ -152,7 +156,7 @@ struct Mailbox {
 }
 
 impl Mailbox {
-    fn publish(&mut self, frame: Option<NativeComposition>) -> bool {
+    fn publish(&mut self, frame: Option<NativeDisplayFrame>) -> bool {
         let wake = self.update.is_none();
         if frame.is_none() {
             self.disconnect_generation = self.disconnect_generation.saturating_add(1);
@@ -162,7 +166,7 @@ impl Mailbox {
         wake
     }
 
-    fn take_update_with_boundary(&mut self) -> Option<(bool, Option<NativeComposition>)> {
+    fn take_update_with_boundary(&mut self) -> Option<(bool, Option<NativeDisplayFrame>)> {
         self.update.take().map(|frame| {
             let disconnected = std::mem::take(&mut self.disconnect_since_take);
             (disconnected, frame)
@@ -180,12 +184,13 @@ pub(super) struct NativeSync {
 impl NativeSync {
     #[cfg(test)]
     pub fn take_update(&self) -> Option<Option<NativeComposition>> {
-        self.take_update_with_boundary().map(|(_, frame)| frame)
+        self.take_update_with_boundary()
+            .map(|(_, frame)| frame.map(|display| display.composition))
     }
 
     /// The first value revokes an assistant's native target even when the
     /// latest frame already belongs to a successfully reconnected socket.
-    pub fn take_update_with_boundary(&self) -> Option<(bool, Option<NativeComposition>)> {
+    pub fn take_update_with_boundary(&self) -> Option<(bool, Option<NativeDisplayFrame>)> {
         self.mailbox.lock().unwrap().take_update_with_boundary()
     }
 }
@@ -237,7 +242,7 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
                     {
                         let mut received = false;
                         while !reader_stop.load(Ordering::Acquire) {
-                            match subscription.next_frame_cancellable(&reader_stop) {
+                            match subscription.next_display_frame_cancellable(&reader_stop) {
                                 Ok(Some(frame)) => {
                                     received = true;
                                     backoff = Duration::from_millis(250);
@@ -780,6 +785,22 @@ impl PanelState {
     }
 
     pub(super) fn receive_native_frame(&mut self, frame: Option<NativeComposition>) {
+        // A bare edit receipt carries no presentation update. It cannot
+        // replace a status already received for the same composition.
+        self.apply_native_frame(frame, None);
+    }
+
+    pub(super) fn receive_native_display(&mut self, display: Option<NativeDisplayFrame>) {
+        let (frame, prediction) = display.map(|f| (f.composition, f.prediction)).unzip();
+        self.apply_native_frame(frame, prediction);
+    }
+
+    fn apply_native_frame(
+        &mut self,
+        frame: Option<NativeComposition>,
+        // An explicit empty status (including a legacy host) clears the hint.
+        prediction: Option<Option<NativePrediction>>,
+    ) {
         // Authority observes disconnect, privacy, focus and unchanged-revision
         // frames before any UI geometry/local-ownership early return can hide
         // the transition. Subscription updates never act as edit receipts.
@@ -788,7 +809,15 @@ impl PanelState {
             && previous.host == next.host
             && previous.revision >= next.revision
         {
-            if let Some(cursor) = super::native_position::geometry_update(previous, next) {
+            let geometry = super::native_position::geometry_update(previous, next);
+            if let Some(status) = prediction
+                && status != self.native.prediction
+                && (geometry.is_some() || previous == next)
+            {
+                self.native.prediction = status;
+                self.window.request_redraw();
+            }
+            if let Some(cursor) = geometry {
                 // Moving the caret is not a new draft. Preserve queued edits,
                 // ACK barriers and a still-valid press on the current page.
                 self.native.frame.as_mut().unwrap().cursor = cursor;
@@ -892,8 +921,30 @@ impl PanelState {
             }
         }
         let visible = frame.as_ref().is_some_and(NativeComposition::visible);
+        self.native.prediction = prediction.flatten();
         self.native.frame = frame;
         self.pause_voice_capture_if_target_changed();
+        // Keep authority, queue retirement and revision tracking above this
+        // boundary. Only suppress entry into native view, never an existing
+        // native session's cleanup. A new external context can wake normally.
+        if !self.native.showing
+            && visible
+            && let Some(next) = self.native.frame.as_ref()
+        {
+            if self
+                .native
+                .local_editor_context
+                .as_ref()
+                .is_some_and(|(host, context)| *host == next.host && *context == next.context)
+            {
+                return;
+            }
+            if self.assistant_control.editing_in_suzaku() {
+                self.native.local_editor_context = Some((next.host.clone(), next.context));
+                return;
+            }
+            self.native.local_editor_context = None;
+        }
         // Candidate presses depend on the exact snapshot. Keyboard/tool presses
         // can survive metadata or same-field edits, but never a change of target
         // (including entering native view from local editing). Cancel before the
@@ -959,6 +1010,18 @@ impl PanelState {
         self.flush_native_keyboard();
         self.refresh_native_view();
         self.window.request_redraw();
+    }
+
+    pub(super) fn native_prediction(&self) -> Option<NativePrediction> {
+        let frame = self.native.frame.as_ref()?;
+        if !self.native.showing
+            || !frame.visible()
+            || self.native_candidates_busy()
+            || frame.seed != self.chrome.seed_text
+        {
+            return None;
+        }
+        self.native.prediction
     }
 
     pub(super) fn native_candidates_busy(&self) -> bool {
@@ -1730,8 +1793,8 @@ fn assert_native_paging(state: &mut PanelState) {
 mod assistant_boundary_tests {
     use super::*;
 
-    fn public_frame() -> NativeComposition {
-        NativeComposition {
+    fn public_frame() -> NativeDisplayFrame {
+        let composition = NativeComposition {
             host: "b59c20b6-82a7-44a7-87c9-7254f9cfc5de".into(),
             context: 12,
             revision: 41,
@@ -1742,6 +1805,10 @@ mod assistant_boundary_tests {
             seed: "hello".into(),
             selected: 0,
             candidates: Vec::new(),
+        };
+        NativeDisplayFrame {
+            composition,
+            prediction: None,
         }
     }
 
@@ -1782,7 +1849,7 @@ mod assistant_boundary_tests {
 
     #[test]
     fn assistant_admission_barrier_preserves_existing_semantic_keyboard_queue() {
-        let frame = public_frame();
+        let frame = public_frame().composition;
         let mut queue = NativeKeyboardQueue::new(&frame);
         assert!(queue.push(KeyboardEdit::Text(" retained".into())));
         assert!(queue.push(KeyboardEdit::Backspace));

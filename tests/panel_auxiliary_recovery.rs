@@ -380,6 +380,12 @@ impl PanelApp {
     }
     fn request_quit(&self, _: &ActiveEventLoop) { panic!("unexpected event-loop exit"); }
     fn close_report_details(&mut self) { self.settings = None; }
+    // No F6 events or assistant window in this settings-construction fixture.
+    // The isolated assistant test exercises the actual focus transfer.
+    fn route_assistant_focus(&mut self, _: &ActiveEventLoop, _: WindowId, _: &WindowEvent) -> bool {
+        assert!(self.assistant.is_none());
+        false
+    }
     fn refresh_assistant_input_owner(&mut self) {
         assert!(self.assistant.is_none(), "auxiliary recovery must not create an assistant");
         let owned = self.settings.as_ref().is_some_and(|state| state.is_focused)

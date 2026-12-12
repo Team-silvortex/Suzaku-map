@@ -684,6 +684,8 @@ fn visible_local_selection_boundaries(state: &mut PanelState) {
             state.completion_history.labels(),
         );
         let count = server.requests().len();
+        state.continue_composition_with_space();
+        assert_eq!(state.chrome.seed_text, "hel", "Space adopted an unseen row");
         state.commit_keyboard_candidate();
         assert_eq!(
             server.requests().len(),
@@ -765,6 +767,13 @@ fn visible_local_selection_boundaries(state: &mut PanelState) {
             state.completion_history.labels(),
         );
         let count = server.requests().len();
+        if explicit {
+            state.continue_composition_with_space();
+            assert_eq!(
+                state.chrome.seed_text, seed,
+                "Space adopted a hidden choice"
+            );
+        }
         state.commit_keyboard_candidate();
         assert_eq!(
             server.requests().len(),
@@ -783,6 +792,13 @@ fn visible_local_selection_boundaries(state: &mut PanelState) {
         state.chrome.active_input_mode = InputMode::VirtualKeyboard;
         state.chrome.input_modes_expanded = false;
         state.chrome.blur_input();
+        // The previous frame is current in size, but the translation surface
+        // had no candidate row. Consume Digit2 without adopting or opening voice.
+        assert!(state.keyboard_candidates_presented());
+        assert!(state.try_numbered_candidate(1));
+        assert_eq!(state.chrome.seed_text, seed);
+        assert_eq!(state.engine.snapshot(), before);
+        assert_eq!(state.completion_history.revision(), history.0);
         native_sync::present_test_frame(state);
         assert_visible_local_choice(state, selected, ENTRIES[selected].1);
         state.commit_keyboard_candidate();
@@ -1327,14 +1343,21 @@ fn native_recovery_survives_focus_before_editing(state: &mut PanelState) {
     let mut fixture = XRTabletImeEngine::new(EngineConfig::default());
     fixture.set_preferences_enabled(false);
     let original_engine = std::mem::replace(&mut state.engine, fixture);
-    let saved = "saved local draft";
     for source in [
         "no queued draft",
         "pending literal",
         "semantic space",
         "semantic backspace",
         "confirmed action",
+        "local mid-draft",
+        "native replacement",
     ] {
+        let mid_draft = matches!(source, "local mid-draft" | "native replacement");
+        let saved = if mid_draft {
+            "你🙂好"
+        } else {
+            "saved local draft"
+        };
         for focus_first in [false, true] {
             state.finish_text_editing();
             state.set_window_focus(false);
@@ -1344,7 +1367,7 @@ fn native_recovery_survives_focus_before_editing(state: &mut PanelState) {
             state.chrome.llm_enabled = false;
             state.chrome.input_modes_expanded = false;
             state.chrome.set_seed_text(saved.into());
-            state.chrome.move_caret_to_end();
+            state.chrome.caret_index = if mid_draft { 2 } else { saved.chars().count() };
             state.completion_history.clear();
             state.engine.clear_session_context();
             state.engine.seed(saved);
@@ -1372,7 +1395,13 @@ fn native_recovery_survives_focus_before_editing(state: &mut PanelState) {
             assert_eq!(state.chrome.seed_text, "hel");
             let mut old_reply = None;
             let expected = match source {
-                "no queued draft" => saved,
+                "no queued draft" | "local mid-draft" => saved,
+                "native replacement" => {
+                    assert!(state.native_keyboard_edit(Some("界🙂")));
+                    drop(receiver.try_recv().expect("the native replacement write"));
+                    old_reply = Some((frame.host.clone(), frame.revision, false));
+                    "hel界🙂"
+                }
                 "pending literal" => {
                     assert!(state.native_keyboard_edit(Some("l")));
                     drop(receiver.try_recv().expect("the first native literal write"));
@@ -1412,7 +1441,13 @@ fn native_recovery_survives_focus_before_editing(state: &mut PanelState) {
             // an assertion about the private X server or a real WM's ordering.
             if focus_first {
                 state.set_window_focus(true);
-                state.begin_text_editing();
+                if mid_draft {
+                    // Focused(true) makes the editor ready for a first key
+                    // even if the user never follows up with a pointer click.
+                    state.chrome.focus_input();
+                } else {
+                    state.begin_text_editing();
+                }
             } else {
                 state.begin_text_editing();
                 state.set_window_focus(true);
@@ -1423,14 +1458,36 @@ fn native_recovery_survives_focus_before_editing(state: &mut PanelState) {
                 "native recovery was lost: source={source}, focus_first={focus_first}",
             );
             assert_eq!(state.engine.snapshot().seed_text, expected);
-            assert_eq!(state.chrome.caret_index, expected.chars().count());
+            let caret = if source == "local mid-draft" {
+                2
+            } else {
+                expected.chars().count()
+            };
+            assert_eq!(
+                state.chrome.caret_index, caret,
+                "{source}, focus_first={focus_first}"
+            );
             assert!(state.chrome.input_focused);
             assert!(state.completion_history.labels().is_empty());
             assert!(receiver.try_recv().is_err(), "recovery must remain local");
 
             state.handle_text_input("!");
-            let edited = format!("{expected}!");
+            let edited = if source == "local mid-draft" {
+                "你🙂!好".to_owned()
+            } else {
+                format!("{expected}!")
+            };
             assert_eq!(state.chrome.seed_text, edited);
+            assert_eq!(state.chrome.caret_index, caret + 1);
+            assert_eq!(state.engine.snapshot().seed_text, edited);
+            if mid_draft && focus_first {
+                state.begin_text_editing();
+                assert_eq!(
+                    state.chrome.caret_index,
+                    caret + 1,
+                    "late click moved caret"
+                );
+            }
             let before = state.engine.snapshot();
             let chrome = state.chrome.clone();
             if let Some((host, revision, semantic)) = old_reply {

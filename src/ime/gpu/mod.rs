@@ -13,12 +13,17 @@ use super::{
 mod brand;
 mod font_metrics;
 mod glyphs;
+#[cfg(test)]
+mod keyboard_tests;
+#[cfg(test)]
+mod panel_controls_tests;
 mod panel_scene;
 mod scene_basics;
 mod settings_scene;
 mod shapes;
 mod text_helpers;
 mod theme_metrics;
+mod toolbar;
 mod translation_scene;
 mod types;
 

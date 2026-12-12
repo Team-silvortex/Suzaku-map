@@ -4,7 +4,9 @@ pub use owned_edit::{send_native_edit_before, send_native_edit_cancellable};
 
 use super::linux_ipc::Deadline;
 pub use crate::ime::companion::NativeOperation;
-use crate::ime::companion::{MAX_FRAME_BYTES, MAX_TEXT_BYTES, NativeComposition};
+use crate::ime::companion::{
+    MAX_FRAME_BYTES, MAX_TEXT_BYTES, NativeComposition, NativeDisplayFrame,
+};
 use std::{
     io,
     os::unix::net::UnixStream,
@@ -52,18 +54,32 @@ impl Subscription {
         &mut self,
         stop: &AtomicBool,
     ) -> io::Result<Option<NativeComposition>> {
-        self.next_frame_until(&Deadline::cancellable(Duration::from_millis(200), stop))
+        self.next_display_frame_cancellable(stop)
+            .map(|display| display.map(|frame| frame.composition))
+    }
+    pub fn next_display_frame_cancellable(
+        &mut self,
+        stop: &AtomicBool,
+    ) -> io::Result<Option<NativeDisplayFrame>> {
+        self.next_display_until(&Deadline::cancellable(Duration::from_millis(200), stop))
     }
     fn next_frame_until(
         &mut self,
         deadline: &Deadline<'_>,
     ) -> io::Result<Option<NativeComposition>> {
+        self.next_display_until(deadline)
+            .map(|display| display.map(|frame| frame.composition))
+    }
+    fn next_display_until(
+        &mut self,
+        deadline: &Deadline<'_>,
+    ) -> io::Result<Option<NativeDisplayFrame>> {
         // An idle subscription is long-lived, but each call yields within its
         // budget. Partial frames survive a timeout without recursive stack growth.
         loop {
             if let Some(index) = self.buffered.iter().position(|b| *b == b'\n') {
                 let line = self.buffered.drain(..=index).collect::<Vec<_>>();
-                return NativeComposition::parse(&line)
+                return NativeDisplayFrame::parse(&line)
                     .map(Some)
                     .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e));
             }
@@ -335,6 +351,32 @@ mod tests {
                 label: "日本語 · AI".into(),
                 ..Default::default()
             }],
+        }
+    }
+
+    #[test]
+    fn subscription_reports_prediction_without_changing_candidate_identity() {
+        use crate::ime::companion::NativePrediction;
+        let (reader, mut writer) = UnixStream::pair().unwrap();
+        let mut sub = Subscription {
+            stream: reader,
+            buffered: Vec::new(),
+        };
+        let stop = AtomicBool::new(false);
+        for prediction in [
+            Some(NativePrediction::DeepPending),
+            Some(NativePrediction::Timeout),
+            None,
+        ] {
+            let display = NativeDisplayFrame {
+                composition: frame(),
+                prediction,
+            };
+            writeln!(writer, "{}", display.to_json()).unwrap();
+            assert_eq!(
+                sub.next_display_frame_cancellable(&stop).unwrap(),
+                Some(display)
+            );
         }
     }
 

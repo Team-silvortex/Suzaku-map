@@ -6,7 +6,8 @@ use super::{PanelState, PanelWindowKind};
 use suzaku_map::ime::{
     companion::NativeComposition,
     gpu::{
-        CandidateQuad, PanelChromeState, RenderScene, TextAlign, TextBlock, TextRole, TextSection,
+        CandidateQuad, PanelChromeState, RenderScene, TextAlign, TextBlock, TextLayout, TextRole,
+        TextSection,
     },
 };
 use suzaku_map::languages::BuiltinLanguage;
@@ -59,6 +60,22 @@ pub(super) struct SettingsReview {
     pub task: SettingsTask,
     pub translation_active: bool,
     pub ready: bool,
+}
+
+impl SettingsReview {
+    /// Only describe a change when the host has confirmed the starting mode.
+    pub(super) fn completion_change(self, ui: suzaku_map::ui::UiLanguage) -> Option<String> {
+        let SettingsTask::SetCompletion(next) = self.task else {
+            return None;
+        };
+        (self.ready && self.current != next).then(|| {
+            format!(
+                "{} → {}",
+                ui.tr(completion_status(self.current)),
+                ui.tr(completion_status(next))
+            )
+        })
+    }
 }
 
 impl AssistantControl {
@@ -250,10 +267,22 @@ impl AssistantControl {
     }
 
     pub fn cancel_proposal(&mut self) {
+        let awaiting_receipt = self.pending()
+            || self
+                .awaiting_mode
+                .is_some_and(|(id, _)| id == self.generation)
+            || self
+                .awaiting_language
+                .is_some_and(|(id, _)| id == self.generation);
         self.cancel();
-        self.plan = None;
+        if self.plan.take().is_some() {
+            self.status = Some("Proposal cancelled");
+        } else if awaiting_receipt {
+            // The action was already handed off. Retiring its receipt cannot
+            // establish that the host cancelled or rolled back the change.
+            self.status = Some("Operation unconfirmed; prepare again");
+        }
         self.generation = self.generation.wrapping_add(1);
-        self.status = Some("Proposal cancelled");
     }
 
     pub fn own_input(&mut self, owned: bool, frame: Option<&NativeComposition>) {
@@ -264,6 +293,10 @@ impl AssistantControl {
             self.owned_input = owned;
             self.cancel();
         }
+    }
+
+    pub(super) fn editing_in_suzaku(&self) -> bool {
+        self.enabled && self.owned_input
     }
 
     fn observe_owned(&mut self, frame: Option<&NativeComposition>) {
@@ -557,89 +590,48 @@ impl PanelState {
         }
         let width = self.size.width as f32;
         let y = self.size.height as f32 - height;
-        let pad = 5.0;
-        let open = [pad, y + pad, (width * 0.21).min(110.0), height - 2.0 * pad];
-        let run = [
-            width - (width * 0.36).min(185.0) - pad,
-            y + pad,
-            (width * 0.36).min(185.0),
-            height - 2.0 * pad,
-        ];
         let available =
             !self.native_candidates_busy() && !self.is_focused && self.runs_without_window_focus;
-        let control = &mut self.assistant_control;
-        let approval = self
-            .native
-            .frame
-            .as_ref()
-            .filter(|_| available)
-            .ok_or(RETURN_TO_TARGET)
-            .and_then(|frame| control.check_target(frame).map(|()| frame));
-        let target = approval.ok().map(Target::from);
-        let mut rectangles = vec![(Button::Open, open)];
-        if control.pending() {
-            rectangles.push((Button::Cancel, run));
-        } else if control.settings_task().is_some() {
-            rectangles.push((Button::Review, run));
-        } else if target.is_some() && control.plan.is_some() {
-            rectangles.push((Button::Execute, run));
-        }
-        let geometry = Geometry {
-            generation: control.generation,
-            target,
-            rectangles,
-        };
-        if control.strip.prepared.as_ref() != Some(&geometry) {
-            control.strip.press = None;
-            control.strip.prepared = Some(geometry);
-        }
-        let (surface, text, border) = self.chrome.theme_preset.tooltip_colors();
+        let bounds = [0.0, y, width, height];
+        let (geometry, labels) = self.assistant_control.strip_layout(
+            &self.chrome,
+            bounds,
+            self.native.frame.as_ref().filter(|_| available),
+            self.runs_without_window_focus,
+        );
+        let (surface, _, accent) = self.chrome.theme_preset.tooltip_colors();
         scene.quads.push(CandidateQuad {
-            rect: [0.0, y, width, height],
+            rect: bounds,
             color: surface,
             ..Default::default()
         });
-        let ui = self.chrome.ui_language;
-        button_scene(scene, open, ui.tr("Assistant"), &self.chrome, text, border);
-        let label = if control.settings_task().is_some() {
-            "Review in Assistant"
-        } else if !cfg!(target_os = "linux") || !self.runs_without_window_focus {
-            "Native assistant unavailable on this platform"
-        } else if control.pending() {
-            "Cancel assistant action"
-        } else if control.plan.is_none() {
-            "Prepare proposal"
-        } else {
-            approval.err().unwrap_or("Authorize once")
-        };
-        button_scene(scene, run, ui.tr(label), &self.chrome, text, border);
-        let summary = control
-            .plan_label()
-            .or(control.status)
-            .unwrap_or("Model not connected");
-        // Match the one-based /adopt N command. Only an eligible public frame
-        // can supply a live highlight. No candidate text enters this label.
-        let index = control.plan.as_ref().and_then(|plan| {
-            if plan.needs_highlight() {
-                approval.ok().map(|frame| frame.selected)
-            } else {
-                plan.candidate_index()
-            }
-        });
-        let label = ui.tr(summary);
-        let numbered = index.map(|index| format!("#{} {label}", index + 1));
-        text_scene(
-            scene,
-            [
-                open[0] + open[2] + pad,
-                y + pad,
-                (run[0] - open[0] - open[2] - 2.0 * pad).max(0.0),
-                height - 2.0 * pad,
-            ],
-            numbered.as_deref().unwrap_or(label),
-            &self.chrome,
-            text,
-        );
+        // Paint exactly the targets available to this frame. Instructions and
+        // failure messages are plain text, never a button with a dead hit area.
+        for (_, rect) in &geometry.rectangles {
+            scene.quads.push(CandidateQuad::rounded(
+                *rect,
+                self.chrome.theme_preset.page_background(),
+                5.0,
+            ));
+            scene
+                .quads
+                .push(CandidateQuad::outline(*rect, accent, 5.0, 1.0));
+        }
+        for layout in labels {
+            scene.text_quads.extend(layout.quads.iter().copied());
+            scene
+                .atlas_glyphs
+                .extend(layout.atlas_glyphs.iter().cloned());
+            scene.text_sections.push(TextSection {
+                role: layout.role,
+                layouts: vec![layout],
+            });
+        }
+        let strip = &mut self.assistant_control.strip;
+        if strip.prepared.as_ref() != Some(&geometry) {
+            strip.press = None;
+            strip.prepared = Some(geometry);
+        }
     }
 
     pub(super) fn assistant_strip_presented(&mut self) {
@@ -712,64 +704,157 @@ impl PanelState {
     }
 }
 
-fn button_scene(
-    scene: &mut RenderScene,
-    rect: [f32; 4],
-    label: &str,
-    chrome: &PanelChromeState,
-    text: [f32; 4],
-    border: [f32; 4],
-) {
-    scene.quads.push(CandidateQuad {
-        rect,
-        color: border,
-        ..Default::default()
-    });
-    text_scene(
-        scene,
-        [
-            rect[0] + 4.0,
-            rect[1] + 3.0,
-            (rect[2] - 8.0).max(0.0),
-            (rect[3] - 6.0).max(0.0),
-        ],
-        label,
-        chrome,
-        text,
-    );
+impl AssistantControl {
+    fn strip_layout(
+        &self,
+        chrome: &PanelChromeState,
+        [x, y, width, height]: [f32; 4],
+        frame: Option<&NativeComposition>,
+        runs_without_focus: bool,
+    ) -> (Geometry, Vec<TextLayout>) {
+        let native = cfg!(target_os = "linux") && runs_without_focus;
+        let approval = frame
+            .filter(|_| native)
+            .ok_or(RETURN_TO_TARGET)
+            .and_then(|f| self.check_target(f).map(|()| f));
+        let mut geometry = Geometry {
+            generation: self.generation,
+            target: approval.ok().map(Target::from),
+            rectangles: Vec::with_capacity(2),
+        };
+        let ui = chrome.ui_language;
+        let pad = (height * 0.1).min(5.0);
+        let top = y + pad;
+        let h = height - 2.0 * pad;
+        let open = [x + pad, top, (width * 0.21).min(110.0), h];
+        let start = open[0] + open[2] + pad;
+        let end = x + width - pad;
+        let mut labels = vec![strip_label(
+            chrome,
+            open,
+            ui.tr("Assistant"),
+            TextRole::ToolButton,
+        )];
+        geometry.rectangles.push((Button::Open, open));
+
+        let (action, caption) = if self.pending() {
+            (Some(Button::Cancel), "Cancel assistant action")
+        } else if self.settings_task().is_some() {
+            (Some(Button::Review), "Review in Assistant")
+        } else if self.plan.is_none() {
+            // Leave all remaining space for the latest result. The absence of
+            // a proposal tells us nothing about whether a model is connected.
+            let status = self.status.unwrap_or(if native {
+                "Ready to prepare a local proposal"
+            } else {
+                "Native assistant unavailable on this platform"
+            });
+            labels.push(strip_label(
+                chrome,
+                [start, top, end - start, h],
+                ui.tr(status),
+                TextRole::ToolLabel,
+            ));
+            return (geometry, labels);
+        } else if !native {
+            (None, "Native assistant unavailable on this platform")
+        } else if let Err(reason) = approval {
+            (None, reason)
+        } else {
+            (Some(Button::Execute), "Authorize once")
+        };
+        let run_width = (width * 0.35).min(185.0);
+        let run = [end - run_width, top, run_width, h];
+        let middle = [start, top, (run[0] - start - pad).max(0.0), h];
+        let key = self
+            .plan_label()
+            .or(self.status)
+            .unwrap_or("Native operation pending");
+        let summary = ui.tr(key);
+        // Only an eligible public frame can supply a live highlight. Never
+        // copy candidate contents or model arguments into the strip.
+        let index = self.plan.as_ref().and_then(|plan| {
+            if plan.needs_highlight() {
+                approval.ok().map(|frame| frame.selected)
+            } else {
+                plan.candidate_index()
+            }
+        });
+        let numbered = index.map(|i| format!("#{} {summary}", i + 1));
+        let mut summary = strip_label(
+            chrome,
+            middle,
+            numbered.as_deref().unwrap_or(summary),
+            TextRole::ToolLabel,
+        );
+        if summary.truncated
+            && matches!(key, "Adopt candidate" | "Adopt highlighted candidate")
+            && let Some(i) = index
+        {
+            summary = strip_label(
+                chrome,
+                middle,
+                &format!("#{} {}", i + 1, ui.tr("Adopt")),
+                TextRole::ToolLabel,
+            );
+        }
+        let role = if action.is_some() {
+            TextRole::ToolButton
+        } else {
+            TextRole::ToolLabel
+        };
+        let mut label = strip_label(chrome, run, ui.tr(caption), role);
+        if action == Some(Button::Cancel) && label.truncated {
+            label = strip_label(chrome, run, ui.tr("Cancel"), role);
+        }
+        if let Some(button) = action {
+            if label.truncated || (button == Button::Execute && summary.truncated) {
+                // An abbreviated operation is not enough to grant an edit.
+                label = strip_label(
+                    chrome,
+                    run,
+                    ui.tr("Enlarge window scale"),
+                    TextRole::ToolLabel,
+                );
+            } else {
+                geometry.rectangles.push((button, run));
+            }
+        }
+        labels.extend([summary, label]);
+        (geometry, labels)
+    }
 }
 
-fn text_scene(
-    scene: &mut RenderScene,
+fn strip_label(
+    chrome: &PanelChromeState,
     rect: [f32; 4],
     text: &str,
-    chrome: &PanelChromeState,
-    color: [f32; 4],
-) {
-    if rect[2] <= 0.0 || rect[3] <= 0.0 {
-        return;
-    }
-    let layout = TextBlock {
+    role: TextRole,
+) -> TextLayout {
+    let mut block = TextBlock {
         text: text.into(),
-        origin: [rect[0], rect[1]],
+        origin: [0.0; 2],
         max_width: rect[2],
-        pixel_size: chrome.text_scale.label_pixel_size().min(rect[3] / 14.0),
+        pixel_size: chrome.text_scale.label_pixel_size(),
         letter_spacing: 0.0,
         line_gap: 0.0,
         max_lines: 2,
-        color,
-        align: TextAlign::Left,
-        role: TextRole::ToolButton,
+        color: chrome.theme_preset.tooltip_colors().1,
+        align: TextAlign::Center,
+        role,
+    };
+    let mut layout = block.layout_in_rect(rect, [3.0, 1.0]);
+    if layout.truncated {
+        // Fit two rows when necessary, keeping short single-line labels at
+        // the user's preferred size. Use the live font metrics for both.
+        block.pixel_size = block.pixel_size.min((rect[3] - 2.0) / 14.0);
+        layout = block.layout_in_rect(rect, [3.0, 1.0]);
+        if layout.truncated && block.pixel_size > 1.5 {
+            block.pixel_size = 1.5;
+            layout = block.layout_in_rect(rect, [3.0, 1.0]);
+        }
     }
-    .layout();
-    scene.text_quads.extend(layout.quads.iter().copied());
-    scene
-        .atlas_glyphs
-        .extend(layout.atlas_glyphs.iter().cloned());
-    scene.text_sections.push(TextSection {
-        role: TextRole::ToolButton,
-        layouts: vec![layout],
-    });
+    layout
 }
 
 #[cfg(test)]

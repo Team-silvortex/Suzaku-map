@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 from fixtures.native_partition_projection import (
     MODEL_DISPATCH_GUARD, historical_source, project_assistant_completion_ui_gate,
     project_assistant_ui_gate, project_guard, project_historical_runner,
-    project_native, project_prior_assistant_runner, project_runner,
+    project_native, project_prediction_notices, project_prior_assistant_runner, project_runner,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -314,7 +314,10 @@ suzaku_ci_run_native_partitions
                      and any(isinstance(target, ast.Name) and target.id == "cases"
                              for target in node.targets))
         self.assertEqual(len(ast.literal_eval(cases)), 53)
-        self.assertEqual(hashlib.sha256(shape(fallback).encode()).hexdigest(),
+        prior = ast.parse(project_prediction_notices(self.native))
+        prior_fallback = next(node for node in prior.body if isinstance(node, ast.FunctionDef)
+                              and node.name == fallback.name)
+        self.assertEqual(hashlib.sha256(shape(prior_fallback).encode()).hexdigest(),
                          "dcfe815c2913307b742d517893b03818f5f52d0d4c1541e58973b41f1461f1f7")
 
     def test_historical_projection_requires_the_new_ci_guard_entry(self):
@@ -366,6 +369,39 @@ suzaku_ci_run_native_partitions
             self.assertEqual(bridge.count(before), 1)
             with self.subTest(before=before), self.assertRaises(AssertionError):
                 project_bridge(bridge.replace(before, after, 1))
+
+    def test_language_saves_require_worker_observation_before_and_after_release(self):
+        for check, count in (("settings_worker_count(active_host()) == 1", 3),
+                             ("settings_drained(active_host(), finished)", 5)):
+            parts = self.native.split(check)
+            self.assertEqual(len(parts) - 1, count)
+            for i in range(1, len(parts)):
+                mutated = check.join(parts[:i]) + "True" + check.join(parts[i:])
+                with self.subTest(check=check, occurrence=i), self.assertRaises(AssertionError):
+                    project_native(mutated)
+
+    def test_prediction_notices_are_required_in_addition_to_the_original_cases(self):
+        from fixtures.native_owned_edit_projection import checked_projection
+        for marker in (
+                'assert "prediction" not in frame',
+                'watch.latest.get("prediction") == "pending"',
+                'dict(pending_frame, prediction=status)',
+                'len(watch.frames)\n        config.write_text(json.dumps(dict(saved, llm_completion_mode="deep")))',
+                'f.get("prediction") == "deep_pending"',
+                'watch.latest.get("prediction") == "received"'):
+            self.assertEqual(self.native.count(marker), 1)
+            with self.subTest(marker=marker), self.assertRaises(AssertionError):
+                project_native(self.native.replace(marker, "True", 1))
+        bridge = (ROOT / "src/linux/ibus_engine_bridge.c").read_text()
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        checked_projection(bridge, companion)
+        for marker in ("if (!changed) { suzaku_companion_publish_metadata(); }",
+                       "const gboolean changed = suzaku_host_ime_poll_prediction();"):
+            self.assertEqual(bridge.count(marker), 1)
+            with self.subTest(marker=marker), self.assertRaises(AssertionError):
+                checked_projection(bridge.replace(marker, ""), companion)
+        with self.assertRaises(AssertionError):
+            checked_projection(bridge, companion.replace("suzaku_companion_publish_metadata();", ""))
 
     def test_sentence_continuation_is_mandatory_in_addition_to_the_original_cases(self):
         call = "    check_sentence_continuation(other, watch, other_commits, other_lookup)\n"

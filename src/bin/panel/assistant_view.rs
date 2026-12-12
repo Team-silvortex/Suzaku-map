@@ -33,12 +33,13 @@ const MODEL_CONSENT: &str = "Assistant cloud consent required";
 const MODEL_PENDING: &str = "Assistant request pending";
 const STORAGE_NOT_LOADED: &str = "Assistant settings not loaded";
 const STORAGE_UNAVAILABLE: &str = "Assistant settings unavailable; changes are not saved";
-const STORAGE_STATUSES: [&str; 13] = [
+const STORAGE_STATUSES: [&str; 14] = [
     STORAGE_NOT_LOADED,
     "Loading assistant settings",
     "Saving assistant settings",
     "Clearing assistant settings",
     "Assistant settings saved",
+    "Assistant settings loaded",
     "No saved assistant settings",
     "Assistant settings cleared",
     "Assistant settings changed elsewhere; reload first",
@@ -49,7 +50,14 @@ const STORAGE_STATUSES: [&str; 13] = [
     "Assistant settings clear unconfirmed; check before restarting",
 ];
 const BOUNDARY: &str = "Return to target field and authorize once in candidate panel";
-const READY: &str = "Ready to prepare a local proposal";
+pub(super) const READY: &str = "Ready to prepare a local proposal";
+const UNAPPLIED: &str = "Changes not applied";
+const TAB_EDIT: &str = "Tab to edit";
+const RESUME: &str = "Resume at the caret";
+const RETURN_PANEL: &str = "Return to the standalone panel";
+const DISCARD_CHAT: &str = "Close and discard this conversation";
+const FIELD_KEYS: &str = "Tab / Shift+Tab to switch fields · Esc to return";
+const CHECK_CONNECTION: &str = "Check the connection before applying";
 const QUICK: [(&str, &str); 8] = [
     ("Read draft", "/draft"),
     ("List candidates", "/candidates"),
@@ -144,6 +152,8 @@ pub(super) enum ModelField {
 }
 
 impl ModelField {
+    const ORDER: [Self; 3] = [Self::Endpoint, Self::Model, Self::ApiKeyEnv];
+
     fn label(self) -> &'static str {
         match self {
             Self::Endpoint => "Endpoint URL",
@@ -230,6 +240,7 @@ struct Geometry {
 #[derive(Clone)]
 struct LineGeometry {
     caret: [f32; 4],
+    right: f32,
     stops: std::rc::Rc<[f32]>,
 }
 
@@ -240,13 +251,16 @@ impl LineGeometry {
         rect: [f32; 4],
         index: usize,
         width: f32,
-        accent: [f32; 4],
+        caret_color: Option<[f32; 4]>,
     ) -> Self {
         let (layout, caret, stops) = line.layout_input_line_with_stops(rect, index, width);
         push_layout(scene, layout, rect);
-        scene.quads.push(CandidateQuad::rounded(caret, accent, 0.0));
+        if let Some(color) = caret_color {
+            scene.quads.push(CandidateQuad::rounded(caret, color, 0.0));
+        }
         Self {
             caret,
+            right: rect[0] + rect[2],
             stops: stops.into(),
         }
     }
@@ -306,7 +320,12 @@ pub(super) struct AssistantView {
     composer: String,
     // Byte boundaries in committed text. Preedit is a separate render-only span.
     composer_caret: usize,
-    field_caret: usize,
+    field_carets: [usize; ModelField::ORDER.len()],
+    // Keep the selection and its insertion point across a window switch.
+    // Only a new click or Tab can admit text again after focus is lost.
+    editor_focused: bool,
+    panel_available: bool,
+    repeating_key: Option<KeyCode>,
     preedit: String,
     preedit_cursor: usize,
     /// IME ownership is not inferred from retained preview text: an oversized
@@ -344,7 +363,10 @@ impl AssistantView {
         Self {
             composer: String::new(),
             composer_caret: 0,
-            field_caret: 0,
+            field_carets: [0; ModelField::ORDER.len()],
+            editor_focused: false,
+            panel_available: false,
+            repeating_key: None,
             preedit: String::new(),
             preedit_cursor: 0,
             ime_active: false,
@@ -450,9 +472,10 @@ impl AssistantView {
     pub(super) fn reset_model_draft(&mut self, connection: Option<&ModelConnection>) {
         self.reset_clear_confirmation();
         self.model_draft = ModelDraft::from_connection(connection);
+        self.field_carets = ModelField::ORDER.map(|field| self.model_draft.field(field).len());
         // Only retire composition owned by the replaced settings field.
-        if let Some(field) = self.focused_model_field {
-            self.field_caret = self.model_draft.field(field).len();
+        if self.focused_model_field.is_some() {
+            self.repeating_key = None;
             self.clear_preedit();
         }
         self.invalidate();
@@ -473,6 +496,7 @@ impl AssistantView {
         // Storage locks settings fields, not conversation input. In particular,
         // keep rejected-preedit ownership so Enter cannot become an early Send.
         if busy && self.focused_model_field.is_some() {
+            self.repeating_key = None;
             self.clear_preedit();
         }
         self.storage_status = status;
@@ -494,8 +518,8 @@ impl AssistantView {
         if self.model_settings_open {
             return !self.storage_busy && self.model_connection_draft().is_ok();
         }
-        !self.composer.trim().is_empty()
-            && (!self.model_pending || self.composer.trim_start().starts_with('/'))
+        let input = self.composer.trim();
+        !input.is_empty() && (input.starts_with('/') || (!self.model_pending && !self.storage_busy))
     }
 
     /// Call before routing any window action. The first Clear stays entirely
@@ -525,6 +549,7 @@ impl AssistantView {
             return None;
         }
         if (action == AssistantUiAction::Prepare && !self.can_prepare())
+            || (action == AssistantUiAction::ToggleModelEnabled && !self.can_toggle_model())
             || (self.storage_busy && settings_mutation(action))
         {
             self.reset_clear_confirmation();
@@ -559,32 +584,94 @@ impl AssistantView {
     }
 
     pub(super) fn toggle_model_settings(&mut self) {
-        self.reset_clear_confirmation();
-        self.clear_preedit();
+        self.blur_editor();
         self.editor_presented = false;
         self.model_settings_open = !self.model_settings_open;
         self.focused_model_field = None;
         if self.model_settings_open {
             self.model_draft = ModelDraft::from_connection(self.model_config.connection.as_ref());
+            self.field_carets = ModelField::ORDER.map(|field| self.model_draft.field(field).len());
         }
+    }
+
+    pub(super) fn editor_focused(&self) -> bool {
+        self.editor_focused
+    }
+
+    pub(super) fn set_panel_available(&mut self, available: bool) -> bool {
+        if self.panel_available == available {
+            return false;
+        }
+        self.panel_available = available;
+        // The keyboard legend has no pointer targets or effect on layout.
+        self.messages.is_empty() && self.plan.is_none() && !self.model_settings_open
+    }
+
+    pub(super) fn blur_editor(&mut self) {
+        self.editor_focused = false;
+        self.repeating_key = None;
+        self.clear_confirmation = false;
+        self.reset_preedit();
         self.invalidate();
+    }
+
+    // A held character, Delete or arrow belongs to the editor where its
+    // initial press occurred. A Tab or pointer handoff ends that sequence.
+    pub(super) fn accept_edit_press(&mut self, key: KeyCode, repeat: bool) -> bool {
+        if repeat {
+            return self.repeating_key == Some(key);
+        }
+        self.repeating_key = Some(key);
+        true
+    }
+
+    pub(super) fn release_edit_key(&mut self, key: KeyCode) {
+        if self.repeating_key == Some(key) {
+            self.repeating_key = None;
+        }
+    }
+
+    pub(super) fn tab_target(&self, backwards: bool) -> Option<AssistantUiAction> {
+        if !self.editor_presented || self.is_composing() {
+            return None;
+        }
+        if !self.model_settings_open {
+            return Some(AssistantUiAction::FocusComposer);
+        }
+        if self.storage_busy {
+            return None;
+        }
+        let fields = ModelField::ORDER;
+        let next = match self.focused_model_field {
+            // Re-enter the last field at its own caret before cycling again.
+            Some(field) if !self.editor_focused => field,
+            Some(field) => {
+                let step = if backwards { fields.len() - 1 } else { 1 };
+                fields[(field as usize + step) % fields.len()]
+            }
+            None => fields[if backwards { fields.len() - 1 } else { 0 }],
+        };
+        Some(AssistantUiAction::FocusModelField(next))
     }
 
     pub(super) fn focus_model_field(&mut self, field: ModelField) {
         self.reset_clear_confirmation();
-        if self.storage_busy {
+        if !self.model_settings_open || self.storage_busy {
             return;
         }
-        if self.model_settings_open && self.focused_model_field != Some(field) {
+        if !self.editor_focused || self.focused_model_field != Some(field) {
             self.clear_preedit();
+            self.repeating_key = None;
+            self.editor_focused = true;
             self.focused_model_field = Some(field);
-            self.field_caret = self.model_draft.field(field).len();
             self.invalidate();
         }
     }
 
     pub(super) fn focus_composer(&mut self) {
         self.reset_clear_confirmation();
+        self.repeating_key = None;
+        self.editor_focused = true;
         // Clicking the current composer does not change the IME owner. Retire
         // composition only when focus actually leaves a model settings field.
         if self.focused_model_field.take().is_some() {
@@ -660,6 +747,63 @@ impl AssistantView {
         }
     }
 
+    pub(super) fn can_toggle_model(&self) -> bool {
+        // Disabling the applied connection is always possible when storage is
+        // idle. Never enable a different recipient behind the visible form.
+        !self.storage_busy
+            && (self.model_config.enabled
+                || self
+                    .model_config
+                    .connection
+                    .as_ref()
+                    .is_some_and(|applied| {
+                        !self.model_settings_open
+                            || self.model_connection_draft().ok().as_ref() == Some(applied)
+                    }))
+    }
+
+    fn form_status(&self, draft: Option<&ModelConnection>) -> &'static str {
+        if self.clear_confirmation {
+            return "Clear assistant configuration?";
+        }
+        // A previous successful read or write describes the applied identity,
+        // never an edit in progress. Keep failures visible until resolved.
+        if self.storage_busy
+            || !matches!(
+                self.storage_status,
+                "Assistant settings saved"
+                    | "Assistant settings loaded"
+                    | "No saved assistant settings"
+                    | "Assistant settings cleared"
+                    | STORAGE_NOT_LOADED
+            )
+        {
+            return self.storage_status;
+        }
+        if self.is_composing() {
+            return UNAPPLIED;
+        }
+        match draft {
+            Some(connection) if Some(connection) == self.model_config.connection.as_ref() => {
+                self.storage_status
+            }
+            Some(_) => UNAPPLIED,
+            None if self.model_config.connection.is_none()
+                && self.model_draft.scope == ModelScope::Local
+                && self.model_draft.protocol == ModelProtocol::Ollama
+                && self.model_draft.endpoint == DEFAULT_LOCAL_ENDPOINT
+                && self.model_draft.model.is_empty()
+                && self.model_draft.api_key_env.is_empty() =>
+            {
+                self.storage_status
+            }
+            None if self.model_draft.model.trim().is_empty() => {
+                "Select an explicit assistant model"
+            }
+            None => CHECK_CONNECTION,
+        }
+    }
+
     fn input(&self) -> (&str, usize, usize) {
         match self.focused_model_field {
             Some(field) => {
@@ -671,8 +815,8 @@ impl AssistantView {
     }
 
     fn caret(&self) -> usize {
-        if self.focused_model_field.is_some() {
-            self.field_caret
+        if let Some(field) = self.focused_model_field {
+            self.field_carets[field as usize]
         } else {
             self.composer_caret
         }
@@ -680,7 +824,10 @@ impl AssistantView {
 
     fn editor_mut(&mut self) -> (&mut String, &mut usize) {
         match self.focused_model_field {
-            Some(field) => (self.model_draft.field_mut(field), &mut self.field_caret),
+            Some(field) => (
+                self.model_draft.field_mut(field),
+                &mut self.field_carets[field as usize],
+            ),
             None => (&mut self.composer, &mut self.composer_caret),
         }
     }
@@ -764,6 +911,7 @@ impl AssistantView {
 
     pub(super) fn set_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) -> bool {
         self.reset_clear_confirmation();
+        self.repeating_key = None;
         let (input, max_bytes, max_scalars) = self.input();
         if !valid_input(text, max_bytes, max_scalars)
             || input.len() + text.len() > max_bytes
@@ -874,6 +1022,7 @@ impl AssistantView {
             })
         });
         if !self.editor_presented {
+            self.repeating_key = None;
             // The new frame already omits preedit. Do not invalidate its
             // remaining controls (especially Close) when retiring IME input.
             self.reset_preedit();
@@ -970,6 +1119,8 @@ impl AssistantView {
         if action == current
             && self.can_edit()
             && let Some(line) = &geometry.line
+            // Clicking the resume hint acts like Tab, not End.
+            && (self.editor_focused || point[0] <= line.right)
         {
             let index = line.nearest(point[0]);
             let (input, caret) = self.editor_mut();
@@ -1004,13 +1155,18 @@ impl AssistantView {
         }
         let viewport = [0.0, 0.0, width, height];
         let ui = key.language;
-        let scale = (width / 640.0).clamp(0.72, 1.1);
+        let scale = (width / 640.0).clamp(0.85, 1.1);
         let px = chrome.text_scale.label_pixel_size() * scale;
         let line = px * 7.0 + 3.0 * scale;
         let gap = 6.0 * scale;
-        let margin = 10.0 * scale;
+        let margin = 14.0 * scale;
         let inner = (width - 2.0 * margin).max(1.0);
-        let row = (line + 10.0 * scale).max(28.0 * scale);
+        let mut row = (line + 10.0 * scale).max(28.0 * scale);
+        if self.model_settings_open {
+            // Give fields extra height in tall windows, without requiring a
+            // taller window to reach the controls in the first place.
+            row = row.max((height * 0.07).min(row + 10.0 * scale));
+        }
         let (surface, text, accent) = chrome.theme_preset.tooltip_colors();
         scene.quads.push(CandidateQuad::rounded(
             viewport,
@@ -1018,24 +1174,44 @@ impl AssistantView {
             0.0,
         ));
         let mut y = margin;
-        label(
-            &mut scene,
-            ui.tr(TITLE),
-            [margin, y, inner, line * 1.2],
-            px * 1.1,
-            text,
-            TextRole::HeaderTitle,
-        );
-        y += line * 1.2 + gap;
-        label(
-            &mut scene,
-            ui.tr(self.model_status()),
-            [margin, y, inner, line],
-            px * 0.88,
-            text,
-            TextRole::HeaderStatus,
-        );
-        y += line + gap;
+        let title = ui.tr(if self.model_settings_open {
+            "Model settings"
+        } else {
+            TITLE
+        });
+        let header = [margin, y, inner, line * 1.2];
+        let heading = block(title, header, px * 1.1, text, TextRole::HeaderTitle).layout();
+        let status = ui.tr(self.model_status());
+        let status_px = px * 0.85;
+        let metrics = block(status, header, status_px, text, TextRole::HeaderStatus).layout();
+        let inline = !metrics.truncated
+            && !heading.truncated
+            && heading.bounds[2] + 3.0 * gap + metrics.bounds[2] <= inner;
+        push_layout(&mut scene, heading, header);
+        if inline {
+            let x = margin + inner - metrics.bounds[2];
+            scene.quads.push(CandidateQuad::rounded(
+                [x - gap * 2.0, y + line * 0.45, gap, gap],
+                accent,
+                gap * 0.5,
+            ));
+            let rect = [x, y + px, metrics.bounds[2] + 1.0, line];
+            label(
+                &mut scene,
+                status,
+                rect,
+                status_px,
+                text,
+                TextRole::HeaderStatus,
+            );
+            y += line * 1.2 + gap;
+        } else {
+            y += line * 1.2 + gap;
+            let area = [margin, y, inner, line * 3.0];
+            let layout = block(status, area, status_px, text, TextRole::HeaderStatus).layout();
+            y += layout.bounds[3].max(line) + gap;
+            push_layout(&mut scene, layout, area);
+        }
         let mut targets = Vec::new();
         let actions_y = height - margin - row;
         if !self.model_settings_open {
@@ -1099,7 +1275,11 @@ impl AssistantView {
                     surface,
                     text,
                     accent,
-                    !self.storage_busy || action == AssistantUiAction::ToggleModelSettings,
+                    match action {
+                        AssistantUiAction::ToggleModelSettings => true,
+                        AssistantUiAction::ToggleModelEnabled => self.can_toggle_model(),
+                        _ => !self.storage_busy,
+                    },
                 );
             }
             y += row + gap;
@@ -1126,7 +1306,7 @@ impl AssistantView {
         let review_y = y;
         if self.settings_review.is_some() {
             y += row + gap;
-        } else {
+        } else if self.plan.is_some() {
             let notice = block(
                 ui.tr(BOUNDARY),
                 [margin, y, inner, line * 6.0],
@@ -1146,7 +1326,22 @@ impl AssistantView {
             y += notice_height + gap;
         }
 
-        let status_height = line * 1.5;
+        let change = self
+            .settings_review
+            .filter(|_| self.status == "Proposal ready")
+            .and_then(|review| review.completion_change(ui))
+            .map(|change| format!("{} · {change}", ui.tr(self.status)));
+        let status_text = change.as_deref().unwrap_or_else(|| ui.tr(self.status));
+        let status_height = block(
+            status_text,
+            [margin, 0.0, inner, line * 4.0],
+            px * 0.8,
+            text,
+            TextRole::HeaderStatus,
+        )
+        .layout()
+        .bounds[3]
+            .max(line * 1.5);
         let status_y = actions_y - gap - status_height;
         let mut composer_height = line * 2.0 + 16.0 * scale;
         let mut composer_y = status_y - gap - composer_height;
@@ -1213,7 +1408,6 @@ impl AssistantView {
                 ui,
                 [margin, y, inner, (history_bottom - y).max(0.0)],
                 history_px,
-                line,
                 row,
                 gap,
                 surface,
@@ -1285,28 +1479,47 @@ impl AssistantView {
                 .push(CandidateQuad::rounded(composer_rect, surface, 6.0 * scale));
             scene.quads.push(CandidateQuad::outline(
                 composer_rect,
-                accent,
+                if self.editor_focused {
+                    accent
+                } else {
+                    [text[0], text[1], text[2], 0.24]
+                },
                 6.0 * scale,
-                0.8,
+                if self.editor_focused { 1.2 } else { 0.8 },
             ));
-            let input = [
+            let mut input = [
                 margin + gap,
                 composer_y + gap,
                 inner - gap * 2.0,
                 composer_height - gap * 2.0,
             ];
+            if !self.editor_focused {
+                let hint = ui.tr(TAB_EDIT);
+                let hint_px = px * 0.76;
+                let mut key = block(hint, input, hint_px, accent, TextRole::ToolLabel);
+                key.max_lines = 1;
+                let measurement = key.layout();
+                let w = measurement.bounds[2] + 2.0 * gap;
+                if !measurement.truncated && w <= input[2] * 0.45 {
+                    input[2] -= w + gap;
+                    let rect = [input[0] + input[2] + gap, input[1], w, input[3]];
+                    key.align = TextAlign::Center;
+                    push_layout(&mut scene, key.layout_in_rect(rect, [0.0; 2]), rect);
+                }
+            }
             let (preview, caret_index) = self.preview();
             let edit_line = if preview.is_empty() {
-                label(
-                    &mut scene,
+                let hint = block(
                     ui.tr("Assistant input"),
                     input,
                     px,
                     text,
                     TextRole::InputLabel,
                 );
+                push_layout(&mut scene, hint.layout_in_rect(input, [0.0; 2]), input);
                 Some(LineGeometry {
                     caret: [input[0], input[1], 1.2 * scale, input[3]],
+                    right: input[0] + input[2],
                     stops: std::rc::Rc::from([input[0]]),
                 })
             } else {
@@ -1316,7 +1529,7 @@ impl AssistantView {
                     input,
                     caret_index,
                     1.2 * scale,
-                    accent,
+                    self.editor_focused.then_some(accent),
                 ))
             };
             targets.push(Target {
@@ -1325,7 +1538,7 @@ impl AssistantView {
             });
             label(
                 &mut scene,
-                ui.tr(self.status),
+                status_text,
                 [margin, status_y, inner, status_height],
                 px * 0.8,
                 text,
@@ -1422,11 +1635,8 @@ impl AssistantView {
         let [left, mut y, inner, available] = rect;
         let mut input_rect = None;
         let mut edit_line = None;
-        let storage_message = if self.clear_confirmation {
-            "Clear assistant configuration?"
-        } else {
-            self.storage_status
-        };
+        let draft = self.model_connection_draft().ok();
+        let storage_message = self.form_status(draft.as_ref());
         let storage_height = block(
             ui.tr(storage_message),
             [left, y, inner, line * 3.0],
@@ -1522,11 +1732,7 @@ impl AssistantView {
                 );
             }
             y += row + gap;
-            for field in [
-                ModelField::Endpoint,
-                ModelField::Model,
-                ModelField::ApiKeyEnv,
-            ] {
+            for field in ModelField::ORDER {
                 label(
                     scene,
                     ui.tr(field.label()),
@@ -1537,6 +1743,9 @@ impl AssistantView {
                 );
                 y += line;
                 let field_rect = [left, y, inner, row];
+                let focused = self.editor_focused
+                    && self.focused_model_field == Some(field)
+                    && !self.storage_busy;
                 scene
                     .quads
                     .push(CandidateQuad::rounded(field_rect, surface, 5.0));
@@ -1544,11 +1753,7 @@ impl AssistantView {
                     field_rect,
                     accent,
                     5.0,
-                    if self.focused_model_field == Some(field) {
-                        1.2
-                    } else {
-                        0.5
-                    },
+                    if focused { 1.2 } else { 0.5 },
                 ));
                 let input = [
                     left + gap,
@@ -1556,7 +1761,6 @@ impl AssistantView {
                     inner - gap * 2.0,
                     row - 4.0 * scale,
                 ];
-                let focused = self.focused_model_field == Some(field) && !self.storage_busy;
                 if focused {
                     let (preview, caret_index) = self.preview();
                     edit_line = Some(LineGeometry::draw(
@@ -1565,18 +1769,19 @@ impl AssistantView {
                         input,
                         caret_index,
                         1.2 * scale,
-                        accent,
+                        Some(accent),
                     ));
                     input_rect = Some(field_rect);
                 } else {
-                    label(
-                        scene,
+                    let mut field_value = block(
                         self.model_draft.field(field),
                         input,
                         px * 0.86,
                         text,
                         TextRole::InputValue,
                     );
+                    field_value.max_lines = 1;
+                    push_layout(scene, field_value.layout_in_rect(input, [0.0; 2]), input);
                 }
                 if !self.storage_busy {
                     targets.push(Target {
@@ -1593,8 +1798,7 @@ impl AssistantView {
                 .is_some_and(|connection| connection.scope == ModelScope::Cloud);
             let consent_available = cloud
                 && (self.model_config.cloud_consent
-                    || self.model_connection_draft().ok().as_ref()
-                        == self.model_config.connection.as_ref());
+                    || draft.as_ref() == self.model_config.connection.as_ref());
             button(
                 scene,
                 &mut targets,
@@ -1611,6 +1815,21 @@ impl AssistantView {
                 accent,
                 consent_available && !self.storage_busy,
             );
+            let hint_y = y + row + gap;
+            if !self.storage_busy && actions_y - hint_y >= line + gap {
+                let area = [left, hint_y, inner, actions_y - hint_y - gap];
+                let layout = block(
+                    ui.tr(FIELD_KEYS),
+                    area,
+                    px * 0.76,
+                    text,
+                    TextRole::ToolLabel,
+                )
+                .layout();
+                if !layout.truncated && layout.bounds[3] <= area[3] {
+                    push_layout(scene, layout, area);
+                }
+            }
         } else if rect[1] + available - y >= line {
             label(
                 scene,
@@ -1633,7 +1852,7 @@ impl AssistantView {
         .enumerate()
         {
             let enabled = action == AssistantUiAction::Close
-                || (available >= form_height && self.can_prepare());
+                || (available >= form_height && !self.storage_busy && draft.is_some());
             button(
                 scene,
                 &mut targets,
@@ -1689,7 +1908,6 @@ impl AssistantView {
         ui: UiLanguage,
         rect: [f32; 4],
         px: f32,
-        line: f32,
         row: f32,
         gap: f32,
         surface: [f32; 4],
@@ -1697,8 +1915,7 @@ impl AssistantView {
         accent: [f32; 4],
     ) {
         if self.messages.is_empty() && self.plan.is_none() {
-            label(
-                scene,
+            let intro = block(
                 ui.tr(if cfg!(target_os = "linux") {
                     "Try /completion or /completion deep"
                 } else {
@@ -1708,18 +1925,67 @@ impl AssistantView {
                 px,
                 color,
                 TextRole::ToolLabel,
-            );
+            )
+            .layout();
+            let mut y = rect[1] + intro.bounds[3] + 2.0 * gap;
+            push_layout(scene, intro, rect);
+            let key_width = px * 19.0;
+            let height = (px * 7.0 + gap * 2.0).max(row * 0.8);
+            for (key, caption, show) in [
+                ("Tab", RESUME, !self.editor_focused),
+                ("F6", RETURN_PANEL, self.panel_available),
+                ("Esc", DISCARD_CHAT, true),
+            ] {
+                if !show || self.is_composing() || y + height > rect[1] + rect[3] {
+                    continue;
+                }
+                let key_rect = [rect[0], y, key_width, height];
+                let detail = [
+                    rect[0] + key_width + gap,
+                    y,
+                    rect[2] - key_width - gap,
+                    height,
+                ];
+                if detail[2] <= 0.0 {
+                    break;
+                }
+                let mut description = block(
+                    ui.tr(caption),
+                    detail,
+                    px * 0.86,
+                    color,
+                    TextRole::ToolLabel,
+                );
+                description.max_lines = 1;
+                let layout = description.layout_in_rect(detail, [0.0; 2]);
+                if layout.truncated {
+                    continue;
+                }
+                let mut shortcut = block(key, key_rect, px * 0.82, accent, TextRole::ToolLabel);
+                shortcut.align = TextAlign::Center;
+                scene
+                    .quads
+                    .push(CandidateQuad::rounded(key_rect, surface, 4.0));
+                push_layout(scene, shortcut.layout_in_rect(key_rect, [0.0; 2]), key_rect);
+                push_layout(scene, layout, detail);
+                y += height + gap;
+            }
             return;
         }
         // Reserve navigation before body layout. Tiny windows expose no hidden
         // paging targets, and never let transcript glyphs enter the composer.
         let navigation_y = rect[1] + rect[3] - row;
-        let body = [rect[0], rect[1], rect[2], (rect[3] - row - gap).max(0.0)];
+        let inset = gap.min((rect[3] - row - gap - history_row_height(px)).max(0.0) * 0.5);
+        let body = [
+            rect[0] + gap,
+            rect[1] + inset,
+            rect[2] - gap * 2.0,
+            (rect[3] - row - gap - inset * 2.0).max(0.0),
+        ];
         let row_height = history_row_height(px);
-        // The font metrics contract caps one glyph at 14px per pixel unit.
-        // Full-width cells keep even a newly learned wide glyph readable;
-        // page boundaries and pointer targets do not shift as fonts populate.
-        let cell_width = px * 14.0;
+        // Stable line and page boundaries while the atlas learns new glyphs.
+        // The renderer uses the real advances within each row.
+        let cell_width = px * 5.5;
         let columns = ((body[2] / cell_width).floor() as usize).min(MAX_HISTORY_COLUMNS);
         let rows = ((body[3] / row_height).floor() as usize).min(MAX_HISTORY_ROWS);
         if columns == 0 || rows == 0 || navigation_y < rect[1] {
@@ -1758,16 +2024,27 @@ impl AssistantView {
             .get(self.history_page + 1)
             .copied()
             .unwrap_or(pages.text.len());
+        scene.quads.push(CandidateQuad::rounded(
+            if pages.starts.len() == 1 {
+                rect
+            } else {
+                [rect[0], rect[1], rect[2], rect[3] - row - gap]
+            },
+            surface,
+            gap,
+        ));
         history_body(
             scene,
             &pages.text[start..end],
             body,
             columns,
-            cell_width,
             row_height,
             px,
             color,
         );
+        if pages.starts.len() == 1 {
+            return;
+        }
         let third = (rect[2] - gap * 2.0) / 3.0;
         for (index, action, caption, enabled) in [
             (
@@ -1805,19 +2082,10 @@ impl AssistantView {
             "{}",
             &format!("{} / {}", self.page_index() + 1, self.page_count()),
         );
-        label(
-            scene,
-            &page,
-            [
-                rect[0] + third + gap,
-                navigation_y + (row - line).max(0.0) * 0.5,
-                third,
-                line,
-            ],
-            px * 0.8,
-            color,
-            TextRole::ToolLabel,
-        );
+        let counter = [rect[0] + third + gap, navigation_y, third, row];
+        let mut label = block(&page, counter, px * 0.8, color, TextRole::ToolLabel);
+        label.align = TextAlign::Center;
+        push_layout(scene, label.layout_in_rect(counter, [0.0, 0.0]), counter);
     }
 }
 
@@ -1854,101 +2122,84 @@ fn history_row_height(px: f32) -> f32 {
     px * 7.0 + 2.0
 }
 
+// Each returned slice retains its line ending. The same iterator drives page
+// boundaries and rendering, including wide characters at the right edge.
+fn history_rows(mut text: &str, columns: usize) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if text.is_empty() {
+            return None;
+        }
+        let mut used = 0;
+        let mut end = text.len();
+        for (offset, ch) in text.char_indices() {
+            if ch == '\n' {
+                end = offset + 1;
+                break;
+            }
+            let width = UnicodeWidthChar::width(ch).unwrap_or(1).max(1);
+            if used > 0 && used + width > columns {
+                end = offset;
+                break;
+            }
+            used += width;
+        }
+        let (line, rest) = text.split_at(end);
+        text = rest;
+        Some(line)
+    })
+}
+
 fn history_page_starts(text: &str, columns: usize, rows: usize) -> Vec<usize> {
     let mut starts = vec![0];
     if columns == 0 || rows == 0 {
         return starts;
     }
-    let (mut column, mut row, mut count) = (0, 0, 0);
-    for (offset, ch) in text.char_indices() {
-        if ch != '\n' && column == columns {
-            column = 0;
-            row += 1;
-        }
-        if row >= rows || count == MAX_HISTORY_PAGE_SCALARS {
+    let (mut offset, mut row, mut count) = (0, 0, 0);
+    for line in history_rows(text, columns) {
+        let scalars = line.chars().count();
+        if row == rows || count + scalars > MAX_HISTORY_PAGE_SCALARS {
             starts.push(offset);
-            column = 0;
             row = 0;
             count = 0;
         }
-        if ch == '\n' {
-            column = 0;
-            row += 1;
-        } else {
-            column += 1;
-        }
-        count += 1;
+        row += 1;
+        count += scalars;
+        offset += line.len();
     }
     starts
 }
 
-#[allow(clippy::too_many_arguments)]
 fn history_body(
     scene: &mut RenderScene,
     text: &str,
     rect: [f32; 4],
     columns: usize,
-    cell_width: f32,
     row_height: f32,
     px: f32,
     color: [f32; 4],
 ) {
-    let (mut column, mut row) = (0, 0);
     let mut combined = TextLayout {
         quads: Vec::new(),
         atlas_glyphs: Vec::new(),
-        lines: vec![String::new()],
+        lines: Vec::new(),
         truncated: false,
         bounds: rect,
         role: TextRole::VoiceTranscript,
     };
-    for ch in text.chars().take(MAX_HISTORY_PAGE_SCALARS) {
-        if ch != '\n' && column == columns {
-            column = 0;
-            row += 1;
-            combined.lines.push(String::new());
-        }
-        if ch == '\n' {
-            column = 0;
-            row += 1;
-            combined.lines.push(String::new());
-            continue;
-        }
-        combined.lines.last_mut().unwrap().push(ch);
-        let cell = [
-            rect[0] + column as f32 * cell_width,
-            rect[1] + row as f32 * row_height,
-            cell_width,
-            px * 7.0,
+    for (index, line) in history_rows(text, columns).enumerate() {
+        let line = line.strip_suffix('\n').unwrap_or(line);
+        let bounds = [
+            rect[0],
+            rect[1] + index as f32 * row_height,
+            rect[2],
+            row_height,
         ];
-        if ch != ' ' {
-            let mut layout = block(&ch.to_string(), cell, px, color, TextRole::VoiceTranscript);
-            layout.max_width = px * 32.0;
-            layout.max_lines = 1;
-            let layout = layout.layout();
-            combined
-                .quads
-                .extend(layout.quads.into_iter().map(|mut quad| {
-                    quad.clip_rect = Some(cell);
-                    quad
-                }));
-            combined
-                .atlas_glyphs
-                .extend(layout.atlas_glyphs.into_iter().map(|mut glyph| {
-                    glyph.clip_rect = Some(cell);
-                    glyph
-                }));
-        }
-        column += 1;
+        let layout = block(line, bounds, px, color, combined.role).layout_literal_line();
+        combined.lines.extend(layout.lines);
+        combined.quads.extend(layout.quads);
+        combined.atlas_glyphs.extend(layout.atlas_glyphs);
     }
-    scene.text_quads.extend(combined.quads.iter().copied());
-    scene
-        .atlas_glyphs
-        .extend(combined.atlas_glyphs.iter().cloned());
-    scene.text_sections.push(TextSection {
-        role: combined.role,
-        layouts: vec![combined],
-    });
+    push_layout(scene, combined, rect);
 }
 
 fn valid_input(text: &str, max_bytes: usize, max_scalars: usize) -> bool {
@@ -2004,7 +2255,9 @@ fn block(text: &str, rect: [f32; 4], px: f32, color: [f32; 4], role: TextRole) -
         pixel_size: px,
         letter_spacing: 0.0,
         line_gap: 2.0,
-        max_lines: ((rect[3] / (px * 7.0 + 2.0)).floor() as usize).max(1),
+        // Layout height has a gap between lines, never after the last one.
+        // The second pass must fit the same number of lines it measured.
+        max_lines: (((rect[3] + 2.0) / (px * 7.0 + 2.0) + 0.0001).floor() as usize).max(1),
         color,
         align: TextAlign::Left,
         role,
@@ -2059,21 +2312,59 @@ fn button(
     accent: [f32; 4],
     enabled: bool,
 ) {
-    scene.quads.push(CandidateQuad::rounded(rect, surface, 5.0));
-    scene.quads.push(CandidateQuad::outline(
-        rect,
-        accent,
-        5.0,
-        if enabled { 0.8 } else { 0.35 },
-    ));
-    let mut label_block = block(text, rect, px, color, TextRole::ToolButton);
+    let primary = matches!(
+        action,
+        AssistantUiAction::ConfirmSettings(_)
+            | AssistantUiAction::ApplyModelSettings
+            | AssistantUiAction::Prepare
+    );
+    let emphasis = primary && enabled;
+    // Theme colors are linear. Choose the higher-contrast foreground on the
+    // accent surface, including the dark and high-contrast presets.
+    let ink = if emphasis {
+        let brightness = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2];
+        if brightness < 0.179 {
+            [1.0; 4]
+        } else {
+            [0.0, 0.0, 0.0, 1.0]
+        }
+    } else {
+        color
+    };
+    let mut label_block = block(text, rect, px, ink, TextRole::ToolButton);
     label_block.align = TextAlign::Center;
     label_block.max_lines = 2;
-    let layout = label_block.layout_in_rect(rect, [3.0, 2.0]);
+    let mut layout = label_block.layout_in_rect(rect, [3.0, 2.0]);
+    if layout.truncated && rect[3] >= 22.0 {
+        label_block.pixel_size = px.min((rect[3] - 6.0) / 14.0);
+        layout = label_block.layout_in_rect(rect, [3.0, 2.0]);
+    }
     let incomplete_review =
         matches!(action, AssistantUiAction::ConfirmSettings(_)) && layout.truncated;
+    let actionable = enabled && !incomplete_review;
+    if actionable {
+        scene.quads.push(CandidateQuad::rounded(
+            rect,
+            if primary { accent } else { surface },
+            6.0,
+        ));
+    } else {
+        label_block.color = [color[0], color[1], color[2], 0.68];
+        layout = label_block.layout_in_rect(rect, [3.0, 2.0]);
+    }
+    if !primary || !actionable {
+        let border = [
+            color[0],
+            color[1],
+            color[2],
+            if actionable { 0.25 } else { 0.12 },
+        ];
+        scene
+            .quads
+            .push(CandidateQuad::outline(rect, border, 6.0, 0.85));
+    }
     push_layout(scene, layout, rect);
-    if enabled && !incomplete_review {
+    if actionable {
         targets.push(Target { action, rect });
     }
 }
@@ -2154,6 +2445,71 @@ mod tests {
             .unwrap()
             .rect;
         [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5]
+    }
+
+    #[test]
+    fn tab_resumes_only_presented_fields_and_preserves_each_unicode_caret() {
+        let chrome = PanelChromeState::default();
+        let mut view = AssistantView::new();
+        view.toggle_model_settings();
+        let step = |view: &mut AssistantView, backwards, expected| {
+            assert_eq!(
+                view.tab_target(backwards),
+                Some(AssistantUiAction::FocusModelField(expected))
+            );
+            view.focus_model_field(expected);
+        };
+        assert_eq!(view.tab_target(false), None);
+        view.scene([640, 560], &chrome);
+        view.presented();
+        step(&mut view, false, ModelField::Endpoint);
+        assert!(view.edit_key(KeyCode::Home));
+        step(&mut view, false, ModelField::Model);
+        assert!(view.append("春日"));
+        assert!(view.edit_key(KeyCode::ArrowLeft));
+        step(&mut view, false, ModelField::ApiKeyEnv);
+        step(&mut view, false, ModelField::Endpoint);
+        assert_eq!(view.caret(), 0);
+        step(&mut view, false, ModelField::Model);
+        assert!(view.set_preedit("天", None));
+        assert!(view.tab_target(false).is_none());
+        view.blur_editor();
+        assert!(!view.is_composing());
+        assert!(!view.editor_focused());
+        view.scene([640, 560], &chrome);
+        view.presented();
+        assert!(view.ime_cursor_rect().is_none());
+        step(&mut view, true, ModelField::Model);
+        assert!(view.append("和"));
+        assert_eq!(view.model_draft.model, "春和日");
+        view.set_storage_state("Saving assistant settings", true);
+        assert!(view.tab_target(false).is_none());
+        view.set_storage_state("Assistant settings saved", false);
+        view.unpresent();
+        assert!(view.tab_target(true).is_none());
+    }
+
+    #[test]
+    fn focus_loss_retires_press_and_clear_confirmation_without_discarding_draft() {
+        let mut view = prepared();
+        let send = point(&view, AssistantUiAction::Prepare);
+        assert!(view.press(send, PointerSource::Mouse));
+        view.blur_editor();
+        view.scene([640, 560], &PanelChromeState::default());
+        view.presented();
+        assert_eq!(view.release(send, PointerSource::Mouse), None);
+        assert_eq!(
+            view.tab_target(false),
+            Some(AssistantUiAction::FocusComposer)
+        );
+        view.toggle_model_settings();
+        let clear = AssistantUiAction::ClearModelSettings;
+        assert_eq!(view.confirm_action(clear), None);
+        view.blur_editor();
+        assert_eq!(view.confirm_action(clear), None);
+        view.toggle_model_settings();
+        assert_eq!(view.composer(), "/draft");
+        assert!(view.tab_target(false).is_none());
     }
 
     #[test]
@@ -3654,10 +4010,16 @@ mod tests {
     #[test]
     fn other_actions_and_configuration_changes_cancel_clear_confirmation() {
         let mut view = AssistantView::new();
+        view.set_model_state(
+            &AssistantConfig {
+                enabled: false,
+                ..local_config()
+            },
+            false,
+        );
         view.toggle_model_settings();
-        // Prepare requires a valid editable form, just like the Apply button.
+        // The toggle requires an applied connection matching the form.
         view.focus_model_field(ModelField::Model);
-        assert!(view.append("synthetic-model"));
         for action in [
             AssistantUiAction::ReloadModelSettings,
             AssistantUiAction::ToggleModelEnabled,
@@ -3698,6 +4060,239 @@ mod tests {
         );
         view.append("-draft");
         assert!(!view.clear_confirmation);
+    }
+
+    #[test]
+    fn short_completion_review_fits_one_page_and_shows_only_confirmed_mode_transitions() {
+        let mut chrome = history_chrome();
+        chrome.ui_language = UiLanguage::English;
+        let mut control = super::super::assistant::AssistantControl::default();
+        control.enabled = true;
+        control.prepare("/completion deep").unwrap();
+        let mut view = AssistantView::new();
+        view.add_message("user", "/completion deep");
+        view.set_plan(control.plan_preview().as_deref());
+        view.set_status("Proposal ready");
+        for ready in [false, true, false] {
+            let review = control.settings_review(&chrome, ready).unwrap();
+            view.set_settings_review(Some(review));
+            let scene = view.scene([640, 560], &chrome);
+            view.presented();
+            let shown = scene
+                .text_sections
+                .iter()
+                .flat_map(|s| &s.layouts)
+                .flat_map(|l| &l.lines)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(
+                shown.contains("Standard completion → Deep completion"),
+                ready
+            );
+            assert_eq!(
+                view.test_action_rect(AssistantUiAction::ConfirmSettings(review))
+                    .is_some(),
+                ready
+            );
+            assert_eq!(view.page_count(), 1);
+            assert!(!shown.contains("1 / 1"));
+            assert!(shown.contains("/completion deep"));
+            assert!(shown.contains("suzaku.completion.set"));
+        }
+    }
+
+    #[test]
+    fn history_uses_natural_advances_and_keeps_whitespace_and_page_anchors() {
+        use suzaku_map::ime::gpu::with_font_metrics;
+        let mut view = AssistantView::new();
+        let sample = "ii  W 字";
+        view.add_message(
+            "assistant",
+            &format!("{sample}\n{}", "日本 語 abc".repeat(120)),
+        );
+        let chrome = history_chrome();
+        let render = |view: &mut AssistantView, width: f32| {
+            with_font_metrics(
+                std::sync::Arc::new([('i', width), ('W', 14.0)].into()),
+                || view.scene([640, 560], &chrome),
+            )
+        };
+        let scene = render(&mut view, 1.6);
+        let starts = view.history_pages.as_ref().unwrap().starts.clone();
+        let body = &scene
+            .text_sections
+            .iter()
+            .find(|s| s.role == TextRole::VoiceTranscript)
+            .unwrap()
+            .layouts[0];
+        assert!(body.lines.iter().any(|row| row == sample));
+        let pair = body
+            .atlas_glyphs
+            .windows(2)
+            .find(|w| w[0].ch == 'i' && w[1].ch == 'i')
+            .unwrap();
+        assert!(pair[1].rect[0] - pair[0].rect[0] < 6.0);
+        let wide = render(&mut view, 14.0);
+        assert_eq!(view.history_pages.as_ref().unwrap().starts, starts);
+        let body = &wide
+            .text_sections
+            .iter()
+            .find(|s| s.role == TextRole::VoiceTranscript)
+            .unwrap()
+            .layouts[0];
+        for glyph in &body.atlas_glyphs {
+            assert!(glyph.rect[0] + glyph.rect[2] <= body.bounds[0] + body.bounds[2] + 0.001);
+        }
+        let text = "a日b  文\n\nx";
+        assert_eq!(
+            history_rows(text, 2).collect::<Vec<_>>(),
+            ["a", "日", "b ", " ", "文\n", "\n", "x"]
+        );
+    }
+
+    #[test]
+    fn settings_receipts_only_describe_the_applied_recipient() {
+        let mut view = AssistantView::new();
+        let mut config = AssistantConfig {
+            enabled: false,
+            ..local_config()
+        };
+        view.set_model_state(&config, false);
+        view.set_storage_state("Assistant settings loaded", false);
+        view.toggle_model_settings();
+        view.focus_model_field(ModelField::Model);
+        let status = |v: &AssistantView| v.form_status(v.model_connection_draft().ok().as_ref());
+        assert_eq!(status(&view), "Assistant settings loaded");
+        assert!(view.can_toggle_model());
+        assert!(view.append("-new"));
+        assert_eq!(status(&view), UNAPPLIED);
+        assert_eq!(
+            view.confirm_action(AssistantUiAction::ToggleModelEnabled),
+            None
+        );
+        let scene = view.scene([640, 560], &history_chrome());
+        view.presented();
+        let toggle = AssistantUiAction::ToggleModelEnabled;
+        assert!(view.test_action_rect(toggle).is_none());
+        assert!(
+            view.test_action_rect(AssistantUiAction::ApplyModelSettings)
+                .is_some()
+        );
+        assert!(
+            scene
+                .text_sections
+                .iter()
+                .flat_map(|s| &s.layouts)
+                .any(|layout| layout.lines == [UNAPPLIED])
+        );
+        config.enabled = true;
+        view.set_model_state(&config, false);
+        assert_eq!(
+            view.confirm_action(toggle),
+            Some(toggle),
+            "disable remains available"
+        );
+        view.cycle_model_scope();
+        assert_eq!(status(&view), CHECK_CONNECTION);
+        assert!(!view.can_prepare());
+        view.cycle_model_scope();
+        config.connection = Some(view.model_connection_draft().unwrap());
+        view.set_model_state(&config, false);
+        view.set_storage_state("Saving assistant settings", true);
+        assert_eq!(status(&view), "Saving assistant settings");
+        view.set_storage_state("Assistant settings saved", false);
+        assert_eq!(status(&view), "Assistant settings saved");
+        assert!(view.set_preedit("拼", None));
+        assert_eq!(status(&view), UNAPPLIED);
+        view.clear_preedit();
+        while view.backspace() {}
+        assert_eq!(status(&view), "Select an explicit assistant model");
+        let failure = "Assistant settings I/O failed; saved state is unconfirmed";
+        view.set_storage_state(failure, false);
+        assert_eq!(status(&view), failure, "an edit cannot mask a failed save");
+    }
+
+    #[test]
+    fn settings_in_flight_keep_chat_editable_and_local_commands_available_without_replay() {
+        let mut view = AssistantView::new();
+        view.set_model_state(&local_config(), false);
+        view.append("keep this message");
+        let send = AssistantUiAction::Prepare;
+        for busy in [
+            "Loading assistant settings",
+            "Saving assistant settings",
+            "Clearing assistant settings",
+        ] {
+            view.set_storage_state(busy, true);
+            view.scene([640, 560], &history_chrome());
+            view.presented();
+            assert!(view.test_action_rect(send).is_none());
+            assert_eq!(view.confirm_action(send), None);
+            assert!(view.append("!"));
+            assert!(view.backspace());
+            let quick = AssistantUiAction::Quick("/draft");
+            assert_eq!(view.confirm_action(quick), Some(quick));
+            view.set_storage_state("Assistant settings loaded", false);
+            assert_eq!(view.composer(), "keep this message");
+            assert!(view.messages.is_empty());
+            assert_eq!(view.confirm_action(send), Some(send));
+        }
+        view.clear_composer_if_matches("keep this message");
+        view.append("/draft");
+        view.set_storage_state("Loading assistant settings", true);
+        assert_eq!(view.confirm_action(send), Some(send));
+    }
+
+    #[test]
+    fn narrow_assistant_preserves_complete_receipts_and_request_outcomes() {
+        for ui_language in UiLanguage::ALL
+            .into_iter()
+            .filter(|l| *l != UiLanguage::System)
+        {
+            for text_scale in [
+                DisplayTextScale::Small,
+                DisplayTextScale::Medium,
+                DisplayTextScale::Large,
+            ] {
+                let chrome = PanelChromeState {
+                    ui_language,
+                    text_scale,
+                    ..Default::default()
+                };
+                let mut view = AssistantView::new();
+                view.set_model_state(&local_config(), false);
+                view.add_message("user", "keep the draft");
+                let failure = "Assistant settings I/O failed; saved state is unconfirmed";
+                view.set_storage_state(failure, false);
+                for outcome in [
+                    "Assistant request timed out; execution or billing is unknown",
+                    "Assistant request cancelled; execution or billing is unknown",
+                ] {
+                    view.set_status(outcome);
+                    let scene = view.scene([400, 460], &chrome);
+                    view.presented();
+                    let composer = view.composer_rect().unwrap();
+                    let compact = |s: &str| s.split_whitespace().collect::<String>();
+                    for key in [failure, outcome] {
+                        let layout = scene
+                            .text_sections
+                            .iter()
+                            .filter(|s| s.role == TextRole::HeaderStatus)
+                            .flat_map(|s| &s.layouts)
+                            .find(|l| {
+                                !l.truncated
+                                    && compact(&l.lines.concat()) == compact(ui_language.tr(key))
+                            })
+                            .unwrap_or_else(|| {
+                                panic!("{key} clipped for {ui_language:?} {text_scale:?}")
+                            });
+                        let [_, y, _, height] = layout.bounds;
+                        assert!(y + height <= composer[1] || y >= composer[1] + composer[3]);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -3833,6 +4428,13 @@ mod tests {
             MODEL_PENDING,
             BOUNDARY,
             READY,
+            UNAPPLIED,
+            TAB_EDIT,
+            RESUME,
+            RETURN_PANEL,
+            DISCARD_CHAT,
+            FIELD_KEYS,
+            CHECK_CONNECTION,
             "Assistant input",
             "Model settings",
             "Back to conversation",

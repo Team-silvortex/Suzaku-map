@@ -405,7 +405,7 @@ impl PanelState {
         else {
             return false;
         };
-        if !self.native.showing && !self.keyboard_candidates_presented() {
+        if !self.native.showing && !self.local_keyboard_choice_presented(index) {
             // Consume this choice, not the Digit1..3 tool-switch fallback.
             // A redraw is not permission to replay it against a different word.
             self.window.request_redraw();
@@ -447,10 +447,18 @@ impl PanelState {
         if self.chrome.seed_text.is_empty() {
             return;
         }
-        let text = self
-            .engine
-            .selected_completion_text(true)
-            .unwrap_or(&self.chrome.seed_text);
+        let text = if let Some(choice) = self.engine.selected_completion_text(true) {
+            // Arrow navigation can expose a new candidate before its first
+            // frame. Wait for that exact card, just as Enter and digits do.
+            if !self.local_keyboard_choice_presented(self.engine.snapshot().selected_index) {
+                self.window.request_redraw();
+                return;
+            }
+            choice
+        } else {
+            // An ordinary separator needs no candidate, even between redraws.
+            &self.chrome.seed_text
+        };
         self.replace_continuing_draft(format!("{text} "));
     }
 

@@ -144,7 +144,7 @@ fn focus_composer(app: &mut PanelApp, events: &ActiveEventLoop) -> WindowId {
         window,
         [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5],
     );
-    assert!(app.assistant.as_ref().unwrap().assistant_composer_focused);
+    assert!(app.assistant.as_ref().unwrap().assistant_editor_focused());
     window
 }
 
@@ -270,10 +270,27 @@ fn settings_resolution_recovers_only_after_explicit_reload(
         AssistantUiAction::ApplyModelSettings,
     ));
     app.handle_assistant_request();
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Saving assistant settings"
+    );
+    // A local proposal does not depend on the file worker. Its status belongs
+    // to the conversation even if the preceding write subsequently fails.
+    app.assistant.as_mut().unwrap().assistant_request =
+        Some(AssistantRequest::Prepare("/draft".into()));
+    app.handle_assistant_request();
     wait_settings(app, before);
     assert_eq!(
         app.assistant_settings.as_ref().unwrap().status(),
         "Assistant settings unavailable; changes are not saved"
+    );
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.status,
+        Some("Proposal ready")
+    );
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.plan_label(),
+        Some("Read draft")
     );
     assert!(!app.assistant_model_config.enabled && !app.assistant_model_config.cloud_consent);
     assert_eq!(
@@ -309,9 +326,10 @@ fn settings_resolution_recovers_only_after_explicit_reload(
     wait_settings(app, before);
     assert_eq!(
         app.assistant_settings.as_ref().unwrap().status(),
-        "Assistant settings saved",
+        "Assistant settings loaded",
         "a repaired profile must recover on explicit Reload without restarting"
     );
+    assert_eq!(app.panel.as_ref().unwrap().assistant_control.status, None);
     assert!(app.assistant_model_config == saved);
     assert!(
         app.assistant_model.is_none(),
@@ -411,6 +429,17 @@ fn initial_settings_load_preserves_conversation_ime(
         window,
         WindowEvent::Ime(Ime::Commit("Please ".into())),
     );
+    // Even a stale queued Send cannot replace the storage notice, clear
+    // the composer, open a provider or arrange an automatic retry.
+    let control_status = app.panel.as_ref().unwrap().assistant_control.status;
+    app.assistant.as_mut().unwrap().assistant_request =
+        Some(AssistantRequest::Prepare("Please ".into()));
+    app.handle_assistant_request();
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.status,
+        control_status
+    );
+    assert!(app.assistant_model.is_none());
     app.window_event(
         events,
         window,
@@ -419,6 +448,14 @@ fn initial_settings_load_preserves_conversation_ime(
     assert_eq!(composer(app), "Please ");
     wait_settings(app, before);
     assert!(app.assistant_model_config == saved);
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.status,
+        control_status
+    );
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings loaded"
+    );
     assert!(
         app.assistant
             .as_ref()
@@ -604,6 +641,340 @@ fn clicking_the_active_composer_preserves_ime_until_commit(
     }
 }
 
+fn local_panel_and_assistant_keep_separate_carets(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use x11rb::protocol::xproto::{ConnectionExt, MapState};
+
+    let panel = app.panel.as_mut().unwrap();
+    let main = panel.window.id();
+    let original = (panel.chrome.caret_index, panel.runs_without_window_focus);
+    panel.chrome.caret_index = 3;
+    panel.runs_without_window_focus = true;
+    panel.window.set_visible(true);
+    let RawWindowHandle::Xlib(handle) = panel.window.window_handle().unwrap().as_raw() else {
+        panic!("requires the private X11 surface");
+    };
+    let (connection, _) = x11rb::connect(None).unwrap();
+    let xid = handle.window as u32;
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while connection
+        .get_window_attributes(xid)
+        .unwrap()
+        .reply()
+        .unwrap()
+        .map_state
+        != MapState::VIEWABLE
+    {
+        assert!(Instant::now() < deadline, "panel did not map");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    app.panel_visible = true;
+    app.window_event(events, main, WindowEvent::Focused(true));
+    let switch = |app: &mut PanelApp, id: WindowId| {
+        for edge in [ElementState::Pressed, ElementState::Released] {
+            app.switch_editor_key(events, id, edge, false);
+        }
+    };
+    app.window_event(
+        events,
+        main,
+        WindowEvent::Ime(Ime::Preedit("字".into(), None)),
+    );
+    switch(app, main);
+    assert!(app.assistant.is_none());
+    app.window_event(events, main, WindowEvent::Ime(Ime::Disabled));
+    app.switch_editor_key(events, main, ElementState::Pressed, true);
+    app.switch_editor_key(events, main, ElementState::Released, false);
+    assert!(app.assistant.is_none());
+    app.switch_editor_key(events, main, ElementState::Pressed, false);
+    app.window_event(events, main, WindowEvent::Focused(false));
+    app.window_event(events, main, WindowEvent::Focused(true));
+    app.switch_editor_key(events, main, ElementState::Released, false);
+    assert!(app.assistant.is_none());
+
+    switch(app, main);
+    assert!(app.assistant_switch.is_some());
+    app.focus_mapped_assistant(Instant::now() + Duration::from_secs(2));
+    assert!(
+        app.assistant_switch.is_none(),
+        "late map must not raise a window"
+    );
+    wait_settings(app, before);
+    // Deliberately reverse the two WM notifications in both directions.
+    let assistant = focus_composer(app, events);
+    assert!(!app.panel.as_ref().unwrap().text_input.ime_allowed());
+    app.window_event(
+        events,
+        main,
+        WindowEvent::Ime(Ime::Commit("late main".into())),
+    );
+    app.window_event(events, main, WindowEvent::Focused(false));
+    app.window_event(
+        events,
+        assistant,
+        WindowEvent::Ime(Ime::Commit("助手🙂".into())),
+    );
+    assert_main(app, before);
+    app.window_event(
+        events,
+        assistant,
+        WindowEvent::Ime(Ime::Preedit("旧".into(), None)),
+    );
+    app.switch_editor_key(events, assistant, ElementState::Pressed, false);
+    assert!(app.assistant_switch.is_none());
+    app.window_event(events, assistant, WindowEvent::Ime(Ime::Disabled));
+    // The assistant's IME can publish its own composition before committing
+    // it. A subscription must observe that frame without replacing the local
+    // seed or turning the independent panel into a native candidate popup.
+    let panel = app.panel.as_mut().unwrap();
+    let mut frame = NativeComposition {
+        host: "00000000-0000-0000-0000-000000000092".into(),
+        context: 90,
+        revision: 1,
+        focused: true,
+        private: false,
+        cursor: None,
+        language: "zh".into(),
+        seed: "zhushou".into(),
+        selected: 0,
+        candidates: vec![],
+    };
+    panel.receive_native_frame(Some(frame.clone()));
+    assert!(
+        !panel.native.showing,
+        "assistant preedit took over the local draft"
+    );
+    assert_eq!(panel.native.frame.as_ref().unwrap().revision, 1);
+    frame.revision += 1;
+    frame.seed.clear();
+    panel.receive_native_frame(Some(frame.clone()));
+    assert!(!panel.native.showing);
+    assert_main(app, before);
+    for gate in ["native", "compact", "hidden", "auto"] {
+        app.panel.as_mut().unwrap().native.showing = gate == "native";
+        app.panel.as_mut().unwrap().chrome.compact_mode = gate == "compact";
+        app.panel_visible = gate != "hidden";
+        app.native_auto_shown = gate == "auto";
+        app.switch_editor_key(events, assistant, ElementState::Pressed, false);
+        assert!(app.assistant_switch.is_none(), "{gate}");
+    }
+    app.native_auto_shown = false;
+    switch(app, assistant);
+    assert_eq!(
+        connection.get_input_focus().unwrap().reply().unwrap().focus,
+        xid
+    );
+    app.window_event(events, main, WindowEvent::Focused(true));
+    assert!(!app.assistant.as_ref().unwrap().text_input.ime_allowed());
+    app.window_event(
+        events,
+        assistant,
+        WindowEvent::Ime(Ime::Commit("late assistant".into())),
+    );
+    app.window_event(events, assistant, WindowEvent::Focused(false));
+    assert_eq!(composer(app), "助手🙂");
+    assert_eq!(app.panel.as_ref().unwrap().chrome.caret_index, 3);
+    assert!(app.panel.as_ref().unwrap().text_input.ime_allowed());
+    assert_main(app, before);
+    app.switch_editor_key(events, main, ElementState::Pressed, false);
+    app.window_event(events, assistant, WindowEvent::Focused(true));
+    app.window_event(events, main, WindowEvent::Focused(true));
+    app.switch_editor_key(events, main, ElementState::Released, false);
+    assert!(
+        app.assistant_switch.is_none(),
+        "old key release survived a round trip"
+    );
+    switch(app, main);
+    assert_eq!(app.assistant.as_ref().unwrap().window.id(), assistant);
+    assert_eq!(composer(app), "助手🙂");
+    app.close_assistant();
+    let panel = app.panel.as_mut().unwrap();
+    panel.finish_text_editing();
+    panel.set_window_focus(false);
+    panel
+        .assistant_control
+        .own_input(false, panel.native.frame.as_ref());
+    frame.revision += 1;
+    frame.seed = "late".into();
+    panel.receive_native_frame(Some(frame.clone()));
+    assert!(!panel.native.showing);
+    frame.context += 1;
+    frame.revision += 1;
+    frame.seed = "external".into();
+    panel.receive_native_frame(Some(frame));
+    assert!(
+        panel.native.showing,
+        "a fresh external context must still wake"
+    );
+    panel.leave_native_view();
+    assert_eq!(panel.chrome.caret_index, 3);
+    panel.receive_native_frame(None);
+    (panel.chrome.caret_index, panel.runs_without_window_focus) = original;
+    panel.window.set_visible(false);
+    app.panel_visible = false;
+    assert_main(app, before);
+}
+
+fn assistant_keyboard_focus_round_trip(
+    app: &mut PanelApp,
+    events: &ActiveEventLoop,
+    before: &MainEditing,
+) {
+    use super::assistant_view::ModelField::{ApiKeyEnv, Endpoint, Model};
+
+    // None of these keys may send chat, save settings or close the window.
+    // Inspect each edge before dispatch so a regression cannot contact a model.
+    fn tap(state: &mut PanelState, code: KeyCode, modifiers: ModifiersState) {
+        state.modifiers = modifiers;
+        for edge in [ElementState::Pressed, ElementState::Released] {
+            state.handle_assistant_key(PhysicalKey::Code(code), edge, false, None);
+            assert!(
+                state.assistant_request.is_none(),
+                "unexpected request on {modifiers:?} {code:?} {edge:?}"
+            );
+        }
+        state.modifiers = ModifiersState::empty();
+    }
+
+    let plain = ModifiersState::empty();
+    let shift = ModifiersState::SHIFT;
+    let control = ModifiersState::CONTROL;
+    let escape = PhysicalKey::Code(KeyCode::Escape);
+    let size = PhysicalSize::new(640, 560);
+    app.open_assistant(events);
+    wait_settings(app, before);
+    let window = focus_composer(app, events);
+    let state = app.assistant.as_mut().unwrap();
+    state.handle_assistant_ime(Ime::Commit("你！".into()));
+    tap(state, KeyCode::ArrowLeft, plain);
+    tap(state, KeyCode::Enter, shift);
+    tap(state, KeyCode::NumpadEnter, shift);
+    tap(state, KeyCode::Escape, control);
+    tap(state, KeyCode::Escape, shift);
+
+    // Neither half of an Escape gesture can close a different focus session.
+    state.handle_assistant_key(escape, ElementState::Pressed, false, None);
+    assert!(state.assistant_request.is_none());
+    app.window_event(events, window, WindowEvent::Focused(false));
+    app.window_event(events, window, WindowEvent::Focused(true));
+    let state = app.assistant.as_mut().unwrap();
+    state.handle_assistant_key(escape, ElementState::Released, false, None);
+    assert!(state.assistant_request.is_none());
+    present(state, size);
+    tap(state, KeyCode::Tab, control);
+    tap(state, KeyCode::Tab, ModifiersState::ALT);
+    assert!(!state.assistant_editor_focused());
+    assert!(!state.text_input.ime_allowed());
+    app.window_event(events, window, WindowEvent::Ime(Ime::Commit("late".into())));
+    assert_eq!(composer(app), "你！");
+    let state = app.assistant.as_mut().unwrap();
+    tap(state, KeyCode::Tab, plain);
+    assert!(state.assistant_editor_focused());
+    assert!(state.text_input.ime_allowed());
+    app.window_event(events, window, WindowEvent::Ime(Ime::Commit("好".into())));
+    assert_eq!(composer(app), "你好！");
+
+    click_assistant_action(app, events, AssistantUiAction::ToggleModelSettings);
+    let state = app.assistant.as_mut().unwrap();
+    present(state, size);
+    let field = |state: &PanelState| state.assistant_view.as_ref().unwrap().focused_model_field();
+    for (modifier, expected) in [
+        (shift, ApiKeyEnv),
+        (plain, Endpoint),
+        (shift, ApiKeyEnv),
+        (shift, Model),
+    ] {
+        tap(state, KeyCode::Tab, modifier);
+        assert_eq!(field(state), Some(expected));
+    }
+    let backspace = PhysicalKey::Code(KeyCode::Backspace);
+    state.handle_assistant_ime(Ime::Commit("xy".into()));
+    state.handle_assistant_key(backspace, ElementState::Pressed, false, None);
+    state.handle_assistant_key(backspace, ElementState::Pressed, true, None);
+    tap(state, KeyCode::Tab, shift);
+    assert_eq!(field(state), Some(Endpoint));
+    state.handle_assistant_key(backspace, ElementState::Pressed, true, None);
+    state.handle_assistant_key(backspace, ElementState::Released, false, None);
+    tap(state, KeyCode::Tab, plain);
+    state.handle_assistant_ime(Ime::Commit("ab".into()));
+    assert_eq!(
+        state
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .model_connection_draft()
+            .unwrap()
+            .endpoint,
+        suzaku_map::model::DEFAULT_LOCAL_ENDPOINT,
+        "held Backspace crossed fields"
+    );
+    tap(state, KeyCode::ArrowLeft, plain);
+    for expected in [ApiKeyEnv, Endpoint, Model] {
+        tap(state, KeyCode::Tab, plain);
+        assert_eq!(field(state), Some(expected));
+    }
+    state.handle_assistant_ime(Ime::Commit("X".into()));
+    present(state, size);
+    app.window_event(events, window, WindowEvent::Focused(false));
+    app.window_event(events, window, WindowEvent::Focused(true));
+    let state = app.assistant.as_mut().unwrap();
+    present(state, size);
+    assert!(!state.assistant_editor_focused());
+    state.handle_assistant_ime(Ime::Commit("late".into()));
+    tap(state, KeyCode::Tab, plain);
+    assert_eq!(field(state), Some(Model));
+    state.handle_assistant_ime(Ime::Commit("Y".into()));
+    let model = |state: &PanelState| {
+        state
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .model_connection_draft()
+            .unwrap()
+            .model
+    };
+    assert_eq!(model(state), "aXYb");
+    tap(state, KeyCode::Enter, shift);
+    for preedit in ["拼".to_owned(), "x".repeat(257)] {
+        state.handle_assistant_ime(Ime::Preedit(preedit, Some((3, 3))));
+        for key in [KeyCode::Tab, KeyCode::Enter, KeyCode::Escape] {
+            tap(state, key, plain);
+            assert!(state.assistant_view.as_ref().unwrap().is_composing());
+            assert_eq!(field(state), Some(Model));
+        }
+        state.handle_assistant_ime(Ime::Disabled);
+        assert_eq!(model(state), "aXYb");
+    }
+    tap(state, KeyCode::Escape, shift);
+    tap(state, KeyCode::Escape, control);
+    assert!(state.assistant_view.as_ref().unwrap().model_settings_open());
+    tap(state, KeyCode::Escape, plain);
+    assert!(!state.assistant_view.as_ref().unwrap().model_settings_open());
+    present(state, size);
+    tap(state, KeyCode::Tab, plain);
+    state.handle_assistant_ime(Ime::Commit("呀".into()));
+    assert_eq!(composer(app), "你好呀！");
+    assert!(app.assistant_model.is_none());
+    assert!(!app.assistant_settings.as_ref().unwrap().is_busy());
+    assert_main(app, before);
+
+    let state = app.assistant.as_mut().unwrap();
+    state.handle_assistant_key(escape, ElementState::Pressed, false, None);
+    assert!(state.assistant_request.is_none());
+    state.handle_assistant_key(escape, ElementState::Released, false, None);
+    assert!(matches!(
+        state.assistant_request,
+        Some(AssistantRequest::Close)
+    ));
+    app.handle_assistant_request();
+    assert!(app.assistant.is_none());
+    assert_main(app, before);
+}
+
 fn hidden_assistant_editors_preserve_drafts_until_visible(
     app: &mut PanelApp,
     events: &ActiveEventLoop,
@@ -649,7 +1020,7 @@ fn hidden_assistant_editors_preserve_drafts_until_visible(
         present(state, PhysicalSize::new(640, 560));
         let view = state.assistant_view.as_ref().unwrap();
         assert!(view.test_action_rect(submit).is_some());
-        assert!(state.assistant_composer_focused);
+        assert!(state.assistant_editor_focused());
         assert!(state.text_input.ime_allowed());
         assert!(view.ime_cursor_rect().unwrap()[2] < 4.0);
         if chat {
@@ -956,8 +1327,6 @@ fn retired_worker_retries_preserve_conversation_and_status(
             status,
             Some(if timeout {
                 "Assistant request timed out; execution or billing is unknown"
-            } else if reopen {
-                "Proposal cancelled"
             } else {
                 "Assistant request cancelled; execution or billing is unknown"
             })
@@ -1482,9 +1851,54 @@ fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before:
             .plan_label()
             .is_none()
     );
+    // The old model proposal was retired synchronously. This new local
+    // command belongs to the current window before the read is acknowledged.
+    assert!(app.assistant_settings.as_ref().unwrap().is_busy());
+    app.assistant.as_mut().unwrap().assistant_request =
+        Some(AssistantRequest::Prepare("/draft".into()));
+    app.handle_assistant_request();
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.plan_label(),
+        Some("Read draft")
+    );
     wait_settings(app, before);
     assert!(app.assistant_model_config == saved);
-    // Turning the model off retires the proposal and RAM dialogue immediately.
+    assert_eq!(
+        app.assistant_settings.as_ref().unwrap().status(),
+        "Assistant settings loaded"
+    );
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.plan_label(),
+        Some("Read draft")
+    );
+    assert_eq!(
+        app.panel.as_ref().unwrap().assistant_control.status,
+        Some("Proposal ready")
+    );
+    assert_eq!(
+        app.assistant
+            .as_ref()
+            .unwrap()
+            .assistant_view
+            .as_ref()
+            .unwrap()
+            .test_last_message(),
+        Some(("You", "/draft"))
+    );
+    assert!(app.assistant_model.as_ref().unwrap().history().is_empty());
+    // The old recipient can be disabled even when a different, unapplied
+    // model is visible. That action must save only the applied connection.
+    let view = app
+        .assistant
+        .as_mut()
+        .unwrap()
+        .assistant_view
+        .as_mut()
+        .unwrap();
+    view.toggle_model_settings();
+    view.focus_model_field(ModelField::Model);
+    assert!(view.append("-not-applied"));
+    assert!(view.can_toggle_model());
     app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
         AssistantUiAction::ToggleModelEnabled,
     ));
@@ -1501,6 +1915,34 @@ fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before:
     );
     assert_main(app, before);
     wait_settings(app, before);
+    // Inject a stale toggle directly at the owner boundary. Neither the
+    // unapplied model nor the previously configured one may be enabled.
+    app.assistant.as_mut().unwrap().assistant_request = Some(AssistantRequest::ModelSettings(
+        AssistantUiAction::ToggleModelEnabled,
+    ));
+    app.handle_assistant_request();
+    assert!(!app.assistant_model_config.enabled);
+    assert!(app.assistant_model_config.connection == saved.connection);
+    assert!(!app.assistant_settings.as_ref().unwrap().is_busy());
+    let view = app
+        .assistant
+        .as_mut()
+        .unwrap()
+        .assistant_view
+        .as_mut()
+        .unwrap();
+    assert!(!view.can_toggle_model());
+    assert!(
+        view.model_connection_draft()
+            .unwrap()
+            .model
+            .ends_with("-not-applied")
+    );
+    view.toggle_model_settings();
+    assert!(
+        view.can_toggle_model(),
+        "the conversation controls the applied recipient"
+    );
     let store = suzaku_map::assistant::AssistantConfigStore::current().unwrap();
     let config = store.load().unwrap().unwrap();
     assert!(config == app.assistant_model_config);
@@ -1558,6 +2000,16 @@ fn conversation_round_trip(app: &mut PanelApp, events: &ActiveEventLoop, before:
                 .join(" ")
                 .contains("Clear assistant configuration?"))
     );
+    // A second click in a new focus session must ask again, even if the
+    // confirmation had already been drawn at this exact location.
+    app.window_event(events, window, WindowEvent::Focused(false));
+    app.window_event(events, window, WindowEvent::Focused(true));
+    present(app.assistant.as_mut().unwrap(), PhysicalSize::new(720, 640));
+    click(app, events, window, point);
+    assert!(!app.assistant_settings.as_ref().unwrap().is_busy());
+    assert!(app.assistant_model_config == config);
+    assert!(std::fs::read_to_string(store.path()).unwrap() == bytes);
+    present(app.assistant.as_mut().unwrap(), PhysicalSize::new(720, 640));
     click(app, events, window, point);
     wait_settings(app, before);
     assert_eq!(
@@ -1601,6 +2053,8 @@ impl ApplicationHandler<PanelUserEvent> for AssistantProbe {
         settings_resolution_recovers_only_after_explicit_reload(&mut app, events, &before);
         initial_settings_load_preserves_conversation_ime(&mut app, events, &before);
         clicking_the_active_composer_preserves_ime_until_commit(&mut app, events, &before);
+        assistant_keyboard_focus_round_trip(&mut app, events, &before);
+        local_panel_and_assistant_keep_separate_carets(&mut app, events, &before);
         hidden_assistant_editors_preserve_drafts_until_visible(&mut app, events, &before);
         explicit_settings_actions_replace_unapplied_model_fields(&mut app, events, &before);
         retired_worker_retries_preserve_conversation_and_status(&mut app, events, &before);

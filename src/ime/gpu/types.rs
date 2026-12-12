@@ -3,6 +3,7 @@ pub use crate::ime::companion::NativeCandidatePage;
 pub use crate::ime::presentation::{
     FontFaceChoice, ThemePreset, VoiceCaptureState, VoicePermissionState,
 };
+use crate::ime::shortcuts::{ShortcutAction, ShortcutBindings, ShortcutProfile};
 
 pub const PANEL_SCALE_STEP: f32 = 0.1;
 pub const PANEL_SCALE_MIN: f32 = 0.65;
@@ -292,11 +293,13 @@ pub struct PanelChromeState {
     /// Runtime-only explicit control edits; loading/mirroring preferences is not an edit.
     pub prediction_edit_generation: [u64; 2],
     /// Canonical persistence lives in ImeSettings, not the panel appearance file.
-    pub shortcut_profile: crate::ime::shortcuts::ShortcutProfile,
-    pub shortcut_bindings: crate::ime::shortcuts::ShortcutBindings,
+    pub shortcut_profile: ShortcutProfile,
+    pub shortcut_bindings: ShortcutBindings,
+    /// The settings editor may already show the next choice while the host is saving.
+    pub native_shortcuts: (ShortcutProfile, ShortcutBindings),
     pub shortcut_edit_generation: u64,
     /// Window-local recording state; never persisted or mirrored to another window.
-    pub shortcut_recording: Option<crate::ime::shortcuts::ShortcutAction>,
+    pub shortcut_recording: Option<ShortcutAction>,
     pub shortcut_recording_error: String,
     pub settings_save_failed: bool,
     pub pointer_tap_slop_tenths: u16,
@@ -363,6 +366,7 @@ impl Default for PanelChromeState {
             prediction_edit_generation: [0; 2],
             shortcut_profile: Default::default(),
             shortcut_bindings: Default::default(),
+            native_shortcuts: Default::default(),
             shortcut_edit_generation: 0,
             shortcut_recording: None,
             shortcut_recording_error: String::new(),
@@ -402,7 +406,7 @@ impl PanelChromeState {
         self.shortcut_recording_error.clear();
     }
 
-    pub fn toggle_shortcut_recording(&mut self, action: crate::ime::shortcuts::ShortcutAction) {
+    pub fn toggle_shortcut_recording(&mut self, action: ShortcutAction) {
         self.shortcut_recording = (self.shortcut_recording != Some(action)).then_some(action);
         self.shortcut_recording_error.clear();
         self.settings_search_focused = false;
@@ -424,7 +428,7 @@ impl PanelChromeState {
         true
     }
 
-    pub fn clear_shortcut_binding(&mut self, action: crate::ime::shortcuts::ShortcutAction) {
+    pub fn clear_shortcut_binding(&mut self, action: ShortcutAction) {
         self.cancel_shortcut_recording();
         let bindings = self.shortcut_bindings.with_binding(action, None);
         self.apply_shortcut_bindings(bindings.validate(self.shortcut_profile).map(|()| bindings));
@@ -435,7 +439,7 @@ impl PanelChromeState {
         self.apply_shortcut_bindings(Ok(Default::default()));
     }
 
-    pub fn change_shortcut_profile(&mut self, profile: crate::ime::shortcuts::ShortcutProfile) {
+    pub fn change_shortcut_profile(&mut self, profile: ShortcutProfile) {
         self.cancel_shortcut_recording();
         match self.shortcut_bindings.validate(profile) {
             Ok(()) => {
@@ -446,10 +450,7 @@ impl PanelChromeState {
         }
     }
 
-    fn apply_shortcut_bindings(
-        &mut self,
-        result: Result<crate::ime::shortcuts::ShortcutBindings, String>,
-    ) {
+    fn apply_shortcut_bindings(&mut self, result: Result<ShortcutBindings, String>) {
         match result {
             Ok(bindings) => {
                 self.shortcut_bindings = bindings;
@@ -461,26 +462,20 @@ impl PanelChromeState {
         }
     }
 
+    pub fn native_page_key(&self, forward: bool) -> String {
+        let (profile, bindings) = self.native_shortcuts;
+        let action = if forward {
+            ShortcutAction::NextPage
+        } else {
+            ShortcutAction::PreviousPage
+        };
+        bindings.key_label(profile, action)
+    }
+
     /// Candidate custom keys are aliases; the language custom key replaces its default.
-    pub fn shortcut_binding_label(&self, action: crate::ime::shortcuts::ShortcutAction) -> String {
-        if let Some(chord) = self.shortcut_bindings.get(action) {
-            return chord.display();
-        }
-        self.shortcut_profile
-            .reference()
-            .into_iter()
-            .find(|(label, _)| *label == action.label())
-            .and_then(|(_, keys)| {
-                if self.shortcut_profile == crate::ime::shortcuts::ShortcutProfile::HomeRow
-                    && action != crate::ime::shortcuts::ShortcutAction::SwitchLanguage
-                {
-                    keys.last().copied()
-                } else {
-                    keys.first().copied()
-                }
-            })
-            .map(str::to_string)
-            .unwrap_or_default()
+    pub fn shortcut_binding_label(&self, action: ShortcutAction) -> String {
+        self.shortcut_bindings
+            .key_label(self.shortcut_profile, action)
     }
 
     pub const fn effective_panel_layout(&self) -> PanelLayoutMode {
@@ -616,9 +611,9 @@ pub enum InteractionKind {
     SettingsToggle,
     RetrySaveSettings,
     SetSettingsCategory(SettingsCategory),
-    SetShortcutProfile(crate::ime::shortcuts::ShortcutProfile),
-    RecordShortcut(crate::ime::shortcuts::ShortcutAction),
-    ClearShortcutBinding(crate::ime::shortcuts::ShortcutAction),
+    SetShortcutProfile(ShortcutProfile),
+    RecordShortcut(ShortcutAction),
+    ClearShortcutBinding(ShortcutAction),
     ResetCustomShortcuts,
     /// Read-only reference identity; never inserted into interactive targets.
     ShortcutReference(usize),

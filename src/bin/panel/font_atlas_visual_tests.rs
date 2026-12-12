@@ -1,4 +1,4 @@
-//! Opt-in GPU readback of synthetic candidates through the actual panel shaders and atlas.
+//! Opt-in GPU readback of synthetic input and assistant scenes through the panel shaders and atlas.
 //! Does not capture the desktop, activate an IME, read live text or request a model.
 use super::*;
 use crate::render::{PanelVertex, TextVertex, build_frame_vertices};
@@ -7,6 +7,7 @@ use suzaku_map::ime::gpu::{
     WgpuCandidateRenderer,
 };
 use suzaku_map::ime::{EngineConfig, XRTabletImeEngine};
+use suzaku_map::ui::{PredictionNotice, UiLanguage};
 use wgpu::util::DeviceExt;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,6 +15,121 @@ enum PreviewKind {
     Panel,
     Orb,
     Settings,
+    Assistant(AssistantCase),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum AssistantCase {
+    Review,
+    Refocused,
+    Editing,
+    Edited,
+    Saving,
+    Failed,
+}
+
+impl AssistantCase {
+    fn scene(self, size: [u32; 2], chrome: &PanelChromeState) -> suzaku_map::ime::gpu::RenderScene {
+        use crate::assistant::AssistantControl;
+        use crate::assistant_view::{AssistantUiAction, AssistantView, ModelField};
+        use suzaku_map::{
+            assistant::AssistantConfig,
+            model::{DEFAULT_LOCAL_ENDPOINT, ModelConnection, ModelProtocol, ModelScope},
+        };
+
+        // Use the real view and review logic without a settings store or model runtime.
+        let mut view = AssistantView::new();
+        let config = AssistantConfig {
+            enabled: true,
+            connection: Some(ModelConnection {
+                scope: ModelScope::Local,
+                protocol: ModelProtocol::Ollama,
+                endpoint: DEFAULT_LOCAL_ENDPOINT.into(),
+                model: "suzaku-demo".into(),
+                api_key_env: None,
+            }),
+            ..Default::default()
+        };
+        view.set_model_state(&config, false);
+        view.set_storage_state("Assistant settings saved", false);
+        let (caption, action) = if self == Self::Review {
+            let mut control = AssistantControl::default();
+            control.enabled = true;
+            control.prepare("/completion deep").unwrap();
+            let review = control.settings_review(chrome, true).unwrap();
+            view.add_message("user", "/completion deep");
+            view.set_plan(control.plan_preview().as_deref());
+            view.set_settings_review(Some(review));
+            view.set_status(control.status.unwrap());
+            (
+                "Use deep completion",
+                AssistantUiAction::ConfirmSettings(review),
+            )
+        } else if matches!(self, Self::Refocused | Self::Editing) {
+            view.set_panel_available(true);
+            view.focus_composer();
+            assert!(view.append("请把这段话改得自然一些。"));
+            assert!(view.edit_key(winit::keyboard::KeyCode::ArrowLeft));
+            view.blur_editor();
+            if self == Self::Editing {
+                view.scene(size, chrome);
+                view.presented();
+                assert_eq!(
+                    view.tab_target(false),
+                    Some(AssistantUiAction::FocusComposer)
+                );
+                view.focus_composer();
+                ("Send", AssistantUiAction::Prepare)
+            } else {
+                ("Tab to edit", AssistantUiAction::FocusComposer)
+            }
+        } else {
+            view.toggle_model_settings();
+            view.focus_model_field(ModelField::Model);
+            assert!(view.append("-v2"));
+            let edited = view.model_connection_draft().unwrap();
+            let caption = if self == Self::Edited {
+                "Changes not applied"
+            } else {
+                // The connection changes in memory before the write is acknowledged.
+                view.set_model_state(
+                    &AssistantConfig {
+                        connection: Some(edited),
+                        ..config
+                    },
+                    false,
+                );
+                let status = if self == Self::Saving {
+                    "Saving assistant settings"
+                } else {
+                    "Assistant settings I/O failed; saved state is unconfirmed"
+                };
+                view.set_storage_state(status, self == Self::Saving);
+                status
+            };
+            (caption, AssistantUiAction::ApplyModelSettings)
+        };
+        let scene = view.scene(size, chrome);
+        view.presented();
+        assert_eq!(
+            view.test_action_rect(action).is_some(),
+            self != Self::Saving,
+            "{self:?} at {size:?} must expose only currently usable actions"
+        );
+        let compact = |s: &str| s.split_whitespace().collect::<String>();
+        let expected = compact(chrome.ui_language.tr(caption));
+        assert!(
+            scene
+                .text_sections
+                .iter()
+                .flat_map(|s| &s.layouts)
+                .any(|label| {
+                    !label.truncated && compact(&label.lines.concat()).contains(&expected)
+                }),
+            "{self:?} at {size:?} must show {caption}"
+        );
+        scene
+    }
 }
 
 fn write_bitmap(
@@ -462,6 +578,97 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                     )
                 })
             });
+        // A slow model leaves the actual IBus page available. Exercise the
+        // title and the page hints together with the installed font metrics.
+        let native_cases = [
+            (
+                "zh-Hans",
+                "nihao",
+                0.72,
+                UiLanguage::ChineseSimplified,
+                PredictionNotice::DeepWaiting,
+            ),
+            (
+                "en",
+                "hel",
+                0.32,
+                UiLanguage::English,
+                PredictionNotice::DeepWaiting,
+            ),
+            (
+                "ja",
+                "nihongo",
+                0.42,
+                UiLanguage::Japanese,
+                PredictionNotice::Unavailable,
+            ),
+            (
+                "en",
+                "hel",
+                0.72,
+                UiLanguage::English,
+                PredictionNotice::Error(suzaku_map::prediction::PredictionError::Timeout),
+            ),
+        ]
+        .into_iter()
+        .map(|(language, seed, scale, ui, notice)| {
+            let case = (
+                language,
+                seed,
+                FontFaceChoice::Auto,
+                scale,
+                false,
+                InputMode::VirtualKeyboard,
+                DisplayTextScale::Medium,
+            );
+            (
+                (
+                    case,
+                    PreviewKind::Panel,
+                    ThemePreset::Suzaku,
+                    true,
+                    SettingsCategory::Appearance,
+                ),
+                ui,
+                Some(notice),
+            )
+        });
+        let assistant_cases = [
+            (
+                AssistantCase::Refocused,
+                0.64,
+                UiLanguage::ChineseSimplified,
+            ),
+            (AssistantCase::Editing, 0.64, UiLanguage::ChineseSimplified),
+            (AssistantCase::Review, 0.64, UiLanguage::ChineseSimplified),
+            (AssistantCase::Edited, 0.64, UiLanguage::ChineseSimplified),
+            (AssistantCase::Saving, 0.64, UiLanguage::ChineseSimplified),
+            (AssistantCase::Failed, 0.64, UiLanguage::ChineseSimplified),
+            (AssistantCase::Failed, 0.42, UiLanguage::English),
+        ]
+        .into_iter()
+        .map(|(sample, scale, ui)| {
+            let case = (
+                "en",
+                "",
+                FontFaceChoice::Auto,
+                scale,
+                false,
+                InputMode::VirtualKeyboard,
+                DisplayTextScale::Medium,
+            );
+            (
+                (
+                    case,
+                    PreviewKind::Assistant(sample),
+                    ThemePreset::Suzaku,
+                    false,
+                    SettingsCategory::Appearance,
+                ),
+                ui,
+                None,
+            )
+        });
         let cases = panel_cases
             .chain(extra_cases)
             .chain(guardian_cases)
@@ -473,7 +680,10 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
             .chain(settings_cases)
             .chain(translation_cases)
             .map(|case| (case, suzaku_map::ui::UiLanguage::English))
-            .chain(localized_cases);
+            .chain(localized_cases)
+            .map(|(case, ui)| (case, ui, None))
+            .chain(native_cases)
+            .chain(assistant_cases);
         for (
             (
                 (language, seed, face, scale, expanded, mode, text_scale),
@@ -483,6 +693,7 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 settings_category,
             ),
             ui_language,
+            native_notice,
         ) in cases
         {
             let width = (1000.0 * scale) as u32;
@@ -490,6 +701,9 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 default_language: language.into(),
                 ..Default::default()
             });
+            if native_notice.is_some() {
+                engine.enable_ibus_candidate_mix();
+            }
             let snapshot = engine.seed(seed);
             if language != "en" {
                 assert!(
@@ -507,7 +721,7 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 4,
             );
             let (source_indices, candidates) = previews.sentences.into_iter().unzip();
-            let chrome = PanelChromeState {
+            let mut chrome = PanelChromeState {
                 compact_mode: false,
                 input_modes_expanded: expanded,
                 active_input_mode: mode,
@@ -549,7 +763,36 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 window_scale: scale,
                 ..Default::default()
             };
+            if let Some(notice) = native_notice {
+                use suzaku_map::ime::{
+                    candidate_mix::native_display_label_for_seed, gpu::NativeCandidatePage,
+                };
+                chrome.prediction_notice = Some(notice);
+                chrome.native_candidate_page = Some(NativeCandidatePage::new(
+                    0,
+                    engine.candidates().len(),
+                    false,
+                ));
+                chrome.window_scale = 1.0;
+                chrome.next_token_candidates.clear();
+                (
+                    chrome.sentence_candidate_source_indices,
+                    chrome.sentence_candidates,
+                ) = engine
+                    .candidates()
+                    .iter()
+                    .take(NativeCandidatePage::SIZE)
+                    .enumerate()
+                    .map(|(index, c)| {
+                        (
+                            index,
+                            native_display_label_for_seed(language, seed, &c.text, &c.label),
+                        )
+                    })
+                    .unzip();
+            }
             let mut height = match preview_kind {
+                PreviewKind::Assistant(_) => 560,
                 PreviewKind::Orb => width,
                 PreviewKind::Settings => {
                     if floating {
@@ -564,6 +807,7 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
             };
             let mut renderer = WgpuCandidateRenderer::new(width as f32, height as f32);
             let mut scene = match preview_kind {
+                PreviewKind::Assistant(sample) => sample.scene([width, height], &chrome),
                 PreviewKind::Panel => {
                     renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None)
                 }
@@ -582,6 +826,9 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 scene =
                     suzaku_map::ime::gpu::with_font_metrics(atlas.layout_metrics.clone(), || {
                         match preview_kind {
+                            PreviewKind::Assistant(sample) => {
+                                sample.scene([width, height], &chrome)
+                            }
                             PreviewKind::Panel => {
                                 // Measure and draw with the same font revision, just as
                                 // the panel's floating and docked window sizing does.
@@ -606,6 +853,42 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 if revision == atlas.layout_revision && height_settled {
                     break;
                 }
+            }
+            if let Some(notice) = &chrome.prediction_notice {
+                use suzaku_map::ime::gpu::TextRole;
+                let title = &scene
+                    .text_sections
+                    .iter()
+                    .find(|s| s.role == TextRole::InputLabel)
+                    .unwrap()
+                    .layouts[0];
+                assert!(
+                    !title.truncated && !title.lines.is_empty(),
+                    "{ui_language:?}: {notice:?}"
+                );
+                if width == 320 && matches!(notice, PredictionNotice::DeepWaiting) {
+                    assert_eq!(title.lines, [ui_language.tr("Deep…")]);
+                }
+                if width >= 720 {
+                    // At this width the English timeout diagnostic can be
+                    // longer than the title, even with the default face.
+                    let full = notice.render(ui_language);
+                    if matches!(
+                        notice,
+                        PredictionNotice::Error(suzaku_map::prediction::PredictionError::Timeout)
+                    ) {
+                        assert!(
+                            title.lines == [full]
+                                || title.lines == [ui_language.tr("Timed out · Local input")],
+                            "timeout must also identify the local fallback: {:?}",
+                            title.lines
+                        );
+                    } else {
+                        assert_eq!(title.lines, [full]);
+                    }
+                }
+                assert!(!scene.hit_targets.is_empty());
+                assert_eq!(scene.hit_targets.len(), chrome.sentence_candidates.len());
             }
             if let Some(metadata) = scene.settings_scroll_metadata {
                 assert_eq!(

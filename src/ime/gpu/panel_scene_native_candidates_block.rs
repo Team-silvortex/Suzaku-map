@@ -15,6 +15,7 @@
         let button_h = if bottom_dock { 32.0 } else { 24.0 } * responsive_scale;
         let number_w = 65.0 * responsive_scale;
         let controls_x = panel_x + panel_width - button_w * 2.0 - number_w - gap * 2.0;
+        let padding = [7.0 * responsive_scale, 3.0 * responsive_scale];
         let mut add_text = |text: String, rect: [f32; 4], px: f32, color: [f32; 4],
                             align: TextAlign, role: TextRole, max_lines: usize,
                             native_preview: Option<(usize, &str)>| {
@@ -23,7 +24,6 @@
                 letter_spacing: heading_tracking, line_gap: 2.0 * responsive_scale,
                 max_lines, color, align, role,
             };
-            let padding = [7.0 * responsive_scale, 3.0 * responsive_scale];
             let mut layout = block.layout_in_rect(rect, padding);
             if layout.truncated
                 && let Some((index, preview)) = native_preview
@@ -47,8 +47,12 @@
             text_sections.push(TextSection { role, layouts: vec![layout] });
             truncated
         };
-        add_text("1–6 · PageUp / PageDown".into(),
-            [panel_x, suggestions_y, (controls_x - panel_x - gap).max(0.0), button_h],
+        let hint_width = (controls_x - panel_x - gap).max(0.0);
+        let hint = native_action_hint(chrome, page, visible_sentence_candidates.len(), |label| {
+            measure_text_prefix_width(label, usize::MAX, micro_px, heading_tracking).ceil()
+                <= hint_width - 2.0 * padding[0]
+        });
+        add_text(hint, [panel_x, suggestions_y, hint_width, button_h],
             micro_px, text_secondary, TextAlign::Left, TextRole::HeaderStatus, 1, None);
         add_text(format!("{} / {}", page.start / NativeCandidatePage::SIZE + 1, page.count()),
             [controls_x + button_w + gap, suggestions_y, number_w, button_h],

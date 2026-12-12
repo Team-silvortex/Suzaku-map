@@ -2,10 +2,10 @@
   "schema_version": 2,
   "snapshot": {
     "date": "2026-12-12",
-    "head": "1dbfcc6635d05c8d4344e7556ec691601c9f0415",
+    "head": "fd856731fb43dcf8916f4de6509c81a0cb9a90df",
     "dirty": true,
-    "source_sha256": "c5443cdceb04529af583e3b0ed8defafd7a609fb5a4bc857c5e58b79c9b031be",
-    "note": "2026-12-12 source preparation for 0.11.4/build 63, based on 0.11.3/build 62. Daily fixtures now share four suites. R06–R08 cover assistant caret editing, presented input ownership and completion write acknowledgements. The snapshot includes Ubuntu-only dependency selection for Linux CI. R08–R11 cover LeseLang 0.3.7, optional worker features, numbered candidate review and one-step adoption undo. R16 retains its 0.11.0 published baseline. The registered digest identifies source and test files only. No maturity increase, live model, personal desktop, remote CI or new delivery acceptance is claimed."
+    "source_sha256": "d92d27a289b406617fb86189aa4db107a2f97c43edb33a7237819a8e45a750d7",
+    "note": "2026-12-12 source preparation for 0.11.5/build 64, based on 0.11.4/build 63. Private IBus checks now wait for the settings worker to exit after a canceled save. The window and bottom layout paths cover adaptive input tabs, zoom dragging, virtual keys and candidate hit regions. Native paging hints reflect the visible slots, available page shortcuts and read-only host waits. R03 and R05 track mode changes after a choice and prediction status updates that leave the displayed candidates intact. R05–R07 also track local window handoff, editor focus and configuration feedback. R08–R09 cover proposal review and one-time controls. The registered digest identifies source and test files only. R16 retains its 0.11.0 published baseline. No maturity increase, live model, personal desktop, physical touch, remote CI or new delivery acceptance is claimed."
   },
   "architectures": [
     {
@@ -979,6 +979,10 @@
       "scope": "共享引擎；本地连接后及云端在途等待可协作取消",
       "paths": [
         "src/ime/prediction.rs",
+        "src/ime/core_engine.rs",
+        "src/ime_host.rs",
+        "src/bin/panel/prediction_feedback.rs",
+        "src/ui/prediction.rs",
         "src/prediction/mod.rs",
         "src/prediction/policy.rs",
         "src/languages/llm.rs",
@@ -991,6 +995,10 @@
         "tests/prediction_edit_conflicts.rs",
         "tests/ime_signal_updates.rs",
         "tests/prediction_language_boundaries.rs",
+        "src/ime_host.rs",
+        "src/bin/panel/prediction_feedback.rs",
+        "tests/prediction_feedback_ui.rs",
+        "scripts/test-native-sync.py",
         "src/model/cancellation_tests.rs",
         "tests/fallback_vocabulary.rs"
       ]
@@ -1016,19 +1024,27 @@
       "title": "版本化快照/动作/ACK",
       "scope": "本用户Unix通道/Linux IBus",
       "paths": [
+        "src/ime/companion.rs",
+        "src/ime_host.rs",
+        "src/linux/ibus_engine_bridge.c",
         "src/platform/linux_ime_sync.rs",
         "src/platform/linux_ime_sync/owned_edit.rs",
         "src/platform/linux_ipc.rs",
         "src/strict_json.rs",
         "src/linux/ibus_companion.inc.c",
         "src/bin/panel/native_sync.rs",
+        "src/bin/panel/prediction_feedback.rs",
         "src/bin/panel/native_keyboard.rs",
         "src/bin/panel/native_typing.rs"
       ],
       "tests": [
+        "src/ime/companion.rs",
+        "src/platform/linux_ime_sync.rs",
         "src/platform/linux_ime_sync/owned_edit.rs",
         "scripts/test-leselang-native.py",
         "src/bin/panel/native_sync_test.rs",
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "scripts/test-native-core-partitions.py",
         "src/bin/panel/native_action_audit_test.rs",
         "scripts/test-native-sync.py",
         "scripts/test-linux-native-candidates.py"
@@ -1055,6 +1071,7 @@
       "title": "独立编辑器与确认发送",
       "scope": "Linux面板；共享引擎独立实例",
       "paths": [
+        "src/bin/panel/assistant_focus.rs",
         "src/bin/panel.rs",
         "src/bin/panel/keyboard.rs",
         "src/bin/panel/input.rs",
@@ -1065,6 +1082,7 @@
         "src/platform/text_output_host.rs"
       ],
       "tests": [
+        "src/bin/panel/assistant_native_test.rs",
         "src/bin/panel/keyboard_native_test.rs",
         "src/bin/panel/candidates_native_test.rs",
         "src/bin/panel/candidate_keyboard_native_test.rs",
@@ -1131,6 +1149,8 @@
         "src/bin/panel/windowing.rs",
         "src/bin/panel/controller.rs",
         "src/bin/panel/input.rs",
+        "src/ime/gpu/mod.rs",
+        "src/ime/gpu/toolbar.rs",
         "src/ime/gpu/panel_scene.rs"
       ],
       "tests": [
@@ -1139,6 +1159,7 @@
         "src/bin/panel/candidates_native_test.rs",
         "tests/ime_panel_content_fit.rs",
         "tests/ime_panel_drag_regions.rs",
+        "src/ime/gpu/panel_controls_tests.rs",
         "tests/panel_surface_recovery.rs",
         "tests/panel_auxiliary_recovery.rs",
         "src/bin/panel/windowing_native_test.rs",
@@ -1263,13 +1284,22 @@
       "title": "自绘六槽分页",
       "scope": "Linux伴随候选",
       "paths": [
+        "src/ime/gpu/panel_scene.rs",
         "src/ime/gpu/panel_scene_native_candidates_block.rs",
+        "src/ime/gpu/types.rs",
+        "src/ime/shortcuts.rs",
+        "src/ui/catalog.tsv",
+        "src/bin/panel.rs",
+        "src/bin/panel/prediction_settings.rs",
+        "src/bin/panel/controller_hints.rs",
         "src/bin/panel/controller.rs",
         "src/bin/panel/input.rs"
       ],
       "tests": [
         "scripts/test-linux-native-candidates.py",
         "src/bin/panel/native_action_audit_test.rs",
+        "src/bin/panel/prediction_settings.rs",
+        "src/ime/gpu/panel_controls_tests.rs",
         "src/ime/gpu/scene_basics.rs"
       ]
     },
@@ -1301,6 +1331,8 @@
       ],
       "tests": [
         "src/ime/gpu/bottom_dock_tests.rs",
+        "src/ime/gpu/keyboard_tests.rs",
+        "src/ime/gpu/panel_controls_tests.rs",
         "scripts/test-linux-native-candidates.py",
         "scripts/test-native-settings-focus.py",
         "tests/native_settings_focus.rs"
@@ -1586,12 +1618,14 @@
         "src/model/assistant.rs",
         "src/model/connection.rs",
         "src/model.rs",
+        "src/bin/panel/assistant_focus.rs",
         "src/bin/panel.rs",
         "src/bin/panel/assistant.rs",
         "src/bin/panel/assistant_plan.rs",
         "src/bin/panel/assistant_view.rs",
         "src/bin/panel/assistant_window.rs",
         "src/bin/panel/assistant_settings.rs",
+        "src/ime/gpu/text_helpers.rs",
         "src/bin/panel/controller.rs",
         "src/bin/panel/native_sync.rs",
         "src/ui/catalog.tsv",
@@ -1611,6 +1645,8 @@
         "src/bin/panel/assistant_plan.rs",
         "src/bin/panel/assistant_test.rs",
         "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_window.rs",
+        "src/bin/panel/font_atlas_visual_tests.rs",
         "src/bin/panel/assistant_native_test.rs",
         "src/bin/panel/assistant_completion_native_test.rs",
         "src/bin/panel/native_sync.rs",
@@ -1728,11 +1764,14 @@
       "paths": [
         "src/assistant/storage.rs",
         "src/bin/panel/assistant_settings.rs",
+        "src/bin/panel/assistant_view.rs",
         "src/bin/panel/assistant_window.rs"
       ],
       "tests": [
         "src/assistant/storage.rs",
         "src/bin/panel/assistant_settings.rs",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_window.rs",
         "src/bin/panel/assistant_native_test.rs"
       ]
     }
@@ -5634,6 +5673,20 @@
       "note": "Includes negative controls for short completion, exact prefix budgets and delayed replies. No semantic, quotation accuracy or provider latency claim."
     },
     {
+      "id": "E-native-prediction-display-2026-12-12",
+      "kind": "historical_run",
+      "paths": [
+        "docs/functional-network.md",
+        "scripts/test-native-sync.py",
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "src/bin/panel/candidate_keyboard_native_test.rs",
+        "tests/prediction_feedback_ui.rs",
+        "src/bin/panel/font_atlas_visual_tests.rs"
+      ],
+      "scope": "Local 0.11.4 working tree. Isolated IBus with synthetic HTTP covered deep pending and received states plus 53 drafts under both HTTP 503 and timeout. The fallback cases kept candidate revisions, adoption, undo and continued editing intact.",
+      "note": "Separate panel checks exercised a mode switch after an explicit choice, stale frames and rendered candidate identity. Software rendering covered native waiting and fallback titles. The English timeout test originally expected the full diagnostic at 720 pixels. It now requires both timeout and local availability even when the shorter label fits. No real provider timing or personal desktop acceptance."
+    },
+    {
       "id": "E-leselang-completion-settings-2026-12-12",
       "kind": "historical_run",
       "paths": [
@@ -5650,6 +5703,32 @@
       ],
       "scope": "R08–R11 reviewed input language, native candidate page selection, translation preparation and isolated settings scripts in the 0.11.2-based working tree.",
       "note": "Private windows with synthetic settings receipts, separate IBus composition, native queue and pinned worker checks. No personal desktop, live provider or release certification."
+    },
+    {
+      "id": "E-assistant-focus-2026-12-12",
+      "kind": "historical_run",
+      "paths": [
+        "docs/assistant.md",
+        "src/bin/panel/assistant_focus.rs",
+        "src/bin/panel/assistant_native_test.rs",
+        "src/bin/panel/candidate_keyboard_native_test.rs",
+        "tests/ui_localization.rs"
+      ],
+      "scope": "0.11.4-based working tree, private Linux X11 windows, controlled focus, key and IME events and synthetic composition frames.",
+      "note": "A nonempty assistant frame first reproduced takeover of the local draft. The same sequence now preserves the panel and lets the next external context wake. The private display confirms return focus to the panel. Delivery of the forward activation request by a desktop window manager and physical keyboard behavior remain unverified."
+    },
+    {
+      "id": "E-assistant-review-and-save-2026-12-12",
+      "kind": "historical_run",
+      "paths": [
+        "docs/assistant.md",
+        "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_native_test.rs",
+        "src/bin/panel/assistant_test.rs",
+        "src/bin/panel/font_atlas_visual_tests.rs"
+      ],
+      "scope": "Local 0.11.4 working tree. Assistant conversation, model configuration, completion review and the native authorization strip. Synthetic input and private desktop tests only.",
+      "note": "After a reload begins, a new local proposal survives the read receipt. Unapplied edits cannot enable an older recipient. A read, a write in progress and a confirmed save have distinct feedback. Narrow layouts check timeout and cancellation text, literal transcript spacing and fully readable grants. No real-model, personal desktop or crash durability claim."
     },
     {
       "id": "E-assistant-editing-receipts-2026-12-12",
@@ -7843,6 +7922,11 @@
           "scope": "Standard and deep tasks share a single replaceable request, bounded validation, local-first ranking and stale-result rejection."
         },
         {
+          "ref": "E-native-prediction-display-2026-12-12",
+          "category": "R",
+          "scope": "A mode-only change preserves an explicit choice. A failed request updates the title without replacing local candidates."
+        },
+        {
           "ref": "E-cloud-cancellation-ja-classification",
           "category": "R",
           "scope": "Older cancellation/classification runs and separately counted real requests; not current SLA or broad model-quality acceptance."
@@ -7934,12 +8018,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Host candidate frame and rendered-version heartbeat",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Native companion presentation lease and IBus fallback",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.rendered-presentation-lease",
@@ -7947,6 +8031,10 @@
         "paths": [
           "src/bin/panel/native_presentation.rs",
           "src/bin/panel/native_sync.rs",
+          "src/bin/panel/controller.rs",
+          "src/ime/companion.rs",
+          "src/linux/ibus_companion.inc.c",
+          "src/linux/ibus_engine_bridge.c",
           "src/linux/ibus_presentation.inc.c"
         ]
       },
@@ -7962,9 +8050,19 @@
       "state": "implemented",
       "evidence": [
         {
+          "ref": "E-assistant-focus-2026-12-12",
+          "category": "R",
+          "scope": "A local assistant preedit and a late revision cannot enter native view over an independent draft. A new external context can still display candidates."
+        },
+        {
           "ref": "E-native-presentation-source",
           "category": "I",
           "scope": "Current rendering/lease distinction."
+        },
+        {
+          "ref": "E-native-prediction-display-2026-12-12",
+          "category": "R",
+          "scope": "Optional public status changes do not acknowledge an edit, replace the draft or retire a press on the same candidate."
         },
         {
           "ref": "E-native",
@@ -8004,6 +8102,8 @@
         "id": "suzaku.assistant-task-session",
         "version": null,
         "paths": [
+          "src/bin/panel/assistant_view.rs",
+          "src/bin/panel/assistant_window.rs",
           "src/assistant.rs",
           "src/assistant/config.rs",
           "src/assistant/worker.rs",
@@ -8019,6 +8119,16 @@
       "prerequisites": [],
       "state": "implemented",
       "evidence": [
+        {
+          "ref": "E-assistant-focus-2026-12-12",
+          "category": "R",
+          "scope": "Panel and conversation keep separate insertion points. Focus handoff rejects stale commits. Tab resumes editing and modified Enter does not send."
+        },
+        {
+          "ref": "E-assistant-review-and-save-2026-12-12",
+          "category": "R",
+          "scope": "Send and Enter preserve the unsent draft during settings I/O. Local commands remain available and a blocked message is never replayed."
+        },
         {
           "ref": "E-assistant-transport-source",
           "category": "I",
@@ -8077,12 +8187,13 @@
       "consumer": {
         "project": "Suzaku-map",
         "component": "Private assistant configuration store and single-flight worker",
-        "revision": "90b15fd6f98d9b47d9669931c8c98601da2acf60"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.assistant-settings-store",
         "version": null,
         "paths": [
+          "src/bin/panel/assistant_view.rs",
           "src/assistant/storage.rs",
           "src/bin/panel/assistant_settings.rs",
           "src/bin/panel/assistant_window.rs",
@@ -8097,6 +8208,16 @@
       "prerequisites": [],
       "state": "implemented",
       "evidence": [
+        {
+          "ref": "E-assistant-focus-2026-12-12",
+          "category": "R",
+          "scope": "Tab and Shift+Tab preserve field carets and isolate key repeats. Leaving the window retires a pending clear confirmation. Escape returns to chat without applying settings."
+        },
+        {
+          "ref": "E-assistant-review-and-save-2026-12-12",
+          "category": "R",
+          "scope": "Configuration reads and writes have distinct receipts. Reload retires old proposals at the start and keeps new local work at completion."
+        },
         {
           "ref": "E-assistant-storage-source",
           "category": "I",
@@ -8159,6 +8280,7 @@
         "id": "suzaku.assistant-operation-preparation",
         "version": null,
         "paths": [
+          "src/bin/panel/assistant_view.rs",
           "src/assistant/operations.rs",
           "src/bin/panel/assistant_plan.rs",
           "src/bin/panel/assistant.rs",
@@ -8176,6 +8298,11 @@
       "prerequisites": [],
       "state": "implemented",
       "evidence": [
+        {
+          "ref": "E-assistant-review-and-save-2026-12-12",
+          "category": "R",
+          "scope": "The completion preview shows the confirmed starting mode and requested change only while the review is ready."
+        },
         {
           "ref": "E-assistant-preparation-source",
           "category": "I",
@@ -8246,6 +8373,7 @@
         "id": "suzaku.native-owned-edit-receipt",
         "version": null,
         "paths": [
+          "src/bin/panel/assistant.rs",
           "src/leselang/authority.rs",
           "src/leselang/native.rs",
           "src/leselang/native_session.rs",
@@ -8266,6 +8394,11 @@
       ],
       "state": "implemented",
       "evidence": [
+        {
+          "ref": "E-assistant-review-and-save-2026-12-12",
+          "category": "R",
+          "scope": "A clipped or unavailable native action has no execution target. A changed target or presentation retires a stale press."
+        },
         {
           "ref": "E-leselang-native-source",
           "category": "I",

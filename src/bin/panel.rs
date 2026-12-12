@@ -11,6 +11,8 @@ mod assistant;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "panel/assistant_completion_native_test.rs"]
 mod assistant_completion_native_test;
+#[path = "panel/assistant_focus.rs"]
+mod assistant_focus;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "panel/assistant_native_test.rs"]
 mod assistant_native_test;
@@ -414,6 +416,7 @@ struct PanelApp {
     panel: Option<PanelState>,
     settings: Option<PanelState>,
     assistant: Option<PanelState>,
+    assistant_switch: Option<assistant_focus::Switch>,
     assistant_model: Option<suzaku_map::assistant::AssistantRuntime>,
     assistant_model_config: suzaku_map::assistant::AssistantConfig,
     assistant_settings: Option<assistant_settings::AssistantSettings>,
@@ -447,6 +450,7 @@ impl PanelApp {
             panel: None,
             settings: None,
             assistant: None,
+            assistant_switch: None,
             assistant_model: None,
             assistant_model_config: Default::default(),
             assistant_settings: None,
@@ -589,6 +593,7 @@ impl PanelApp {
             let previous_shortcuts = (
                 panel.chrome.shortcut_profile,
                 panel.chrome.shortcut_bindings,
+                panel.chrome.native_shortcuts,
             );
             if configuration_changed {
                 panel.cancel_translation();
@@ -622,9 +627,11 @@ impl PanelApp {
                     panel.window.request_redraw();
                 }
             } else if mode_changed && panel.chrome.llm_enabled && !panel.native.showing {
-                // Only prediction changed. Rebinding retires the old request without
-                // replaying an edit, invalidating a translation or losing adoption undo.
-                panel.bind_standalone_prediction();
+                // Only the task changed. Keep a highlighted choice available to
+                // Space and Enter without replaying an edit or losing adoption undo.
+                panel
+                    .engine
+                    .set_prediction_output(panel.confirmed_completion_mode);
                 panel.refresh_composition_candidates();
                 if self.panel_visible {
                     panel.window.request_redraw();
@@ -634,6 +641,7 @@ impl PanelApp {
                 != (
                     panel.chrome.shortcut_profile,
                     panel.chrome.shortcut_bindings,
+                    panel.chrome.native_shortcuts,
                 )
             {
                 panel.last_scene = None;
@@ -1013,6 +1021,9 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             if !known {
                 return;
             }
+            if self.route_assistant_focus(event_loop, window_id, &event) {
+                return;
+            }
             if matches!(event, WindowEvent::Focused(true))
                 && let Some(panel) = self.panel.as_mut()
             {
@@ -1236,7 +1247,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 let assistant_owns_input = self
                     .assistant
                     .as_ref()
-                    .is_some_and(|state| state.is_focused || state.assistant_composer_focused);
+                    .is_some_and(|state| state.is_focused || state.assistant_editor_focused());
                 if let Some((disconnected, update)) = self
                     .native_sync
                     .as_ref()
@@ -1251,7 +1262,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                     if disconnected {
                         panel.assistant_cancel_native();
                     }
-                    panel.receive_native_frame(update);
+                    panel.receive_native_display(update);
                     panel.update_native_position();
                     // A public empty snapshot may only be the intermediate
                     // deletion/commit: queued screen-keyboard input can already
@@ -1293,7 +1304,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 let assistant_owns_input = self
                     .assistant
                     .as_ref()
-                    .is_some_and(|state| state.is_focused || state.assistant_composer_focused);
+                    .is_some_and(|state| state.is_focused || state.assistant_editor_focused());
                 if let Some(panel) = self.panel.as_mut() {
                     panel.native_keyboard_finished(host, revision, result);
                     panel.update_native_position();
@@ -1343,6 +1354,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
+        self.focus_mapped_assistant(now);
         self.refresh_assistant_input_owner();
         let assistant_pending = self.poll_assistant();
         self.push_panel_ime_settings();
@@ -1471,9 +1483,8 @@ struct PanelState {
     report_close_key: Option<winit::keyboard::PhysicalKey>,
     assistant_control: assistant::AssistantControl,
     assistant_view: Option<assistant_view::AssistantView>,
-    assistant_composer_focused: bool,
     assistant_request: Option<assistant_window::AssistantRequest>,
-    assistant_close_key: Option<winit::keyboard::PhysicalKey>,
+    assistant_escape_action: Option<assistant_view::AssistantUiAction>,
     assistant_pointer_capture: Option<assistant_view::PointerSource>,
     commit_feedback_ticks: u8,
     completion_history: suzaku_map::panel_support::CompletionHistory,
@@ -1762,6 +1773,7 @@ impl PanelState {
             completion_pending: false,
             shortcut_profile: Default::default(),
             shortcut_bindings: Default::default(),
+            native_shortcuts: Default::default(),
             shortcut_edit_generation: 0,
             shortcut_recording: None,
             shortcut_recording_error: String::new(),
@@ -1944,9 +1956,8 @@ impl PanelState {
             report_close_key: None,
             assistant_control: Default::default(),
             assistant_view: None,
-            assistant_composer_focused: false,
             assistant_request: None,
-            assistant_close_key: None,
+            assistant_escape_action: None,
             assistant_pointer_capture: None,
             commit_feedback_ticks: 0,
             completion_history: Default::default(),

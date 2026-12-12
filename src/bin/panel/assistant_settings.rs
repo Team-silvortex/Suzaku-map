@@ -141,7 +141,8 @@ impl AssistantSettings {
         self.status = match &completion.result {
             Ok(config) => match completion.kind {
                 Kind::Load if config.is_none() => "No saved assistant settings",
-                Kind::Load | Kind::Save => "Assistant settings saved",
+                Kind::Load => "Assistant settings loaded",
+                Kind::Save => "Assistant settings saved",
                 Kind::Clear => "Assistant settings cleared",
             },
             Err(AssistantStorageError::Io | AssistantStorageError::Unavailable)
@@ -255,6 +256,7 @@ mod tests {
         assert_eq!(first.status(), "Assistant settings saved");
         let mut second = fixture.worker();
         assert!(wait(&mut second).result.unwrap().unwrap() == config);
+        assert_eq!(second.status(), "Assistant settings loaded");
         first.submit(Operation::Clear).unwrap();
         assert!(wait(&mut first).result.is_ok());
         assert_eq!(first.status(), "Assistant settings cleared");
@@ -263,8 +265,13 @@ mod tests {
             wait(&mut second).result,
             Err(AssistantStorageError::Conflict)
         ));
+        assert_eq!(
+            second.status(),
+            "Assistant settings changed elsewhere; reload first"
+        );
         second.submit(Operation::Load).unwrap();
         assert!(wait(&mut second).result.unwrap().is_none());
+        assert_eq!(second.status(), "No saved assistant settings");
         assert!(!fixture.0.join("assistant.json").exists());
     }
 

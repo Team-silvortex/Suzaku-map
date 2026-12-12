@@ -117,6 +117,17 @@ impl HostImeSession {
 
     pub fn apply_settings(&mut self, settings: ImeSettings) {
         let language_changed = self.settings.language != settings.language;
+        // Only a task switch can reuse the current binding. A provider change
+        // or disabling suggestions must retire even explicitly selected rows.
+        if !language_changed
+            && self.settings.provider == settings.provider
+            && self.settings.llm_enabled == settings.llm_enabled
+            && self.settings.completion_mode != settings.completion_mode
+        {
+            self.engine.set_prediction_output(settings.completion_mode);
+            self.settings = settings;
+            return;
+        }
         if language_changed {
             self.engine.clear_session_context();
             self.engine.set_language(settings.language.id());
@@ -374,16 +385,17 @@ pub extern "C" fn suzaku_host_ime_companion_snapshot_utf8(
     cursor_height: i32,
 ) -> *mut std::os::raw::c_char {
     use crate::ime::companion::{
-        MAX_FRAME_BYTES, NativeCandidate, NativeComposition, NativeCursorRect,
+        MAX_FRAME_BYTES, NativeCandidate, NativeComposition, NativeCursorRect, NativeDisplayFrame,
+        NativePrediction,
     };
     let Some(host) = read_optional_utf8(host) else {
         return std::ptr::null_mut();
     };
-    let mut frame = with_shared_host_ime_session(|session| {
+    let mut display = with_shared_host_ime_session(|session| {
         let snapshot = session.engine.snapshot();
         let public = focused && session.active && !private && !session.private;
         let visible = public && !snapshot.seed_text.is_empty();
-        NativeComposition {
+        let composition = NativeComposition {
             host,
             context,
             revision,
@@ -415,9 +427,22 @@ pub extern "C" fn suzaku_host_ime_companion_snapshot_utf8(
             } else {
                 Vec::new()
             },
+        };
+        NativeDisplayFrame {
+            composition,
+            prediction: if visible {
+                NativePrediction::from_engine(&session.engine)
+            } else {
+                None
+            },
         }
     });
-    let mut raw = frame.to_json().to_string();
+    let mut raw = display.to_json().to_string();
+    let frame = &mut display.composition;
+    // Never evict a previously valid draft to make room for optional metadata.
+    if raw.len() >= MAX_FRAME_BYTES && display.prediction.is_some() {
+        raw = frame.to_json().to_string();
+    }
     // Fail closed rather than truncating a composition into a different candidate.
     if raw.len() >= MAX_FRAME_BYTES || NativeComposition::parse(raw.as_bytes()).is_err() {
         frame.private = true;
@@ -794,6 +819,61 @@ mod tests {
             session.engine.prediction_status(),
             crate::ime::PredictionStatus::Idle
         );
+    }
+
+    #[test]
+    fn completion_mode_switch_preserves_an_explicit_choice_until_the_next_edit() {
+        use crate::prediction::PredictionOutput::{
+            CompleteDraftReplacement as Standard, SentenceContinuation as Deep,
+        };
+
+        for mixed in [false, true] {
+            for enabled in [false, true] {
+                let mut session = HostImeSession::new(EngineConfig::default());
+                if mixed {
+                    session.engine.enable_ibus_candidate_mix();
+                }
+                session.activate();
+                let mut settings = session.settings.clone();
+                // No cloud consent, so an enabled worker cannot make a request.
+                settings.provider.scope = crate::model::ModelScope::Cloud;
+                settings.provider.endpoint = "https://example.invalid/v1/chat/completions".into();
+                settings.provider.model = "synthetic".into();
+                settings.llm_enabled = enabled;
+                session.apply_settings(settings.clone());
+                for text in ["hello", "hel"] {
+                    session.replace_marked_text("hel", InputSource::HardwareKeyboard);
+                    let index = session
+                        .engine
+                        .candidates()
+                        .iter()
+                        .position(|row| row.text == text)
+                        .unwrap();
+                    let selected = session.select_candidate(index);
+                    for mode in [Deep, Standard] {
+                        settings.completion_mode = mode;
+                        super::control::apply_settings(&mut session, settings.clone(), false);
+                        assert_eq!(session.engine.prediction_output(), enabled.then_some(mode));
+                        assert_eq!(session.current_update(), selected);
+                        // Space uses the explicit selection, including a literal
+                        // chosen by number at the already highlighted index.
+                        assert_eq!(session.engine.selected_completion_text(true), Some(text));
+                        assert!(!session.engine.prediction_pending());
+                    }
+                }
+                session.replace_marked_text("hell", InputSource::HardwareKeyboard);
+                assert_eq!(session.engine.selected_completion_text(true), None);
+                assert_eq!(session.engine.prediction_pending(), enabled);
+
+                // A recipient change in the same patch must still retire the choice.
+                session.select_candidate(0);
+                settings.completion_mode = Deep;
+                settings.provider.model = "another-model".into();
+                super::control::apply_settings(&mut session, settings, false);
+                assert_eq!(session.engine.selected_completion_text(true), None);
+                assert_eq!(session.engine.prediction_pending(), enabled);
+            }
+        }
     }
 
     #[test]

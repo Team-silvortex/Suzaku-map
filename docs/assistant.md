@@ -20,6 +20,11 @@ with no connection.
    edited recipient before granting consent. Changing the connection revokes the
    old consent, including when copying the input connection.
 
+**Changes not applied** means the fields differ from the active connection.
+Apply the changes before enabling the model. You can still disable the active
+model or revoke cloud access. Returning to the conversation and reopening
+settings restores the applied fields.
+
 **Use input connection** replaces any unapplied model fields, even when the
 input connection already matches the applied assistant connection. Ordinary
 background status updates preserve those edits instead. An explicit replacement
@@ -35,8 +40,10 @@ IME settings. Enablement, connection, assistant consent and
 request limits persist. Only the credential environment variable **name**, never
 its value, is saved. The variable must still be available after restarting.
 
-Writes happen in the background. Wait for **Assistant settings saved** before
-assuming a change will survive restart. Connection application, identity copying,
+**Assistant settings loaded** confirms a read of an existing file.
+**Saving assistant settings** means the change is active in memory and the
+write is pending. Wait for **Assistant settings saved** before relying on it
+after a restart. Connection application, identity copying,
 enablement and consent changes each save the assistant configuration. If saving
 fails, the current in-memory choice remains active and the settings screen shows
 that saving was not confirmed. In particular, an unsaved revocation may leave the
@@ -92,7 +99,9 @@ an available candidate in the current target; preparation is not authorization.
 For a draft operation, a language read or candidate navigation, return to a public input
 field in the target application and use **Authorize once** in the native panel
 to grant that exact operation. Authority, target, revision checks and receipts
-remain owned by the application. There are no automatic text commits, shell
+remain owned by the application. If the action or authorization label cannot
+fit, enlarge the panel to review both before you authorize. A status message
+on its own cannot run an operation. There are no automatic text commits, shell
 commands or computer-wide controls.
 
 Slash commands remain local, even if preceded by whitespace (which the strict
@@ -154,13 +163,38 @@ button in the Assistant window. You can also ask a configured assistant model
 to propose the same change. The command `/mode` still checks whether the input
 field has an active composition.
 
-The button waits for the input host to report its settings. A change shows
+The button waits for the input host to report its settings. For a change,
+check the current and proposed modes, such as **Standard completion → Deep
+completion**, before confirming. A change shows
 **Saving completion mode** until the host responds. A later status check
 can update the displayed mode without confirming that your request saved it.
 If the change remains unconfirmed, check the current setting before trying
 again. Suzaku does not automatically resend it. No proposal turns
 on model suggestions, changes cloud consent or extends the timeout.
 See [completion modes](model-providers.md) for the separate time budget.
+
+### Switch windows and resume a draft
+
+With the standalone input panel open, press and release **F6** to open or
+revisit Assistant. Press **Tab** to edit the message at its previous caret.
+Press **F6** in Assistant to return to the panel and continue your original
+draft. The two editors keep separate text and carets. Switching windows
+does not send a message, accept a proposal or commit text.
+
+F6 works inside Suzaku while the independent panel is visible and expanded.
+Finish any IME composition first. F6 is unavailable during native candidate
+editing, pending native edits or a separate panel settings window. To go
+back to another application's field, switch to it yourself. To retrieve
+[retained keyboard text](ibus-candidates.md#candidate-display-and-focus),
+click the panel's input field explicitly.
+
+| In Assistant | Result |
+| --- | --- |
+| Tab or click after returning | Resume editing. Text committed before leaving stays in place. Late IME commits are ignored until you resume. |
+| Tab / Shift+Tab in model settings | Move forward or backward among the endpoint, model and environment variable fields. Each remembers its caret. |
+| Esc in model settings | Return to the conversation. Unapplied field edits are discarded when you reopen settings. |
+| Esc in the conversation | Close Assistant and discard the in-memory conversation and message draft. Use F6 to keep them. |
+| Enter or keypad Enter in an active editor | Prepare a local command, send a message or apply valid settings. Shift+Enter does none of these. |
 
 ### While composing
 
@@ -187,6 +221,11 @@ locked model-settings field still clears its own preedit. See the scoped
 and [same-field click regression](history/2026-12/assistant-composer-refocus.md).
 
 ## Waiting and failure
+
+During a settings load, save or clear, you can edit a message or prepare a
+local command such as `/draft`. Send and Enter will wait for a new action
+from you after storage finishes. A reload discards earlier proposals immediately.
+When the read finishes, a local proposal prepared during the wait stays available.
 
 Only one model task runs at a time. Cancel, close or change configuration to
 invalidate it; late replies cannot become proposals. A cancelled provider may

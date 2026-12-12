@@ -200,3 +200,97 @@ fn candidate_contents_matching_style_keys_remain_original_in_all_interfaces() {
         }
     }
 }
+
+#[test]
+fn folded_highlight_follows_the_selected_source_instead_of_the_first_slot() {
+    let mut snapshot = XRTabletImeEngine::new(Default::default()).seed("hel");
+    for theme_preset in ThemePreset::ALL {
+        for panel_layout_mode in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {
+            let chrome = PanelChromeState {
+                theme_preset,
+                panel_layout_mode,
+                input_modes_expanded: false,
+                seed_text: "hel".into(),
+                sentence_candidates: vec!["hello".into(), "help".into()],
+                sentence_candidate_source_indices: vec![0, 5],
+                ..Default::default()
+            };
+            let renderer = WgpuCandidateRenderer::new(720.0, 480.0);
+            let [first, second] = [0, 5].map(|index| {
+                snapshot.selected_index = index;
+                renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None)
+            });
+            assert_eq!(first.hit_targets, second.hit_targets);
+            assert_eq!(first.hit_targets.len(), 2);
+            let colors = |scene: &RenderScene, role| {
+                scene
+                    .text_sections
+                    .iter()
+                    .filter(|section| section.role == role)
+                    .map(|section| section.layouts[0].atlas_glyphs[0].color)
+                    .collect::<Vec<_>>()
+            };
+            for role in [TextRole::CandidatePrimary, TextRole::CandidateMeta] {
+                let before = colors(&first, role);
+                let after = colors(&second, role);
+                assert_eq!(before.len(), 2);
+                assert_ne!(before[0], before[1]);
+                assert_eq!(after, [before[1], before[0]], "{theme_preset:?}/{role:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn compact_cards_show_complete_localized_actions_and_distinguish_preview_from_commit() {
+    use std::time::{Duration, Instant};
+    let snapshot = XRTabletImeEngine::new(Default::default()).seed("hello");
+    for ui in interface_languages() {
+        let chrome = PanelChromeState {
+            ui_language: ui,
+            input_modes_expanded: true,
+            preview_style: PreviewStyle::Compact,
+            sentence_candidates: vec![
+                "hello".into(),
+                "hello there".into(),
+                "this candidate needs horizontal scrolling ".repeat(8),
+                "hello again".into(),
+            ],
+            sentence_candidate_source_indices: vec![0, 1, 7, 8],
+            ..Default::default()
+        };
+        let render = |scroll| {
+            WgpuCandidateRenderer::new(1000.0, 800.0)
+                .build_panel_scene(&snapshot, &chrome, scroll, None, None, None)
+        };
+        let idle = render(None);
+        let scrolling = render(Some((7, Instant::now() - Duration::from_secs(1))));
+        assert_eq!(idle.hit_targets, scrolling.hit_targets);
+        for (scene, action) in [(&idle, "Tap to preview"), (&scrolling, "Tap to commit")] {
+            let captions = scene
+                .text_sections
+                .iter()
+                .filter(|s| s.role == TextRole::CandidatePrimary)
+                .map(|s| {
+                    s.layouts
+                        .iter()
+                        .find(|l| l.role == TextRole::CandidateMeta)
+                        .expect("room for the action")
+                })
+                .collect::<Vec<_>>();
+            assert!(captions.iter().all(|l| !l.truncated), "{ui:?}");
+            let caption = &captions[2].lines[0];
+            let expected = format!("{} · {}", ui.tr("Detailed"), ui.tr(action));
+            if ui == UiLanguage::English {
+                assert_eq!(caption, &expected);
+            }
+            assert!(
+                caption == &expected || caption == ui.tr(action),
+                "{ui:?}: {caption}"
+            );
+            if ui != UiLanguage::English {
+                assert_ne!(ui.tr(action), action);
+            }
+        }
+    }
+}

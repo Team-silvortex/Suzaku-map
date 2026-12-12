@@ -489,7 +489,7 @@ impl PanelState {
             InteractionKind::NativeCandidatePage(forward) => Some(format!(
                 "{} · {}",
                 ui.tr(if forward { "Page forward" } else { "Page back" }),
-                if forward { "PageDown" } else { "PageUp" }
+                self.chrome.native_page_key(forward)
             )),
             InteractionKind::SetUiLanguage(language) => {
                 Some(format!("Interface language: {}", language.native_name()))

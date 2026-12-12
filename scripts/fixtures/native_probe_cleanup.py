@@ -6,6 +6,24 @@ import sys
 import time
 
 
+def settings_worker_count(host):
+    """Count only the fixture host's settings threads. A missing task tree is an error."""
+    count = 0
+    for task in Path(f"/proc/{host.pid}/task").iterdir():
+        try:
+            count += (task / "comm").read_bytes().strip() == b"suzaku-settings"
+        except (FileNotFoundError, ProcessLookupError):
+            pass  # A thread can exit between directory enumeration and the read.
+    return count
+
+
+def settings_drained(host, finished):
+    # The fixture marks fsync, then a canceled save unlinks the staged file
+    # *before* its worker drops the writer permit. Require all three facts.
+    return (finished.exists() and settings_worker_count(host) == 0
+            and not any(finished.parent.glob(".suzaku-*.tmp")))
+
+
 class PendingCallbacks:
     def __init__(self, glib):
         self._glib = glib

@@ -43,7 +43,8 @@ pub(super) struct PredictionBatch {
 
 pub(crate) struct PredictionWorker {
     mailbox: Arc<(Mutex<Mailbox>, Condvar)>,
-    output: PredictionOutput,
+    // Captured by value in each request. Only the owning engine changes this.
+    pub(super) output: PredictionOutput,
 }
 
 impl PredictionWorker {
