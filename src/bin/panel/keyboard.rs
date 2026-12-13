@@ -413,11 +413,14 @@ impl PanelState {
             EditAction::End => self.chrome.move_caret_to_end(),
             EditAction::Finish => self.finish_text_editing(),
             EditAction::Candidates => self.chrome.blur_input(),
-            EditAction::Fold => {
-                self.chrome.input_modes_expanded = !self.chrome.input_modes_expanded
-            }
+            EditAction::Fold => self.toggle_tools_from_keyboard(),
             EditAction::Ignore => {}
         }
+    }
+
+    pub(super) fn toggle_tools_from_keyboard(&mut self) {
+        self.chrome.input_modes_expanded = !self.chrome.input_modes_expanded;
+        self.last_scene = None;
     }
 }
 

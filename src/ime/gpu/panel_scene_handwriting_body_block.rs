@@ -153,6 +153,7 @@
                     );
 
                     let undo_enabled = !chrome.handwriting_strokes.is_empty();
+                    let footer_target = |rect| cell_target(rect, handwriting_footer_gap_x, vertical_gap * vertical_fit);
                     let (undo_hovered, undo_pressed) =
                         interaction_state(InteractionKind::UndoHandwritingStroke);
                     let undo_visual_rect = animated_rect(undo_rect, undo_hovered, undo_pressed);
@@ -175,7 +176,7 @@
                     );
                     interactive_targets.push(InteractiveTarget {
                         kind: InteractionKind::UndoHandwritingStroke,
-                        rect: interaction_hit_rect(undo_rect),
+                        rect: footer_target(undo_rect),
                     });
 
                     let (clear_hovered, clear_pressed) =
@@ -198,7 +199,7 @@
                     );
                     interactive_targets.push(InteractiveTarget {
                         kind: InteractionKind::ClearHandwriting,
-                        rect: interaction_hit_rect(clear_rect),
+                        rect: footer_target(clear_rect),
                     });
 
                     let mut handwriting_action_layouts = Vec::new();
@@ -226,7 +227,9 @@
 
                         let max_chip_w = candidate_area_right - chip_x;
                         let chip_w = candidate_width(candidate, max_chip_w);
-                        if chip_x + chip_w > candidate_area_right {
+                        // The width is already capped to the remaining space. Adding
+                        // the origin back can round one ULP beyond the right edge.
+                        if chip_w <= 0.0 {
                             break;
                         }
                         let chip_y = handwriting_footer_rect[1];
@@ -259,7 +262,7 @@
                         );
                         interactive_targets.push(InteractiveTarget {
                             kind,
-                            rect: interaction_hit_rect(rect),
+                            rect: footer_target(rect),
                         });
                         let layout = TextBlock {
                             text: candidate.clone(),

@@ -182,6 +182,24 @@ fn expanded_tool_tabs_keep_their_edges_and_localized_names_in_both_layouts() {
 }
 
 #[test]
+fn translation_icon_does_not_require_a_cjk_font_on_an_english_panel() {
+    let snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
+    let chrome = PanelChromeState {
+        ui_language: UiLanguage::English,
+        input_modes_expanded: true,
+        ..Default::default()
+    };
+    for width in [320.0, 1000.0] {
+        let scene = panel(width, &snapshot, &chrome);
+        assert_owned(
+            &scene,
+            InteractionKind::InputModeButton(InputMode::Translation),
+        );
+        assert!(!scene.atlas_glyphs.iter().any(|glyph| glyph.ch == '文'));
+    }
+}
+
+#[test]
 fn quick_start_has_a_localized_target_between_tools_and_settings() {
     let snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
     let guide = InteractionKind::OpenQuickStart;

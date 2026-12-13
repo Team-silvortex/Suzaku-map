@@ -1,5 +1,5 @@
 //! Physical-pixel glyph rasters. Layout advances remain fractional; ink is never stretched.
-use super::{FontResolver, LoadedFont};
+use super::{FontResolver, ResolvedGlyph};
 use suzaku_map::ime::gpu::AtlasGlyph;
 
 pub(super) const MAX_GLYPHS: usize = 4096;
@@ -28,7 +28,7 @@ impl RasterKey {
 }
 
 pub(super) struct GlyphFont {
-    pub font: Option<LoadedFont>,
+    pub font: Option<ResolvedGlyph>,
     pub missing: bool,
     pub width_ratio: f32,
     pixels_per_height: f32,
@@ -41,18 +41,18 @@ impl GlyphFont {
         // Preserve the old 1x layout boxes (a 77px cell / 1.6), but never use
         // their bitmap for drawing. Advances stay stable across native raster sizes.
         const REFERENCE_PIXELS: f32 = 48.125;
-        if let Some((metrics, _, font)) = resolver.rasterize(ch, REFERENCE_PIXELS) {
+        if let Some((metrics, font)) = resolver.resolve(ch, REFERENCE_PIXELS) {
             let wide = unicode_width::UnicodeWidthChar::width(ch) == Some(2);
-            let lines = font.font.horizontal_line_metrics(REFERENCE_PIXELS);
+            let lines = font.outline.horizontal_line_metrics(REFERENCE_PIXELS);
             let ascent = if wide {
                 REFERENCE_PIXELS * 0.88
             } else {
-                lines.map_or(REFERENCE_PIXELS, |m| m.ascent)
+                lines.ascent
             };
             let descent = if wide {
                 -REFERENCE_PIXELS * 0.12
             } else {
-                lines.map_or(0.0, |m| m.descent)
+                lines.descent
             };
             let top = (ascent.ceil() - metrics.ymin as f32 - metrics.height as f32).min(0.0);
             let bottom = (ascent - descent)
@@ -89,10 +89,10 @@ impl GlyphFont {
         let height = f32::from(key.height);
         if let Some(font) = &self.font {
             let pixels = height * self.pixels_per_height;
-            let metrics = font.font.metrics(key.ch, pixels);
+            let metrics = font.outline.metrics(pixels);
             // Bound font-provided dimensions before the rasterizer allocates its bitmap.
             if metrics.width <= 512 && metrics.height <= 512 {
-                let (metrics, bytes) = font.font.rasterize(key.ch, pixels);
+                let (metrics, bytes) = font.outline.rasterize(pixels);
                 return GlyphRaster {
                     bytes,
                     width: metrics.width as u32,

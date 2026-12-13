@@ -29,25 +29,21 @@ impl PanelApp {
                 }
                 // FocusIn can beat FocusOut. The first notification must revoke
                 // the old editor before a delayed key or IME commit arrives.
-                if let Some(assistant) = self.assistant.as_mut() {
-                    if assistant.window.id() != id {
-                        assistant.set_assistant_focus(false);
+                if let Some(assistant) = self.assistant.as_mut()
+                    && assistant.window.id() != id
+                {
+                    assistant.set_assistant_focus(false);
+                }
+                for state in self.panel.iter_mut().chain(self.settings.iter_mut()) {
+                    if state.window.id() == id || !state.is_focused {
+                        continue;
+                    }
+                    if state.report_view.is_some() {
+                        state.handle_report_window_event(events, WindowEvent::Focused(false));
                     } else {
-                        for state in self.panel.iter_mut().chain(self.settings.iter_mut()) {
-                            if !state.is_focused {
-                                continue;
-                            }
-                            if state.report_view.is_some() {
-                                state.handle_report_window_event(
-                                    events,
-                                    WindowEvent::Focused(false),
-                                );
-                            } else {
-                                state.set_window_focus(false);
-                                state.sync_text_input_permission();
-                                state.window.request_redraw();
-                            }
-                        }
+                        state.set_window_focus(false);
+                        state.sync_text_input_permission();
+                        state.window.request_redraw();
                     }
                 }
                 false

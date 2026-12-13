@@ -254,6 +254,104 @@ fn press_preview_word(state: &mut PanelState, touch: bool) {
     );
 }
 
+fn check_preview_after_resize(state: &mut PanelState, touch: bool) {
+    let wide = state.window.inner_size();
+    let narrow = winit::dpi::PhysicalSize::new(430, wide.height);
+    let word = format!("hel{}", "abcdefghijklmnopqrstuvwxyz".repeat(2));
+    reset_composition(state);
+    install_preview_word(state, "en", "hel", &word);
+    let sentence = state
+        .engine
+        .candidates()
+        .iter()
+        .position(|c| c.text == word)
+        .unwrap();
+    let before = state.engine.snapshot();
+    for kind in [
+        InteractionKind::SelectNextToken(0),
+        InteractionKind::Candidate(sentence),
+    ] {
+        let preview = |state: &PanelState| {
+            let gesture = &state.interaction;
+            match kind {
+                InteractionKind::SelectNextToken(_) => (
+                    gesture.next_token_candidate_scroll_index,
+                    gesture.next_token_candidate_scroll_started_at,
+                ),
+                _ => (
+                    gesture.sentence_candidate_scroll_index,
+                    gesture.sentence_candidate_scroll_started_at,
+                ),
+            }
+        };
+        for _ in 0..2 {
+            let _ = state.window.request_inner_size(narrow);
+            press(state, kind, touch);
+            let scene = state.last_scene.as_ref().unwrap();
+            assert!(scene.next_token_candidate_truncated.contains(&0));
+            assert!(scene.sentence_candidate_truncated.contains(&sentence));
+            state.complete_primary_release(touch);
+            assert_eq!(state.engine.snapshot(), before);
+            assert_eq!(state.chrome.seed_text, "hel");
+            let (slot, start) = preview(state);
+            assert!(slot.is_some() && start.is_some(), "{kind:?}");
+            let _ = state.window.request_inner_size(wide);
+            crate::native_sync::present_test_frame(state);
+            let scene = state.last_scene.as_ref().unwrap();
+            assert!(
+                scene
+                    .interactive_targets
+                    .iter()
+                    .any(|target| target.kind == kind)
+            );
+            assert!(!scene.next_token_candidate_truncated.contains(&0));
+            assert!(!scene.sentence_candidate_truncated.contains(&sentence));
+            assert_eq!(
+                preview(state),
+                (None, None),
+                "a fully visible {kind:?} retained preview confirmation"
+            );
+        }
+    }
+}
+
+fn check_hidden_handwriting_preview(state: &mut PanelState, touch: bool) {
+    let original = state.chrome.clone();
+    let viewport = state.window.inner_size();
+    state.chrome.input_modes_expanded = true;
+    state.chrome.active_input_mode = InputMode::Handwriting;
+    state.chrome.handwriting_candidates = vec!["long handwriting result ".repeat(12)];
+    // Directly driving this window bypasses the normal event-loop fit.
+    let _ = state
+        .window
+        .request_inner_size(state.fitted_size_for_width(viewport.width));
+    let target = InteractionKind::UseHandwritingCandidate(0);
+    press(state, target, touch);
+    state.complete_primary_release(touch);
+    assert_eq!(
+        state.interaction.handwriting_candidate_scroll_index,
+        Some(0)
+    );
+    // Change the view without a second pointer gesture or a new recognition.
+    state.chrome.input_modes_expanded = false;
+    crate::native_sync::present_test_frame(state);
+    assert!(
+        state
+            .interaction
+            .handwriting_candidate_scroll_index
+            .is_none()
+    );
+    assert!(
+        state
+            .interaction
+            .handwriting_candidate_scroll_started_at
+            .is_none()
+    );
+    state.chrome = original;
+    let _ = state.window.request_inner_size(viewport);
+    crate::native_sync::present_test_frame(state);
+}
+
 fn check_next_token_preview_boundaries(state: &mut PanelState) {
     assert!(!state.native.showing);
     let original_chrome = state.chrome.clone();
@@ -266,6 +364,8 @@ fn check_next_token_preview_boundaries(state: &mut PanelState) {
     let first = format!("hel{}", "abcdefghijklmnopqrstuvwxyz".repeat(6));
     let second = format!("hel{}", "zyxwvutsrqponmlkjihgfedcba".repeat(6));
     for touch in [false, true] {
+        check_preview_after_resize(state, touch);
+        check_hidden_handwriting_preview(state, touch);
         for boundary in ["payload", "seed", "language", "unchanged"] {
             reset_composition(state);
             install_preview_word(state, "en", "hel", &first);

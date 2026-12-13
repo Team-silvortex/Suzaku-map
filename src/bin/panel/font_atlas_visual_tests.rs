@@ -187,6 +187,118 @@ fn write_bitmap(
     std::fs::write(path, bytes).unwrap();
 }
 
+#[cfg(target_os = "linux")]
+fn locale_switches_keep_shared_files_but_refresh_the_face(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    bindings: &wgpu::BindGroupLayout,
+) {
+    let mut atlas = create_font_atlas(
+        device,
+        queue,
+        bindings,
+        FontFaceChoice::Auto,
+        TextSmoothing::Sharp,
+        "en",
+    );
+    let glyphs = |text: &str| {
+        text.chars()
+            .map(|ch| AtlasGlyph {
+                ch,
+                rect: [0.0, 0.0, 18.0, 18.0],
+                color: [1.0; 4],
+                clip_rect: None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let latin = glyphs("Suzaku");
+    atlas.ensure_glyphs(queue, "en", &latin);
+    let before = atlas.uploads;
+    let primary_only = atlas.resolver.deferred.is_some();
+    atlas.ensure_glyphs(queue, "ja", &latin);
+    assert!(atlas.uses_japanese_face());
+    if primary_only {
+        assert_eq!(atlas.uploads, before, "standalone primary was re-uploaded");
+    }
+
+    // u and õ share a lookup slot. Neither a collision nor a changed height
+    // may hide an upload, even when earlier letters are already cached.
+    let mut mixed = glyphs("uuõu");
+    mixed[3].rect[3] = 24.0;
+    atlas.ensure_glyphs(queue, "ja", &mixed);
+    let uploaded = atlas.uploads;
+    for key in mixed.iter().filter_map(RasterKey::for_glyph) {
+        assert!(atlas.uv_map.contains_key(&key));
+    }
+    atlas.ensure_glyphs(queue, "ja", &mixed);
+    assert_eq!(atlas.uploads, uploaded);
+
+    let han = glyphs("骨直令");
+    atlas.ensure_glyphs(queue, "ja", &han);
+    let before = atlas.uploads;
+    let files: HashMap<_, _> = atlas
+        .resolver
+        .loaded
+        .iter()
+        .filter_map(|(&index, font)| {
+            Some((
+                atlas.resolver.sources[index].path.clone(),
+                Arc::downgrade(&font.as_ref()?.bytes),
+            ))
+        })
+        .collect();
+    atlas.ensure_glyphs(queue, "zh-Hans", &han);
+    assert!(!atlas.uses_japanese_face());
+    assert!(
+        atlas.uploads > before,
+        "different CJK faces require new rasters"
+    );
+    assert_eq!(atlas.visible_missing, 0);
+    for (&index, font) in &atlas.resolver.loaded {
+        if let Some(font) = font
+            && let Some(bytes) = files.get(&atlas.resolver.sources[index].path)
+        {
+            assert!(
+                Weak::ptr_eq(bytes, &Arc::downgrade(&font.bytes)),
+                "shared font file reread on locale switch"
+            );
+        }
+    }
+    // Even if the same TTC supplies both faces, the selected ink should now
+    // match a fresh SC resolver, not the previous Japanese outline.
+    let mut fresh = FontResolver::new(FontFaceChoice::Auto, false);
+    for key in han.iter().filter_map(RasterKey::for_glyph) {
+        let expected = GlyphFont::resolve(&mut fresh, key.ch).rasterize(key);
+        let actual = atlas.fonts[&key.ch].rasterize(key);
+        assert_eq!(
+            (actual.width, actual.height, actual.offset),
+            (expected.width, expected.height, expected.offset)
+        );
+        assert_eq!(actual.bytes, expected.bytes);
+    }
+
+    // An unavailable character still has a cached placeholder. Its diagnostic
+    // follows the visible text, even if we alternate between the same frames.
+    atlas.ensure_glyphs(queue, "zh-Hans", &latin);
+    let mut unavailable = glyphs("u\u{10ffff}\u{10ffff}");
+    unavailable[2].rect[3] = 24.0;
+    atlas.ensure_glyphs(queue, "zh-Hans", &unavailable);
+    assert_eq!(atlas.visible_missing, 1);
+    let uploads = atlas.uploads;
+    for _ in 0..2 {
+        let builds = atlas.visible_set_builds;
+        atlas.ensure_glyphs(queue, "zh-Hans", &latin);
+        assert_eq!(atlas.visible_missing, 0);
+        assert_eq!(
+            atlas.visible_set_builds, builds,
+            "an offscreen missing glyph forced a visible set rebuild"
+        );
+        atlas.ensure_glyphs(queue, "zh-Hans", &unavailable);
+        assert_eq!(atlas.visible_missing, 1);
+        assert_eq!(atlas.uploads, uploads);
+    }
+}
+
 #[test]
 #[ignore = "requires a GPU adapter and an installed CJK font; optional SUZAKU_GLYPH_QA_DIR writes synthetic BMPs"]
 fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback() {
@@ -226,6 +338,8 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 },
             ],
         });
+        #[cfg(target_os = "linux")]
+        locale_switches_keep_shared_files_but_refresh_the_face(&device, &queue, &bindings);
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         let pipelines: Vec<_> = [(crate::SHADER, false), (crate::TEXT_SHADER, true)]
             .into_iter()
@@ -814,8 +928,14 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 PreviewKind::Orb => renderer.build_compact_scene(&snapshot, &chrome, false, false),
                 PreviewKind::Settings => renderer.build_settings_scene(&chrome, None),
             };
-            let mut atlas =
-                create_font_atlas(&device, &queue, &bindings, face, chrome.text_smoothing);
+            let mut atlas = create_font_atlas(
+                &device,
+                &queue,
+                &bindings,
+                face,
+                chrome.text_smoothing,
+                language,
+            );
             let mut characters: Vec<_> = scene.atlas_glyphs.iter().map(|glyph| glyph.ch).collect();
             atlas.ensure_glyphs(&queue, language, &scene.atlas_glyphs);
             for _ in 0..4 {
@@ -1215,13 +1335,52 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                     .collect();
                 atlas.ensure_glyphs(&queue, language, &pressure);
                 assert!(atlas.fonts.len() <= MAX_GLYPHS && atlas.uv_map.len() <= MAX_GLYPHS);
+                let revision = atlas.layout_revision;
+                let uploads = atlas.uploads;
+                let missing = atlas.visible_missing;
+                assert!(missing > 0);
+                atlas.ensure_glyphs(&queue, language, &pressure);
+                assert_eq!(
+                    atlas.uploads - uploads,
+                    0,
+                    "unchanged overflow re-uploaded glyphs"
+                );
+                assert_eq!(atlas.layout_revision, revision);
+                assert_eq!(atlas.visible_missing, missing);
+                let storage = atlas.texture.clone();
+                let smoothing = match chrome.text_smoothing {
+                    TextSmoothing::Sharp => TextSmoothing::Smooth,
+                    TextSmoothing::Smooth => TextSmoothing::Sharp,
+                };
+                atlas.configure(&device, &queue, &bindings, face, smoothing);
+                atlas.ensure_glyphs(&queue, language, &pressure);
+                assert_eq!(atlas.texture, storage);
+                assert_eq!(atlas.uploads, uploads);
+
+                // A changed locale needs fresh glyphs even for the same keys.
+                let other_language = if atlas.japanese { "zh-Hans" } else { "ja" };
+                atlas.ensure_glyphs(&queue, other_language, &pressure);
+                assert!(atlas.uploads > uploads);
+                assert_eq!(atlas.texture, storage);
                 atlas.ensure_glyphs(&queue, language, &scene.atlas_glyphs);
+                assert_eq!(atlas.visible_missing, 0);
+                assert!(atlas.overflow.is_none());
                 assert!(
                     scene
                         .atlas_glyphs
                         .iter()
                         .all(|glyph| !atlas.missing.contains(&glyph.ch))
                 );
+                let new_face = if face == FontFaceChoice::Auto {
+                    FontFaceChoice::Monaco
+                } else {
+                    FontFaceChoice::Auto
+                };
+                let revision = atlas.layout_revision;
+                atlas.configure(&device, &queue, &bindings, new_face, smoothing);
+                assert_eq!(atlas.texture, storage);
+                assert_ne!(atlas.layout_revision, revision);
+                assert_eq!(atlas.uv_map.len(), 1);
             }
         }
         assert!(device.pop_error_scope().await.is_none());

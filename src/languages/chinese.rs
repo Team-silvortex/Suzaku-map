@@ -64,7 +64,10 @@ impl PinyinEntry {
         // the original input, whose spacing/literal handling belongs to the
         // decoder. Internal syllable gaps, quotes and line boundaries stay
         // significant; never remove them to manufacture a matching reading.
-        let input = input.trim_end_matches(is_pinyin_spacing);
+        self.match_trimmed_input(input.trim_end_matches(is_pinyin_spacing))
+    }
+
+    fn match_trimmed_input(&self, input: &str) -> Option<ReadingMatch> {
         let mut consumed = 0;
         for expected in self.reading.bytes() {
             if consumed == input.len() {
@@ -950,10 +953,11 @@ pub(crate) fn mixed_candidates(seed: &str) -> Vec<(String, CandidateKind)> {
 fn mixed_candidates_before_syllable(seed: &str) -> PreSyllableCandidates {
     let code = normalize_pinyin(seed);
     let mut output = Vec::new();
-    if code.bytes().filter(u8::is_ascii_lowercase).count() >= 2 {
-        for word in pinyin_starting_with(&code)
+    if code.bytes().filter(u8::is_ascii_lowercase).nth(1).is_some() {
+        let probe = code.trim_end_matches(is_pinyin_spacing);
+        for word in pinyin_starting_with(probe)
             .iter()
-            .filter(|word| word.match_input(&code) == Some(ReadingMatch::Prefix))
+            .filter(|word| word.match_trimmed_input(probe) == Some(ReadingMatch::Prefix))
             .take(5)
         {
             output.push((
@@ -1180,10 +1184,17 @@ fn decode_pinyin_choices(seed: &str) -> DecodedPinyin {
                 next.push((offset + ch.len_utf8(), format!("{text}{ch}"), segments));
                 continue;
             }
-            let can_complete = rest.bytes().filter(u8::is_ascii_lowercase).count() >= 2;
+            // Only the lookup drops trailing spacing. Keep the original offsets
+            // for the beam, and trim once per path instead of once per entry.
+            let probe = rest.trim_end_matches(is_pinyin_spacing);
+            let can_complete = probe
+                .bytes()
+                .filter(u8::is_ascii_lowercase)
+                .nth(1)
+                .is_some();
             let mut completed = 0;
-            for word in pinyin_starting_with(rest) {
-                match word.match_input(rest) {
+            for word in pinyin_starting_with(probe) {
+                match word.match_trimmed_input(probe) {
                     Some(ReadingMatch::Exact(bytes)) => {
                         next.push((offset + bytes, format!("{text}{}", word.text), segments + 1))
                     }

@@ -109,9 +109,10 @@ mod panel {
     enum PanelWindowKind { Main, Settings }
     struct Chrome { compact_mode: bool }
     struct Native { presented: Option<()> }
+    struct Gpu { device: () }
     struct PanelState {
         size: PhysicalSize<u32>, config: PhysicalSize<u32>, surface: Surface,
-        device: (), renderer: suzaku_map::ime::gpu::WgpuCandidateRenderer,
+        gpu: Gpu, renderer: suzaku_map::ime::gpu::WgpuCandidateRenderer,
         window: Window, kind: PanelWindowKind, chrome: Chrome, native: Native,
         last_scene: Option<()>, presented_pointer_scene: Option<()>, report_view: Option<()>,
         assistant_view: Option<()>, expect_resize: bool,
@@ -122,7 +123,7 @@ mod panel {
             Self {
                 size: PhysicalSize::new(640, 360), config: PhysicalSize::new(640, 360),
                 surface: Surface { events: events.clone(), configured: RefCell::default() },
-                device: (), renderer: suzaku_map::ime::gpu::WgpuCandidateRenderer,
+                gpu: Gpu { device: () }, renderer: suzaku_map::ime::gpu::WgpuCandidateRenderer,
                 window: Window { events }, kind: PanelWindowKind::Settings,
                 chrome: Chrome { compact_mode: false }, native: Native { presented: Some(()) },
                 last_scene: Some(()), presented_pointer_scene: Some(()), report_view: None,

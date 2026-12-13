@@ -2,17 +2,42 @@
 
 use super::ranked_candidates;
 use crate::ime::{Candidate, LanguagePlugin};
-use crate::lexicon::{EntryKind, Lexicon};
-use std::{collections::HashSet, sync::OnceLock};
+use crate::lexicon::{EntryKind, Lexicon, Reading};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 fn vocabulary() -> &'static Lexicon {
     crate::lexicon::active("ja").expect("Japanese vocabulary is registered")
 }
 
-fn kanji() -> impl DoubleEndedIterator<Item = (&'static str, &'static str)> {
-    vocabulary()
-        .readings()
-        .iter()
+fn readings_by_initial() -> &'static HashMap<char, Vec<&'static Reading>> {
+    static INDEX: OnceLock<HashMap<char, Vec<&Reading>>> = OnceLock::new();
+    // The startup catalog already includes enabled packs. Keep every reading,
+    // including homophones and sentences, in the catalog's insertion order.
+    INDEX.get_or_init(|| {
+        let mut index = HashMap::new();
+        for entry in vocabulary().readings() {
+            let first = entry.reading.chars().next().expect("validated reading");
+            index.entry(first).or_insert_with(Vec::new).push(entry);
+        }
+        index
+    })
+}
+
+fn kanji(initial: Option<char>) -> impl DoubleEndedIterator<Item = (&'static str, &'static str)> {
+    // A suffix lookup or probes with different initials need the original order
+    // across buckets. An absent initial in the catalog is an empty match.
+    let (all, bucket): (&[Reading], &[&Reading]) = match initial {
+        Some(ch) => (
+            &[],
+            readings_by_initial().get(&ch).map_or(&[], Vec::as_slice),
+        ),
+        None => (vocabulary().readings(), &[]),
+    };
+    all.iter()
+        .chain(bucket.iter().copied())
         .map(|entry| (entry.reading.as_str(), entry.text.as_str()))
 }
 
@@ -37,7 +62,7 @@ impl LanguagePlugin for JapaneseLanguagePlugin {
             return Vec::new();
         }
         let kana = composition_kana(seed);
-        let mut values: Vec<String> = kanji()
+        let mut values: Vec<String> = kanji(kana.chars().next())
             .filter(|(reading, _)| *reading == kana)
             .map(|(_, text)| text.to_string())
             .collect();
@@ -97,6 +122,21 @@ fn is_dictionary_word_linear(lexicon: &Lexicon, text: &str) -> bool {
 #[cfg(test)]
 mod dictionary_word_cache_tests {
     use super::*;
+
+    #[test]
+    fn initial_buckets_cover_the_entire_catalog_including_homophones_in_order() {
+        let entries = vocabulary().readings();
+        let index = readings_by_initial();
+        assert!(std::ptr::eq(index, readings_by_initial()));
+        assert_eq!(index.values().map(Vec::len).sum::<usize>(), entries.len());
+        let pair = |entry: &'static Reading| (entry.reading.as_str(), entry.text.as_str());
+        assert!(kanji(None).eq(entries.iter().map(pair)));
+        for &ch in index.keys() {
+            let expected = entries.iter().filter(|entry| entry.reading.starts_with(ch));
+            assert!(kanji(Some(ch)).eq(expected.map(pair)), "initial {ch}");
+        }
+        assert_eq!(kanji(Some('\n')).next(), None);
+    }
 
     #[test]
     fn cached_membership_matches_linear_for_all_active_forms_and_authored_sentences() {
@@ -927,6 +967,14 @@ fn word_completions_with_limit(
         let rest = &kana[offset..];
         let authored_tail = is_authored_tail(&prefix, rest);
         let earlier_completions = output.len();
+        let tails = queries
+            .iter()
+            .filter_map(|query| query.strip_prefix(&kana[..offset]))
+            .filter(|tail| !tail.is_empty());
+        let initial = rest
+            .chars()
+            .next()
+            .filter(|&first| tails.clone().all(|tail| tail.starts_with(first)));
         // Resolve at most five probes once per depth, not once per dictionary
         // entry. Prefer the branch compatible with this whole authored prefix;
         // unrelated new words must not crowd out that branch's longer words.
@@ -946,21 +994,16 @@ fn word_completions_with_limit(
             &[true, false]
         };
         for (reading, word) in passes.iter().flat_map(|preferred| {
-            kanji().filter(|(reading, _)| {
+            kanji(initial).filter(|(reading, _)| {
                 preferred_tails.iter().any(|tail| reading.starts_with(tail)) == *preferred
             })
         }) {
             if (reading != rest || offset > 0)
-                && queries.iter().any(|query| {
-                    query.strip_prefix(&kana[..offset]).is_some_and(|tail| {
-                        !tail.is_empty()
-                                && reading.starts_with(tail)
-                                // Protect exact short-word substitutions for
-                                // vowel probes as well as completed Kana tails.
-                                && !(reading == tail
-                                    && word != tail
-                                    && is_authored_tail(&prefix, tail))
-                    })
+                && tails.clone().any(|tail| {
+                    reading.starts_with(tail)
+                        // Protect exact short-word substitutions for vowel
+                        // probes as well as completed Kana tails.
+                        && !(reading == tail && word != tail && is_authored_tail(&prefix, tail))
                 })
             {
                 let text = format!("{prefix}{word}");
@@ -1021,7 +1064,7 @@ fn word_completions_with_limit(
 /// A longer phonetic match still wins, and ties preserve the dictionary's
 /// existing first variant (including pack homophones and pure Kana words).
 fn conversion_prefix(rest: &str) -> Option<(usize, &str)> {
-    let phonetic = kanji()
+    let phonetic = kanji(Some(rest.chars().next()?))
         .rev()
         .filter(|(reading, _)| rest.starts_with(reading))
         .max_by_key(|(reading, _)| reading.len());
@@ -1145,8 +1188,7 @@ mod written_prefix_index_tests {
         }
     }
 
-    // The production conversion body stays unchanged. Feed either leaf into
-    // its existing strict-longer rule to check written/phonetic tie boundaries.
+    // Independent full scan for the strict-longer rule and phonetic ties.
     fn conversion_with_written<'a>(
         lexicon: &'a Lexicon,
         text: &'a str,
@@ -1164,6 +1206,20 @@ mod written_prefix_index_tests {
             return Some((length, &text[..length]));
         }
         phonetic.map(|entry| (entry.reading.len(), entry.text.as_str()))
+    }
+
+    #[test]
+    fn indexed_phonetic_matches_preserve_longest_match_and_first_variant() {
+        let catalog = vocabulary();
+        for entry in catalog.readings() {
+            let continued = format!("{}の続き", entry.reading);
+            let text = continued.as_str();
+            assert_eq!(
+                conversion_prefix(text),
+                conversion_with_written(catalog, text, known_written_prefix_len(text)),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]
@@ -1487,7 +1543,7 @@ fn authored_tail_probes(seed: &str, converted: &str) -> Vec<String> {
         };
         // A complete written dictionary suffix (e.g. すみません) can itself
         // end in ん, including after an adopted prefix. Do not split it again.
-        if kanji().any(|(_, word)| converted.ends_with(word)) {
+        if kanji(None).any(|(_, word)| converted.ends_with(word)) {
             return Vec::new();
         }
         (prefix, "n")
@@ -1537,7 +1593,10 @@ pub(crate) fn mixed_candidates(
         .filter(|(_, kind)| *kind == CandidateKind::Word)
         .map(|(text, _)| text.clone())
         .collect();
-    if seed.chars().count() <= 256 && kana.ends_with(|ch: char| ch.is_ascii_alphabetic()) {
+    if sentence_words.len() > 1
+        && seed.chars().count() <= 256
+        && kana.ends_with(|ch: char| ch.is_ascii_alphabetic())
+    {
         // A final vowel can finish a whole dictionary word before it finishes a
         // longer completion (souj -> 掃除, rather than 掃除機). Prioritize only
         // its sentence query, never the existing Word rows or conversion.
@@ -1583,12 +1642,11 @@ pub(crate) fn mixed_candidates(
             }
         }
     }
-    let words: Vec<_> = std::iter::once(converted)
+    let words = std::iter::once(converted)
         .chain(sentence_words)
         // Primary candidates above remain unchanged; only sentence queries can
         // move. Append pending-syllable queries within the same sentence cap.
-        .chain(probes)
-        .collect();
+        .chain(probes);
     for word in words {
         let mut contexts: Vec<_> = vocabulary()
             .continuations()

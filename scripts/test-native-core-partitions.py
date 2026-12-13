@@ -380,6 +380,22 @@ suzaku_ci_run_native_partitions
                 with self.subTest(check=check, occurrence=i), self.assertRaises(AssertionError):
                     project_native(mutated)
 
+    def test_registration_icon_is_required_and_changes_no_other_bridge_bytes(self):
+        from fixtures.native_owned_edit_projection import checked_projection
+        bridge = (ROOT / "src/linux/ibus_engine_bridge.c").read_text()
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        checked_projection(bridge, companion)
+        for before, after in (
+                ("const char *icon) {", "char *icon) {"),
+                (" || icon == NULL", ""),
+                ("https://github.com/Team-silvortex/Suzaku-map", "https://example.invalid"),
+                ("\n        icon,\n", '\n        "input-keyboard",\n'),
+                ("\n        icon,\n", "\n        icon,\n        icon,\n"),
+                ("ibus_bus_register_component(bus, component)", "TRUE")):
+            self.assertEqual(bridge.count(before), 1)
+            with self.subTest(before=before, after=after), self.assertRaises(AssertionError):
+                checked_projection(bridge.replace(before, after, 1), companion)
+
     def test_prediction_notices_are_required_in_addition_to_the_original_cases(self):
         from fixtures.native_owned_edit_projection import checked_projection
         for marker in (

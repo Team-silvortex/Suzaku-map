@@ -451,6 +451,8 @@ GPU 窗口呈现和生产事件路由，使用合成 IME/窗口事件及原生�
 的私有 IBus 测试覆盖。首轮 UI 发现无助手状态仍触发清理/尺寸调整，修为无操作后，
 原始完整门禁独立通过，未放宽呈现断言或期限。
 
+[12 月 13 日的接入反馈](../../history/2026-12/leselang-consumer-feedback-2026-12-13.md)记录了用辅助函数读取五行候选的方法，并附有只需官方 worker 即可运行的最小复现。
+
 源码级参考：[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d/docs/operations-host-protocol.md)、
 [应用接线](../../../src/leselang.rs)、[CLI](../../../src/bin/suzaku_tool/leselang.rs)。
 

@@ -180,6 +180,73 @@ fn assert_scale_button_roundtrip(state: &mut PanelState) {
     );
 }
 
+fn assert_keyboard_layout_switches(state: &mut PanelState, touch: bool) {
+    use suzaku_map::ime::gpu::VirtualKeyboardKey as Key;
+    let center = |state: &PanelState, kind| {
+        let rect = state
+            .last_scene
+            .as_ref()
+            .unwrap()
+            .interactive_targets
+            .iter()
+            .find(|target| target.kind == kind)
+            .unwrap_or_else(|| panic!("missing presented target {kind:?}"))
+            .rect;
+        (rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5)
+    };
+    let tap = |state: &mut PanelState, point| {
+        state.cursor_position = Some(point);
+        state.begin_primary_press(touch);
+        state.complete_primary_release(touch);
+    };
+    let key = InteractionKind::VirtualKeyboardKey;
+    for (switch, old, new) in [
+        (Key::Shift, 'a', 'A'),
+        (Key::ToggleNumeric, 'q', '1'),
+        (Key::ToggleAlphabetic, '1', 'q'),
+    ] {
+        state.render().unwrap();
+        let seed = state.chrome.seed_text.clone();
+        let previous = center(state, key(Key::Character(old)));
+        let button = center(state, key(switch));
+        tap(state, button);
+        tap(state, previous);
+        assert_eq!(
+            state.chrome.seed_text, seed,
+            "{switch:?} accepted a stale {old} before redraw, touch={touch}"
+        );
+        state.render().unwrap();
+        let current = center(state, key(Key::Character(new)));
+        tap(state, current);
+        assert_eq!(state.chrome.seed_text, format!("{seed}{new}"));
+    }
+
+    state.render().unwrap();
+    let seed = state.chrome.seed_text.clone();
+    let previous = center(state, key(Key::Character('a')));
+    state.handle_editing_key(
+        &winit::keyboard::Key::Named(winit::keyboard::NamedKey::Tab),
+        None,
+        false,
+    );
+    assert!(!state.chrome.input_modes_expanded);
+    tap(state, previous);
+    assert_eq!(state.chrome.seed_text, seed, "Tab left a hidden key active");
+    state.chrome.input_modes_expanded = true;
+    state.render().unwrap();
+    let previous = center(state, key(Key::Character('a')));
+    let tool = center(
+        state,
+        InteractionKind::InputModeButton(InputMode::Handwriting),
+    );
+    tap(state, tool);
+    assert_eq!(state.chrome.active_input_mode, InputMode::Handwriting);
+    tap(state, previous);
+    assert_eq!(state.chrome.active_input_mode, InputMode::Handwriting);
+    assert_eq!(state.chrome.seed_text, seed);
+    state.chrome.active_input_mode = InputMode::VirtualKeyboard;
+}
+
 fn assert_presented_pointer_scene(state: &mut PanelState) {
     let original_chrome = state.chrome.clone();
     state.chrome.panel_layout_mode = suzaku_map::ime::gpu::PanelLayoutMode::FollowCaret;
@@ -299,6 +366,7 @@ fn assert_presented_pointer_scene(state: &mut PanelState) {
                 "draft invalidates the layout cache"
             );
         }
+        assert_keyboard_layout_switches(state, touch);
         state.chrome.set_seed_text(original_seed.clone());
         state.chrome.move_caret_to_end();
         state.engine.seed(&original_seed);

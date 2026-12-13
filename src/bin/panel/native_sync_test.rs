@@ -19,6 +19,46 @@ pub(crate) fn assert_workers_cancel_on_shutdown(proxy: EventLoopProxy<PanelUserE
     let path = suzaku_map::platform::linux_ime_sync::socket_path().unwrap();
     assert!(path.starts_with(std::env::temp_dir()));
     assert!(!path.exists(), "must not replace an existing host socket");
+    {
+        let listener = UnixListener::bind(&path).unwrap();
+        let sync = start(proxy.clone()).unwrap();
+        // The view can outlive the worker. A missing shutdown wake should
+        // fail the elapsed-time check rather than hang the fixture.
+        let mut view = NativeView::default();
+        sync.attach_actions(&mut view);
+        let writer = view.action_worker.as_ref().unwrap().clone();
+        let (finish, done) = mpsc::channel();
+        let (ready, started) = mpsc::channel();
+        let fixture = std::thread::spawn(move || {
+            let (mut peer, _) = listener.accept().unwrap();
+            assert_eq!(
+                Deadline::new(Duration::from_millis(200))
+                    .read_to_end(&mut peer, 1)
+                    .unwrap(),
+                b"W"
+            );
+            ready.send(()).unwrap();
+            if done.recv_timeout(Duration::from_secs(1)).is_err() {
+                writer.unpark();
+            }
+        });
+        started.recv_timeout(Duration::from_secs(1)).unwrap();
+        let before = Instant::now();
+        drop(sync);
+        let elapsed = before.elapsed();
+        assert!(!view.enqueue(ActionRequest {
+            command: "Q".into(),
+            host: "synthetic".into(),
+            revision: 0,
+        }));
+        let _ = finish.send(());
+        fixture.join().unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            elapsed < Duration::from_millis(250),
+            "idle workers failed to exit: {elapsed:?}"
+        );
+    }
     for full_queue in [true, false] {
         let listener = UnixListener::bind(&path).unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -62,13 +102,13 @@ pub(crate) fn assert_workers_cancel_on_shutdown(proxy: EventLoopProxy<PanelUserE
             drop(listener);
         });
         let sync = start(proxy.clone()).unwrap();
-        sync.sender
-            .try_send(ActionRequest {
-                command: "Q".into(),
-                host: "synthetic".into(),
-                revision: 0,
-            })
-            .unwrap();
+        let mut view = NativeView::default();
+        sync.attach_actions(&mut view);
+        assert!(view.enqueue(ActionRequest {
+            command: "Q".into(),
+            host: "synthetic".into(),
+            revision: 0,
+        }));
         started.recv_timeout(Duration::from_secs(1)).unwrap();
         if full_queue {
             std::thread::sleep(Duration::from_millis(30));
@@ -147,7 +187,7 @@ fn hidden_panel_wakes_for_new_contexts_after_coalesced_updates() {
                 mailbox: Arc::new(Mutex::new(Mailbox::default())),
                 sender,
                 stop: Arc::new(AtomicBool::new(false)),
-                threads: Vec::new(),
+                workers: None,
             });
             let mut frame = keyboard_frame("hel", 1);
             publish_wake_frames(&mut app, events, [Some(frame.clone())]);
@@ -248,6 +288,8 @@ fn hidden_panel_wakes_for_new_contexts_after_coalesced_updates() {
                 receiver.try_recv().is_err(),
                 "visibility must not send input actions"
             );
+            assert_reconnect_retires_native_edits(&mut app, events);
+            assert_native_candidate_pages(app.panel.as_mut().unwrap());
             self.completed = true;
             events.exit();
         }
@@ -269,6 +311,141 @@ fn hidden_panel_wakes_for_new_contexts_after_coalesced_updates() {
     println!(
         "PASS: explicit gear/settings and seed editing retain visibility across native empty/focus/disconnect updates"
     );
+}
+
+fn assert_native_candidate_pages(panel: &mut PanelState) {
+    use suzaku_map::ime::companion::{MAX_CANDIDATES, NativeCandidate};
+    let receiver = prepare_keyboard(panel);
+    let mut frame = keyboard_frame(&format!("{}hel", "earlier text ".repeat(24)), 10);
+    frame.candidates = (0..MAX_CANDIDATES)
+        .map(|index| {
+            let text = format!("{}lo {index}", frame.seed);
+            NativeCandidate {
+                label: text.clone(),
+                text,
+                ..Default::default()
+            }
+        })
+        .collect();
+    for selected in [0, 5, 6, 17, MAX_CANDIDATES - 1, 1] {
+        frame.selected = selected;
+        frame.revision += 1;
+        let raw = serde_json::to_vec(&frame.to_json()).unwrap();
+        panel.receive_native_frame(Some(NativeComposition::parse(&raw).unwrap()));
+        let start = selected / 6 * 6;
+        let indices = (start..(start + 6).min(MAX_CANDIDATES)).collect::<Vec<_>>();
+        assert_eq!(panel.chrome.sentence_candidate_source_indices, indices);
+        assert_eq!(panel.chrome.seed_text, frame.seed);
+        assert_eq!(panel.chrome.sentence_candidates.len(), indices.len());
+        for (index, label) in indices.iter().zip(&panel.chrome.sentence_candidates) {
+            assert!(label.ends_with(&format!("hello {index}")), "{label}");
+        }
+    }
+    assert!(receiver.try_recv().is_err());
+    panel.native_keyboard_edit(Some("p"));
+    assert_eq!(panel.chrome.seed_text, format!("{}p", frame.seed));
+    assert!(panel.chrome.sentence_candidates.is_empty());
+    assert!(panel.chrome.sentence_candidate_source_indices.is_empty());
+    assert!(panel.chrome.native_candidate_page.unwrap().busy);
+}
+
+fn assert_reconnect_retires_native_edits(app: &mut crate::PanelApp, events: &ActiveEventLoop) {
+    app.user_event(events, PanelUserEvent::ShowPanel);
+    for ack_first in [true, false] {
+        let panel = app.panel.as_mut().unwrap();
+        let receiver = prepare_keyboard(panel);
+        let local = panel.engine.marked_text().to_owned();
+        panel.native_keyboard_edit(Some("l"));
+        let first = receiver.try_recv().unwrap();
+        assert!(first.command.ends_with(" 10 Thell"));
+        panel.native_keyboard_edit(Some("o"));
+        panel.native_keyboard_edit(Some(" "));
+        panel.native_keyboard_edit(Some("!"));
+        assert!(receiver.try_recv().is_err());
+        let ack = |app: &mut crate::PanelApp| {
+            app.user_event(
+                events,
+                PanelUserEvent::NativeActionFinished {
+                    host: first.host.clone(),
+                    revision: first.revision,
+                    result: Ok(true),
+                },
+            );
+        };
+        if ack_first {
+            ack(app);
+        }
+        // A stalled UI can receive the disconnect and the matching new
+        // subscription frame in a single wake, even with the same host.
+        publish_wake_frames(app, events, [None, Some(keyboard_frame("hell", 11))]);
+        if !ack_first {
+            ack(app);
+        }
+        assert!(
+            receiver.try_recv().is_err(),
+            "reconnection sent the queued suffix, ack_first={ack_first}"
+        );
+        let panel = app.panel.as_mut().unwrap();
+        assert!(panel.native.pending.is_none());
+        assert_eq!(panel.engine.marked_text(), local);
+        panel.begin_text_editing();
+        assert_eq!(panel.chrome.seed_text, "hello!");
+        assert_eq!(panel.engine.marked_text(), "hello!");
+        assert!(!panel.native.showing);
+        assert!(receiver.try_recv().is_err(), "recovery must stay local");
+        panel.finish_text_editing();
+    }
+
+    // A semantic key returns its own authoritative frame over a separate
+    // channel. Even a matching late reply cannot release queued text.
+    let panel = app.panel.as_mut().unwrap();
+    let receiver = prepare_keyboard(panel);
+    panel.native_keyboard_edit(None);
+    let deletion = receiver.try_recv().unwrap();
+    assert!(deletion.command.ends_with(" 10 B"));
+    panel.native_keyboard_edit(Some("x"));
+    let applied = keyboard_frame("he", 11);
+    publish_wake_frames(app, events, [None, Some(applied.clone())]);
+    app.user_event(
+        events,
+        PanelUserEvent::NativeKeyboardFinished {
+            host: deletion.host,
+            revision: deletion.revision,
+            result: Ok(applied),
+        },
+    );
+    let panel = app.panel.as_mut().unwrap();
+    assert_eq!(panel.chrome.seed_text, "he");
+    panel.begin_text_editing();
+    assert_eq!(panel.chrome.seed_text, "hex");
+    assert!(receiver.try_recv().is_err());
+    panel.finish_text_editing();
+
+    // Even a byte-identical subscription snapshot requires a fresh press
+    // and a newly presented frame before resuming the popup lease.
+    let panel = app.panel.as_mut().unwrap();
+    let receiver = prepare_keyboard(panel);
+    let frame = panel.native.frame.clone().unwrap();
+    present_test_frame(panel);
+    let action = InteractionKind::Candidate(0);
+    let rect = panel.interaction_rect(action).unwrap();
+    panel.cursor_position = Some((rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0));
+    panel.begin_primary_press(true);
+    assert_eq!(panel.interaction.pressed_interaction, Some(action));
+    assert!(panel.interaction.touch_start_position.is_some());
+    assert!(panel.presented_pointer_scene.is_some());
+    assert!(app.native_presentation_target().is_some());
+    publish_wake_frames(app, events, [None, Some(frame)]);
+    assert!(app.native_presentation_target().is_none());
+    let panel = app.panel.as_mut().unwrap();
+    assert!(panel.interaction.pressed_interaction.is_none());
+    assert!(!panel.interaction.touch_tap_pending);
+    assert!(panel.interaction.touch_start_position.is_none());
+    assert!(panel.presented_pointer_scene.is_none());
+    panel.complete_primary_release(true);
+    assert!(receiver.try_recv().is_err());
+    present_test_frame(panel);
+    assert!(app.native_presentation_target().is_some());
 }
 
 fn assert_presentation_requires_visible_rendered_candidates(
@@ -807,10 +984,10 @@ pub(super) fn publish_wake_frames(
             .mailbox
             .lock()
             .unwrap()
-            .update = Some(frame.map(|composition| NativeDisplayFrame {
-            composition,
-            prediction: None,
-        }));
+            .publish(frame.map(|composition| NativeDisplayFrame {
+                composition,
+                prediction: None,
+            }));
     }
     app.user_event(events, PanelUserEvent::NativeCompositionReady);
     assert!(app.native_sync.as_ref().unwrap().take_update().is_none());

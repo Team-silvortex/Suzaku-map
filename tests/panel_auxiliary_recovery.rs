@@ -163,7 +163,7 @@ mod suzaku_map { pub mod ime { pub mod gpu {
 use suzaku_map::ime::gpu::SettingsCategory;
 mod report_view {
     #[derive(Clone, Debug, PartialEq, Eq)]
-    pub struct ReportSnapshot(pub String);
+    pub enum ReportSnapshot { QuickStart, InputMethodError(String) }
 }
 mod assistant {
     pub enum StripAction { Open, Execute, Cancel }
@@ -234,7 +234,10 @@ impl TextInput {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PanelWindowKind { Main, Settings }
+#[derive(Default)]
+struct Intro { requested: bool }
 struct PanelState {
+    intro: Intro,
     kind: PanelWindowKind, settings_window_request: Option<bool>, input_dispatch_guard: bool,
     window: Arc<Window>, chrome: PanelChromeState, native: Native,
     report_view: Option<report_view::ReportSnapshot>, report_return_to_settings: bool,
@@ -245,6 +248,9 @@ struct PanelState {
     quit_requested: bool, settings_save_requested: bool,
 }
 impl PanelState {
+    fn new_auxiliary(&self, window: Arc<Window>, chrome: PanelChromeState) -> Result<Self, Box<dyn Error>> {
+        Self::new_settings(window, chrome)
+    }
     fn new_settings(window: Arc<Window>, chrome: PanelChromeState) -> Result<Self, Box<dyn Error>> {
         let failed = {
             let mut fixture = window.fixture.borrow_mut();
@@ -259,6 +265,7 @@ impl PanelState {
     fn new(window: Arc<Window>, chrome: PanelChromeState) -> Self {
         Self {
             kind: PanelWindowKind::Main, settings_window_request: None, input_dispatch_guard: false,
+            intro: Intro::default(),
             window, chrome, native: Native { keyboard_blocked: false, typing_blocked: false,
                 presented: Some(()), frame: None }, report_view: None,
             assistant_control: Default::default(),
@@ -537,7 +544,7 @@ fn check_report_failures(stage: Failure) {
             panel.native.typing_blocked = blocked;
             let before = ownership(&app);
             for attempts in 1..=3 {
-                app.show_report_details(&events, report_view::ReportSnapshot("retained report 日".into()));
+                app.show_report_details(&events, report_view::ReportSnapshot::InputMethodError("retained report 日".into()));
                 assert_eq!(ownership(&app), before, "report failure must not acquire input ownership");
                 assert!(app.settings.is_none());
                 let feedback = app.panel.as_ref().unwrap().last_commit_feedback.as_deref().unwrap();
@@ -554,14 +561,38 @@ fn check_report_failures(stage: Failure) {
                 assert_eq!(events.fixture.borrow().creates, attempts);
             }
             events.fixture.borrow_mut().failure = Failure::None;
-            app.show_report_details(&events, report_view::ReportSnapshot("retained report 日".into()));
+            app.show_report_details(&events, report_view::ReportSnapshot::InputMethodError("retained report 日".into()));
             assert_eq!(ownership(&app), before);
-            assert_eq!(app.settings.as_ref().unwrap().report_view, Some(report_view::ReportSnapshot("retained report 日".into())));
+            assert_eq!(app.settings.as_ref().unwrap().report_view, Some(report_view::ReportSnapshot::InputMethodError("retained report 日".into())));
             assert_eq!(events.fixture.borrow().finishes, 1);
             app.window_event(&events, 0, WindowEvent::RedrawRequested);
             assert!(app.settings.as_ref().unwrap().report_view.is_some(), "main redraw cannot dismiss the independent report");
             assert_eq!(ownership(&app), before);
         }
+}
+#[test]
+fn quick_start_failure_consumes_the_request_and_keeps_the_draft_for_explicit_retry() {
+    for stage in [Failure::Create, Failure::Initialize] {
+        let (mut app, events) = fixture(stage);
+        app.native_auto_shown = false;
+        let before = ownership(&app);
+        app.panel.as_mut().unwrap().intro.requested = true;
+        app.window_event(&events, 0, WindowEvent::RedrawRequested);
+        assert!(app.settings.is_none());
+        assert!(!app.panel.as_ref().unwrap().intro.requested);
+        assert_eq!(events.fixture.borrow().creates, 1);
+        assert_eq!(ownership(&app), before);
+
+        events.fixture.borrow_mut().failure = Failure::None;
+        app.window_event(&events, 0, WindowEvent::RedrawRequested);
+        assert_eq!(events.fixture.borrow().creates, 1);
+        assert!(app.settings.is_none());
+        app.panel.as_mut().unwrap().intro.requested = true;
+        app.window_event(&events, 0, WindowEvent::RedrawRequested);
+        assert_eq!(events.fixture.borrow().creates, 2);
+        assert_eq!(app.settings.as_ref().unwrap().report_view, Some(report_view::ReportSnapshot::QuickStart));
+        assert_eq!(ownership(&app), before);
+    }
 }
 #[test]
 fn report_creation_failures_leave_hidden_compact_input_ownership_unchanged() {
@@ -578,7 +609,7 @@ fn existing_auxiliary_window_is_reused_during_constructor_failure() {
     assert_settings_success(&app, &events, 1);
     let id = app.settings.as_ref().unwrap().window.id();
     events.fixture.borrow_mut().failure = Failure::Create;
-    app.show_report_details(&events, report_view::ReportSnapshot("existing report".into()));
+    app.show_report_details(&events, report_view::ReportSnapshot::InputMethodError("existing report".into()));
     assert_eq!(app.settings.as_ref().unwrap().window.id(), id);
     assert!(app.settings.as_ref().unwrap().report_return_to_settings);
     app.open_settings(&events);
@@ -594,7 +625,7 @@ fn main_settings_requests_replace_reports_but_ordinary_redraws_preserve_them() {
         for trigger in [WindowEvent::Gear, WindowEvent::Shortcut, WindowEvent::Preferences] {
             let (mut app, events) = fixture(Failure::None);
             if return_to_settings { app.open_settings(&events); }
-            app.show_report_details(&events, report_view::ReportSnapshot("frozen report".into()));
+            app.show_report_details(&events, report_view::ReportSnapshot::InputMethodError("frozen report".into()));
             let report_id = app.settings.as_ref().unwrap().window.id();
             app.native_auto_shown = false;
             let before = ownership(&app);
@@ -777,7 +808,7 @@ fn only_real_managed_window_releases_retire_the_other_windows_owned_command() {
 fn a_new_read_only_report_does_not_inherit_main_owned_commands() {
     let (mut app, events) = fixture(Failure::None);
     app.panel.as_mut().unwrap().text_input.hold_panel_command_key(PhysicalKey::Comma);
-    app.show_report_details(&events, report_view::ReportSnapshot("read-only handoff boundary".into()));
+    app.show_report_details(&events, report_view::ReportSnapshot::InputMethodError("read-only handoff boundary".into()));
     assert!(app.settings.as_ref().unwrap().report_view.is_some());
     assert!(app.settings.as_ref().unwrap().text_input.command_holds.is_empty());
     assert_eq!(app.panel.as_ref().unwrap().text_input.command_holds, [PhysicalKey::Comma]);

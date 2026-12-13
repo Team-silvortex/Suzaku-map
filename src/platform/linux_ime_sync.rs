@@ -9,7 +9,7 @@ use crate::ime::companion::{
 };
 use std::{
     io,
-    os::unix::net::UnixStream,
+    os::{fd::AsRawFd, unix::net::UnixStream},
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
     time::Duration,
@@ -62,6 +62,39 @@ impl Subscription {
         stop: &AtomicBool,
     ) -> io::Result<Option<NativeDisplayFrame>> {
         self.next_display_until(&Deadline::cancellable(Duration::from_millis(200), stop))
+    }
+
+    /// Sleep between frames until the host is readable or the owner closes
+    /// the other end of its private shutdown pair. Active reads retain their
+    /// original cancellation and time budgets.
+    pub fn wait_for_display(&self, shutdown: &UnixStream) -> io::Result<()> {
+        // One read can supply multiple frames. Let the parser consume those
+        // (and reject oversized input) without requiring another socket event.
+        if self.buffered.len() >= MAX_FRAME_BYTES || self.buffered.contains(&b'\n') {
+            return Ok(());
+        }
+        let mut fds = [&self.stream, shutdown].map(|stream| libc::pollfd {
+            fd: stream.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        });
+        loop {
+            // SAFETY: both streams stay borrowed and the array has two live entries.
+            let result = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, -1) };
+            if result < 0 {
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(error);
+            }
+            if fds[1].revents != 0 {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+            if fds[0].revents != 0 {
+                return Ok(()); // The regular reader handles disconnects and errors.
+            }
+        }
     }
     fn next_frame_until(
         &mut self,
@@ -352,6 +385,62 @@ mod tests {
                 ..Default::default()
             }],
         }
+    }
+
+    #[test]
+    fn idle_wait_drains_buffered_frames_and_stops_with_a_silent_host() {
+        let (stream, host) = UnixStream::pair().unwrap();
+        let (shutdown, watch) = UnixStream::pair().unwrap();
+        let first = frame();
+        let mut second = first.clone();
+        second.revision += 1;
+        let mut subscription = Subscription {
+            stream,
+            buffered: format!("{}\n{}\n", first.to_json(), second.to_json()).into_bytes(),
+        };
+        let (ready, received) = std::sync::mpsc::channel();
+        let (finished, result) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            for expected in [first, second] {
+                subscription.wait_for_display(&watch).unwrap();
+                assert_eq!(subscription.next_frame().unwrap(), Some(expected));
+            }
+            ready.send(()).unwrap();
+            finished
+                .send(subscription.wait_for_display(&watch))
+                .unwrap();
+        });
+        // Both frames must arrive without another write. Closing the host is
+        // a failsafe for a broken shutdown notification, never a success path.
+        let frames = received.recv_timeout(Duration::from_secs(1));
+        drop(shutdown);
+        let outcome = result.recv_timeout(Duration::from_secs(1));
+        drop(host);
+        worker.join().unwrap();
+        frames.unwrap();
+        assert_eq!(
+            outcome.unwrap().unwrap_err().kind(),
+            io::ErrorKind::ConnectionAborted
+        );
+    }
+
+    #[test]
+    fn display_wait_forwards_readability_and_disconnect_to_the_parser() {
+        let (stream, mut host) = UnixStream::pair().unwrap();
+        let (_shutdown, watch) = UnixStream::pair().unwrap();
+        let mut subscription = Subscription {
+            stream,
+            buffered: Vec::new(),
+        };
+        writeln!(host, "{}", frame().to_json()).unwrap();
+        subscription.wait_for_display(&watch).unwrap();
+        assert_eq!(subscription.next_frame().unwrap(), Some(frame()));
+        drop(host);
+        subscription.wait_for_display(&watch).unwrap();
+        assert_eq!(
+            subscription.next_frame().unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
     }
 
     #[test]

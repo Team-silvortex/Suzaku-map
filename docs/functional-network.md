@@ -31,13 +31,13 @@ host owns the previous spelling and decides whether it can still be restored.
 
 ### Follow a candidate across surfaces
 
-Use the [first row on page two](ibus-candidates.md#candidate-display-and-focus) to compare the panel, IBus and Assistant. Follow `paging` to the drawing and settings tests. A partial page should identify only visible slots. Keep the active page keys visible until the host confirms a new binding and keep rows read-only during a pending edit.
+Use the [first row on page two](ibus-candidates.md#candidate-display-and-focus) to compare the panel, IBus and Assistant. Follow `paging` to the drawing and settings tests. A partial page should identify only visible slots. Keep the active page keys visible until the host confirms a new binding and keep rows read-only during a pending edit. The [0.11.6 input checks](history/2026-12/input-performance-0.11.6.md) cover preview confirmation after resizing, local candidate latency in three languages, font fallback, repeated atlas overflow, idle worker wakeups, first frames, memory after repeated window closes, out-of-order focus events and glyph reuse across language switches. The [sixth pass](history/2026-12/input-performance-0.11.6.md#sixth-pass-on-prediction-and-reconnection) follows queued edits through IBus reconnection and checks which numbered choices survive a language or prediction change.
 
 ### Keep local choices available during prediction
 
 Follow [prediction status](model-providers.md#read-prediction-status) through R03 and R05. In a version 1 subscription, the optional `prediction` field can refresh the title of the same public draft without advancing its revision, moving a click target or acknowledging an edit. Missing or unknown status leaves the draft usable.
 
-Test timeouts, late replies, focus changes and a mode switch after an explicit choice. The independent editor requires the selected card to be visible before adopting it with a number or Space. Record the source snapshot and outstanding desktop checks separately.
+Test timeouts, late replies, focus changes and a mode switch after an explicit choice. During [provider changes](history/2026-12/input-performance-0.11.6.md#seventh-pass-on-prediction-workers-and-sustained-input), local choices must remain usable and only the latest eligible draft may run next. The independent editor requires the selected card to be visible before adopting it with a number or Space. Record the source snapshot and outstanding desktop checks separately.
 
 ### Review an assistant action
 

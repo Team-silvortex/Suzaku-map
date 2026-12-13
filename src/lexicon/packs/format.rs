@@ -1,5 +1,5 @@
 //! Pack data, validation and declared counts; no registry or startup state.
-use super::super::{EntryKind, Lexicon, builtin, check_text};
+use super::super::{EntryKind, Lexicon, builtin_source, check_text};
 use super::{MAX_PACK_BYTES, MAX_PACK_UNITS};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -89,7 +89,7 @@ impl OfflinePack {
                 return Err("duplicate topic".into());
             }
         }
-        if builtin(&m.language).is_none() || m.language != self.lexicon.language() {
+        if builtin_source(&m.language).is_none() || m.language != self.lexicon.language() {
             return Err(
                 "pack/resource language must match a supported decoder: en, zh-Hans, ja".into(),
             );

@@ -19,6 +19,14 @@ check_distribution_binaries() {
     }
   done
 }
+check_fontdue_notices() {
+  local docs="$1/share/doc/suzaku" source="$suzaku_package_test_scripts/../vendor/fontdue"
+  local version file
+  version=$(jq -er '.[] | select(.name == "fontdue" and .source == null) | .version' "$docs/dependencies.json")
+  for file in NOTICE-SUZAKU.md LICENSE-APACHE LICENSE-MIT LICENSE-ZLIB licenses/rust-lang/libm licenses/xi-editor/xi-unicode; do
+    cmp -- "$source/$file" "$docs/licenses/fontdue-$version/$file" || return 1
+  done
+}
 check_distribution_icons() {
   local icons="$1/share/icons/hicolor" source="$suzaku_package_test_scripts/../src/assets/icons"
   local size asset path
@@ -76,6 +84,7 @@ for suzaku_package_test_tar in "$suzaku_package_test_output/"*.tar.gz; do
   suzaku_package_test_winit=$(jq -r '.[] | select(.name == "winit") | .version' "$suzaku_package_test_tree/share/doc/suzaku/dependencies.json")
   test -s "$suzaku_package_test_tree/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/LICENSE"
   test -s "$suzaku_package_test_tree/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/NOTICE-SUZAKU.md"
+  check_fontdue_notices "$suzaku_package_test_tree"
   check_distribution_binaries "$suzaku_package_test_tree/bin"
   check_distribution_icons "$suzaku_package_test_tree"
   "$suzaku_package_test_tree/bin/suzaku_tool" --version
@@ -140,6 +149,7 @@ for suzaku_package_test_deb in "$suzaku_package_test_output/"*.deb; do
   suzaku_package_test_winit=$(jq -r '.[] | select(.name == "winit") | .version' "$suzaku_package_test_extract/root/usr/share/doc/suzaku/dependencies.json")
   test -s "$suzaku_package_test_extract/root/usr/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/LICENSE"
   test -s "$suzaku_package_test_extract/root/usr/share/doc/suzaku/licenses/winit-$suzaku_package_test_winit/NOTICE-SUZAKU.md"
+  check_fontdue_notices "$suzaku_package_test_extract/root/usr"
   test -s "$suzaku_package_test_extract/root/usr/share/doc/suzaku/docs/functional-network.md"
   test -s "$suzaku_package_test_extract/root/usr/share/doc/suzaku/docs/functional-network.mmd"
   test -s "$suzaku_package_test_extract/root/usr/share/doc/suzaku/docs/functional-tensor.json"

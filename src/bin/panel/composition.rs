@@ -1,8 +1,7 @@
 use super::{CommitAttempt, PanelState, PanelWindowKind};
-use crate::render::create_font_atlas;
 use std::time::{Duration, Instant};
 use suzaku_map::ime::gpu::InteractionKind;
-use suzaku_map::ime::{Candidate, InputSource, SignalState, Snapshot};
+use suzaku_map::ime::{InputSource, SignalState, XRTabletImeEngine};
 use suzaku_map::languages::llm::LlmProviderError;
 use suzaku_map::model::{HttpModelProvider, ModelProviderConfig};
 use suzaku_map::panel_support::{CompositionCandidatePreviews, composition_candidate_previews};
@@ -24,28 +23,41 @@ pub(super) struct LocalSentenceFrame {
     candidates: Vec<(usize, String, String)>,
 }
 
-fn local_candidate_previews(
-    snapshot: &Snapshot,
-    candidates: &[Candidate],
-) -> CompositionCandidatePreviews {
+/// Compare the visible rows by reference when the highlight moves. Only a
+/// change of rows requires rebuilding the owned labels and word completions.
+fn local_sentence_cards(
+    engine: &XRTabletImeEngine,
+) -> impl ExactSizeIterator<Item = (usize, &str)> {
+    let candidates = engine.candidates();
+    let count = if engine.marked_text().trim().is_empty() {
+        0
+    } else {
+        candidates.len().min(4)
+    };
+    let selected = engine.selected_index();
+    (0..count).map(move |slot| {
+        // Keep all choices reachable. Numbers address slots, cards carry
+        // the engine source index even when the last slot follows selection.
+        let index = if slot + 1 == count && (count..candidates.len()).contains(&selected) {
+            selected
+        } else {
+            slot
+        };
+        (index, candidates[index].label.as_str())
+    })
+}
+
+fn local_candidate_previews(engine: &XRTabletImeEngine) -> CompositionCandidatePreviews {
     let mut previews = composition_candidate_previews(
-        &snapshot.seed_text,
-        &snapshot.active_language,
-        candidates,
+        engine.marked_text(),
+        engine.active_language(),
+        engine.candidates(),
         6,
-        4,
+        0,
     );
-    if !previews
-        .sentences
-        .iter()
-        .any(|(index, _)| *index == snapshot.selected_index)
-        && let Some(last) = previews.sentences.last_mut()
-        && let Some(candidate) = candidates.get(snapshot.selected_index)
-    {
-        // Keep all engine choices reachable without increasing the card budget.
-        // Numbers still address display slots; cards retain the exact source.
-        *last = (snapshot.selected_index, candidate.label.clone());
-    }
+    previews.sentences = local_sentence_cards(engine)
+        .map(|(index, label)| (index, label.to_owned()))
+        .collect();
     previews
 }
 
@@ -130,44 +142,59 @@ impl PanelState {
     }
 
     pub(super) fn reconfigure_model_provider(&mut self) {
+        self.reconfigure_input_prediction(None);
+    }
+
+    pub(super) fn reconfigure_input_prediction(
+        &mut self,
+        language: Option<super::BuiltinLanguage>,
+    ) {
         // Settings submits preferences through the main window; it owns no
         // confirmed provider. Do not replace its service errors or draft state.
         if self.kind != PanelWindowKind::Main {
             return;
         }
         if self.native.showing {
-            self.engine.configure_prediction(None);
+            // Keep the suspended local spelling separate from the external one.
+            self.engine.configure_input_prediction(
+                language,
+                None,
+                None,
+                self.confirmed_completion_mode,
+            );
             return;
         }
-        self.bind_standalone_prediction();
-        self.refresh_seed();
+        self.cancel_translation();
+        let provider = self.standalone_provider();
+        let draft = self.chrome.seed_text.clone();
+        self.retain_native_recovery_for_seed(&draft);
+        self.engine.configure_input_prediction(
+            language,
+            Some(&draft),
+            provider,
+            self.confirmed_completion_mode,
+        );
+        self.refresh_composition_candidates();
+        self.sync_marked_text_with_host(&draft);
     }
 
-    pub(super) fn bind_standalone_prediction(&mut self) {
-        if self.chrome.llm_enabled {
-            match self.current_model_config() {
-                Ok(config) => {
-                    if self.last_commit_feedback.as_deref()
-                        == Some("Check the configured model and endpoint.")
-                    {
-                        self.last_commit_feedback = None;
-                        self.commit_feedback_ticks = 0;
-                    }
-                    self.engine.configure_prediction_provider_with_output(
-                        Some(std::sync::Arc::new(HttpModelProvider::new(config))),
-                        self.confirmed_completion_mode,
-                    );
-                }
-                Err(_) => {
-                    self.engine.configure_prediction(None);
-                    self.last_commit_feedback =
-                        Some("Check the configured model and endpoint.".into());
-                    self.commit_feedback_ticks = 180;
-                }
-            }
-        } else {
-            self.engine.configure_prediction(None);
+    fn standalone_provider(
+        &mut self,
+    ) -> Option<std::sync::Arc<dyn suzaku_map::prediction::PredictionProvider>> {
+        if !self.chrome.llm_enabled {
+            return None;
         }
+        const INVALID_MODEL: &str = "Check the configured model and endpoint.";
+        let Ok(config) = self.current_model_config() else {
+            self.last_commit_feedback = Some(INVALID_MODEL.into());
+            self.commit_feedback_ticks = 180;
+            return None;
+        };
+        if self.last_commit_feedback.as_deref() == Some(INVALID_MODEL) {
+            self.last_commit_feedback = None;
+            self.commit_feedback_ticks = 0;
+        }
+        Some(std::sync::Arc::new(HttpModelProvider::new(config)))
     }
 
     pub(super) fn is_duplicate_commit(&self, selected_index: usize, text: &str) -> bool {
@@ -203,14 +230,16 @@ impl PanelState {
 
     fn refresh_seed_with_text(&mut self, text: &str) {
         self.cancel_translation();
-        if self.native_action(suzaku_map::ime::companion::NativeOperation::Replace(
-            text.to_string(),
-        )) {
+        if self.native.showing
+            && self.native_action(suzaku_map::ime::companion::NativeOperation::Replace(
+                text.to_string(),
+            ))
+        {
             self.refresh_native_view();
             return;
         }
         self.retain_native_recovery_for_seed(text);
-        self.engine.seed(text);
+        self.engine.replace_seed(text);
         self.refresh_composition_candidates();
         self.sync_marked_text_with_host(text);
     }
@@ -238,20 +267,15 @@ impl PanelState {
     }
 
     pub(super) fn refresh_composition_selection(&mut self) {
-        let snapshot = self.engine.snapshot();
-        let desired = local_candidate_previews(&snapshot, self.engine.candidates());
-        if self
-            .chrome
-            .sentence_candidate_source_indices
-            .iter()
-            .copied()
-            .ne(desired.sentences.iter().map(|(index, _)| *index))
-            || self
-                .chrome
-                .sentence_candidates
+        let indices = &self.chrome.sentence_candidate_source_indices;
+        let labels = &self.chrome.sentence_candidates;
+        let changed = indices.len() != labels.len()
+            || indices
                 .iter()
-                .ne(desired.sentences.iter().map(|(_, label)| label))
-        {
+                .copied()
+                .zip(labels.iter().map(String::as_str))
+                .ne(local_sentence_cards(&self.engine));
+        if changed {
             // Only a changed projection retires its presentation and held cards.
             // Moving among cards already drawn does not invalidate their payloads.
             self.refresh_composition_candidates();
@@ -263,13 +287,12 @@ impl PanelState {
             self.refresh_native_view();
             return;
         }
-        let snapshot = self.engine.snapshot();
         self.chrome.composed_tokens = self.completion_history.labels();
-        let previews = local_candidate_previews(&snapshot, self.engine.candidates());
+        let previews = local_candidate_previews(&self.engine);
         let sentence_frame = LocalSentenceFrame {
             display_seed: self.chrome.seed_text.clone(),
-            source_seed: snapshot.seed_text,
-            language: snapshot.active_language,
+            source_seed: self.engine.marked_text().to_owned(),
+            language: self.engine.active_language().to_owned(),
             candidates: previews
                 .sentences
                 .iter()
@@ -409,6 +432,12 @@ impl PanelState {
             .get(slot)
             .copied()
         else {
+            // A language change or a shorter pool may remove the slot before
+            // the frame showing its number has actually been replaced.
+            if slot < self.interaction.presented_numbered_slots {
+                self.window.request_redraw();
+                return true;
+            }
             return false;
         };
         if !self.native.showing && !self.local_keyboard_choice_presented(index) {
@@ -435,7 +464,7 @@ impl PanelState {
         // that has not yet rebuilt its candidates. No-op choices keep history.
         let edit = suzaku_map::panel_support::NextTokenCompletion {
             label: candidate.text.clone(),
-            seed_before: self.engine.snapshot().seed_text,
+            seed_before: self.engine.marked_text().to_owned(),
             seed_after: candidate.text.clone(),
         };
         let Some(text) = self.completion_history.apply(&self.chrome.seed_text, &edit) else {
@@ -456,7 +485,7 @@ impl PanelState {
         let text = if let Some(choice) = self.engine.selected_completion_text(true) {
             // Arrow navigation can expose a new candidate before its first
             // frame. Wait for that exact card, just as Enter and digits do.
-            if !self.local_keyboard_choice_presented(self.engine.snapshot().selected_index) {
+            if !self.local_keyboard_choice_presented(self.engine.selected_index()) {
                 self.window.request_redraw();
                 return;
             }
@@ -491,10 +520,10 @@ impl PanelState {
     }
 
     pub(super) fn rebuild_font_atlas(&mut self) {
-        let text_bind_group_layout = self.text_pipeline.get_bind_group_layout(0);
-        self.font_atlas = create_font_atlas(
-            &self.device,
-            &self.queue,
+        let text_bind_group_layout = self.gpu.text_pipeline.get_bind_group_layout(0);
+        self.font_atlas.configure(
+            &self.gpu.device,
+            &self.gpu.queue,
             &text_bind_group_layout,
             self.chrome.font_face,
             self.chrome.text_smoothing,
@@ -578,6 +607,36 @@ fn can_process_text_input(input_focused: bool) -> bool {
 mod tests {
     use super::*;
     use suzaku_map::ime::gpu::PanelChromeState;
+
+    #[test]
+    fn borrowed_sentence_cards_follow_selection_without_replacing_word_edits() {
+        let mut engine = XRTabletImeEngine::new(Default::default());
+        engine.replace_seed("hel");
+        assert!(engine.candidates().len() > 4);
+        for selected in [0, 3, 4, engine.candidates().len() - 1, 1] {
+            engine.select_candidate_in_place(selected);
+            let mut expected =
+                composition_candidate_previews("hel", "en", engine.candidates(), 6, 4);
+            assert!(!expected.next_tokens.is_empty());
+            if selected >= 4 {
+                expected.sentences[3] = (selected, engine.candidates()[selected].label.clone());
+            }
+            assert_eq!(local_candidate_previews(&engine), expected);
+            assert!(
+                local_sentence_cards(&engine).eq(expected
+                    .sentences
+                    .iter()
+                    .map(|(index, label)| (*index, label.as_str())))
+            );
+        }
+        engine.replace_seed("  ");
+        assert!(!engine.candidates().is_empty());
+        assert_eq!(local_sentence_cards(&engine).len(), 0);
+        assert_eq!(
+            local_candidate_previews(&engine),
+            CompositionCandidatePreviews::default()
+        );
+    }
 
     #[test]
     fn text_input_keeps_emoji_characters() {

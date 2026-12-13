@@ -16,7 +16,7 @@ pub(super) fn scrolling_text(
         return "…".to_string();
     }
     let count = text.chars().count();
-    let step = (elapsed.as_millis() as f32 / 220.0).floor() as usize;
+    let step = (elapsed.as_millis() / super::TEXT_SCROLL_STEP.as_millis()) as usize;
     let glyph_advance = text_glyph_advance(pixel_size, letter_spacing);
     let limit = ((max_width / glyph_advance).floor() as usize).clamp(1, count);
     // Each scalar takes at most four UTF-8 bytes. Allocate just the output.

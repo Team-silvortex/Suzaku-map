@@ -47,7 +47,9 @@ Candidates carry text, a display label, type, source, and local score. Display n
 
 ## Prediction and models
 
-The engine's [PredictionWorker](../../src/ime/prediction.rs) has one replaceable pending slot and one result slot. Model execution does not hold the engine session lock. A local revision barrier is independent of the request ID returned by the provider. Version 1 of `PredictionProvider` returns complete draft replacement candidates, not appended tokens, arbitrary range edits, or tool calls.
+Each engine's [PredictionWorker](../../src/ime/prediction.rs) starts on the first eligible draft. It permits one active provider call, one replaceable pending draft and one result. Request numbers continue across provider changes and disable/enable cycles. The engine also checks its own revision before accepting a result.
+
+Changing providers cancels the old request immediately. If a provider ignores cancellation, the latest eligible draft waits for that call to return. Providers must bound their own I/O. Local input and selection remain available because the engine holds no session lock during prediction and never waits for the worker to exit. Version 1 of `PredictionProvider` returns complete draft replacement candidates.
 
 `HttpModelProvider` maps this task to Ollama or OpenAI-compatible requests. Model name, local or cloud deployment, and HTTP format are separate choices. Local discovery prefers an installed LLaMA without requiring a particular family or version. Lexicon lookup does not call a model. The old `languages::model`, `languages::llama`, and association interfaces remain compatibility entry points.
 

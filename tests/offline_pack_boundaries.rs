@@ -2,6 +2,7 @@
 //! A fresh process is essential: observing runtime()/active() would itself
 //! claim the OnceLock and hide accidental initialization by pure inspection.
 
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -153,4 +154,117 @@ fn inspect_then_initialize(root: &Path) {
     assert!(report.errors.is_empty());
     assert!(std::ptr::eq(report, &packs::runtime().report));
     assert_eq!(fs::read(store.path()).unwrap(), before);
+}
+
+fn enabled(id: &str, language: &str, mut data: serde_json::Value) -> InstalledPack {
+    data["format_version"] = json!(1);
+    data["language"] = json!(language);
+    let raw = json!({
+        "format_version": 1,
+        "manifest": {
+            "id": id, "version": "1.0.0", "language": language,
+            "name": id, "description": "Merge fixture", "license": "MIT",
+            "authors": ["Suzaku"], "topics": ["testing"]
+        },
+        "lexicon": data
+    });
+    InstalledPack {
+        enabled: true,
+        package: OfflinePack::from_json(&raw.to_string()).unwrap(),
+    }
+}
+
+#[test]
+fn rejected_readings_and_contexts_do_not_escape_into_later_packs() {
+    let base = lexicon::builtin("zh-Hans").unwrap();
+    let mut conflict = base.readings()[0].clone();
+    conflict.require_separators = !conflict.require_separators;
+    let one = json!({"reading":"yi", "text":"测试甲", "kind":"word"});
+    let two = json!({"reading":"er", "text":"测试乙", "kind":"word"});
+    let bad_reading = enabled(
+        "bad.reading",
+        "zh-Hans",
+        json!({
+            "readings": [one, conflict]
+        }),
+    );
+    let rejected = Catalog::from_installed(std::slice::from_ref(&bad_reading));
+    assert!(rejected.report.loaded.is_empty());
+    assert_eq!(rejected.report.errors.len(), 1);
+    assert!(std::ptr::eq(rejected.get("zh-Hans").unwrap(), base));
+
+    let first = enabled(
+        "first",
+        "zh-Hans",
+        json!({
+            "continuations": [["测试上下文", ["测试上下文甲"]]]
+        }),
+    );
+    let bad_context = enabled(
+        "bad.context",
+        "zh-Hans",
+        json!({
+            "readings": [two],
+            "continuations": [["测试上下文", ["测试上下文乙"]]]
+        }),
+    );
+    // Either leaked reading would conflict with the final package.
+    let last = enabled(
+        "last",
+        "zh-Hans",
+        json!({"readings":[
+            {"reading":"yi", "text":"测试甲", "kind":"sentence"},
+            {"reading":"er", "text":"测试乙", "kind":"sentence"}
+        ]}),
+    );
+    let catalog = Catalog::from_installed(&[first, bad_reading, bad_context, last]);
+    assert_eq!(catalog.report.loaded, ["first", "last"]);
+    assert_eq!(catalog.report.errors.len(), 2);
+    assert!(catalog.report.errors[0].starts_with("bad.reading: conflicting reading"));
+    assert!(catalog.report.errors[1].starts_with("bad.context: context already exists"));
+    let merged = catalog.get("zh-Hans").unwrap();
+    assert_eq!(merged.readings().len(), base.readings().len() + 2);
+    assert_eq!(merged.continuations().last().unwrap().1, ["测试上下文甲"]);
+}
+
+#[test]
+fn late_aggregate_failure_restores_layers_endings_and_budget() {
+    let first = enabled(
+        "first",
+        "en",
+        json!({
+            "word_layers": [{"id":"base", "words":vec!["anchor"; 2048]}]
+        }),
+    );
+    // A valid source id becomes too long only after namespacing. The final
+    // aggregate check runs after both the layer and its endings were appended.
+    let bad = enabled(
+        "bad.id",
+        "en",
+        json!({
+            "word_layers": [{"id":"x".repeat(4096), "words":["discard"]}],
+            "phrase_endings": [["merge fixture", ["discard"]]]
+        }),
+    );
+    let last = enabled(
+        "last",
+        "en",
+        json!({
+            "word_layers": [{"id":"tail", "words":vec!["finish"; 2046]}],
+            "phrase_endings": [["merge fixture", ["finish"]]]
+        }),
+    );
+    assert_eq!(
+        first.package.units() + last.package.units(),
+        packs::MAX_LANGUAGE_UNITS
+    );
+    let catalog = Catalog::from_installed(&[first, bad, last]);
+    assert_eq!(catalog.report.loaded, ["first", "last"]);
+    assert_eq!(catalog.report.errors.len(), 1);
+    assert!(catalog.report.errors[0].starts_with("bad.id: invalid"));
+    let base = lexicon::builtin("en").unwrap();
+    let merged = catalog.get("en").unwrap();
+    assert_eq!(merged.word_layers().len(), base.word_layers().len() + 2);
+    assert_eq!(merged.word_layers().last().unwrap().id, "last:tail");
+    assert_eq!(merged.phrase_endings().last().unwrap().1, ["finish"]);
 }

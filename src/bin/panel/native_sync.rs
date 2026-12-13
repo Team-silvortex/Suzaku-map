@@ -101,6 +101,7 @@ pub(super) struct NativeView {
     // keyboard. View ownership alone survives focus/disconnect boundaries.
     retained_keyboard_context: Option<(String, u64)>,
     pub sender: Option<SyncSender<ActionRequest>>,
+    action_worker: Option<std::thread::Thread>,
     pending: Option<PendingAction>,
     typing: Option<NativeTyping>,
     // An action ACK does not carry its new revision. Keep the resulting draft
@@ -176,20 +177,50 @@ impl Mailbox {
 
 pub(super) struct NativeSync {
     mailbox: Arc<Mutex<Mailbox>>,
-    pub sender: SyncSender<ActionRequest>,
+    sender: SyncSender<ActionRequest>,
     stop: Arc<AtomicBool>,
-    threads: Vec<JoinHandle<()>>,
+    workers: Option<Workers>,
+}
+
+struct Workers {
+    #[cfg(target_os = "linux")]
+    reader_shutdown: std::os::unix::net::UnixStream,
+    reader: JoinHandle<()>,
+    writer: JoinHandle<()>,
+}
+
+#[cfg(target_os = "linux")]
+impl NativeView {
+    fn enqueue(&self, action: ActionRequest) -> bool {
+        let Some(sender) = &self.sender else {
+            return false;
+        };
+        if sender.try_send(action).is_err() {
+            return false;
+        }
+        // Publish first. The wake token survives a send between try_recv and park.
+        // Test views can also use a directly inspected queue without a worker.
+        if let Some(worker) = &self.action_worker {
+            worker.unpark();
+        }
+        true
+    }
 }
 
 impl NativeSync {
+    pub(super) fn attach_actions(&self, view: &mut NativeView) {
+        view.sender = Some(self.sender.clone());
+        view.action_worker = self.workers.as_ref().map(|w| w.writer.thread().clone());
+    }
+
     #[cfg(test)]
     pub fn take_update(&self) -> Option<Option<NativeComposition>> {
         self.take_update_with_boundary()
             .map(|(_, frame)| frame.map(|display| display.composition))
     }
 
-    /// The first value revokes an assistant's native target even when the
-    /// latest frame already belongs to a successfully reconnected socket.
+    /// The first value marks a disconnect even when a new subscription has
+    /// already replaced the empty frame. Retire old input before installing it.
     pub fn take_update_with_boundary(&self) -> Option<(bool, Option<NativeDisplayFrame>)> {
         self.mailbox.lock().unwrap().take_update_with_boundary()
     }
@@ -202,9 +233,15 @@ fn legacy_native_edit_ready(assistant_pending: bool) -> bool {
 impl Drop for NativeSync {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        for thread in self.threads.drain(..) {
-            thread.thread().unpark();
-            let _ = thread.join();
+        // Wake a silent subscription, a reconnect backoff and an empty action
+        // queue before joining either worker. A view can still own a sender.
+        if let Some(workers) = self.workers.take() {
+            #[cfg(target_os = "linux")]
+            drop(workers.reader_shutdown);
+            workers.reader.thread().unpark();
+            workers.writer.thread().unpark();
+            let _ = workers.reader.join();
+            let _ = workers.writer.join();
         }
     }
 }
@@ -219,6 +256,7 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
         let path = socket_path()?;
         let mailbox = Arc::new(Mutex::new(Mailbox::default()));
         let stop = Arc::new(AtomicBool::new(false));
+        let (reader_shutdown, shutdown_watch) = std::os::unix::net::UnixStream::pair().ok()?;
         let (sender, receiver) = mpsc::sync_channel::<ActionRequest>(1);
         let reader_mailbox = mailbox.clone();
         let reader_stop = stop.clone();
@@ -242,6 +280,9 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
                     {
                         let mut received = false;
                         while !reader_stop.load(Ordering::Acquire) {
+                            if subscription.wait_for_display(&shutdown_watch).is_err() {
+                                break;
+                            }
                             match subscription.next_display_frame_cancellable(&reader_stop) {
                                 Ok(Some(frame)) => {
                                     received = true;
@@ -268,7 +309,7 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
             .name("suzaku-native-actions".into())
             .spawn(move || {
                 while !action_stop.load(Ordering::Acquire) {
-                    match receiver.recv_timeout(Duration::from_millis(100)) {
+                    match receiver.try_recv() {
                         Ok(action) => {
                             if action_stop.load(Ordering::Acquire) {
                                 break;
@@ -296,8 +337,8 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
                             };
                             let _ = proxy.send_event(event);
                         }
-                        Err(mpsc::RecvTimeoutError::Timeout) => {}
-                        Err(_) => break,
+                        Err(mpsc::TryRecvError::Empty) => std::thread::park(),
+                        Err(mpsc::TryRecvError::Disconnected) => break,
                     }
                 }
             });
@@ -306,10 +347,15 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
                 mailbox,
                 sender,
                 stop,
-                threads: vec![reader, writer],
+                workers: Some(Workers {
+                    reader_shutdown,
+                    reader,
+                    writer,
+                }),
             }),
             Err(_) => {
                 stop.store(true, Ordering::Release);
+                drop(reader_shutdown);
                 reader.thread().unpark();
                 let _ = reader.join();
                 None
@@ -539,16 +585,13 @@ impl PanelState {
                     KeyboardEdit::Text(_) => unreachable!(),
                 };
                 #[cfg(target_os = "linux")]
-                if let (Ok(command), Some(sender)) = (
-                    suzaku_map::platform::linux_ime_sync::action_command(&frame, &operation),
-                    self.native.sender.as_ref(),
-                ) && sender
-                    .try_send(ActionRequest {
+                if let Ok(command) =
+                    suzaku_map::platform::linux_ime_sync::action_command(&frame, &operation)
+                    && self.native.enqueue(ActionRequest {
                         command,
                         host: frame.host.clone(),
                         revision: frame.revision,
                     })
-                    .is_ok()
                 {
                     self.native.keyboard.as_mut().unwrap().flight = Some(frame);
                     return;
@@ -772,16 +815,15 @@ impl PanelState {
                 }
                 return snapshot;
             }
-            let mut snapshot = self.engine.snapshot();
+            let mut snapshot = self.engine.presentation_snapshot();
             snapshot.mode = Mode::Idle;
             snapshot.seed_text.clear();
             snapshot.candidate_labels.clear();
             snapshot.draft_text.clear();
-            snapshot.committed_text.clear();
             snapshot.selected_index = 0;
             return snapshot;
         }
-        self.engine.snapshot()
+        self.engine.presentation_snapshot()
     }
 
     pub(super) fn receive_native_frame(&mut self, frame: Option<NativeComposition>) {
@@ -805,6 +847,16 @@ impl PanelState {
         // frames before any UI geometry/local-ownership early return can hide
         // the transition. Subscription updates never act as edit receipts.
         self.assistant_observe_native(frame.as_ref());
+        if frame.is_none() {
+            // A matching frame on a new subscription has not been painted.
+            // Do not renew its popup lease using the old presentation.
+            self.native.presented = None;
+            if self.native.showing {
+                // Stable screen-key targets can bridge ordinary draft edits,
+                // but not a new subscription. Leave local editing untouched.
+                self.presented_pointer_scene = None;
+            }
+        }
         if let (Some(previous), Some(next)) = (&self.native.frame, &frame)
             && previous.host == next.host
             && previous.revision >= next.revision
@@ -985,6 +1037,7 @@ impl PanelState {
         {
             self.clear_pressed_interaction();
             self.interaction.touch_tap_pending = false;
+            self.interaction.touch_start_position = None;
         }
         // Our own text IME context is not an external app to mirror back into itself.
         if self.has_local_panel_interaction() {
@@ -1057,27 +1110,29 @@ impl PanelState {
     }
 
     pub(super) fn refresh_native_view(&mut self) {
-        let snapshot = self.view_snapshot();
-        let mut candidates = self
-            .native
-            .frame
-            .as_ref()
-            .map(|f| f.engine_candidates())
-            .unwrap_or_default();
+        if !self.native.showing {
+            return;
+        }
+        let frame = self.native.frame.as_ref();
+        let seed = frame.map_or("", |frame| {
+            self.native
+                .typing
+                .as_ref()
+                .filter(|typing| typing.matches(frame))
+                .map_or(frame.seed.as_str(), |typing| typing.draft.as_str())
+        });
         // A semantic key has no speculative draft: keep the current host page
         // as a read-only placeholder until its authoritative result arrives.
         // Collapsing it on every B/S request moves the dock and its hit targets
         // even when the resulting composition keeps exactly the same layout.
         // Literal typing still hides candidates for its unconfirmed draft.
-        if self.native.typing.is_some() {
-            candidates.clear();
-        }
+        let source = frame.filter(|_| self.native.typing.is_none());
         let page = NativeCandidatePage::new(
-            snapshot.selected_index,
-            candidates.len(),
+            source.map_or(0, |f| f.selected),
+            source.map_or(0, |f| f.candidates.len()),
             self.native_candidates_busy(),
         );
-        self.chrome.set_seed_text(snapshot.seed_text);
+        self.chrome.set_seed_text(seed.to_owned());
         self.chrome.move_caret_to_end();
         self.chrome.blur_input();
         self.chrome.composed_tokens.clear();
@@ -1085,29 +1140,29 @@ impl PanelState {
         // numbering does not describe IBus's actual six numeric choices.
         self.chrome.next_token_candidates.clear();
         self.next_token_completions.clear();
-        (
-            self.chrome.sentence_candidate_source_indices,
-            self.chrome.sentence_candidates,
-        ) = candidates
-            .iter()
-            .enumerate()
-            .skip(page.start)
-            .take(NativeCandidatePage::SIZE)
-            .map(|(index, candidate)| {
-                let label = self.native.frame.as_ref().map_or_else(
-                    || candidate.label.clone(),
-                    |frame| {
-                        native_display_label_for_seed(
-                            &frame.language,
-                            &frame.seed,
-                            &candidate.text,
-                            &candidate.label,
-                        )
-                    },
-                );
-                (index, label)
-            })
-            .unzip();
+        // Borrow the host rows directly. A redraw of page two needs neither
+        // a full snapshot nor copies of the text and labels on other pages.
+        self.chrome.sentence_candidate_source_indices.clear();
+        self.chrome.sentence_candidates.clear();
+        if let Some(frame) = source {
+            for (index, candidate) in frame
+                .candidates
+                .iter()
+                .enumerate()
+                .skip(page.start)
+                .take(NativeCandidatePage::SIZE)
+            {
+                self.chrome.sentence_candidate_source_indices.push(index);
+                self.chrome
+                    .sentence_candidates
+                    .push(native_display_label_for_seed(
+                        &frame.language,
+                        &frame.seed,
+                        &candidate.text,
+                        &candidate.label,
+                    ));
+            }
+        }
         self.chrome.native_candidate_page = Some(page);
         self.clear_sentence_candidate_scroll();
         self.last_scene = None;
@@ -1206,20 +1261,15 @@ impl PanelState {
             && !self.chrome.settings_open
             && self.native.pending.is_none()
             && let Some(frame) = self.native.frame.as_ref()
-            && let (Ok(command), Some(sender)) = (
-                suzaku_map::platform::linux_ime_sync::action_command(frame, &operation),
-                self.native.sender.as_ref(),
-            )
+            && let Ok(command) =
+                suzaku_map::platform::linux_ime_sync::action_command(frame, &operation)
         {
             let id = (frame.host.clone(), frame.revision);
-            if sender
-                .try_send(ActionRequest {
-                    command,
-                    host: id.0.clone(),
-                    revision: id.1,
-                })
-                .is_ok()
-            {
+            if self.native.enqueue(ActionRequest {
+                command,
+                host: id.0.clone(),
+                revision: id.1,
+            }) {
                 if insertion.is_some() {
                     self.last_commit_feedback =
                         Some("Inserting; source retained until confirmation.".into());

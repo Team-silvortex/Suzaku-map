@@ -19,16 +19,59 @@ pub enum PredictionStatus {
     Unavailable,
 }
 
+pub(super) struct PredictionBinding {
+    pub provider: Arc<dyn PredictionProvider>,
+    pub output: PredictionOutput,
+}
+
 struct Job {
+    provider: Arc<dyn PredictionProvider>,
     revision: u64,
     ready_at: Instant,
     request: PredictionRequest,
 }
 
+impl Job {
+    // Consume the job so the last provider reference is released outside
+    // the mailbox lock and inside the worker's panic boundary.
+    fn predict(
+        self,
+        cancellation: &PredictionCancellation,
+    ) -> Result<PredictionBatch, PredictionError> {
+        cancellation.check()?;
+        self.request.validate()?;
+        let result = self.provider.predict(&self.request, cancellation);
+        cancellation.check()?;
+        let mut response = result?;
+        response.validate_for(&self.request)?;
+        // Apply common draft semantics before either host's
+        // display cap. One invalid row must not hide valid siblings.
+        response.candidates.retain(|candidate| {
+            crate::prediction::policy::accepts_replacement(&candidate.text, &self.request)
+        });
+        if response.candidates.is_empty() {
+            return Err(PredictionError::NoCandidates);
+        }
+        Ok(PredictionBatch {
+            candidates: response.candidates,
+            continuation_prefix: (self.request.output == PredictionOutput::SentenceContinuation)
+                .then(|| self.request.budget_prefix().to_owned()),
+        })
+    }
+}
+
+#[derive(Default, PartialEq)]
+enum WorkerState {
+    #[default]
+    Dormant,
+    Running,
+    Retiring,
+}
+
 #[derive(Default)]
 struct Mailbox {
     revision: u64,
-    stopped: bool,
+    worker: WorkerState,
     pending: Option<Job>,
     inflight: Option<PredictionCancellation>,
     result: Option<(u64, Result<PredictionBatch, PredictionError>)>,
@@ -41,104 +84,106 @@ pub(super) struct PredictionBatch {
     pub continuation_prefix: Option<String>,
 }
 
-pub(crate) struct PredictionWorker {
-    mailbox: Arc<(Mutex<Mailbox>, Condvar)>,
-    // Captured by value in each request. Only the owning engine changes this.
-    pub(super) output: PredictionOutput,
+type SharedMailbox = Arc<(Mutex<Mailbox>, Condvar)>;
+
+impl Mailbox {
+    fn invalidate(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+        if let Some(inflight) = &self.inflight {
+            inflight.cancel();
+        }
+        self.pending = None;
+        self.result = None;
+    }
+
+    fn start(&mut self, mailbox: &SharedMailbox) -> bool {
+        debug_assert!(self.worker == WorkerState::Dormant);
+        let mailbox = Arc::clone(mailbox);
+        if thread::Builder::new()
+            .name("suzaku-prediction".into())
+            .spawn(move || PredictionWorker::run(&mailbox))
+            .is_err()
+        {
+            return false;
+        }
+        self.worker = WorkerState::Running;
+        true
+    }
+}
+
+/// The engine owns the sequence and the execution slot across provider changes.
+/// Allocate neither a mailbox nor a thread until the first eligible draft.
+#[derive(Default)]
+pub(super) struct PredictionWorker {
+    mailbox: Option<SharedMailbox>,
 }
 
 impl PredictionWorker {
-    pub fn new(provider: Arc<dyn PredictionProvider>, output: PredictionOutput) -> Self {
-        let mailbox = Arc::new((Mutex::new(Mailbox::default()), Condvar::new()));
-        let worker_mailbox = mailbox.clone();
-        let spawned = thread::Builder::new()
-            .name("suzaku-prediction".into())
-            .spawn(move || {
-                let (lock, wake) = &*worker_mailbox;
+    fn run(mailbox: &SharedMailbox) {
+        let (lock, wake) = &**mailbox;
+        loop {
+            let (job, cancellation) = {
+                let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
                 loop {
-                    let (job, cancellation) = {
-                        let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
-                        loop {
-                            if state.stopped {
-                                return;
-                            }
-                            if let Some(job) = state.pending.as_ref() {
-                                let delay = job.ready_at.saturating_duration_since(Instant::now());
-                                if delay.is_zero() {
-                                    let cancellation = PredictionCancellation::default();
-                                    state.inflight = Some(cancellation.clone());
-                                    break (state.pending.take().unwrap(), cancellation);
-                                }
-                                state = wake
-                                    .wait_timeout(state, delay)
-                                    .unwrap_or_else(|error| error.into_inner())
-                                    .0;
-                            } else {
-                                state = wake.wait(state).unwrap_or_else(|error| error.into_inner());
-                            }
+                    if state.worker == WorkerState::Retiring {
+                        // A provider may ignore cancellation. Only its own thread
+                        // can acknowledge the call has ended and hand off the slot.
+                        state.worker = WorkerState::Dormant;
+                        if state.pending.is_some() && !state.start(mailbox) {
+                            state.pending = None;
+                            state.result =
+                                Some((state.revision, Err(PredictionError::Unavailable)));
                         }
-                    };
-                    // No engine/session lock is held while a model is running.
-                    let completions =
-                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            cancellation.check()?;
-                            job.request.validate()?;
-                            let result = provider.predict(&job.request, &cancellation);
-                            cancellation.check()?;
-                            let mut response = result?;
-                            response.validate_for(&job.request)?;
-                            // Apply common draft semantics before either host's
-                            // display cap. One invalid row must not hide valid siblings.
-                            response.candidates.retain(|candidate| {
-                                crate::prediction::policy::accepts_replacement(
-                                    &candidate.text,
-                                    &job.request,
-                                )
-                            });
-                            if response.candidates.is_empty() {
-                                return Err(PredictionError::NoCandidates);
-                            }
-                            Ok(PredictionBatch {
-                                candidates: response.candidates,
-                                continuation_prefix: (job.request.output
-                                    == PredictionOutput::SentenceContinuation)
-                                    .then(|| job.request.budget_prefix().to_owned()),
-                            })
-                        }))
-                        .unwrap_or(Err(PredictionError::Unavailable));
-                    let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
-                    state.inflight = None;
-                    if !state.stopped && state.revision == job.revision {
-                        state.result = Some((job.revision, completions));
+                        return;
+                    }
+                    if let Some(job) = state.pending.as_ref() {
+                        let delay = job.ready_at.saturating_duration_since(Instant::now());
+                        if delay.is_zero() {
+                            let cancellation = PredictionCancellation::default();
+                            state.inflight = Some(cancellation.clone());
+                            break (state.pending.take().unwrap(), cancellation);
+                        }
+                        state = wake
+                            .wait_timeout(state, delay)
+                            .unwrap_or_else(|error| error.into_inner())
+                            .0;
+                    } else {
+                        state = wake.wait(state).unwrap_or_else(|error| error.into_inner());
                     }
                 }
-            });
-        if spawned.is_err() {
-            mailbox.0.lock().unwrap().stopped = true;
+            };
+            // No engine/session lock is held while a model is running.
+            let revision = job.revision;
+            let completions = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                job.predict(&cancellation)
+            }))
+            .unwrap_or(Err(PredictionError::Unavailable));
+            let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
+            state.inflight = None;
+            if state.revision == revision {
+                state.result = Some((revision, completions));
+            }
         }
-        Self { mailbox, output }
     }
 
-    pub fn request(&self, input: PredictionInput) -> bool {
-        let (lock, wake) = &*self.mailbox;
+    pub fn request(&mut self, binding: &PredictionBinding, input: PredictionInput) -> bool {
+        let mailbox = self.mailbox.get_or_insert_with(Default::default);
+        let (lock, wake) = &**mailbox;
         let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
-        if state.stopped {
+        state.invalidate();
+        if state.worker == WorkerState::Dormant && !state.start(mailbox) {
             return false;
         }
-        state.revision = state.revision.wrapping_add(1);
-        if let Some(inflight) = &state.inflight {
-            inflight.cancel();
-        }
-        state.result = None;
         // Keep one replaceable job. Wait for a longer pause before asking
         // for a whole sentence, without spending the adapter's I/O budget.
-        let debounce = match self.output {
+        let debounce = match binding.output {
             PredictionOutput::CompleteDraftReplacement => Duration::from_millis(120),
             PredictionOutput::SentenceContinuation => Duration::from_millis(400),
         };
         let mut request = PredictionRequest::new(state.revision, input);
-        request.output = self.output;
+        request.output = binding.output;
         state.pending = Some(Job {
+            provider: Arc::clone(&binding.provider),
             revision: state.revision,
             ready_at: Instant::now() + debounce,
             request,
@@ -148,20 +193,31 @@ impl PredictionWorker {
     }
 
     pub fn cancel(&self) {
-        let (lock, wake) = &*self.mailbox;
+        self.invalidate(false);
+    }
+
+    pub fn retire(&self) {
+        self.invalidate(true);
+    }
+
+    fn invalidate(&self, retire: bool) {
+        let Some((lock, wake)) = self.mailbox.as_deref() else {
+            return;
+        };
         let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
-        state.revision = state.revision.wrapping_add(1);
-        if let Some(inflight) = &state.inflight {
-            inflight.cancel();
+        state.invalidate();
+        if retire && state.worker == WorkerState::Running {
+            // Release the old provider's thread-local resources even when
+            // another provider is configured before this thread wakes.
+            state.worker = WorkerState::Retiring;
         }
-        state.pending = None;
-        state.result = None;
         wake.notify_one();
     }
 
     pub(super) fn take_result(&self) -> Option<Result<PredictionBatch, PredictionError>> {
         let mut state = self
             .mailbox
+            .as_ref()?
             .0
             .lock()
             .unwrap_or_else(|error| error.into_inner());
@@ -175,15 +231,7 @@ impl PredictionWorker {
 
 impl Drop for PredictionWorker {
     fn drop(&mut self) {
-        let (lock, wake) = &*self.mailbox;
-        let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
-        state.stopped = true;
-        if let Some(inflight) = &state.inflight {
-            inflight.cancel();
-        }
-        state.pending = None;
-        state.result = None;
-        wake.notify_one();
-        // Do not join a bounded in-flight network call on the UI/IBus thread.
+        // Do not join an in-flight call on the UI/IBus thread.
+        self.retire();
     }
 }

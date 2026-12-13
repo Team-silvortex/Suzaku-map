@@ -142,7 +142,7 @@ impl Lexicon {
                 check_text(sentence)?;
             }
         }
-        let mut readings = HashSet::new();
+        let mut readings = HashSet::with_capacity(self.readings.len());
         for entry in &self.readings {
             check_text(&entry.reading)?;
             check_text(&entry.text)?;
@@ -178,13 +178,16 @@ fn check_pairs<'a>(
     values: impl Iterator<Item = (&'a str, &'a [String])>,
     full: bool,
 ) -> Result<(), String> {
-    let mut contexts = HashSet::new();
+    let mut contexts = HashSet::with_capacity(values.size_hint().0);
+    // Most authored contexts have two choices. Reuse the temporary table
+    // across contexts without retaining references across validations.
+    let mut seen = HashSet::new();
     for (context, values) in values {
         check_text(context)?;
         if !contexts.insert(context) || values.is_empty() {
             return Err("duplicate context or empty continuation list".into());
         }
-        let mut seen = HashSet::new();
+        seen.clear();
         for value in values {
             check_text(value)?;
             if !seen.insert(value) || (full && !value.starts_with(context)) {
@@ -195,18 +198,24 @@ fn check_pairs<'a>(
     Ok(())
 }
 
-/// Resolve an exact language identifier to embedded, immutable vocabulary.
-/// Unknown languages are not silently mapped to a different language's data.
-pub fn builtin(language: &str) -> Option<&'static Lexicon> {
+// Pack validation needs the exact same language registry as lookup, but
+// browsing recommendations and skipping disabled packs need no parsed data.
+fn builtin_source(language: &str) -> Option<(&'static OnceLock<Lexicon>, &'static str)> {
     static EN: OnceLock<Lexicon> = OnceLock::new();
     static ZH: OnceLock<Lexicon> = OnceLock::new();
     static JA: OnceLock<Lexicon> = OnceLock::new();
-    let (cache, data) = match language {
+    Some(match language {
         "en" => (&EN, include_str!("../data/lexicons/en.json")),
         "zh-Hans" => (&ZH, include_str!("../data/lexicons/zh-Hans.json")),
         "ja" => (&JA, include_str!("../data/lexicons/ja.json")),
         _ => return None,
-    };
+    })
+}
+
+/// Resolve an exact language identifier to embedded, immutable vocabulary.
+/// Unknown languages are not silently mapped to a different language's data.
+pub fn builtin(language: &str) -> Option<&'static Lexicon> {
+    let (cache, data) = builtin_source(language)?;
     Some(cache.get_or_init(|| {
         let lexicon =
             Lexicon::from_json(data).expect("embedded lexicon must pass its schema tests");
@@ -223,4 +232,39 @@ pub fn builtin(language: &str) -> Option<&'static Lexicon> {
 /// a built-in-only catalog, so library callers/tests never read personal files.
 pub fn active(language: &str) -> Option<&'static Lexicon> {
     packs::runtime().get(language)
+}
+
+#[test]
+fn disabled_packs_and_recommendations_leave_builtin_caches_cold() {
+    // Other tests share these OnceLocks. Check initial state in a fresh process.
+    const CHILD: &str = "SUZAKU_TEST_COLD_LEXICONS";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "lexicon::disabled_packs_and_recommendations_leave_builtin_caches_cold",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && log.contains("1 passed"), "{log}");
+        return;
+    }
+    let disabled = packs::recommended()
+        .into_iter()
+        .take(3)
+        .map(|package| packs::InstalledPack {
+            enabled: false,
+            package,
+        })
+        .collect::<Vec<_>>();
+    let catalog = packs::Catalog::from_installed(&disabled);
+    assert_eq!(catalog.report.disabled.len(), 3);
+    for language in ["en", "zh-Hans", "ja"] {
+        assert!(builtin_source(language).unwrap().0.get().is_none());
+    }
+    assert!(catalog.get("en").is_some());
+    assert!(builtin_source("en").unwrap().0.get().is_some());
+    assert!(builtin_source("ja").unwrap().0.get().is_none());
 }

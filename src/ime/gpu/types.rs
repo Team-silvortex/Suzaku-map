@@ -8,6 +8,8 @@ use crate::ime::shortcuts::{ShortcutAction, ShortcutBindings, ShortcutProfile};
 pub const PANEL_SCALE_STEP: f32 = 0.1;
 pub const PANEL_SCALE_MIN: f32 = 0.65;
 pub const PANEL_SCALE_MAX: f32 = 1.55;
+/// Candidate and settings labels advance one Unicode scalar per step.
+pub const TEXT_SCROLL_STEP: std::time::Duration = std::time::Duration::from_millis(220);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CandidateQuad {

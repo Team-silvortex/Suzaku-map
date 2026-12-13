@@ -287,21 +287,41 @@ fn native_payload_budget(seed: &str, pool: Vec<Candidate>, limit: usize) -> Vec<
     let limit = limit.clamp(1, MAX_CANDIDATES);
     // Include a conservative allowance for metadata and the <=42-character
     // annotated preview. No text is truncated to fit these transport bounds.
+    const OVERHEAD: usize = 1024;
+    let within_bounds =
+        |item: &Candidate| item.text.len() <= MAX_TEXT_BYTES && item.label.len() <= MAX_TEXT_BYTES;
+    if pool.len() <= limit && seed.len() <= MAX_TEXT_BYTES {
+        // Each byte can expand to at most six JSON bytes, plus two quotes
+        // per string. Reserve the seed and a synthetic literal (text + label)
+        // even if a real literal is already included in the list.
+        let quoted = |text: &str| 6 * text.len() + 2;
+        let mut upper = 3 * quoted(seed) + 2 * OVERHEAD;
+        if pool.iter().all(|item| {
+            if !within_bounds(item) {
+                return false;
+            }
+            upper += quoted(&item.text) + quoted(&item.label) + OVERHEAD;
+            upper <= MAX_FRAME_BYTES
+        }) {
+            return pool;
+        }
+    }
+
+    // Near the limit only the exact escaped size may exclude a row.
     let text_cost = |text: &str| serde_json::to_string(text).unwrap().len();
-    let cost = |item: &Candidate| text_cost(&item.text) + text_cost(&item.label) + 1024;
+    let cost = |item: &Candidate| text_cost(&item.text) + text_cost(&item.label) + OVERHEAD;
     let literal = pool.iter().find(|item| item.text == seed).cloned();
     let preserve_literal = literal.is_some();
     let literal = literal.unwrap_or_else(|| candidate(seed.into(), CandidateKind::Literal, 100.0));
-    let mut remaining = MAX_FRAME_BYTES.saturating_sub(text_cost(seed) + 1024 + cost(&literal));
+    let mut remaining = MAX_FRAME_BYTES.saturating_sub(text_cost(seed) + OVERHEAD + cost(&literal));
     let mut output = Vec::new();
     for item in pool {
         if item.text == seed {
             output.push(item);
-        } else if item.text.len() <= MAX_TEXT_BYTES
-            && item.label.len() <= MAX_TEXT_BYTES
-            && cost(&item) <= remaining
+        } else if within_bounds(&item)
+            && let Some(left) = remaining.checked_sub(cost(&item))
         {
-            remaining -= cost(&item);
+            remaining = left;
             output.push(item);
         }
     }
@@ -1503,6 +1523,47 @@ mod tests {
         engine.enable_ibus_candidate_mix();
         engine.seed(seed);
         engine
+    }
+
+    #[test]
+    fn native_budget_reuses_short_lists_and_preserves_the_exact_escaped_cutoff() {
+        use crate::ime::companion::{MAX_FRAME_BYTES, MAX_TEXT_BYTES};
+
+        let seed = "x";
+        let mut literal = candidate(seed.into(), CandidateKind::Literal, 100.0);
+        literal.label = "原文".into();
+        let short = candidate("中\"\n\\あ".into(), CandidateKind::Word, 90.0);
+        let pool = vec![short.clone(), literal.clone()];
+        let storage = pool.as_ptr();
+        let kept = native_payload_budget(seed, pool, 2);
+        assert_eq!(kept, [short.clone(), literal.clone()]);
+        assert_eq!(
+            kept.as_ptr(),
+            storage,
+            "short rows should keep their allocation"
+        );
+
+        // Count the actual JSON bytes for the seed, literal and one other row.
+        // A control byte expands to six bytes. A conservative estimate alone
+        // would discard a row that still fits exactly.
+        let encoded = |s: &str| serde_json::to_vec(s).unwrap().len();
+        let mut large = Candidate {
+            text: "\u{1}".repeat(MAX_TEXT_BYTES),
+            ..Default::default()
+        };
+        let room = MAX_FRAME_BYTES
+            - 3 * 1024
+            - 2 * encoded(seed)
+            - encoded(&literal.label)
+            - encoded(&large.text)
+            - encoded("");
+        large.label = "\u{1}".repeat(room / 6) + &"a".repeat(room % 6);
+        assert!(large.label.len() < MAX_TEXT_BYTES);
+        let budget =
+            |item| native_payload_budget(seed, vec![item, short.clone(), literal.clone()], 3);
+        assert_eq!(budget(large.clone()), [large.clone(), literal.clone()]);
+        large.label.push('!');
+        assert_eq!(budget(large), [short, literal]);
     }
 
     #[test]

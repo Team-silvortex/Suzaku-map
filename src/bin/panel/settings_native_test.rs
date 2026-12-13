@@ -70,6 +70,15 @@ fn assert_ui_language_preferences(app: &mut PanelApp, event_loop: &ActiveEventLo
         assert_eq!(settings.chrome.ui_language, language);
         let id = settings.window.id();
         app.window_event(event_loop, id, WindowEvent::RedrawRequested);
+        assert_eq!(
+            app.settings
+                .as_ref()
+                .unwrap()
+                .font_atlas
+                .uses_japanese_face(),
+            language.resolved() == UiLanguage::Japanese,
+            "settings font must follow {language:?}"
+        );
         let panel = app.panel.as_ref().unwrap();
         assert_eq!(panel.chrome.ui_language, language);
         assert_eq!(panel.chrome.seed_text, draft);
@@ -489,6 +498,63 @@ fn assert_custom_shortcut_controls(
     );
 }
 
+fn assert_single_language_rebuild(app: &mut PanelApp, original: &ImeSettings) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use suzaku_map::ime::{Candidate, LanguagePlugin};
+    use suzaku_map::languages::japanese::JapaneseLanguagePlugin;
+
+    struct CountJapanese(Arc<AtomicUsize>);
+    impl LanguagePlugin for CountJapanese {
+        fn id(&self) -> &str {
+            "ja"
+        }
+        fn direct_candidates(&self, seed: &str, confidence: f32) -> Option<Vec<Candidate>> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            JapaneseLanguagePlugin.direct_candidates(seed, confidence)
+        }
+        fn expand_token(&self, _: &str, _: bool) -> Vec<String> {
+            unreachable!()
+        }
+        fn build_candidates(&self, _: &[String], _: &str, _: f32) -> Vec<Candidate> {
+            unreachable!()
+        }
+    }
+
+    let panel = app.panel.as_mut().unwrap();
+    let saved = panel.chrome.seed_text.clone();
+    let caret = panel.chrome.caret_index;
+    let conversions = Arc::new(AtomicUsize::new(0));
+    panel
+        .engine
+        .register_language_plugin(CountJapanese(conversions.clone()));
+    panel.chrome.set_seed_text("nihon".into());
+    panel.refresh_seed();
+    let mut japanese = original.clone();
+    japanese.language = BuiltinLanguage::Japanese;
+    for _ in 0..2 {
+        app.apply_native_settings(japanese.clone(), false);
+        let panel = app.panel.as_ref().unwrap();
+        assert_eq!(panel.engine.active_language(), "ja");
+        assert_eq!(panel.engine.marked_text(), "nihon");
+        assert!(
+            panel
+                .engine
+                .candidates()
+                .iter()
+                .any(|row| row.text == "日本")
+        );
+        assert_eq!(conversions.load(Ordering::Relaxed), 1);
+    }
+    app.apply_native_settings(original.clone(), false);
+    let panel = app.panel.as_mut().unwrap();
+    panel
+        .engine
+        .register_language_plugin(JapaneseLanguagePlugin);
+    panel.chrome.set_seed_text(saved);
+    panel.chrome.caret_index = caret;
+    panel.refresh_seed();
+}
+
 impl ApplicationHandler<PanelUserEvent> for SettingsProbe {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let window = Arc::new(event_loop.create_window(panel_window_attributes()).unwrap());
@@ -502,7 +568,9 @@ impl ApplicationHandler<PanelUserEvent> for SettingsProbe {
             event_loop,
             PanelUserEvent::InputMethodSettingsChanged(native.clone()),
         );
+        assert_single_language_rebuild(&mut app, &native);
         app.open_settings(event_loop);
+        assert_auxiliary_gpu(&app);
         assert_controls(&app, LlmTemperaturePreset::Expressive);
         assert_settings_keyboard(app.settings.as_mut().unwrap());
 
@@ -660,6 +728,7 @@ impl ApplicationHandler<PanelUserEvent> for SettingsProbe {
             println!(
                 "PASS: category clicks clear global search, synchronize both windows and resize native settings to content without oscillation"
             );
+            assert_reordered_settings_focus(app, event_loop);
             self.handoff = Some(SettingsHandoffProbe::new(app, event_loop));
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 Instant::now() + Duration::from_millis(15),
@@ -739,6 +808,69 @@ impl ApplicationHandler<PanelUserEvent> for SettingsProbe {
     }
 }
 
+fn assert_reordered_settings_focus(app: &mut PanelApp, events: &ActiveEventLoop) {
+    use winit::event::Ime;
+
+    let main = app.panel.as_ref().unwrap().window.id();
+    let draft = app.panel.as_ref().unwrap().chrome.seed_text.clone();
+    let settings = app.settings.as_mut().unwrap();
+    let search = settings.window.id();
+    settings.chrome.settings_search_focused = true;
+    settings.chrome.settings_search_query = "Font".into();
+    app.window_event(events, search, WindowEvent::Focused(true));
+    let preedit = || WindowEvent::Ime(Ime::Preedit("字".into(), None));
+    app.window_event(events, search, preedit());
+    assert!(app.settings.as_ref().unwrap().text_input.composing());
+
+    // The destination can receive FocusIn before the source gets FocusOut.
+    app.window_event(events, main, WindowEvent::Focused(true));
+    app.window_event(events, search, WindowEvent::Ime(Ime::Commit("late".into())));
+    let old = app.settings.as_ref().unwrap();
+    assert_eq!(old.chrome.settings_search_query, "Font");
+    assert!(!old.is_focused && !old.text_input.ime_allowed() && !old.text_input.composing());
+    app.window_event(events, search, WindowEvent::Focused(false));
+    assert!(app.panel.as_ref().unwrap().is_focused);
+
+    // The reverse handoff must preserve the newly focused search composition.
+    app.window_event(events, search, WindowEvent::Focused(true));
+    assert!(!app.panel.as_ref().unwrap().is_focused);
+    app.window_event(events, search, preedit());
+    app.window_event(events, main, WindowEvent::Focused(false));
+    assert!(app.settings.as_ref().unwrap().text_input.composing());
+    app.window_event(events, search, WindowEvent::Ime(Ime::Commit("字".into())));
+    for state in [app.panel.as_ref().unwrap(), app.settings.as_ref().unwrap()] {
+        assert_eq!(state.chrome.settings_search_query, "Font字");
+        assert_eq!(state.chrome.seed_text, draft);
+    }
+}
+
+fn assert_reordered_report_focus(app: &mut PanelApp, events: &ActiveEventLoop) {
+    use winit::event::Ime;
+
+    let main = app.panel.as_ref().unwrap().window.id();
+    let draft = app.panel.as_ref().unwrap().chrome.seed_text.clone();
+    app.window_event(events, main, WindowEvent::Focused(true));
+    let preedit = || WindowEvent::Ime(Ime::Preedit("仮".into(), None));
+    app.window_event(events, main, preedit());
+    app.show_report_details(events, report_view::ReportSnapshot::QuickStart);
+    let report = app.settings.as_ref().unwrap().window.id();
+    // Opening a passive report alone must leave the local composition intact.
+    assert!(app.panel.as_ref().unwrap().text_input.composing());
+    app.window_event(events, report, WindowEvent::Focused(true));
+    app.window_event(events, main, preedit());
+    app.window_event(events, main, WindowEvent::Ime(Ime::Commit("late".into())));
+    let panel = app.panel.as_ref().unwrap();
+    assert_eq!(panel.chrome.seed_text, draft);
+    assert!(!panel.text_input.ime_allowed() && !panel.text_input.composing());
+    app.window_event(events, main, WindowEvent::Focused(false));
+    assert!(app.settings.as_ref().unwrap().is_focused);
+    app.window_event(events, main, WindowEvent::Focused(true));
+    assert!(!app.settings.as_ref().unwrap().is_focused);
+    app.window_event(events, report, WindowEvent::Focused(false));
+    app.window_event(events, report, WindowEvent::CloseRequested);
+    assert!(app.panel.as_ref().unwrap().text_input.ime_allowed());
+}
+
 fn assert_controls(app: &PanelApp, expected: LlmTemperaturePreset) {
     assert_eq!(app.panel.as_ref().unwrap().chrome.llm_temperature, expected);
     assert_eq!(
@@ -807,6 +939,7 @@ fn assert_native_titlebar_preference(app: &mut PanelApp, event_loop: &ActiveEven
         // Reopening creates a new native settings window with the saved preference.
         app.window_event(event_loop, settings_id, WindowEvent::CloseRequested);
         app.open_settings(event_loop);
+        assert_auxiliary_gpu(app);
         assert_eq!(app.settings.as_ref().unwrap().window.is_decorated(), !hide);
         assert_native_transparent_surface(app.settings.as_ref().unwrap());
     }
@@ -840,10 +973,25 @@ fn assert_native_titlebar_preference(app: &mut PanelApp, event_loop: &ActiveEven
         assert_eq!(panel.chrome.seed_text, draft);
         assert_eq!(load_display_settings().unwrap().hide_system_titlebar, hide);
     }
+    assert_reordered_report_focus(app, event_loop);
     app.open_settings(event_loop);
     println!(
         "PASS: system title bar toggles both native windows, persists, reopens and restores from the orb without changing the draft"
     );
+}
+
+fn assert_auxiliary_gpu(app: &PanelApp) {
+    let main = app.panel.as_ref().unwrap();
+    let settings = app.settings.as_ref().unwrap();
+    if main.gpu.shared_capabilities(&settings.surface).is_some() {
+        assert!(Arc::ptr_eq(&main.gpu, &settings.gpu));
+    }
+    assert_ne!(main.shape_vertex_buffer, settings.shape_vertex_buffer);
+    assert_ne!(main.text_vertex_buffer, settings.text_vertex_buffer);
+    assert_ne!(main.font_atlas.bind_group, settings.font_atlas.bind_group);
+    assert_eq!(settings.chrome.seed_text, main.chrome.seed_text);
+    assert!(settings.engine.snapshot().seed_text.is_empty());
+    assert!(settings.engine.candidates().is_empty());
 }
 
 fn assert_native_transparent_surface(state: &PanelState) {
@@ -911,6 +1059,29 @@ fn assert_first_overlay_uses_current_font_metrics(panel: &mut PanelState) {
             "tooltip surface jumped on its second frame"
         );
         assert_eq!(first[0].atlas_glyphs, second[0].atlas_glyphs);
+        let metrics = panel.font_atlas.layout_metrics.clone();
+        let revision = panel.font_atlas.layout_revision;
+        let glyph = &first[0].atlas_glyphs[0];
+        let quad = panel.font_atlas.quad_for(glyph);
+        let binding = panel.font_atlas.bind_group.clone();
+        panel.rebuild_font_atlas();
+        assert_eq!(binding, panel.font_atlas.bind_group);
+        use suzaku_map::ime::gpu::TextSmoothing;
+        let original = panel.chrome.text_smoothing;
+        panel.chrome.text_smoothing = match original {
+            TextSmoothing::Sharp => TextSmoothing::Smooth,
+            TextSmoothing::Smooth => TextSmoothing::Sharp,
+        };
+        panel.rebuild_font_atlas();
+        assert_ne!(binding, panel.font_atlas.bind_group);
+        assert!(std::sync::Arc::ptr_eq(
+            &metrics,
+            &panel.font_atlas.layout_metrics
+        ));
+        assert_eq!(panel.font_atlas.layout_revision, revision);
+        assert_eq!(panel.font_atlas.quad_for(glyph), quad);
+        panel.chrome.text_smoothing = original;
+        panel.rebuild_font_atlas();
     }
     panel.last_commit_feedback = None;
     panel.commit_feedback_ticks = 0;

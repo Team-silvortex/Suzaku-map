@@ -102,24 +102,7 @@ impl PanelState {
             && self.chrome.voice_state == VoiceCaptureState::Listening
     }
 
-    fn has_timed_scene_animation(&self) -> bool {
-        self.interaction
-            .sentence_candidate_scroll_started_at
-            .is_some()
-            || self
-                .interaction
-                .next_token_candidate_scroll_started_at
-                .is_some()
-            || self
-                .interaction
-                .handwriting_candidate_scroll_started_at
-                .is_some()
-            || self
-                .interaction
-                .settings_option_text_scroll_started_at
-                .is_some()
-    }
-
+    // Text previews have their own slower, phase-aligned wakeups.
     pub(super) fn needs_periodic_frame(&self) -> bool {
         if self.assistant_view.is_some() {
             return false;
@@ -131,7 +114,6 @@ impl PanelState {
             || self.bottom_render_needs_retry()
             || self.chrome.voice_visual_phase != 0
             || self.commit_feedback_ticks > 0
-            || self.has_timed_scene_animation()
     }
 
     pub(super) fn advance_periodic_frame(&mut self) {
@@ -206,9 +188,9 @@ impl PanelState {
             }
             return;
         }
-        let previous = self.engine.snapshot().selected_index;
-        let selected = self.engine.move_selection(delta).selected_index;
-        if selected == previous {
+        let previous = self.engine.selected_index();
+        self.engine.move_selection_in_place(delta);
+        if self.engine.selected_index() == previous {
             return;
         }
         self.refresh_composition_selection();
@@ -403,16 +385,16 @@ impl PanelState {
     }
 
     pub(super) fn commit_selected_candidate_to_host(&mut self, options: CommitOptions) -> bool {
-        let selected = self.view_snapshot().selected_index;
-        if self.native_action(suzaku_map::ime::companion::NativeOperation::Commit(
-            selected,
-        )) {
-            return true;
+        if self.native.showing {
+            let selected = self.view_snapshot().selected_index;
+            return self.native_action(suzaku_map::ime::companion::NativeOperation::Commit(
+                selected,
+            ));
         }
         if self.prevent_commit_into_panel() {
             return false;
         }
-        self.commit_standalone_candidate(selected, options)
+        self.commit_standalone_candidate(self.engine.selected_index(), options)
     }
 
     pub(super) fn commit_primary_sentence_candidate(&mut self) -> bool {
@@ -435,7 +417,7 @@ impl PanelState {
         if !self.native.showing {
             let explicit = self.engine.selected_completion_text(true).is_some();
             let source = if explicit {
-                Some(self.engine.snapshot().selected_index)
+                Some(self.engine.selected_index())
             } else {
                 self.chrome
                     .sentence_candidate_source_indices
@@ -499,7 +481,7 @@ impl PanelState {
     }
 
     fn commit_standalone_candidate(&mut self, index: usize, options: CommitOptions) -> bool {
-        let Some(candidate) = self.engine.candidates().get(index).cloned() else {
+        let Some(candidate) = self.engine.candidates().get(index) else {
             return false;
         };
 
@@ -507,7 +489,8 @@ impl PanelState {
             return false;
         }
 
-        self.engine.select_candidate(index);
+        let text = candidate.text.clone();
+        self.engine.select_candidate_in_place(index);
         if !self.engine.can_commit(&options) {
             return false;
         }
@@ -515,23 +498,19 @@ impl PanelState {
         // The standalone Linux panel owns this candidate. Its in-process host
         // bridge is not the remote IBus engine and must not substitute or consume it.
         #[cfg(target_os = "linux")]
-        let output = commit_text_to_active_target(&candidate.text);
+        let output = commit_text_to_active_target(&text);
         #[cfg(not(target_os = "linux"))]
         let output = self
-            .host_commit_selected_candidate(index, options.force, &candidate.text)
-            .unwrap_or_else(|| commit_text_to_active_target(&candidate.text));
-        self.note_commit_attempt(index, &candidate.text);
+            .host_commit_selected_candidate(index, options.force, &text)
+            .unwrap_or_else(|| commit_text_to_active_target(&text));
+        self.note_commit_attempt(index, &text);
         let delivered = output.delivered_successfully();
-        self.last_commit_feedback = Some(commit_feedback_text(
-            &candidate.text,
-            delivered,
-            &output.message,
-        ));
+        self.last_commit_feedback = Some(commit_feedback_text(&text, delivered, &output.message));
         self.commit_feedback_ticks = commit_feedback_ticks_for_delivery(delivered);
         if delivered {
             // Delivery is synchronous here: no other UI event can change this
             // checked selection before its acknowledgement. Failures retain it.
-            self.engine.commit(options);
+            self.engine.commit_in_place(options);
             self.clear_sentence_candidate_scroll();
             self.reset_after_commit();
         }
@@ -617,8 +596,9 @@ impl PanelState {
                 });
             let before = self.font_atlas.layout_revision;
             self.font_atlas.ensure_glyphs(
-                &self.queue,
-                &snapshot.active_language,
+                &self.gpu.queue,
+                self.kind
+                    .font_language(self.chrome.ui_language, &snapshot.active_language),
                 scene
                     .atlas_glyphs
                     .iter()
@@ -803,7 +783,7 @@ impl PanelState {
         // Swapchain recovery is required even when the viewport size is unchanged.
         self.native.presented = None;
         self.invalidate_pointer_scene();
-        self.surface.configure(&self.device, &self.config);
+        self.surface.configure(&self.gpu.device, &self.config);
         self.window.request_redraw();
     }
 
@@ -832,7 +812,7 @@ impl PanelState {
         self.config.height = height;
         self.renderer =
             suzaku_map::ime::gpu::WgpuCandidateRenderer::new(width as f32, height as f32);
-        self.surface.configure(&self.device, &self.config);
+        self.surface.configure(&self.gpu.device, &self.config);
         self.last_scene = None;
         self.constrain_expanded_window_position();
         if self.kind == PanelWindowKind::Settings
@@ -903,16 +883,16 @@ impl PanelState {
             |glyph| self.font_atlas.quad_for(glyph),
         );
         upload_vertex_data(
-            &self.device,
-            &self.queue,
+            &self.gpu.device,
+            &self.gpu.queue,
             &mut self.shape_vertex_buffer,
             &mut self.shape_vertex_capacity,
             "suzaku-panel-shape-vertices",
             bytemuck::cast_slice(&vertices.shapes),
         );
         upload_vertex_data(
-            &self.device,
-            &self.queue,
+            &self.gpu.device,
+            &self.gpu.queue,
             &mut self.text_vertex_buffer,
             &mut self.text_vertex_capacity,
             "suzaku-panel-text-vertices",
@@ -1007,6 +987,7 @@ impl PanelState {
         );
 
         let mut encoder = self
+            .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("suzaku-panel-encoder"),
@@ -1033,12 +1014,12 @@ impl PanelState {
             // Painting all surfaces first lets underlying labels bleed through tooltip cards.
             for layer in &vertices.layers {
                 if !layer.shapes.is_empty() {
-                    pass.set_pipeline(&self.shape_pipeline);
+                    pass.set_pipeline(&self.gpu.shape_pipeline);
                     pass.set_vertex_buffer(0, self.shape_vertex_buffer.slice(..));
                     pass.draw(layer.shapes.clone(), 0..1);
                 }
                 if !layer.text.is_empty() {
-                    pass.set_pipeline(&self.text_pipeline);
+                    pass.set_pipeline(&self.gpu.text_pipeline);
                     pass.set_bind_group(0, &self.font_atlas.bind_group, &[]);
                     pass.set_vertex_buffer(0, self.text_vertex_buffer.slice(..));
                     pass.draw(layer.text.clone(), 0..1);
@@ -1046,8 +1027,14 @@ impl PanelState {
             }
         }
 
-        self.queue.submit([encoder.finish()]);
+        self.gpu.queue.submit([encoder.finish()]);
         output.present();
+        self.interaction.presented_numbered_slots = if self.chrome.input_modes_expanded {
+            0
+        } else {
+            scene.hit_targets.len()
+        };
+        self.retain_presented_previews(&scene);
         if let Some(view) = self.report_view.as_mut() {
             view.presented();
         }
@@ -1158,6 +1145,54 @@ impl PanelState {
         });
         self.last_scene = Some(scene);
         Ok(())
+    }
+
+    /// A second tap confirms only a currently scrolling item. A resize can
+    /// reveal its whole text or clip away its hit area without changing any
+    /// candidates. Only a presented frame can retire the previous preview.
+    fn retain_presented_previews(&mut self, scene: &RenderScene) {
+        fn retain<T: Copy + PartialEq>(
+            slot: &mut Option<T>,
+            started: &mut Option<Instant>,
+            truncated: &[T],
+            visible: impl FnOnce(T) -> bool,
+        ) {
+            if slot.is_some_and(|key| !truncated.contains(&key) || !visible(key)) {
+                *slot = None;
+                *started = None;
+            }
+        }
+        let visible = |kind| {
+            scene
+                .interactive_targets
+                .iter()
+                .any(|target| target.kind == kind)
+        };
+        let gesture = &mut self.interaction;
+        retain(
+            &mut gesture.sentence_candidate_scroll_index,
+            &mut gesture.sentence_candidate_scroll_started_at,
+            &scene.sentence_candidate_truncated,
+            |i| visible(InteractionKind::Candidate(i)),
+        );
+        retain(
+            &mut gesture.next_token_candidate_scroll_index,
+            &mut gesture.next_token_candidate_scroll_started_at,
+            &scene.next_token_candidate_truncated,
+            |i| visible(InteractionKind::SelectNextToken(i)),
+        );
+        retain(
+            &mut gesture.handwriting_candidate_scroll_index,
+            &mut gesture.handwriting_candidate_scroll_started_at,
+            &scene.handwriting_candidate_truncated,
+            |i| visible(InteractionKind::UseHandwritingCandidate(i)),
+        );
+        retain(
+            &mut gesture.settings_option_text_scroll_target,
+            &mut gesture.settings_option_text_scroll_started_at,
+            &scene.settings_option_truncated,
+            visible,
+        );
     }
 
     /// Queue occupancy changes candidate eligibility, not window geometry.
@@ -1375,6 +1410,7 @@ impl PanelState {
             InteractionKind::IncreaseWindowScale => self.adjust_window_scale(1),
             InteractionKind::ResetWindowScale => self.reset_window_scale(),
             InteractionKind::InputModesToggle => {
+                self.last_scene = None;
                 if self.chrome.input_modes_expanded {
                     self.chrome.input_modes_expanded = false;
                     if self.chrome.active_input_mode == InputMode::VirtualKeyboard {
@@ -1386,6 +1422,7 @@ impl PanelState {
                 }
             }
             InteractionKind::InputModeButton(mode) => {
+                self.last_scene = None;
                 self.stop_voice_capture_if_leaving(mode);
                 if mode != InputMode::Translation {
                     self.cancel_translation();
@@ -2029,6 +2066,10 @@ impl PanelState {
             InteractionKind::VirtualKeyboardKey(key) => {
                 self.chrome.active_input_mode = InputMode::VirtualKeyboard;
                 self.chrome.focus_input();
+                // A layer switch changes the keys without editing the draft.
+                // Reuse only keys whose meaning and bounds still match the
+                // presented keyboard until the new layer has been painted.
+                let layer = (self.chrome.keyboard_numeric, self.chrome.keyboard_shifted);
                 match key {
                     VirtualKeyboardKey::Character(ch) => {
                         let mut text = String::new();
@@ -2044,6 +2085,9 @@ impl PanelState {
                     VirtualKeyboardKey::Shift => self.chrome.toggle_shift(),
                     VirtualKeyboardKey::ToggleNumeric => self.chrome.use_numeric_keyboard(),
                     VirtualKeyboardKey::ToggleAlphabetic => self.chrome.use_alpha_keyboard(),
+                }
+                if layer != (self.chrome.keyboard_numeric, self.chrome.keyboard_shifted) {
+                    self.last_scene = None;
                 }
             }
             InteractionKind::Candidate(index) => {
@@ -2112,7 +2156,7 @@ impl PanelState {
             self.interaction.held_rewind = Some(HeldRewind {
                 revision: self.completion_history.revision(),
                 seed: self.chrome.seed_text.clone(),
-                language: self.engine.snapshot().active_language,
+                language: self.engine.active_language().to_owned(),
             });
         }
         self.interaction.held_completion = match pressed_interaction {
@@ -2122,7 +2166,7 @@ impl PanelState {
                 .zip(self.next_token_completions.get(index))
                 .map(|(scene, edit)| HeldCompletion {
                     edit: edit.clone(),
-                    language: self.engine.snapshot().active_language,
+                    language: self.engine.active_language().to_owned(),
                     truncated: scene.next_token_candidate_truncated.contains(&index),
                 }),
             _ => None,
@@ -2312,7 +2356,7 @@ impl PanelState {
                 || self.interaction.held_rewind.as_ref().is_none_or(|held| {
                     held.revision != self.completion_history.revision()
                         || held.seed != self.chrome.seed_text
-                        || held.language != self.engine.snapshot().active_language
+                        || held.language != self.engine.active_language()
                 }))
         {
             return false;
@@ -2369,7 +2413,7 @@ impl PanelState {
         let held = self.interaction.held_completion.as_ref()?;
         if self.next_token_completions.get(index) != Some(&held.edit)
             || self.chrome.seed_text != held.edit.seed_before
-            || self.engine.snapshot().active_language != held.language
+            || self.engine.active_language() != held.language
         {
             return None;
         }

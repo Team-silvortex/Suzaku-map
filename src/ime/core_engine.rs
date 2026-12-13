@@ -6,8 +6,11 @@ use crate::languages::{
     BuiltinLanguage, chinese::ChineseLanguagePlugin, japanese::JapaneseLanguagePlugin,
 };
 
-use super::{PredictionStatus, prediction::PredictionWorker};
-use super::{build_combinations, clamp01, tokenize_seed};
+use super::{
+    PredictionStatus,
+    prediction::{PredictionBinding, PredictionWorker},
+};
+use super::{build_combinations, clamp01};
 use crate::languages::llm::{LegacyPredictionAdapter, LlmCompletionProvider};
 use crate::prediction::{
     MAX_CONTEXT_CHARS, MAX_PREDICTION_SEED_CHARS, PredictionError, PredictionInput,
@@ -210,7 +213,6 @@ struct CompositionState {
     mode: Mode,
     seed_text: String,
     active_language: String,
-    expansions: Vec<Vec<String>>,
     candidates: Vec<Candidate>,
     selected_index: usize,
     draft_text: String,
@@ -232,7 +234,8 @@ pub struct XRTabletImeEngine {
     // requires the next rebuild even when a control repeats the current value.
     active_plugin_dirty: bool,
     state: CompositionState,
-    prediction: Option<PredictionWorker>,
+    prediction_worker: PredictionWorker,
+    prediction: Option<PredictionBinding>,
     prediction_status: PredictionStatus,
     prediction_error: Option<PredictionError>,
     selection_locked: bool,
@@ -242,8 +245,8 @@ pub struct XRTabletImeEngine {
 }
 
 impl XRTabletImeEngine {
-    pub fn new(config: EngineConfig) -> Self {
-        let committed = config.initial_text.clone();
+    pub fn new(mut config: EngineConfig) -> Self {
+        let committed = std::mem::take(&mut config.initial_text);
         let registry = LanguageRegistry::with_default_plugins();
         let default_language = registry
             .get(&config.default_language)
@@ -254,6 +257,7 @@ impl XRTabletImeEngine {
             config,
             registry,
             active_plugin_dirty: false,
+            prediction_worker: PredictionWorker::default(),
             prediction: None,
             prediction_status: PredictionStatus::Disabled,
             prediction_error: None,
@@ -265,7 +269,6 @@ impl XRTabletImeEngine {
                 mode: Mode::Idle,
                 seed_text: String::new(),
                 active_language: default_language,
-                expansions: Vec::new(),
                 candidates: Vec::new(),
                 selected_index: 0,
                 draft_text: String::new(),
@@ -282,12 +285,22 @@ impl XRTabletImeEngine {
 
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
+            committed_text: self.state.committed_text.clone(),
+            ..self.presentation_snapshot()
+        }
+    }
+
+    /// The panel draws the active composition. Omit previously committed text
+    /// so each frame stays independent of the length of the editing session.
+    /// Hosts that need the complete committed context should use [`Self::snapshot`].
+    pub fn presentation_snapshot(&self) -> Snapshot {
+        Snapshot {
             mode: self.state.mode,
             seed_text: self.state.seed_text.clone(),
             active_language: self.state.active_language.clone(),
             selected_index: self.state.selected_index,
             draft_text: self.state.draft_text.clone(),
-            committed_text: self.state.committed_text.clone(),
+            committed_text: String::new(),
             active_source: self.state.active_source.clone(),
             candidate_labels: self
                 .state
@@ -314,19 +327,23 @@ impl XRTabletImeEngine {
     }
 
     pub fn set_language(&mut self, language_id: impl AsRef<str>) -> Snapshot {
-        let language_id = language_id.as_ref();
-        if let Some(plugin) = self.registry.get(language_id) {
-            if self.state.active_language == plugin.id() && !self.active_plugin_dirty {
-                return self.snapshot();
-            }
-            if self.state.active_language != plugin.id() {
-                self.preferences.clear_pending();
-            }
-            self.state.active_language = plugin.id().to_string();
-            self.state.selected_index = 0;
-            self.rebuild();
+        if self.activate_language(language_id.as_ref()) {
+            self.rebuild(None);
         }
         self.snapshot()
+    }
+
+    fn activate_language(&mut self, language_id: &str) -> bool {
+        let Some(plugin) = self.registry.get(language_id) else {
+            return false;
+        };
+        if self.state.active_language == plugin.id() {
+            return self.active_plugin_dirty;
+        }
+        self.preferences.clear_pending();
+        self.state.active_language = plugin.id().to_owned();
+        self.state.selected_index = 0;
+        true
     }
 
     pub fn set_source(&mut self, source: InputSource) -> Snapshot {
@@ -368,41 +385,54 @@ impl XRTabletImeEngine {
             self.state.warnings.push(Warning::DegradedMode);
         }
 
-        self.rebuild();
+        self.rebuild(None);
         true
     }
 
     pub fn seed(&mut self, input: impl AsRef<str>) -> Snapshot {
-        self.state.selected_index = 0;
-        self.selection_locked = false;
-        self.state.mode = Mode::Composing;
-        self.state.seed_text = self.active_plugin().normalize_seed(input.as_ref());
-        self.preferences.retain_draft(&self.state.seed_text);
-        self.rebuild();
+        self.replace_seed(input.as_ref());
         self.snapshot()
+    }
+
+    // The native bridge needs the edit, not a full copy of the session for
+    // each intermediate source, spelling and selection change.
+    pub(crate) fn replace_marked_text(&mut self, input: &str, source: InputSource) {
+        self.state.active_source = source;
+        self.replace_seed(input);
+    }
+
+    /// Apply the same edit as [`Self::seed`] without copying the session into
+    /// a snapshot. The panel reads the resulting candidates by reference.
+    pub fn replace_seed(&mut self, input: &str) {
+        self.rebuild(Some(input));
     }
 
     pub fn append_seed(&mut self, fragment: impl AsRef<str>) -> Snapshot {
         let fragment = fragment.as_ref().trim();
 
-        self.state.seed_text = if self.state.seed_text.is_empty() {
-            fragment.to_string()
-        } else if fragment.is_empty() {
-            self.state.seed_text.clone()
+        if self.state.seed_text.is_empty() {
+            self.replace_seed(fragment);
         } else {
-            format!("{} {}", self.state.seed_text, fragment)
-        };
-
-        self.state.mode = Mode::Composing;
-        self.state.seed_text = self.active_plugin().normalize_seed(&self.state.seed_text);
-        self.preferences.retain_draft(&self.state.seed_text);
-        self.rebuild();
+            let mut seed = std::mem::take(&mut self.state.seed_text);
+            if !fragment.is_empty() {
+                seed.push(' ');
+                seed.push_str(fragment);
+            }
+            self.replace_seed(&seed);
+        }
         self.snapshot()
     }
 
     pub fn move_selection(&mut self, delta: isize) -> Snapshot {
+        self.move_selection_in_place(delta);
+        self.snapshot()
+    }
+
+    /// Move the highlight without allocating a session snapshot. Reaching
+    /// either end without a move does not make the selection explicit.
+    pub fn move_selection_in_place(&mut self, delta: isize) {
         if self.state.candidates.is_empty() {
-            return self.snapshot();
+            return;
         }
 
         let next = self
@@ -413,22 +443,42 @@ impl XRTabletImeEngine {
         // Hitting a row boundary is not an explicit choice. Keep predictions
         // and default spelling available until a real move or absolute select.
         if next == self.state.selected_index {
-            return self.snapshot();
+            return;
         }
-        self.state.selected_index = next;
-        self.lock_prediction_selection();
-        self.render_draft();
-        self.snapshot()
+        self.select_candidate_in_place(next);
     }
 
     pub fn select_candidate(&mut self, index: usize) -> Snapshot {
+        self.select_candidate_in_place(index);
+        self.snapshot()
+    }
+
+    /// Explicitly select an existing candidate without copying the session.
+    pub fn select_candidate_in_place(&mut self, index: usize) {
         if index < self.state.candidates.len() {
             self.state.selected_index = index;
             self.lock_prediction_selection();
             self.render_draft();
         }
+    }
 
-        self.snapshot()
+    /// The highlighted candidate's zero-based index, or zero for an empty list.
+    pub fn selected_index(&self) -> usize {
+        self.state.selected_index
+    }
+
+    /// Current input spelling before applying the highlighted conversion.
+    pub fn marked_text(&self) -> &str {
+        &self.state.seed_text
+    }
+
+    pub(crate) fn draft_text(&self) -> &str {
+        &self.state.draft_text
+    }
+
+    /// Language identifier for the current composition.
+    pub fn active_language(&self) -> &str {
+        &self.state.active_language
     }
 
     pub fn candidates(&self) -> &[Candidate] {
@@ -542,71 +592,71 @@ impl XRTabletImeEngine {
         self.commit_with_join(options, false)
     }
 
+    /// Commit as [`Self::commit`] does, returning only the outcome. A panel
+    /// that already delivered the text needs no copy of the cumulative output.
+    pub fn commit_in_place(&mut self, options: CommitOptions) -> CommitReason {
+        self.apply_commit(options, false)
+    }
+
     /// Native hosts deliver the candidate alone. Their context must record the
     /// same bytes, without the independent editor's language-specific separator.
     pub(crate) fn commit_verbatim(&mut self, options: CommitOptions) -> CommitResult {
         self.commit_with_join(options, true)
     }
 
+    pub(crate) fn commit_verbatim_in_place(&mut self, options: CommitOptions) -> bool {
+        self.apply_commit(options, true) == CommitReason::Committed
+    }
+
     fn commit_with_join(&mut self, options: CommitOptions, verbatim: bool) -> CommitResult {
-        let snapshot = self.snapshot();
-        let Some(candidate) = self
-            .state
-            .candidates
-            .get(self.state.selected_index)
-            .cloned()
-        else {
-            return CommitResult {
-                ok: false,
-                reason: CommitReason::NoCandidate,
-                text: None,
-                snapshot,
-            };
+        let reason = self.apply_commit(options, verbatim);
+        let ok = reason == CommitReason::Committed;
+        CommitResult {
+            ok,
+            reason,
+            text: ok.then(|| self.state.committed_text.clone()),
+            snapshot: self.snapshot(),
+        }
+    }
+
+    fn apply_commit(&mut self, options: CommitOptions, verbatim: bool) -> CommitReason {
+        let Some(candidate) = self.state.candidates.get(self.state.selected_index) else {
+            return CommitReason::NoCandidate;
         };
 
-        if !self.can_commit(&options) {
-            return CommitResult {
-                ok: false,
-                reason: CommitReason::ConfirmationRequired,
-                text: None,
-                snapshot,
-            };
+        if !self.passes_control_gate(candidate, &options) {
+            return CommitReason::ConfirmationRequired;
         }
 
         self.state.history.push(self.state.committed_text.len());
         if self.selection_locked {
             self.stage_selected_preference();
         }
-        self.preferences.commit(&candidate.text);
+        // The selection and its preference have been checked. The candidate
+        // list is consumed below, so transfer the selected text without cloning.
+        let text = std::mem::take(&mut self.state.candidates[self.state.selected_index].text);
+        self.preferences.commit(&text);
 
         if self.state.committed_text.is_empty() {
-            self.state.committed_text = candidate.text;
-        } else if verbatim {
-            self.state.committed_text.push_str(&candidate.text);
+            self.state.committed_text = text;
         } else {
-            self.state.committed_text = format!(
-                "{}{}{}",
-                self.state.committed_text,
-                self.active_plugin().commit_separator(),
-                candidate.text
-            );
+            if !verbatim {
+                let plugin = self.active_plugin();
+                self.state
+                    .committed_text
+                    .push_str(plugin.commit_separator());
+            }
+            self.state.committed_text.push_str(&text);
         }
 
         self.state.mode = Mode::Idle;
         self.cancel_prediction();
         self.state.seed_text.clear();
-        self.state.expansions.clear();
         self.state.candidates.clear();
-        self.candidate_baseline.clear();
         self.state.selected_index = 0;
         self.state.draft_text.clear();
 
-        CommitResult {
-            ok: true,
-            reason: CommitReason::Committed,
-            text: Some(self.state.committed_text.clone()),
-            snapshot: self.snapshot(),
-        }
+        CommitReason::Committed
     }
 
     pub fn undo(&mut self) -> Option<Snapshot> {
@@ -619,25 +669,31 @@ impl XRTabletImeEngine {
         Some(self.snapshot())
     }
 
-    fn rebuild(&mut self) {
+    fn rebuild(&mut self, edit: Option<&str>) {
+        // An old debounce must not expire while the new language loads its
+        // dictionary. A slow provider can finish later on its own thread.
+        self.cancel_prediction();
         self.active_plugin_dirty = false;
         self.selection_locked = false;
         let plugin = self.active_plugin();
-        self.state.seed_text = plugin.normalize_seed(&self.state.seed_text);
-        let tokens = tokenize_seed(&self.state.seed_text);
-        self.state.expansions = tokens
-            .iter()
-            .map(|token| plugin.expand_token(token, self.state.degraded))
-            .collect();
-        self.state.candidates = self.compose_candidates_with_plugin(plugin.as_ref());
-        self.apply_preferences(false);
-
-        if self.state.selected_index >= self.state.candidates.len() {
+        self.state.seed_text = plugin.normalize_seed(edit.unwrap_or(&self.state.seed_text));
+        if edit.is_some() {
             self.state.selected_index = 0;
+            self.state.mode = Mode::Composing;
+            self.preferences.retain_draft(&self.state.seed_text);
         }
-
+        self.state.candidates = self.compose_candidates_with_plugin(plugin.as_ref());
+        let predict = self.will_predict();
+        // Only a pending native merge with learned scores needs an unranked copy.
+        // Still apply the native count and byte limits when ranking is inactive.
+        if predict && self.ibus_candidate_mix && self.preferences.can_rank() {
+            self.candidate_baseline.clone_from(&self.state.candidates);
+        }
+        self.apply_preferences(false);
         self.render_draft();
-        self.request_prediction();
+        if predict {
+            self.request_prediction();
+        }
     }
 
     /// IBus has room for a mixed lookup list. Other hosts retain their existing policy.
@@ -645,7 +701,7 @@ impl XRTabletImeEngine {
         if !self.ibus_candidate_mix {
             self.ibus_candidate_mix = true;
             self.config.max_candidates = 12;
-            self.rebuild();
+            self.rebuild(None);
         }
     }
 
@@ -667,34 +723,46 @@ impl XRTabletImeEngine {
         provider: Option<Arc<dyn PredictionProvider>>,
         output: PredictionOutput,
     ) {
-        self.prediction = provider.map(|provider| PredictionWorker::new(provider, output));
-        self.prediction_status = if self.prediction.is_some() {
-            PredictionStatus::Idle
-        } else {
-            PredictionStatus::Disabled
-        };
-        self.rebuild();
+        self.configure_input_prediction(None, None, provider, output);
+    }
+
+    /// Apply a provider change and any accompanying language and draft edits
+    /// in one pass. Omitted fields retain the current language or spelling.
+    /// The caller owns the focus boundary and any required context reset.
+    pub fn configure_input_prediction(
+        &mut self,
+        language: Option<BuiltinLanguage>,
+        draft: Option<&str>,
+        provider: Option<Arc<dyn PredictionProvider>>,
+        output: PredictionOutput,
+    ) {
+        self.prediction_worker.retire();
+        if let Some(language) = language {
+            self.activate_language(language.id());
+        }
+        self.prediction = provider.map(|provider| PredictionBinding { provider, output });
+        self.rebuild(draft);
     }
 
     /// Task bound to the live provider, independent of pending settings edits.
     pub fn prediction_output(&self) -> Option<PredictionOutput> {
-        self.prediction.as_ref().map(|worker| worker.output)
+        self.prediction.as_ref().map(|binding| binding.output)
     }
 
     /// Switch tasks on the same provider. An explicit choice freezes the current
     /// list until the next edit, even when the chosen item is the literal row.
     pub fn set_prediction_output(&mut self, output: PredictionOutput) {
-        let Some(worker) = self.prediction.as_mut() else {
+        let Some(binding) = self.prediction.as_mut() else {
             return;
         };
-        if worker.output == output {
+        if binding.output == output {
             return;
         }
-        worker.output = output;
+        binding.output = output;
         if self.selection_locked {
             self.cancel_prediction();
         } else {
-            self.rebuild();
+            self.rebuild(None);
         }
     }
 
@@ -712,8 +780,9 @@ impl XRTabletImeEngine {
 
     pub fn cancel_prediction(&mut self) {
         self.prediction_error = None;
-        if let Some(worker) = &self.prediction {
-            worker.cancel();
+        self.candidate_baseline.clear();
+        if self.prediction.is_some() {
+            self.prediction_worker.cancel();
         }
         self.prediction_status = if self.prediction.is_some() {
             PredictionStatus::Idle
@@ -724,13 +793,10 @@ impl XRTabletImeEngine {
 
     /// A host calls this nonblocking method only while a prediction is pending.
     pub fn poll_prediction(&mut self) -> bool {
-        let Some(completions) = self
-            .prediction
-            .as_ref()
-            .and_then(PredictionWorker::take_result)
-        else {
+        let Some(completions) = self.prediction_worker.take_result() else {
             return false;
         };
+        let baseline = std::mem::take(&mut self.candidate_baseline);
         if self.selection_locked || self.state.seed_text.is_empty() {
             return false;
         }
@@ -753,7 +819,7 @@ impl XRTabletImeEngine {
             .candidates
             .iter()
             .map(|candidate| {
-                self.candidate_baseline
+                baseline
                     .iter()
                     .find(|base| base.text == candidate.text)
                     .unwrap_or(candidate)
@@ -860,19 +926,20 @@ impl XRTabletImeEngine {
     /// Focus boundaries discard context to prevent suggestions leaking between apps/fields.
     pub fn clear_session_context(&mut self) {
         self.clear_prediction_context();
-        self.seed("");
+        self.replace_seed("");
     }
 
     /// Provider changes forget the old context without discarding this field's editable draft.
     pub fn clear_prediction_context(&mut self) {
         self.cancel_prediction();
-        self.state.committed_text.clear();
-        self.state.history.clear();
+        // A long-lived host can outlive a particularly large editing session.
+        // Release its peak buffers when the context is no longer usable.
+        self.state.committed_text = String::new();
+        self.state.history = Vec::new();
         self.preferences.clear_pending();
     }
 
     fn apply_preferences(&mut self, freeze_anchors: bool) {
-        self.candidate_baseline = self.state.candidates.clone();
         if !self.ibus_candidate_mix {
             return;
         }
@@ -901,15 +968,20 @@ impl XRTabletImeEngine {
         }
     }
 
+    fn will_predict(&self) -> bool {
+        self.prediction.is_some()
+            && !self.state.degraded
+            && !self.state.seed_text.trim().is_empty()
+            && self
+                .state
+                .seed_text
+                .chars()
+                .nth(MAX_PREDICTION_SEED_CHARS)
+                .is_none()
+    }
+
     fn request_prediction(&mut self) {
-        self.cancel_prediction();
-        if self.state.seed_text.trim().is_empty()
-            || self.state.seed_text.chars().count() > MAX_PREDICTION_SEED_CHARS
-            || self.state.degraded
-        {
-            return;
-        }
-        let Some(worker) = &self.prediction else {
+        let Some(binding) = &self.prediction else {
             return;
         };
         let context_before_cursor: String = self
@@ -922,22 +994,26 @@ impl XRTabletImeEngine {
             .into_iter()
             .rev()
             .collect();
-        let requested = worker.request(PredictionInput {
-            language_id: self.state.active_language.clone(),
-            seed_text: self.state.seed_text.clone(),
-            normalized_phrase: self
-                .state
-                .candidates
-                .first()
-                .map(|candidate| candidate.text.clone())
-                .unwrap_or_default(),
-            context_before_cursor,
-            confidence: self.state.confidence,
-            degraded: self.state.degraded,
-        });
+        let requested = self.prediction_worker.request(
+            binding,
+            PredictionInput {
+                language_id: self.state.active_language.clone(),
+                seed_text: self.state.seed_text.clone(),
+                normalized_phrase: self
+                    .state
+                    .candidates
+                    .first()
+                    .map(|candidate| candidate.text.clone())
+                    .unwrap_or_default(),
+                context_before_cursor,
+                confidence: self.state.confidence,
+                degraded: self.state.degraded,
+            },
+        );
         self.prediction_status = if requested {
             PredictionStatus::Pending
         } else {
+            self.candidate_baseline.clear();
             PredictionStatus::Unavailable
         };
     }
@@ -976,7 +1052,7 @@ impl XRTabletImeEngine {
                 },
             );
         }
-        if self.state.expansions.is_empty() {
+        if self.state.seed_text.trim().is_empty() {
             // Printable whitespace is a real accepted preedit even though it
             // has no words. It must remain losslessly committable, not leak
             // Enter to the application with an unfinished draft.
@@ -1026,10 +1102,17 @@ impl XRTabletImeEngine {
                 self.state.confidence,
             )
             .unwrap_or_else(|| {
-                // Built-in whole-composition converters do not need a recursive token product.
+                // Only plugins that decline direct conversion need the token
+                // product. Its intermediate strings live for this rebuild.
+                let expansions: Vec<_> = self
+                    .state
+                    .seed_text
+                    .split_whitespace()
+                    .map(|token| plugin.expand_token(token, self.state.degraded))
+                    .collect();
                 let mut combinations = Vec::new();
                 build_combinations(
-                    &self.state.expansions,
+                    &expansions,
                     0,
                     &mut Vec::new(),
                     &mut combinations,
@@ -1109,6 +1192,19 @@ impl XRTabletImeEngine {
     }
 
     fn render_draft(&mut self) {
+        // A settings refresh can retain the same highlighted word, without
+        // treating it as an explicit choice. Neither a rebuild nor a later
+        // model merge may transfer that highlight to another replacement.
+        if !self.selection_locked
+            && self.state.selected_index != 0
+            && self
+                .state
+                .candidates
+                .get(self.state.selected_index)
+                .is_none_or(|row| row.text != self.state.draft_text)
+        {
+            self.state.selected_index = 0;
+        }
         self.state.draft_text = self
             .state
             .candidates
@@ -1139,7 +1235,211 @@ impl XRTabletImeEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::{CommitOptions, EngineConfig, XRTabletImeEngine};
+    use super::{Candidate, CommitOptions, EngineConfig, LanguagePlugin, XRTabletImeEngine};
+
+    #[test]
+    fn native_prediction_only_copies_the_local_pool_when_preferences_can_rank() {
+        use crate::prediction::{
+            PredictionCancellation, PredictionError, PredictionProvider, PredictionRequest,
+            PredictionResponse,
+        };
+        struct Offline;
+        impl PredictionProvider for Offline {
+            fn predict(
+                &self,
+                _: &PredictionRequest,
+                _: &PredictionCancellation,
+            ) -> Result<PredictionResponse, PredictionError> {
+                Err(PredictionError::Unavailable)
+            }
+        }
+
+        let mut engine = XRTabletImeEngine::new(EngineConfig {
+            default_language: "zh-Hans".into(),
+            ..Default::default()
+        });
+        engine.enable_ibus_candidate_mix();
+        engine.configure_prediction_provider(Some(std::sync::Arc::new(Offline)));
+        engine.replace_seed("shijian");
+        assert!(engine.prediction_pending());
+        assert!(engine.candidate_baseline.is_empty());
+        let choice = engine
+            .candidates()
+            .iter()
+            .position(|c| c.text == "实践")
+            .unwrap();
+        engine.select_candidate(choice);
+        assert!(engine.commit(CommitOptions { force: true }).ok);
+        assert_eq!(engine.preference_count(), 1);
+
+        for enabled in [true, false, true] {
+            engine.set_preferences_enabled(enabled);
+            engine.replace_seed("shijian");
+            assert!(engine.prediction_pending());
+            assert_eq!(!engine.candidate_baseline.is_empty(), enabled);
+        }
+        engine.clear_preferences();
+        engine.replace_seed("shijian");
+        assert!(engine.candidate_baseline.is_empty());
+    }
+
+    #[test]
+    fn token_expansion_is_local_to_the_fallback_path() {
+        struct Plugin;
+
+        impl LanguagePlugin for Plugin {
+            fn id(&self) -> &str {
+                "dual-path"
+            }
+
+            fn normalize_seed(&self, input: &str) -> String {
+                input.to_owned()
+            }
+
+            fn direct_candidates(&self, seed: &str, _: f32) -> Option<Vec<Candidate>> {
+                assert!(!seed.trim().is_empty(), "whitespace bypasses conversion");
+                match seed {
+                    "a\u{3000}b" => None,
+                    "no results" => Some(Vec::new()),
+                    _ => Some(vec![Candidate {
+                        text: seed.to_owned(),
+                        ..Default::default()
+                    }]),
+                }
+            }
+
+            fn expand_token(&self, token: &str, _: bool) -> Vec<String> {
+                assert!(matches!(token, "a" | "b"), "expanded a direct draft");
+                vec![token.to_owned(), token.to_uppercase()]
+            }
+
+            fn build_candidates(&self, parts: &[String], _: &str, _: f32) -> Vec<Candidate> {
+                vec![Candidate {
+                    text: parts.concat(),
+                    ..Default::default()
+                }]
+            }
+        }
+
+        let mut engine = XRTabletImeEngine::new(EngineConfig::default());
+        engine.register_language_plugin(Plugin);
+        engine.set_language("dual-path");
+        let direct = "whole phrase ".repeat(256);
+        assert_eq!(engine.seed(&direct).draft_text, direct);
+        engine.seed("a\u{3000}b");
+        let ordered: Vec<_> = engine
+            .candidates()
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect();
+        assert_eq!(ordered, ["ab", "aB", "Ab", "AB"]);
+        engine.seed("no results");
+        assert!(engine.candidates().is_empty());
+        assert_eq!(engine.seed(" \u{3000} ").draft_text, " \u{3000} ");
+        engine.seed("\t");
+        assert!(engine.candidates().is_empty());
+    }
+
+    #[test]
+    fn panel_edits_without_snapshots_keep_selection_commit_and_undo_semantics() {
+        for (language, seed) in [("en", "hel"), ("zh-Hans", "shi"), ("ja", "nihon")] {
+            let config = EngineConfig {
+                initial_text: "既有テキスト😀".repeat(4096),
+                default_language: language.to_owned(),
+                ..Default::default()
+            };
+            let mut expected = XRTabletImeEngine::new(config.clone());
+            let mut panel = XRTabletImeEngine::new(config);
+            panel.replace_seed(seed);
+            assert_eq!(panel.snapshot(), expected.seed(seed));
+            assert_eq!(panel.marked_text(), seed);
+            assert_eq!(panel.active_language(), language);
+            assert!(panel.candidates().len() > 1);
+            for delta in [-1, 1, isize::MAX, isize::MIN] {
+                panel.move_selection_in_place(delta);
+                assert_eq!(panel.snapshot(), expected.move_selection(delta));
+                assert_eq!(
+                    panel.selected_completion_text(true),
+                    expected.selected_completion_text(true)
+                );
+            }
+            for index in [usize::MAX, 1] {
+                panel.select_candidate_in_place(index);
+                assert_eq!(panel.snapshot(), expected.select_candidate(index));
+            }
+            assert_eq!(panel.selected_index(), 1);
+            for _ in 0..2 {
+                let options = CommitOptions { force: true };
+                let result = expected.commit(options.clone());
+                assert_eq!(panel.commit_in_place(options), result.reason);
+                assert_eq!(panel.snapshot(), result.snapshot);
+            }
+            assert_eq!(panel.undo(), expected.undo());
+        }
+    }
+
+    #[test]
+    fn presentation_omits_long_commit_history_without_changing_edits_or_undo() {
+        let initial = "既有テキスト😀".repeat(4096);
+        let mut engine = XRTabletImeEngine::new(EngineConfig {
+            initial_text: initial.clone(),
+            ..Default::default()
+        });
+        engine.seed("hello");
+        let literal = engine
+            .candidates()
+            .iter()
+            .position(|candidate| candidate.text == "hello")
+            .unwrap();
+        engine.select_candidate(literal);
+        assert!(engine.commit_verbatim_in_place(CommitOptions { force: true }));
+        engine.seed("hel");
+        engine.select_candidate(1);
+        let before = engine.snapshot();
+        assert_eq!(before.committed_text, format!("{initial}hello"));
+        let display = engine.presentation_snapshot();
+        assert_eq!(display.committed_text.capacity(), 0);
+        assert_eq!(engine.snapshot(), before);
+        assert_eq!(
+            display,
+            super::Snapshot {
+                committed_text: String::new(),
+                ..before
+            }
+        );
+        assert_eq!(engine.undo().unwrap().committed_text, initial);
+        assert_eq!(engine.presentation_snapshot(), display);
+    }
+
+    #[test]
+    fn clearing_a_long_context_releases_buffers_and_preserves_only_the_live_draft() {
+        let mut engine = XRTabletImeEngine::new(EngineConfig::default());
+        let chunk = "前😀".repeat(100);
+        for _ in 0..128 {
+            engine.seed(&chunk);
+            assert!(engine.commit_verbatim_in_place(CommitOptions { force: true }));
+        }
+        assert_eq!(engine.state.committed_text, chunk.repeat(128));
+        assert_eq!(engine.state.history.len(), 128);
+        engine.seed("hel");
+        engine.select_candidate(0);
+        let mut expected = engine.snapshot();
+        expected.committed_text.clear();
+        engine.clear_prediction_context();
+        assert_eq!(engine.snapshot(), expected);
+        assert!(engine.selected_completion_text(true).is_some());
+        assert_eq!(engine.state.committed_text.capacity(), 0);
+        assert_eq!(engine.state.history.capacity(), 0);
+        assert!(engine.undo().is_none());
+
+        assert!(engine.commit_verbatim_in_place(CommitOptions { force: true }));
+        engine.seed("new");
+        engine.clear_session_context();
+        assert!(engine.marked_text().is_empty());
+        assert_eq!(engine.state.committed_text.capacity(), 0);
+        assert_eq!(engine.state.history.capacity(), 0);
+        assert!(engine.undo().is_none());
+    }
 
     #[test]
     fn native_and_editor_history_store_only_utf8_byte_checkpoints() {

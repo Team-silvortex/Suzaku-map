@@ -29,6 +29,10 @@ Historical sources retain their original language; new records are written in En
 | [0.11.0 preparation](2026-12/release-0.11.0.md) | Independent assistant, saved configuration and version-specific acceptance boundaries |
 | [LeseLang candidate metadata](2026-12/leselang-candidate-metadata.md) | Indexed typed reads, local assistant commands and independently scoped checks |
 | [LeseLang consumer feedback](2026-12/leselang-consumer-feedback.md) | Reusable named task inputs, official-worker checks and scoped upstream feedback |
+| [LeseLang discovery feedback, 7 December](2026-12/leselang-consumer-feedback-2026-12-07.md) | Admission vectors, upgrade checks and diagnostic requests |
+| [LeseLang task limits, 13 December](2026-12/leselang-consumer-feedback-2026-12-13.md) | Five-row review, typed helpers and a standalone worker reproduction |
+| [Local input and window measurements](2026-12/input-performance-0.11.6.md) | Seven rounds of measurements and regression checks on the 0.11.6-based tree |
+| [0.11.7 source preparation](2026-12/release-0.11.7.md) | Provider handoff, native input, rendering and source checks |
 | [LeseLang revision-fenced reads](2026-12/leselang-revision-fenced-reads.md) | Candidate text/metadata revision checks, preserved declarations and scoped regressions |
 | [Lese admission and local disk cleanup](2026-12/architecture-and-disk.md) | Shared admission policy, package-scoped cache cleanup and retained artifacts |
 | [Assistant task contract](2026-12/assistant-task-contract.md) | Independent model configuration, bounded RAM sessions and untrusted operation proposals |

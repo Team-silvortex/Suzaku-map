@@ -157,6 +157,7 @@ impl ApplicationHandler for KeyboardProbe {
         match self.case {
             Case::Numbers => {
                 numbers(&mut state);
+                disappearing_numbered_choices(&mut state);
                 signal_changed_case(&mut state);
             }
             Case::Enter => {
@@ -274,6 +275,44 @@ fn numbers(state: &mut PanelState) {
     );
     assert_eq!(state.completion_history.labels(), ["helipad"]);
     state.engine.configure_prediction(None);
+}
+
+fn disappearing_numbered_choices(state: &mut PanelState) {
+    reset(state);
+    state.chrome.set_seed_text("にほん".into());
+    state.chrome.move_caret_to_end();
+    state.engine.set_language("ja");
+    state.engine.replace_seed(&state.chrome.seed_text);
+    state.refresh_composition_candidates();
+    native_sync::present_test_frame(state);
+    for slot in [1, 2] {
+        let index = state.chrome.sentence_candidate_source_indices[slot];
+        assert!(state.local_keyboard_choice_presented(index));
+    }
+
+    // The user can still see the old numbers until the next frame reaches
+    // the screen. Do not repurpose them as voice or handwriting shortcuts.
+    state.engine.set_language("en");
+    state.refresh_composition_candidates();
+    assert_eq!(state.chrome.sentence_candidate_source_indices, [0]);
+    let draft = state.engine.snapshot();
+    for slot in [1, 2] {
+        assert!(
+            state.try_numbered_candidate(slot),
+            "lost visible slot {slot}"
+        );
+        assert_eq!(state.engine.snapshot(), draft);
+        assert_eq!(state.chrome.seed_text, "にほん");
+        assert!(!state.chrome.input_modes_expanded);
+    }
+    native_sync::present_test_frame(state);
+    for slot in [1, 2] {
+        assert!(
+            !state.try_numbered_candidate(slot),
+            "tool shortcut must return"
+        );
+    }
+    reset(state);
 }
 
 struct AckServer {

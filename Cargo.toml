@@ -1,6 +1,6 @@
 [package]
 name = "suzaku-map"
-version = "0.11.6"
+version = "0.11.7"
 edition = "2024"
 license = "MIT"
 description = "TDD-driven XR and tablet IME engine prototype in Rust"
@@ -44,6 +44,8 @@ x11rb = { version = "0.13.2", optional = true }
 # See the provenance, bounded patch and removal conditions in this notice.
 [patch.crates-io]
 winit = { path = "vendor/winit" }
+# Compile only visible glyphs. See vendor/fontdue/NOTICE-SUZAKU.md.
+fontdue = { path = "vendor/fontdue" }
 
 [lib]
 name = "suzaku_map"

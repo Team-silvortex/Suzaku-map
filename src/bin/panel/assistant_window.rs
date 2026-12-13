@@ -48,11 +48,8 @@ impl PanelApp {
                 .create_window(attrs)
                 .map_err(|_| ())
                 .and_then(|window| {
-                    pollster::block_on(PanelState::new_settings(
-                        std::sync::Arc::new(window),
-                        chrome,
-                    ))
-                    .map_err(|_| ())
+                    pollster::block_on(panel.new_auxiliary(std::sync::Arc::new(window), chrome))
+                        .map_err(|_| ())
                 });
             let Ok(mut state) = created else {
                 panel.assistant_control.status = Some("Operation unconfirmed; prepare again");

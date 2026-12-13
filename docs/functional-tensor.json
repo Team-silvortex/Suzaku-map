@@ -2,10 +2,10 @@
   "schema_version": 2,
   "snapshot": {
     "date": "2026-12-13",
-    "head": "c50a360844b88afe8fee2022faa110f28a97fb17",
+    "head": "dd98000a9b699f6b1f48cafc34dd3034b3ea75bf",
     "dirty": true,
-    "source_sha256": "17032e4ef5e31a2601623ef1f49f06287fc16442e72235fab64067980109ca45",
-    "note": "First-use guidance, guardian artwork and documentation for 0.11.6/build 65, prepared from the 0.11.5 source tree. The standalone panel exercise uses real local word completions on an isolated desktop. Regression checks cover the distinction between draft edits, previews and commits, stable undo placement and large text in eight interface languages. The registered digest covers source and test files, including checks for published download links and packaged README assets (four guardian emblems, four panel screenshots and two first-draft captures). The GTK demonstration uses sample text in a private IBus session. R16 retains its 0.11.0 published baseline. No change in maturity, new package delivery, personal desktop acceptance or live model result is claimed."
+    "source_sha256": "5a0bead3da0be29360d5ba9f63c7f4c8e09909bc42f23d80dd551cf35444f5e9",
+    "note": "Source preparation for 0.11.7/build 66, based on 0.11.6/build 65. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. Measurements exclude full desktop startup, key-to-screen latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged."
   },
   "architectures": [
     {
@@ -208,6 +208,7 @@
         "src/ime_host/control.rs"
       ],
       "tests": [
+        "examples/input_session_bench.rs",
         "tests/functional_network_audit.rs",
         "scripts/test-native-sync.py"
       ]
@@ -834,6 +835,7 @@
         "src/bin/suzaku_tool/pack.rs"
       ],
       "tests": [
+        "examples/input_session_bench.rs",
         "tests/offline_pack_layer_budgets.rs",
         "tests/offline_pack_boundaries.rs",
         "tests/offline_packs.rs",
@@ -1167,6 +1169,7 @@
         "src/ime/gpu/panel_controls_tests.rs",
         "tests/panel_surface_recovery.rs",
         "tests/panel_auxiliary_recovery.rs",
+        "src/bin/panel/tests.rs",
         "src/bin/panel/windowing_native_test.rs",
         "src/bin/panel/native_action_audit_test.rs"
       ]
@@ -1199,6 +1202,10 @@
       "paths": [
         "src/bin/panel/font_raster.rs",
         "src/bin/panel/font_atlas.rs",
+        "vendor/fontdue/Cargo.toml",
+        "vendor/fontdue/NOTICE-SUZAKU.md",
+        "vendor/fontdue/src/font.rs",
+        "vendor/fontdue/src/font/prepared.rs",
         "src/bin/panel/render.rs"
       ],
       "tests": [
@@ -1214,6 +1221,7 @@
       "paths": [
         "src/bin/panel.rs",
         "src/bin/panel/gpu_init.rs",
+        "src/bin/panel/gpu_resources.rs",
         "src/ui/model_setup.rs",
         "src/ime/gpu/settings_scene.rs",
         "src/bin/panel/settings_keyboard.rs",
@@ -1228,6 +1236,7 @@
       "tests": [
         "tests/model_setup_ui.rs",
         "src/bin/panel/settings_native_test.rs",
+        "src/bin/panel/window_profile.rs",
         "src/bin/panel/settings_handoff_native_test.rs",
         "src/bin/panel/settings_sync.rs",
         "src/bin/panel/report_native_test.rs",

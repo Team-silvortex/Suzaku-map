@@ -59,10 +59,12 @@ mod linux {
     }
 
     impl Desired {
+        fn expired(&self, now: Instant) -> bool {
+            now.saturating_duration_since(self.updated) > UI_FRESHNESS
+        }
+
         fn fresh(&self, now: Instant) -> Option<PresentationTarget> {
-            (now.saturating_duration_since(self.updated) <= UI_FRESHNESS)
-                .then(|| self.target.clone())
-                .flatten()
+            (!self.expired(now)).then(|| self.target.clone()).flatten()
         }
     }
 
@@ -155,6 +157,16 @@ mod linux {
 
     impl Worker {
         pub(super) fn start(path: PathBuf) -> Option<Self> {
+            Self::start_with_wait(path, |delay| match delay {
+                Some(delay) => thread::park_timeout(delay),
+                None => thread::park(),
+            })
+        }
+
+        fn start_with_wait(
+            path: PathBuf,
+            wait: impl Fn(Option<Duration>) + Send + 'static,
+        ) -> Option<Self> {
             let desired = Arc::new(Mutex::new(Desired {
                 target: None,
                 updated: Instant::now(),
@@ -196,7 +208,9 @@ mod linux {
                             );
                         }
                         if !cancelled.load(Ordering::Acquire) {
-                            thread::park_timeout(RENEW_INTERVAL);
+                            // Only attempted claims need a renewal deadline. After
+                            // release, an update or shutdown wakes the idle worker.
+                            wait(held.as_ref().map(|_| RENEW_INTERVAL));
                         }
                     }
                     if let Some(target) = held {
@@ -213,14 +227,17 @@ mod linux {
 
         pub(super) fn update(&self, target: Option<PresentationTarget>) {
             let target = target.filter(|target| valid_host(&target.host));
-            let changed = {
+            let wake = {
                 let mut desired = self.desired.lock().unwrap();
-                let changed = desired.target != target;
+                let now = Instant::now();
+                // The worker may already have released an expired lease and
+                // parked even when the UI resumes on the very same revision.
+                let wake = desired.target != target || (target.is_some() && desired.expired(now));
                 desired.target = target;
-                desired.updated = Instant::now();
-                changed
+                desired.updated = now;
+                wake
             };
-            if changed && let Some(worker) = &self.thread {
+            if wake && let Some(worker) = &self.thread {
                 worker.thread().unpark();
             }
         }
@@ -300,6 +317,51 @@ mod linux {
             assert_eq!(desired.fresh(now + UI_FRESHNESS), Some(target(1, 5)));
             desired.target = None;
             assert_eq!(desired.fresh(now + UI_FRESHNESS), None);
+        }
+
+        #[test]
+        fn idle_worker_has_no_timer_and_wakes_for_same_revision_or_shutdown() {
+            // An empty path fails before connecting. Even an uncertain claim
+            // must be tracked through renewal and release. Observe the chosen
+            // wait directly, with a failsafe so a lost wake cannot hang CI.
+            let (waiting, waits) = mpsc::channel();
+            let worker = Worker::start_with_wait(PathBuf::new(), move |delay| {
+                let _ = waiting.send(delay);
+                thread::park_timeout(Duration::from_secs(3));
+            })
+            .unwrap();
+            let expect_wait = |expected| {
+                let limit = Instant::now() + Duration::from_secs(1);
+                loop {
+                    let delay = waits
+                        .recv_timeout(limit.saturating_duration_since(Instant::now()))
+                        .expect("worker did not reach the expected wait");
+                    if delay == expected {
+                        break;
+                    }
+                    // A spurious wake can repeat the previous wait.
+                    assert!(Instant::now() < limit, "unexpected wait {delay:?}");
+                }
+            };
+
+            expect_wait(None);
+            worker.update(Some(target(1, 10)));
+            expect_wait(Some(RENEW_INTERVAL));
+            // Simulate a renewal tick after a UI stall, without sleeping.
+            worker.desired.lock().unwrap().updated -= UI_FRESHNESS + Duration::from_nanos(1);
+            worker.thread.as_ref().unwrap().thread().unpark();
+            expect_wait(None);
+            worker.update(Some(target(1, 10)));
+            expect_wait(Some(RENEW_INTERVAL));
+            worker.update(None);
+            expect_wait(None);
+
+            let before = Instant::now();
+            drop(worker);
+            assert!(
+                before.elapsed() < Duration::from_secs(1),
+                "idle worker did not exit"
+            );
         }
 
         struct SocketFixture(PathBuf);

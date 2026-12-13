@@ -408,16 +408,19 @@ pub(super) fn handle_panel_window_event(
                         }
                         PhysicalKey::Code(KeyCode::Digit1) if !state.try_numbered_candidate(0) => {
                             state.text_input.hold_panel_command_key(event.physical_key);
+                            state.last_scene = None;
                             state.stop_voice_capture_if_leaving(InputMode::VirtualKeyboard);
                             state.chrome.active_input_mode = InputMode::VirtualKeyboard;
                             state.chrome.input_modes_expanded = true;
                             state.chrome.focus_input();
                         }
                         PhysicalKey::Code(KeyCode::Digit2) if !state.try_numbered_candidate(1) => {
+                            state.last_scene = None;
                             state.chrome.input_modes_expanded = true;
                             state.enter_voice_mode();
                         }
                         PhysicalKey::Code(KeyCode::Digit3) if !state.try_numbered_candidate(2) => {
+                            state.last_scene = None;
                             state.stop_voice_capture_if_leaving(InputMode::Handwriting);
                             state.chrome.active_input_mode = InputMode::Handwriting;
                             state.chrome.input_modes_expanded = true;
@@ -426,9 +429,7 @@ pub(super) fn handle_panel_window_event(
                         PhysicalKey::Code(KeyCode::Digit4) => {
                             state.try_numbered_candidate(3);
                         }
-                        PhysicalKey::Code(KeyCode::Tab) => {
-                            state.chrome.input_modes_expanded = !state.chrome.input_modes_expanded;
-                        }
+                        PhysicalKey::Code(KeyCode::Tab) => state.toggle_tools_from_keyboard(),
                         PhysicalKey::Code(KeyCode::KeyD) if !state.chrome.input_focused => {
                             state.degrade_signal();
                         }

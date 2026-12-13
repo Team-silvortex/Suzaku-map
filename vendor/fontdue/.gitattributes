@@ -1,0 +1,2 @@
+# Keep the upstream file byte-identical on every checkout.
+src/layout.rs -text whitespace=cr-at-eol

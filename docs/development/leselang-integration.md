@@ -496,6 +496,10 @@ The [December follow-up feedback](../history/2026-12/leselang-consumer-feedback-
 separates resolved upstream requests from new conformance, discovery-policy,
 upgrade-receipt and diagnostics proposals, with native-assistant limits explicit.
 
+The [13 December consumer report](../history/2026-12/leselang-consumer-feedback-2026-12-13.md)
+shows how to read five rows with typed helpers and reproduce two compiler
+limits with a single read-only meter operation.
+
 Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d/docs/operations-host-protocol.md), [upstream version policy](https://github.com/Team-silvortex/leselang/blob/44935320c39014c1539dbe724053b4e7dcb72a0d/docs/versioning.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
 
 Direct Rust embedding is currently blocked by incompatible Serde requirements: Suzaku uses `^1.0.229`; this LeseLang commit pins `=1.0.228`. Each project retains its own dependencies and lockfile, communicating through the official process protocol without copying or modifying the language runtime. The separate assistant model adapter proposes typed operations rather than executing Lese scripts; CLI isolation and native script restrictions remain intact.

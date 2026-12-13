@@ -209,8 +209,32 @@ def project_prediction_tick(source):
     return project_metadata_publisher(source.replace(end + notice, end, 1))
 
 
+def project_registration_icon(source):
+    """Undo only the 0.11.6 icon argument, null check and registration metadata."""
+    edits = (
+        ("""int suzaku_linux_ibus_run(
+    const char *component_name, const char *engine_name, const char *version,
+    const char *icon) {
+    if (component_name == NULL || engine_name == NULL || version == NULL || icon == NULL) {
+""", """int suzaku_linux_ibus_run(
+    const char *component_name, const char *engine_name, const char *version) {
+    if (component_name == NULL || engine_name == NULL || version == NULL) {
+"""),
+        ('        "https://github.com/Team-silvortex/Suzaku-map",\n        component_command,',
+         '        "https://github.com/chiharu-kiryu/Suzaku-map",\n        component_command,'),
+        ('        "Suzaku contributors",\n        icon,\n        "default");',
+         '        "Suzaku contributors",\n        "input-keyboard",\n        "default");'),
+    )
+    for current, previous in edits:
+        if source.count(current) != 1:
+            raise AssertionError("Expected the exact IBus icon registration once")
+        source = source.replace(current, previous, 1)
+    return source
+
+
 def project_bridge(source):
     """Restore literal-number handling and remove the verified K/J additions."""
+    source = project_registration_icon(source)
     source = project_prediction_tick(source)
     number = """                /* complete() replaces the undo only when the spelling changes.
                  * A second choice of the literal row must preserve it. */

@@ -76,39 +76,40 @@ impl HostImeSession {
     }
 
     pub fn update_signal(&mut self, signal: SignalState) -> HostImeUpdate {
-        self.engine.update_signal(signal);
+        self.engine.update_signal_if_changed(signal);
         self.current_update()
     }
 
     pub fn replace_marked_text(&mut self, text: &str, source: InputSource) -> HostImeUpdate {
-        self.engine.set_source(source);
-        self.engine.seed(text);
+        self.engine.replace_marked_text(text, source);
         self.current_update()
     }
 
     pub fn clear_marked_text(&mut self) -> HostImeUpdate {
-        self.engine.set_source(InputSource::OnScreenPanel);
-        self.engine.seed("");
-        self.current_update()
+        self.replace_marked_text("", InputSource::OnScreenPanel)
     }
 
     pub fn move_selection(&mut self, delta: isize) -> HostImeUpdate {
-        self.engine.move_selection(delta);
+        self.engine.move_selection_in_place(delta);
         self.current_update()
     }
 
     pub fn select_candidate(&mut self, index: usize) -> HostImeUpdate {
-        self.engine.select_candidate(index);
+        self.engine.select_candidate_in_place(index);
         self.current_update()
     }
 
     pub fn commit_selected(&mut self, options: CommitOptions) -> (CommitResult, HostImeUpdate) {
         let result = self.engine.commit_verbatim(options);
+        self.clear_private_context_after_attempt();
+        let update = self.current_update();
+        (result, update)
+    }
+
+    fn clear_private_context_after_attempt(&mut self) {
         if self.private {
             self.engine.clear_session_context();
         }
-        let update = self.current_update();
-        (result, update)
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -128,18 +129,21 @@ impl HostImeSession {
             self.settings = settings;
             return;
         }
-        if language_changed {
-            self.engine.clear_session_context();
-            self.engine.set_language(settings.language.id());
-        } else if !self.settings.provider.same_identity(&settings.provider) {
+        if language_changed || !self.settings.provider.same_identity(&settings.provider) {
             self.engine.clear_prediction_context();
         }
         let provider = (settings.llm_enabled && !self.private).then(|| {
             Arc::new(HttpModelProvider::new(settings.provider.clone()))
                 as Arc<dyn crate::prediction::PredictionProvider>
         });
-        self.engine
-            .configure_prediction_provider_with_output(provider, settings.completion_mode);
+        // Native language boundaries start an empty composition. A provider
+        // change in the same field must preserve the spelling.
+        self.engine.configure_input_prediction(
+            language_changed.then_some(settings.language),
+            language_changed.then_some(""),
+            provider,
+            settings.completion_mode,
+        );
         self.settings = settings;
     }
 
@@ -215,11 +219,11 @@ impl HostImeSession {
         let snapshot = self.engine.snapshot();
         HostImeUpdate {
             active: self.active,
-            marked_text: snapshot.seed_text.clone(),
-            draft_text: snapshot.draft_text.clone(),
+            marked_text: snapshot.seed_text,
+            draft_text: snapshot.draft_text,
             selected_index: snapshot.selected_index,
-            candidates: snapshot.candidate_labels.clone(),
-            committed_text: snapshot.committed_text.clone(),
+            candidates: snapshot.candidate_labels,
+            committed_text: snapshot.committed_text,
         }
     }
 }
@@ -300,26 +304,24 @@ pub fn host_bridge_deactivate() {
 
 pub fn host_bridge_replace_marked_text(text: &str, source: InputSource) -> bool {
     with_shared_host_ime_session(|session| {
-        session.replace_marked_text(text, source);
+        session.engine.replace_marked_text(text, source);
         true
     })
 }
 
 pub fn host_bridge_clear_marked_text() {
-    with_shared_host_ime_session(|session| {
-        session.clear_marked_text();
-    });
+    host_bridge_replace_marked_text("", InputSource::OnScreenPanel);
 }
 
 pub fn host_bridge_move_selection(delta: isize) {
     with_shared_host_ime_session(|session| {
-        session.move_selection(delta);
+        session.engine.move_selection_in_place(delta);
     });
 }
 
 pub fn host_bridge_select_candidate(index: usize) {
     with_shared_host_ime_session(|session| {
-        session.select_candidate(index);
+        session.engine.select_candidate_in_place(index);
     });
 }
 
@@ -331,12 +333,15 @@ pub fn host_bridge_commit_selected(force: bool) -> bool {
             .engine
             .selected_completion_text(false)
             .map(str::to_owned);
-        let (result, _update) = session.commit_selected(CommitOptions { force });
+        let ok = session
+            .engine
+            .commit_verbatim_in_place(CommitOptions { force });
+        session.clear_private_context_after_attempt();
         *shared_last_commit()
             .lock()
             .expect("shared host ime last commit lock poisoned") =
-            if result.ok { committed_chunk } else { None };
-        result.ok
+            if ok { committed_chunk } else { None };
+        ok
     })
 }
 
@@ -357,11 +362,11 @@ fn read_optional_utf8(raw: *const std::os::raw::c_char) -> Option<String> {
 }
 
 fn bridge_display_text(session: &HostImeSession) -> String {
-    let update = session.current_update();
-    if !update.draft_text.is_empty() {
-        update.draft_text
+    let draft = session.engine.draft_text();
+    if !draft.is_empty() {
+        draft.to_owned()
     } else {
-        update.marked_text
+        session.engine.marked_text().to_owned()
     }
 }
 
@@ -392,9 +397,9 @@ pub extern "C" fn suzaku_host_ime_companion_snapshot_utf8(
         return std::ptr::null_mut();
     };
     let mut display = with_shared_host_ime_session(|session| {
-        let snapshot = session.engine.snapshot();
+        let engine = &session.engine;
         let public = focused && session.active && !private && !session.private;
-        let visible = public && !snapshot.seed_text.is_empty();
+        let visible = public && !engine.marked_text().is_empty();
         let composition = NativeComposition {
             host,
             context,
@@ -404,16 +409,15 @@ pub extern "C" fn suzaku_host_ime_companion_snapshot_utf8(
             cursor: (public && cursor_valid)
                 .then(|| NativeCursorRect::new(cursor_x, cursor_y, cursor_width, cursor_height))
                 .flatten(),
-            language: snapshot.active_language,
+            language: engine.active_language().to_owned(),
             seed: if visible {
-                snapshot.seed_text
+                engine.marked_text().to_owned()
             } else {
                 String::new()
             },
-            selected: if visible { snapshot.selected_index } else { 0 },
+            selected: if visible { engine.selected_index() } else { 0 },
             candidates: if visible {
-                session
-                    .engine
+                engine
                     .candidates()
                     .iter()
                     .map(|c| NativeCandidate {
@@ -586,12 +590,12 @@ pub extern "C" fn suzaku_host_ime_commit_selected(force: bool) -> bool {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_candidate_count() -> usize {
-    host_bridge_snapshot().candidate_count
+    with_shared_host_ime_session(|session| session.engine.candidates().len())
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_selected_index() -> usize {
-    host_bridge_snapshot().selected_index
+    with_shared_host_ime_session(|session| session.engine.selected_index())
 }
 
 #[unsafe(no_mangle)]
@@ -639,20 +643,20 @@ pub extern "C" fn suzaku_host_ime_ibus_candidate_label_utf8(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_candidate_label_utf8(index: usize) -> *mut std::os::raw::c_char {
-    let snapshot = host_bridge_snapshot();
-    match snapshot.candidate_labels.get(index) {
-        Some(label) if !label.is_empty() => into_raw_c_string(label.clone()),
-        _ => std::ptr::null_mut(),
-    }
+    with_shared_host_ime_session(|session| {
+        session
+            .engine
+            .candidates()
+            .get(index)
+            .filter(|row| !row.label.is_empty())
+            .map(|row| into_raw_c_string(row.label.clone()))
+            .unwrap_or(std::ptr::null_mut())
+    })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_primary_candidate_utf8() -> *mut std::os::raw::c_char {
-    let snapshot = host_bridge_snapshot();
-    match snapshot.primary_candidate {
-        Some(candidate) if !candidate.is_empty() => into_raw_c_string(candidate),
-        _ => std::ptr::null_mut(),
-    }
+    suzaku_host_ime_candidate_label_utf8(0)
 }
 
 #[unsafe(no_mangle)]
@@ -1347,6 +1351,83 @@ mod tests {
 
         let second = suzaku_host_ime_take_last_committed_text_utf8();
         assert!(second.is_null());
+    }
+
+    #[test]
+    fn bridge_reads_and_delivery_match_the_full_session_after_a_long_commit() {
+        let _guard = host_bridge_test_lock();
+        reset_host_bridge_session();
+        assert!(suzaku_host_ime_activate());
+        let prefix = "前😀 ".repeat(1024);
+        assert!(host_bridge_replace_marked_text(
+            &prefix,
+            InputSource::HardwareKeyboard
+        ));
+        let before = host_bridge_snapshot();
+        assert!(!host_bridge_commit_selected(false));
+        assert_eq!(host_bridge_snapshot(), before);
+        assert!(host_bridge_take_last_committed_text().is_none());
+        assert!(host_bridge_commit_selected(true));
+        assert_eq!(host_bridge_take_last_committed_text(), Some(prefix.clone()));
+        assert!(host_bridge_replace_marked_text(
+            "hel",
+            InputSource::HardwareKeyboard
+        ));
+        suzaku_host_ime_move_selection(1);
+        let view = host_bridge_snapshot();
+        assert_eq!(view.committed_text, prefix);
+        assert!(view.candidate_count > 1);
+        assert_eq!(suzaku_host_ime_candidate_count(), view.candidate_count);
+        assert_eq!(suzaku_host_ime_selected_index(), view.selected_index);
+        assert_eq!(
+            c_string_to_owned(suzaku_host_ime_primary_candidate_utf8()),
+            view.primary_candidate
+        );
+        assert_eq!(
+            c_string_to_owned(suzaku_host_ime_display_text_utf8()),
+            Some(view.draft_text.clone())
+        );
+        for (index, label) in view.candidate_labels.iter().enumerate() {
+            assert_eq!(
+                c_string_to_owned(suzaku_host_ime_candidate_label_utf8(index)).as_ref(),
+                Some(label)
+            );
+        }
+        assert!(host_bridge_commit_selected(true));
+        assert_eq!(
+            host_bridge_take_last_committed_text().as_ref(),
+            Some(&view.draft_text)
+        );
+        assert_eq!(
+            host_bridge_snapshot().committed_text,
+            prefix + &view.draft_text
+        );
+        reset_host_bridge_session();
+    }
+
+    #[test]
+    fn bridge_private_attempts_clear_context_even_when_confirmation_is_required() {
+        let _guard = host_bridge_test_lock();
+        reset_host_bridge_session();
+        assert!(suzaku_host_ime_activate());
+        super::suzaku_host_ime_set_private(true);
+        for force in [false, true] {
+            let text = "a long literal requiring confirmation";
+            assert!(host_bridge_replace_marked_text(
+                text,
+                InputSource::HardwareKeyboard
+            ));
+            assert_eq!(host_bridge_commit_selected(force), force);
+            assert_eq!(
+                host_bridge_take_last_committed_text().as_deref(),
+                force.then_some(text)
+            );
+            let snapshot = host_bridge_snapshot();
+            assert!(snapshot.committed_text.is_empty());
+            assert!(snapshot.marked_text.is_empty());
+            assert_eq!(snapshot.candidate_count, 0);
+        }
+        reset_host_bridge_session();
     }
 
     #[test]

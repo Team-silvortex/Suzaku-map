@@ -101,7 +101,7 @@
                 && *scroll_index == *source_index && !label.is_empty()
             {
                 let count = label.chars().count();
-                let offset = (started_at.elapsed().as_millis() / 220) as usize % count;
+                let offset = (started_at.elapsed().as_millis() / TEXT_SCROLL_STEP.as_millis()) as usize % count;
                 label.chars().cycle().skip(offset).take(count).collect::<String>()
             } else { label.clone() };
             let text = format!("{}  {}", source_index % NativeCandidatePage::SIZE + 1, display_label);

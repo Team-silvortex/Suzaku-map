@@ -211,7 +211,7 @@ impl Toolbar {
                         append_pen_icon_quads(quads, bounds, ink)
                     }
                     InteractionKind::InputModeButton(InputMode::Translation) => {
-                        strip.labels.push(label("文", bounds, 2.3 * scale, ink))
+                        translation_icon(quads, bounds, ink)
                     }
                     InteractionKind::SettingsToggle => {
                         append_gear_icon_quads(quads, bounds, ink, theme.surface_alt)
@@ -229,6 +229,20 @@ impl Toolbar {
             }
         }
         strip
+    }
+}
+
+// Keep the 文 mark aligned with the other icons on systems without CJK fonts.
+fn translation_icon(quads: &mut Vec<CandidateQuad>, rect: [f32; 4], ink: [f32; 4]) {
+    use crate::ime::{icon_curve, icon_line};
+    const STROKE: f32 = 0.064;
+    icon_line(quads, rect, [0.46, 0.14], [0.52, 0.25], ink, STROKE);
+    icon_line(quads, rect, [0.16, 0.32], [0.84, 0.32], ink, STROKE);
+    for curve in [
+        [[0.68, 0.34], [0.61, 0.59], [0.46, 0.73], [0.17, 0.84]],
+        [[0.32, 0.39], [0.42, 0.62], [0.58, 0.76], [0.83, 0.84]],
+    ] {
+        icon_curve(quads, rect, curve, ink, STROKE);
     }
 }
 

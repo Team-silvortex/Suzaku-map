@@ -45,6 +45,8 @@ mod font_atlas;
 mod functional_network_audit_test;
 #[path = "panel/gpu_init.rs"]
 mod gpu_init;
+#[path = "panel/gpu_resources.rs"]
+mod gpu_resources;
 #[path = "panel/handwriting.rs"]
 mod handwriting;
 #[path = "panel/helpers.rs"]
@@ -110,6 +112,9 @@ mod tray;
 mod tray_data;
 #[path = "panel/voice.rs"]
 mod voice;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "panel/window_profile.rs"]
+mod window_profile;
 #[path = "panel/windowing.rs"]
 mod windowing;
 #[cfg(all(test, target_os = "linux"))]
@@ -122,7 +127,7 @@ use crate::app_state::{
 };
 use crate::input::handle_panel_window_event;
 use crate::instance::{InstanceLaunch, SingleInstanceGuard, claim_single_instance};
-use crate::render::{FontAtlas, PanelVertex, TextVertex, create_font_atlas};
+use crate::render::{FontAtlas, create_font_atlas};
 use crate::tray::{SystemTray, start_system_tray};
 use suzaku_map::ime::gpu::{
     CandidateDensity, DisplayTextScale, FontFaceChoice, InputMode, InteractionKind, LlmModelPreset,
@@ -170,6 +175,7 @@ struct PanelPollState {
     translation_pending: bool,
     prediction_pending: bool,
     tooltip_deadline: Option<Instant>,
+    scroll_deadline: Option<Instant>,
 }
 
 fn panel_wake_deadline(
@@ -194,6 +200,7 @@ fn panel_wake_deadline(
                 .prediction_pending
                 .then_some(now + Duration::from_millis(30)),
             state.tooltip_deadline,
+            state.scroll_deadline,
         ]
     }))
     .flatten()
@@ -384,14 +391,14 @@ fn settings_window_attributes(chrome: &PanelChromeState) -> WindowAttributes {
 
 fn create_auxiliary_window(
     event_loop: &ActiveEventLoop,
-    chrome: PanelChromeState,
+    panel: &PanelState,
 ) -> Result<PanelState, String> {
     let window = Arc::new(
         event_loop
-            .create_window(settings_window_attributes(&chrome))
+            .create_window(settings_window_attributes(&panel.chrome))
             .map_err(|error| format!("create auxiliary window: {error}"))?,
     );
-    pollster::block_on(PanelState::new_settings(window, chrome))
+    pollster::block_on(panel.new_auxiliary(window, panel.chrome.clone()))
         .map_err(|error| format!("initialize auxiliary window: {error}"))
 }
 
@@ -399,6 +406,16 @@ fn create_auxiliary_window(
 enum PanelWindowKind {
     Main,
     Settings,
+}
+
+impl PanelWindowKind {
+    fn font_language(self, ui: suzaku_map::ui::UiLanguage, input: &str) -> &str {
+        match self {
+            Self::Main => input,
+            // Settings, diagnostics and the assistant share this window kind.
+            Self::Settings => ui.resolved().id(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -574,11 +591,10 @@ impl PanelApp {
                 || !previous.provider.same_identity(&ime_settings.provider)
         });
         if let Some(panel) = self.panel.as_mut() {
-            let active_language = panel.engine.snapshot().active_language;
             let configuration_changed = prediction_settings::configuration_changed(
                 previous_settings.as_ref(),
                 &ime_settings,
-                &active_language,
+                panel.engine.active_language(),
                 panel.chrome.llm_enabled,
                 panel.confirmed_model_config.as_ref(),
             );
@@ -624,8 +640,7 @@ impl PanelApp {
                 // draft's adoption history. The manual-edit helper deliberately
                 // skips native views so ordinary host typing cannot erase it.
                 panel.completion_history.clear();
-                panel.engine.set_language(language.id());
-                panel.reconfigure_model_provider();
+                panel.reconfigure_input_prediction(Some(language));
                 panel.persist_display_settings();
                 if self.panel_visible {
                     panel.window.request_redraw();
@@ -764,13 +779,12 @@ impl PanelApp {
         }
         panel.chrome.settings_open = true;
         panel.window.request_redraw();
-        let chrome = panel.chrome.clone();
         if let Some(settings) = self.settings.as_mut() {
             settings.end_report_details();
             settings.text_input.inherit_owned_holds(&panel.text_input);
             panel.suspend_native_keyboard();
             panel.sync_text_input_permission();
-            if mirror_settings_chrome(&mut settings.chrome, &chrome) {
+            if mirror_settings_chrome(&mut settings.chrome, &panel.chrome) {
                 settings.apply_window_decorations();
                 settings.window.request_redraw();
             }
@@ -806,7 +820,7 @@ impl PanelApp {
             return;
         }
         if self.settings.is_none() {
-            match create_auxiliary_window(event_loop, panel.chrome.clone()) {
+            match create_auxiliary_window(event_loop, panel) {
                 Ok(mut settings) => {
                     // A failed auxiliary window must not block retained host edits.
                     settings.text_input.inherit_owned_holds(&panel.text_input);
@@ -860,7 +874,7 @@ impl PanelApp {
         }
         // A report is independent of input ownership: never unfold, show, focus,
         // or suspend the main panel merely to read an operation's result.
-        let mut settings = match create_auxiliary_window(event_loop, panel.chrome.clone()) {
+        let mut settings = match create_auxiliary_window(event_loop, panel) {
             Ok(settings) => settings,
             Err(error) => {
                 self.show_auxiliary_window_error("report", error);
@@ -919,6 +933,9 @@ impl PanelApp {
 
 #[derive(Default)]
 struct PanelInteractionState {
+    // Only suppress fallback shortcuts while a visible number is retiring.
+    // This count never authorizes adopting a candidate.
+    presented_numbered_slots: usize,
     hovered_interaction: Option<suzaku_map::ime::gpu::InteractionKind>,
     pointer_cursor: winit::window::CursorIcon,
     tooltip: controller_hints::HoverTooltipState,
@@ -953,6 +970,7 @@ struct PanelInteractionState {
     handwriting_last_sample_position: Option<[f32; 2]>,
     settings_option_text_scroll_target: Option<InteractionKind>,
     settings_option_text_scroll_started_at: Option<Instant>,
+    last_scroll_poll: Option<Instant>,
     settings_scroll_dragging: bool,
     settings_scroll_drag_start_y: Option<f32>,
     settings_scroll_drag_start_offset: f32,
@@ -962,6 +980,34 @@ struct PanelInteractionState {
     settings_scroll_max_offset: f32,
     settings_scroll_visible_height: f32,
     settings_scroll_content_height: f32,
+}
+
+impl PanelInteractionState {
+    fn poll_text_scroll(&mut self, now: Instant) -> (bool, Option<Instant>) {
+        use suzaku_map::ime::gpu::TEXT_SCROLL_STEP;
+
+        // Timers can wake late and unrelated events can arrive between steps.
+        // Stay aligned to each label's start and skip missed frames in one go.
+        let mut changed = false;
+        let deadline = [
+            self.sentence_candidate_scroll_started_at,
+            self.next_token_candidate_scroll_started_at,
+            self.handwriting_candidate_scroll_started_at,
+            self.settings_option_text_scroll_started_at,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|start| {
+            let elapsed = now.saturating_duration_since(start);
+            let remainder = elapsed.as_nanos() % TEXT_SCROLL_STEP.as_nanos();
+            let step = now.max(start) - Duration::from_nanos(remainder as u64);
+            changed |= self.last_scroll_poll.is_none_or(|last| last < step);
+            step + TEXT_SCROLL_STEP
+        })
+        .min();
+        self.last_scroll_poll = deadline.map(|_| now);
+        (changed, deadline)
+    }
 }
 
 impl ApplicationHandler<PanelUserEvent> for PanelApp {
@@ -980,10 +1026,10 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
         state.intro = quick_start::Intro::at_launch();
         finish_main_window_creation(&state.window, event_loop);
         self.native_sync = native_sync::start(self.event_proxy.clone());
-        if self.native_sync.is_some() {
+        if let Some(sync) = &self.native_sync {
             self.native_presentation = native_presentation::start();
+            sync.attach_actions(&mut state.native);
         }
-        state.native.sender = self.native_sync.as_ref().map(|sync| sync.sender.clone());
         state.note_expanded_window_position();
         state.window.request_redraw();
         self.panel = Some(state);
@@ -1279,8 +1325,12 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                     if panel.has_local_panel_interaction() {
                         self.native_auto_shown = false;
                     }
-                    if disconnected {
-                        panel.assistant_cancel_native();
+                    if disconnected && update.is_some() {
+                        // A new subscription may have replaced the disconnect
+                        // before this wake. Retire the old input authority first,
+                        // even if host, context and revision are all unchanged.
+                        // Only the final frame determines window visibility.
+                        panel.receive_native_display(None);
                     }
                     panel.receive_native_display(update);
                     panel.update_native_position();
@@ -1418,13 +1468,18 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             poll_state.prediction_pending =
                 !state.native.showing && state.engine.prediction_pending();
             state.fit_window_to_content();
-            state.update_native_position();
-            if state.interaction.tooltip.advance(now) {
+            // Fitting a bottom dock already positions it on the input monitor.
+            if !state.bottom_layout_enabled() {
+                state.update_native_position();
+            }
+            let (scroll_changed, next_scroll) = state.interaction.poll_text_scroll(now);
+            if state.interaction.tooltip.advance(now) || scroll_changed {
                 state.window.request_redraw();
             }
+            poll_state.scroll_deadline = next_scroll;
             poll_state.tooltip_deadline = state.interaction.tooltip.deadline();
         }
-        let tooltip_deadline =
+        let wake_deadline =
             panel_wake_deadline(now, assistant_pending, presentation_active, &poll_states);
         let panel_needs_frame = self.panel_visible
             && self
@@ -1437,9 +1492,8 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             .is_some_and(PanelState::needs_periodic_frame);
         if !panel_needs_frame && !settings_needs_frame {
             self.next_frame_at = None;
-            event_loop.set_control_flow(
-                tooltip_deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
-            );
+            event_loop
+                .set_control_flow(wake_deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
             return;
         }
 
@@ -1460,7 +1514,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
         }
         self.next_frame_at = Some(next_frame_at);
         event_loop.set_control_flow(ControlFlow::WaitUntil(
-            tooltip_deadline.map_or(next_frame_at, |deadline| deadline.min(next_frame_at)),
+            wake_deadline.map_or(next_frame_at, |deadline| deadline.min(next_frame_at)),
         ));
     }
 }
@@ -1469,11 +1523,8 @@ struct PanelState {
     kind: PanelWindowKind,
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    gpu: Arc<gpu_resources::Resources>,
     config: wgpu::SurfaceConfiguration,
-    shape_pipeline: wgpu::RenderPipeline,
-    text_pipeline: wgpu::RenderPipeline,
     shape_vertex_buffer: wgpu::Buffer,
     shape_vertex_capacity: usize,
     text_vertex_buffer: wgpu::Buffer,
@@ -1539,23 +1590,42 @@ struct PanelState {
 
 impl PanelState {
     async fn new(window: Arc<Window>) -> Result<Self, Box<dyn Error>> {
-        Self::new_with_kind(window, PanelWindowKind::Main, None).await
+        Self::new_with_kind(window, PanelWindowKind::Main, None, None).await
     }
 
+    // Standalone fixture windows also exercise independent initialization.
+    #[cfg(all(test, target_os = "linux"))]
     async fn new_settings(
         window: Arc<Window>,
-        mut chrome: PanelChromeState,
+        chrome: PanelChromeState,
     ) -> Result<Self, Box<dyn Error>> {
-        chrome.shortcut_recording = None;
-        chrome.shortcut_recording_error.clear();
-        Self::new_with_kind(window, PanelWindowKind::Settings, Some(chrome)).await
+        Self::new_with_kind(window, PanelWindowKind::Settings, Some(chrome), None).await
+    }
+
+    async fn new_auxiliary(
+        &self,
+        window: Arc<Window>,
+        chrome: PanelChromeState,
+    ) -> Result<Self, Box<dyn Error>> {
+        Self::new_with_kind(
+            window,
+            PanelWindowKind::Settings,
+            Some(chrome),
+            Some(&self.gpu),
+        )
+        .await
     }
 
     async fn new_with_kind(
         window: Arc<Window>,
         kind: PanelWindowKind,
-        initial_chrome: Option<PanelChromeState>,
+        mut initial_chrome: Option<PanelChromeState>,
+        parent_gpu: Option<&Arc<gpu_resources::Resources>>,
     ) -> Result<Self, Box<dyn Error>> {
+        if let Some(chrome) = initial_chrome.as_mut() {
+            chrome.shortcut_recording = None;
+            chrome.shortcut_recording_error.clear();
+        }
         let size = window.inner_size();
         // Auxiliary windows inherit the live preview, including unsaved settings.
         let persisted_settings = if kind == PanelWindowKind::Main {
@@ -1583,174 +1653,12 @@ impl PanelState {
         let is_focused = window.has_focus();
         let runs_without_window_focus =
             kind == PanelWindowKind::Main && main_window_runs_without_focus();
-        let mut gpu_init = gpu_init::Initialization::new(kind);
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-        let surface = gpu_init
-            .stage("create-surface")
-            .finish(instance.create_surface(window.clone()))?;
-        let adapter_stage = gpu_init.stage("request-adapter");
-        let mut adapter = adapter_stage.finish(
-            instance
-                .request_adapter(&wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::HighPerformance,
-                    compatible_surface: Some(&surface),
-                    force_fallback_adapter: false,
-                })
-                .await,
-        )?;
+        let gpu_resources::WindowGpu {
+            surface,
+            config,
+            gpu,
+        } = gpu_resources::WindowGpu::create(window.clone(), size, kind, parent_gpu).await?;
 
-        let device_descriptor = wgpu::DeviceDescriptor {
-            label: Some("suzaku-panel-device"),
-            required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::default(),
-            memory_hints: wgpu::MemoryHints::Performance,
-            experimental_features: Default::default(),
-            trace: Default::default(),
-        };
-        let current_alpha =
-            render::surface_alpha_mode(&surface.get_capabilities(&adapter).alpha_modes);
-        // Hybrid-GPU Linux may prefer opaque discrete GLES over integrated Vulkan
-        // with native alpha. Prefer alpha-capable hardware, never software solely
-        // for transparent corners, and keep the working adapter on device failure.
-        let transparent_adapter =
-            if cfg!(target_os = "linux") && !render::surface_supports_alpha(current_alpha) {
-                instance
-                    .enumerate_adapters(wgpu::Backends::all())
-                    .into_iter()
-                    .filter(|candidate| candidate.is_surface_supported(&surface))
-                    .find(|candidate| {
-                        render::prefer_transparent_adapter(
-                            current_alpha,
-                            candidate.get_info().device_type,
-                            &surface.get_capabilities(candidate).alpha_modes,
-                        )
-                    })
-            } else {
-                None
-            };
-        let transparent_device = if let Some(candidate) = transparent_adapter {
-            match gpu_init
-                .request_device(&candidate, &device_descriptor, "alpha-preference")
-                .await
-            {
-                Ok(device) => {
-                    adapter = candidate;
-                    Some(device)
-                }
-                Err(_) => None,
-            }
-        } else {
-            None
-        };
-        let (device, queue) = match transparent_device {
-            Some(device) => device,
-            None => {
-                gpu_init
-                    .request_device(&adapter, &device_descriptor, "selected-adapter")
-                    .await?
-            }
-        };
-
-        let caps = surface.get_capabilities(&adapter);
-        let format = caps
-            .formats
-            .iter()
-            .copied()
-            .find(wgpu::TextureFormat::is_srgb)
-            .unwrap_or(caps.formats[0]);
-
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format,
-            width: size.width.max(1),
-            height: size.height.max(1),
-            desired_maximum_frame_latency: 2,
-            present_mode: wgpu::PresentMode::AutoVsync,
-            alpha_mode: render::surface_alpha_mode(&caps.alpha_modes),
-            view_formats: vec![],
-        };
-        surface.configure(&device, &config);
-        if std::env::var_os("SUZAKU_PANEL_SURFACE_DIAGNOSTICS").is_some() {
-            eprintln!(
-                "Suzaku {kind:?} surface: {:?} ({:?}); format={format:?}; supported alpha={:?}; selected alpha={:?}",
-                adapter.get_info().name,
-                adapter.get_info().backend,
-                caps.alpha_modes,
-                config.alpha_mode,
-            );
-        }
-
-        let shape_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("suzaku-panel-shader"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
-        let text_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("suzaku-panel-text-shader"),
-            source: wgpu::ShaderSource::Wgsl(TEXT_SHADER.into()),
-        });
-
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("suzaku-panel-layout"),
-            bind_group_layouts: &[],
-            push_constant_ranges: &[],
-        });
-
-        let shape_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("suzaku-panel-pipeline"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shape_shader,
-                entry_point: Some("vs_main"),
-                buffers: &[PanelVertex::desc()],
-                compilation_options: Default::default(),
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shape_shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            multiview: None,
-            cache: None,
-        });
-
-        let text_bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("suzaku-font-atlas-bind-group-layout"),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            multisampled: false,
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                        count: None,
-                    },
-                ],
-            });
         let voice: VoiceInputController = VoiceInputController::new();
         let mut chrome = initial_chrome.unwrap_or(PanelChromeState {
             quick_start: None,
@@ -1865,53 +1773,21 @@ impl PanelState {
             chrome.voice_permission = VoicePermissionState::Unavailable;
         }
 
+        let engine_config = EngineConfig::default();
         let font_atlas = create_font_atlas(
-            &device,
-            &queue,
-            &text_bind_group_layout,
+            &gpu.device,
+            &gpu.queue,
+            &gpu.text_pipeline.get_bind_group_layout(0),
             chrome.font_face,
             chrome.text_smoothing,
+            kind.font_language(
+                chrome.ui_language,
+                ime_settings
+                    .as_ref()
+                    .map_or(engine_config.default_language.as_str(), |s| s.language.id()),
+            ),
         );
-        let text_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("suzaku-panel-text-layout"),
-            bind_group_layouts: &[&text_bind_group_layout],
-            push_constant_ranges: &[],
-        });
-        let text_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("suzaku-panel-text-pipeline"),
-            layout: Some(&text_layout),
-            vertex: wgpu::VertexState {
-                module: &text_shader,
-                entry_point: Some("vs_main"),
-                buffers: &[TextVertex::desc()],
-                compilation_options: Default::default(),
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &text_shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            multiview: None,
-            cache: None,
-        });
-
-        let mut engine = XRTabletImeEngine::new(EngineConfig::default());
+        let mut engine = XRTabletImeEngine::new(engine_config);
         if let Some(settings) = &ime_settings {
             engine.set_language(settings.language.id());
         }
@@ -1922,15 +1798,19 @@ impl PanelState {
             host_intent_weight: 0.80,
             source_confidence: 0.70,
         });
-        engine.seed(&chrome.seed_text);
+        // Auxiliary views mirror the draft through chrome but never generate
+        // input candidates for that draft in their private engines.
+        if kind == PanelWindowKind::Main {
+            engine.seed(&chrome.seed_text);
+        }
 
-        let shape_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        let shape_vertex_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("suzaku-panel-shape-vertices"),
             size: MIN_STREAMING_VERTEX_BUFFER_CAPACITY as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let text_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        let text_vertex_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("suzaku-panel-text-vertices"),
             size: MIN_STREAMING_VERTEX_BUFFER_CAPACITY as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
@@ -1941,11 +1821,8 @@ impl PanelState {
             kind,
             window,
             surface,
-            device,
-            queue,
+            gpu,
             config: config.clone(),
-            shape_pipeline,
-            text_pipeline,
             shape_vertex_buffer,
             shape_vertex_capacity: MIN_STREAMING_VERTEX_BUFFER_CAPACITY,
             text_vertex_buffer,
@@ -2030,6 +1907,9 @@ impl PanelState {
 
 /// Recording belongs to the focused settings window, not the mirrored main panel.
 fn mirror_settings_chrome(settings: &mut PanelChromeState, main: &PanelChromeState) -> bool {
+    if settings == main {
+        return false;
+    }
     let mut next = main.clone();
     next.shortcut_recording = settings.shortcut_recording;
     next.shortcut_recording_error = settings.shortcut_recording_error.clone();

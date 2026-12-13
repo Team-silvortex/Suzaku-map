@@ -1,6 +1,20 @@
 use super::*;
 
 #[test]
+fn auxiliary_fonts_follow_ui_locale_while_main_follows_current_input() {
+    use suzaku_map::ui::UiLanguage;
+    for ui in UiLanguage::ALL {
+        for input in ["ja", "zh-Hans", "en"] {
+            assert_eq!(PanelWindowKind::Main.font_language(ui, input), input);
+            assert_eq!(
+                PanelWindowKind::Settings.font_language(ui, input),
+                ui.resolved().id()
+            );
+        }
+    }
+}
+
+#[test]
 fn panel_chrome_defaults_to_llm_disabled() {
     let chrome = PanelChromeState::default();
 
@@ -300,6 +314,86 @@ fn periodic_frame_schedule_starts_immediately_then_waits_for_deadline() {
     let (should_advance, scheduled) = periodic_frame_schedule(before_deadline, Some(next));
     assert!(!should_advance);
     assert_eq!(scheduled, next);
+}
+
+#[test]
+fn scrolling_labels_only_request_a_frame_when_the_visible_character_changes() {
+    let start = Instant::now();
+    let mut interaction = PanelInteractionState {
+        sentence_candidate_scroll_started_at: Some(start),
+        ..Default::default()
+    };
+    let time = |ms| start + Duration::from_millis(ms);
+    // Include the initial frame and all wakeups in ten 220 ms intervals.
+    let mut requested = Vec::new();
+    for ms in 0..2200 {
+        let (changed, deadline) = interaction.poll_text_scroll(time(ms));
+        if changed {
+            requested.push(ms);
+        }
+        assert_eq!(deadline, Some(time((ms / 220 + 1) * 220)));
+    }
+    assert_eq!(requested, (0..2200).step_by(220).collect::<Vec<_>>());
+
+    // A delayed wake skips missed characters without drifting or bursting.
+    assert_eq!(
+        interaction.poll_text_scroll(time(3100)),
+        (true, Some(time(3300)))
+    );
+    assert_eq!(
+        interaction.poll_text_scroll(time(3100)),
+        (false, Some(time(3300)))
+    );
+    interaction.sentence_candidate_scroll_started_at = None;
+    assert_eq!(interaction.poll_text_scroll(time(3110)), (false, None));
+    interaction.handwriting_candidate_scroll_started_at = Some(time(3115));
+    assert_eq!(
+        interaction.poll_text_scroll(time(3115)),
+        (true, Some(time(3335)))
+    );
+}
+
+#[test]
+fn preview_deadlines_preserve_each_window_and_the_earliest_pending_work() {
+    let start = Instant::now();
+    let time = |ms| start + Duration::from_millis(ms);
+    let mut main = PanelInteractionState {
+        next_token_candidate_scroll_started_at: Some(start),
+        ..Default::default()
+    };
+    let mut settings = PanelInteractionState {
+        settings_option_text_scroll_started_at: Some(time(17)),
+        ..Default::default()
+    };
+    let polls = [
+        main.poll_text_scroll(time(17)),
+        settings.poll_text_scroll(time(17)),
+    ]
+    .map(|(_, scroll_deadline)| PanelPollState {
+        scroll_deadline,
+        ..Default::default()
+    });
+    assert_eq!(
+        panel_wake_deadline(time(17), false, false, &polls),
+        Some(time(220))
+    );
+    assert_eq!(
+        panel_wake_deadline(time(17), true, false, &polls),
+        Some(time(37))
+    );
+    assert_eq!(
+        panel_wake_deadline(time(210), true, true, &polls),
+        Some(time(220))
+    );
+    assert_eq!(main.poll_text_scroll(time(220)), (true, Some(time(440))));
+    assert_eq!(
+        settings.poll_text_scroll(time(220)),
+        (false, Some(time(237)))
+    );
+    assert_eq!(
+        settings.poll_text_scroll(time(237)),
+        (true, Some(time(457)))
+    );
 }
 
 #[test]

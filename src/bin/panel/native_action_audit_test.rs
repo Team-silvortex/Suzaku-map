@@ -854,7 +854,7 @@ fn prepare(app: &mut PanelApp, events: &ActiveEventLoop) -> mpsc::Receiver<Actio
         mailbox: Arc::new(Mutex::new(Mailbox::default())),
         sender,
         stop: Arc::new(AtomicBool::new(false)),
-        threads: vec![],
+        workers: None,
     });
     app.native_hidden_context = None;
     app.panel_visible = false;

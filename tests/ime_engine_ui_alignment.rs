@@ -215,6 +215,57 @@ fn handwriting_candidate_labels_stay_inside_short_footer_buttons() {
 }
 
 #[test]
+fn long_handwriting_candidates_keep_their_full_width_hit_targets() {
+    let snapshot = XRTabletImeEngine::new(EngineConfig::default()).snapshot();
+    // At 900px, adding the remaining width back to the first chip's origin
+    // rounds one float step past the right edge.
+    for width in [420.0, 900.0, 1440.0] {
+        for (count, slop) in [(1, 50), (2, 50), (2, 120)] {
+            let scene = WgpuCandidateRenderer::new(width, 800.0).build_panel_scene(
+                &snapshot,
+                &PanelChromeState {
+                    active_input_mode: InputMode::Handwriting,
+                    input_modes_expanded: true,
+                    handwriting_candidates: vec!["W".repeat(160); count],
+                    pointer_target_slop_tenths: slop,
+                    ..PanelChromeState::default()
+                },
+                None,
+                None,
+                None,
+                None,
+            );
+            let rect = |kind| {
+                scene
+                    .interactive_targets
+                    .iter()
+                    .find(|target| target.kind == kind)
+                    .unwrap_or_else(|| panic!("missing {kind:?} at {width}px, count={count}"))
+                    .rect
+            };
+            let [_, top, _, height] = rect(InteractionKind::HandwritingCanvas);
+            let mut right = 0.0;
+            for kind in [
+                InteractionKind::UndoHandwritingStroke,
+                InteractionKind::ClearHandwriting,
+            ]
+            .into_iter()
+            .chain((0..count).map(InteractionKind::UseHandwritingCandidate))
+            {
+                let [x, y, w, h] = rect(kind);
+                if let InteractionKind::UseHandwritingCandidate(index) = kind {
+                    assert!(scene.handwriting_candidate_truncated.contains(&index));
+                }
+                assert!(y >= top + height);
+                assert!(x >= right && w > 0.0 && x + w <= width);
+                assert_eq!(scene.hit_interaction(x + w * 0.5, y + h * 0.5), Some(kind));
+                right = x + w;
+            }
+        }
+    }
+}
+
+#[test]
 fn titlebar_setting_is_searchable_and_keeps_controls_usable_without_native_chrome() {
     for width in [420.0, 520.0, 760.0] {
         for text_scale in [DisplayTextScale::Small, DisplayTextScale::Large] {

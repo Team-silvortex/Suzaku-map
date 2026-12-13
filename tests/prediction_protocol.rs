@@ -338,6 +338,123 @@ fn settle(engine: &mut XRTabletImeEngine) {
 }
 
 #[test]
+fn rebinding_never_accepts_a_previous_providers_response_for_the_same_draft() {
+    for disable_first in [false, true] {
+        let mut engine = XRTabletImeEngine::new(EngineConfig::default());
+        engine.enable_ibus_candidate_mix();
+        engine.replace_seed("hel");
+        let (entered, requests) = mpsc::channel();
+        let (replies, rx) = mpsc::channel();
+        engine.configure_prediction_provider(Some(Arc::new(ControlledProvider {
+            requests: entered,
+            replies: Mutex::new(rx),
+        })));
+        let (old, _) = receive(&requests);
+        let old_response = PredictionResponse::new(
+            &old,
+            vec![candidate(
+                "hello from the previous provider.",
+                Some(PredictionKind::Sentence),
+            )],
+        );
+        replies.send(Err(PredictionError::Timeout)).unwrap();
+        settle(&mut engine);
+        if disable_first {
+            engine.configure_prediction_provider(None);
+        }
+        let (entered, current) = mpsc::channel();
+        let (reply, rx) = mpsc::channel();
+        engine.configure_prediction_provider(Some(Arc::new(ControlledProvider {
+            requests: entered,
+            replies: Mutex::new(rx),
+        })));
+        let local = engine.candidates().to_vec();
+        let (fresh, _) = receive(&current);
+        assert_eq!(fresh.input, old.input);
+        reply.send(Ok(old_response)).unwrap();
+        settle(&mut engine);
+        assert_eq!(
+            engine.prediction_error(),
+            Some(&PredictionError::InvalidResponse),
+            "old ID {}, new ID {}",
+            old.request_id,
+            fresh.request_id
+        );
+        assert_ne!(fresh.request_id, old.request_id);
+        assert_eq!(engine.candidates(), local);
+        assert_eq!(engine.marked_text(), "hel");
+    }
+}
+
+#[test]
+fn rebinding_waits_for_an_uncancellable_call_and_keeps_only_the_latest_draft() {
+    let (mut engine, first, release) = controlled("en");
+    engine.replace_seed("hel");
+    let (old, cancel) = receive(&first);
+    let (entered, intermediate) = mpsc::channel();
+    let (_reply, rx) = mpsc::channel();
+    engine.configure_prediction_provider(Some(Arc::new(ControlledProvider {
+        requests: entered,
+        replies: Mutex::new(rx),
+    })));
+    assert!(cancel.is_cancelled());
+    assert!(
+        matches!(
+            intermediate.recv_timeout(Duration::from_millis(250)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ),
+        "a second provider started before the first returned"
+    );
+    engine.configure_prediction_provider(None);
+    assert_eq!(engine.prediction_status(), PredictionStatus::Disabled);
+    assert!(
+        matches!(
+            intermediate.recv_timeout(Duration::from_secs(1)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ),
+        "the replaced provider is still retained"
+    );
+
+    let (entered, current) = mpsc::channel();
+    let (reply, rx) = mpsc::channel();
+    engine.configure_prediction_provider(Some(Arc::new(ControlledProvider {
+        requests: entered,
+        replies: Mutex::new(rx),
+    })));
+    for seed in ["he", "ple", "please ", "hel", "hello "] {
+        engine.replace_seed(seed);
+        assert_eq!(engine.candidates()[0].text, seed);
+    }
+    assert!(
+        matches!(
+            current.recv_timeout(Duration::from_millis(250)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ),
+        "disable and re-enable bypassed the old call"
+    );
+    let local = engine.snapshot();
+    release.send(Err(PredictionError::Timeout)).unwrap();
+    let (fresh, token) = receive(&current);
+    assert!(!token.is_cancelled());
+    assert_ne!(fresh.request_id, old.request_id);
+    assert_eq!(fresh.input.seed_text, "hello ");
+    assert!(!engine.poll_prediction());
+    assert_eq!(engine.snapshot(), local);
+    assert_eq!(engine.prediction_status(), PredictionStatus::Pending);
+    let text = "hello from the current provider.";
+    reply
+        .send(Ok(PredictionResponse::new(
+            &fresh,
+            vec![candidate(text, Some(PredictionKind::Sentence))],
+        )))
+        .unwrap();
+    settle(&mut engine);
+    assert_eq!(engine.prediction_status(), PredictionStatus::Ready);
+    assert!(engine.candidates().iter().any(|row| row.text == text));
+    assert!(current.try_recv().is_err());
+}
+
+#[test]
 fn continuation_reaches_both_candidate_lists_as_an_editable_full_draft() {
     for (language, seed, rejected, sentence) in [
         (

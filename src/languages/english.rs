@@ -2,6 +2,7 @@ use super::ranked_candidates;
 use crate::ime::{Candidate, LanguagePlugin};
 use crate::lexicon::{Lexicon, WordLayer};
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     sync::OnceLock,
 };
@@ -81,23 +82,42 @@ struct Word {
 // Match apostrophe variants in one index, while retaining the user's original
 // prefix in every replacement. Curly punctuation must not need duplicate words.
 fn canonical_word(text: &str) -> String {
-    text.replace('’', "'").to_ascii_lowercase()
+    let mut word = text.replace('’', "'");
+    word.make_ascii_lowercase();
+    word
 }
 
 fn dictionary() -> &'static [Word] {
     static WORDS: OnceLock<Vec<Word>> = OnceLock::new();
     WORDS.get_or_init(|| {
-        let mut words: Vec<_> = indexed_words(vocabulary().word_layers())
-            .enumerate()
-            .map(|(rank, text)| Word {
-                text: canonical_word(text),
+        // Sentence tokens repeat thousands of earlier words. Keep the first
+        // authored rank and allocate an owned spelling only once per key.
+        let mut ranks = HashMap::new();
+        for (rank, text) in indexed_words(vocabulary().word_layers()).enumerate() {
+            let key = if text
+                .bytes()
+                .all(|ch| ch.is_ascii() && !ch.is_ascii_uppercase())
+            {
+                Cow::Borrowed(text)
+            } else {
+                Cow::Owned(canonical_word(text))
+            };
+            ranks.entry(key).or_insert(rank);
+        }
+        let mut words: Vec<_> = ranks
+            .into_iter()
+            .map(|(text, rank)| Word {
+                text: text.into_owned(),
                 rank,
             })
             .collect();
-        words.sort_by(|a, b| a.text.cmp(&b.text).then(a.rank.cmp(&b.rank)));
-        words.dedup_by(|a, b| a.text == b.text);
+        words.sort_unstable_by(|a, b| a.text.cmp(&b.text));
         words
     })
+}
+
+fn prose_separator(ch: char) -> bool {
+    matches!(ch, '—' | '，' | '。' | '！' | '？' | '；' | '：' | '、')
 }
 
 /// Explicit prose separators can start an English word without an ASCII space.
@@ -111,7 +131,7 @@ fn word_boundaries(text: &str) -> impl Iterator<Item = (usize, char)> + '_ {
             return true;
         }
         protected_token |= matches!(ch, '/' | '\\' | '_' | '@' | '.' | ':' | '-');
-        !protected_token && matches!(ch, '—' | '，' | '。' | '！' | '？' | '；' | '：' | '、')
+        !protected_token && prose_separator(*ch)
     })
 }
 
@@ -350,17 +370,26 @@ fn context_word_match_in_buckets(
 }
 
 fn bounded_context(context: &str) -> &str {
-    let start = context
-        .char_indices()
-        .rev()
-        .nth(159)
-        .map_or(0, |(index, _)| index);
-    if start == 0 {
+    let mut tail = context.char_indices().rev();
+    let Some((start, _)) = tail.nth(159) else {
         return context;
+    };
+    let Some((before, _)) = tail.next() else {
+        return context;
+    };
+    // A long uninterrupted token cannot contribute any complete word. Include
+    // the scalar just before the cutoff, since it may end exactly at start.
+    // Whitespace is unconditional. Only punctuation needs the earlier token
+    // to decide whether it belongs to a URL, path or identifier.
+    let Some((offset, ch)) = context[before..]
+        .char_indices()
+        .find(|&(_, ch)| ch.is_whitespace() || prose_separator(ch))
+    else {
+        return "";
+    };
+    if ch.is_whitespace() {
+        return &context[start.max(before + offset)..];
     }
-    // Discard a token cut by the 160-scalar budget instead of treating its
-    // suffix as a fresh word. Inspect only this bounded tail and its containing
-    // token, preserving the protection state without scanning old history.
     word_boundaries_from(context, start)
         .find(|(index, ch)| index + ch.len_utf8() >= start)
         .map_or("", |(index, ch)| {
@@ -385,7 +414,7 @@ fn english_variants(seed: &str, committed_context: &str) -> Vec<String> {
         return output;
     }
     let context = format!("{} {seed}", bounded_context(committed_context));
-    let phrases = sentence_remainders(seed, committed_context);
+    let phrases = sentence_remainders_in(seed, &context);
     let phrase_strength = phrases.first().map_or(0, |(matched, _)| *matched);
     let mut add = |text: String| {
         if output.len() < 12 && !output.contains(&text) {
@@ -417,10 +446,10 @@ fn english_variants(seed: &str, committed_context: &str) -> Vec<String> {
     };
     let left = &seed[..seed.len() - prefix.len()];
     let lower = canonical_word(prefix);
-    let previous = format!("{} {left}", bounded_context(committed_context));
+    let previous = &context[..context.len() - prefix.len()];
     // Preceding words outrank general vocabulary for incomplete words.
     let mut matched_context = false;
-    let (strength, words) = context_word_match(&previous);
+    let (strength, words) = context_word_match(previous);
     let phrase_context = phrase_strength.saturating_sub(prefix.chars().count() + 1);
     for word in words.iter().filter(|_| phrase_context <= strength) {
         let word = canonical_word(word);
@@ -493,8 +522,14 @@ fn english_variants(seed: &str, committed_context: &str) -> Vec<String> {
         .take_while(|word| word.text.starts_with(&lower))
         .filter(|word| word.text != lower)
         .collect();
-    matches.sort_by_key(|word| word.rank);
-    for word in matches.into_iter().take(5) {
+    // Ranks are unique first occurrences. A one-letter prefix can match
+    // hundreds of words, but only the first five are ever considered.
+    if matches.len() > 5 {
+        matches.select_nth_unstable_by_key(5, |word| word.rank);
+        matches.truncate(5);
+    }
+    matches.sort_unstable_by_key(|word| word.rank);
+    for word in matches {
         add(format!("{left}{}", case_completion(&word.text, prefix)));
     }
     output
@@ -508,6 +543,16 @@ pub fn english_sentence_variants(seed: &str) -> Vec<String> {
 /// Match a typed prefix without changing its spelling, case or spacing. Return
 /// only new characters from the authored phrase, never committed context.
 fn phrase_remainder<'a>(typed: &str, phrase: &'a str) -> Option<&'a str> {
+    // A common opening can match hundreds of phrases. Exact prefixes need
+    // no per-character folding, but a trailing gap still consumes the whole run.
+    if let Some(tail) = phrase.strip_prefix(typed) {
+        let tail = if typed.ends_with(char::is_whitespace) {
+            tail.trim_start()
+        } else {
+            tail
+        };
+        return (!tail.is_empty()).then_some(tail);
+    }
     let mut typed = typed.chars().peekable();
     let mut phrase_chars = phrase.char_indices().peekable();
     while let Some(ch) = typed.next() {
@@ -546,6 +591,17 @@ fn index_sentence_initials(
     index
 }
 
+// Any phrase accepted by phrase_remainder must share these letters. Ignore
+// separators only for indexing: the matcher still checks punctuation and
+// whitespace. This also splits common starts such as "I " and "I'll".
+fn sentence_key(text: &str) -> Option<[u8; 3]> {
+    let mut letters = text
+        .bytes()
+        .filter(u8::is_ascii_alphabetic)
+        .map(|c| c.to_ascii_lowercase());
+    Some([letters.next()?, letters.next()?, letters.next()?])
+}
+
 fn sentences_starting_with(typed: &str) -> &'static [&'static str] {
     let Some(initial) = typed.bytes().next().filter(u8::is_ascii_alphabetic) else {
         return &[];
@@ -553,17 +609,36 @@ fn sentences_starting_with(typed: &str) -> &'static [&'static str] {
     // Phrase probes below always begin with an ASCII letter. All other initial
     // letters would fail the first comparison, so omit only that wasted work.
     // Keep layer/authored order and duplicates intact; cache vocabulary, not input.
+    if let Some(key) = sentence_key(typed) {
+        static PREFIXES: OnceLock<HashMap<[u8; 3], Vec<&'static str>>> = OnceLock::new();
+        let index = PREFIXES.get_or_init(|| {
+            let mut by_key = HashMap::new();
+            for phrase in vocabulary().sentences() {
+                if let Some(key) = sentence_key(phrase) {
+                    by_key.entry(key).or_insert_with(Vec::new).push(phrase);
+                }
+            }
+            by_key
+        });
+        return index.get(&key).map_or(&[], Vec::as_slice);
+    }
     static SENTENCES: OnceLock<[Vec<&'static str>; 26]> = OnceLock::new();
     let index = SENTENCES.get_or_init(|| index_sentence_initials(vocabulary().sentences()));
     &index[usize::from(initial.to_ascii_lowercase() - b'a')]
 }
 
 fn sentence_remainders(seed: &str, context: &str) -> Vec<(usize, &'static str)> {
-    if seed.len() > 4096 || english_word_prefix(seed.trim_end().trim_end_matches(',')).is_none() {
+    if seed.len() > 4096 {
         return Vec::new();
     }
-    let combined = format!("{} {seed}", bounded_context(context));
-    let combined = current_line(&combined);
+    sentence_remainders_in(seed, &format!("{} {seed}", bounded_context(context)))
+}
+
+fn sentence_remainders_in(seed: &str, combined: &str) -> Vec<(usize, &'static str)> {
+    if english_word_prefix(seed.trim_end().trim_end_matches(',')).is_none() {
+        return Vec::new();
+    }
+    let combined = current_line(combined);
     let mut separators = word_boundaries(combined).peekable();
     let mut boundary = true;
     let starts: Vec<_> = combined
@@ -1178,6 +1253,35 @@ mod tests {
     }
 
     #[test]
+    fn matching_exact_sentence_prefix_consumes_only_an_already_typed_gap() {
+        let phrase = "please \u{3000}\tsend";
+        assert_eq!(phrase_remainder("please", phrase), Some(" \u{3000}\tsend"));
+        for typed in [
+            "please ",
+            "please \u{3000}",
+            "please \u{3000}\t",
+            "PLEASE  ",
+        ] {
+            assert_eq!(phrase_remainder(typed, phrase), Some("send"));
+        }
+        assert_eq!(phrase_remainder("please ", "please \u{3000}"), None);
+        assert_eq!(phrase_remainder(phrase, phrase), None);
+    }
+
+    #[test]
+    fn sentence_key_narrows_probes_without_deciding_a_match() {
+        assert_eq!(sentence_key("I’M"), None);
+        assert_eq!(sentence_key("I’M\u{3000}r"), Some(*b"imr"));
+        assert_eq!(sentence_key("i'm ready"), sentence_key("imr"));
+        assert_eq!(phrase_remainder("I’M\u{3000}r", "i'm ready"), Some("eady"));
+        assert_eq!(phrase_remainder("imr", "i'm ready"), None);
+        let bucket = sentences_starting_with("I’ll");
+        assert!(!bucket.is_empty());
+        assert_eq!(bucket, sentences_starting_with("I'll"));
+        assert!(bucket.len() < sentences_starting_with("I").len());
+    }
+
+    #[test]
     fn sentence_index_matches_linear_reference_at_every_authored_word_start() {
         let authored: Vec<_> = vocabulary().sentences().collect();
         let mut probes = HashSet::new();
@@ -1311,6 +1415,27 @@ mod tests {
                         index + ch.len_utf8()
                     }..]
                 })
+        }
+        // Long unbroken text can straddle the cutoff. Punctuation at or
+        // beyond it can still belong to a protected token far to the left.
+        let unbroken = "日🙂".repeat(32768);
+        for prefix in ["", "https://example.invalid/", "user_"] {
+            for tail in [
+                "",
+                "🙂",
+                "good",
+                " good",
+                "—good",
+                "，good",
+                "。\u{3000}good",
+            ] {
+                let context = format!("{prefix}{unbroken}{tail}");
+                assert_eq!(
+                    bounded_context(&context),
+                    full_scan(&context),
+                    "{prefix:?}/{tail:?}"
+                );
+            }
         }
         let history = "Already finished. ".repeat(1024);
         for separator in [" ", "  ", "\u{3000}", "\n", "—", "，", "。"] {
@@ -1626,6 +1751,21 @@ mod tests {
         assert_eq!(
             EnglishLanguagePlugin.normalize_seed("  hello  "),
             "  hello  "
+        );
+    }
+
+    #[test]
+    fn compact_dictionary_preserves_first_occurrence_rank_across_all_layers() {
+        let mut expected = std::collections::BTreeMap::new();
+        for (rank, text) in indexed_words(vocabulary().word_layers()).enumerate() {
+            let key = text.replace('’', "'").to_ascii_lowercase();
+            expected.entry(key).or_insert(rank);
+        }
+        assert!(
+            dictionary()
+                .iter()
+                .map(|word| (&word.text, &word.rank))
+                .eq(expected.iter())
         );
     }
 

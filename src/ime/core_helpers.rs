@@ -1,9 +1,5 @@
 use super::Candidate;
 
-pub(crate) fn tokenize_seed(seed: &str) -> Vec<String> {
-    seed.split_whitespace().map(ToString::to_string).collect()
-}
-
 pub(crate) fn build_combinations(
     expansions: &[Vec<String>],
     index: usize,

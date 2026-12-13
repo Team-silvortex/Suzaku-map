@@ -188,8 +188,14 @@ impl SelectionPreferences {
         }
     }
 
+    pub fn can_rank(&self) -> bool {
+        self.enabled && !self.cache.is_empty()
+    }
+
     pub fn bonus(&self, language: &str, query: &str, candidate: &Candidate, now: Instant) -> f32 {
-        if !self.enabled
+        // Staging the first confirmed choice still needs a key. Ranking an
+        // empty cache never does, even for a full page of candidates.
+        if !self.can_rank()
             || !matches!(
                 candidate.kind,
                 CandidateKind::Word | CandidateKind::Sentence
