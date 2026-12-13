@@ -145,9 +145,9 @@ impl HostSpeechRecognizer {
 
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            return Some(Self {
+            Some(Self {
                 backend: VoiceBackend::Fallback(FallbackSpeechBridge::new()),
-            });
+            })
         }
     }
 
@@ -308,6 +308,15 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn open_voice_permission_settings_is_disabled_in_linux_host() {
+        assert!(!open_voice_permission_settings());
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    #[test]
+    fn fallback_host_does_not_offer_desktop_voice_capture_or_settings() {
+        let host = HostSpeechRecognizer::new().expect("fallback speech bridge");
+        assert!(!host.supports_live_capture());
+        assert_eq!(host.permission_state(), VoicePermissionState::Unavailable);
         assert!(!open_voice_permission_settings());
     }
 

@@ -102,6 +102,7 @@ impl Default for PreferenceCache {
 }
 
 impl PreferenceCache {
+    #[cfg(target_os = "linux")]
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }

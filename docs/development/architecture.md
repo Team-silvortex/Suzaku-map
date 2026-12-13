@@ -4,7 +4,7 @@ English source · [简体中文参考](../zh-CN/development/architecture.md)
 
 Suzaku uses a shared Rust engine for editable drafts, language conversion, and candidates. The platform host owns the final commit to an application. The panel handles input and presentation; model providers return predictions without owning keyboard events or commit authority.
 
-## Main input path
+## Linux input path
 
 ```text
 Application keys → Linux IBus bridge → HostImeSession → Shared engine → Conversion and offline candidates
@@ -21,7 +21,8 @@ Offline candidates are available first, and model results merge asynchronously. 
 
 | Boundary | Source entry | Responsibility |
 | --- | --- | --- |
-| Input engine | [core_engine.rs](../../src/ime/core_engine.rs) | Drafts, language registration, candidates, selection, commits, and session context |
+| Input engine | [Core engine](../../src/ime/core_engine.rs), [candidate actions](../../src/ime/candidates.rs) | Drafts, language registration, selection, commits and session context. The desktop panel and LeseLang select the first row when paging. Offline keyboards can browse without selecting. |
+| Offline input | [OfflineSession](../../src/ime/offline.rs), [QWERTY corrections](../../src/ime/offline/typo.rs) | One draft per editor, word and sentence ranking, page-local selection, short continuations and optional corrections. The [pack preview](../../src/bin/suzaku_tool/pack.rs) uses the full list without keyboard corrections. |
 | Languages | [languages](../../src/languages/mod.rs) | English completion, Chinese pinyin and Japanese romaji normalization, decoding, and language policy |
 | Data contracts | [lexicon.rs](../../src/lexicon.rs), [packs](../../src/lexicon/packs.rs) | Ordered words and phrases, validation, optional packs, and startup snapshots |
 | Prediction contract | [prediction](../../src/prediction/mod.rs) | Versions, request IDs, task inputs and outputs, budgets, cancellation, and typed errors |
@@ -30,10 +31,10 @@ Offline candidates are available first, and model results merge asynchronously. 
 | Shared cloud preparation | [shared_services.rs](../../src/shared_services.rs) | Session gates, separate prediction and translation consent, and late-result rejection; the [application interfaces](silvortex-service-interface.md) are not connected to production login or input |
 | LeseLang operations | [leselang.rs](../../src/leselang.rs), [registry](../../src/leselang/registry.rs), [native_session](../../src/leselang/native_session.rs), [assistant_window](../../src/bin/panel/assistant_window.rs) | [Typed catalog](leselang-integration.md), isolated drafts, and native queue; the local assistant prepares proposals, with one-time grants in the candidate panel and same-connection IBus receipts |
 | Local model transport | [local_http.rs](../../src/model/local_http.rs) | Loopback URL validation, one socket request, and bounded HTTP decoding, independent of model names, deployment configuration, and cloud credentials |
-| Host session | [ime_host.rs](../../src/ime_host.rs) | Shared engine and platform event bridge, session state, and FFI |
+| Native editor | [Editor events](../../src/ime/editor.rs), [desktop host](../../src/ime_host.rs) | Both hosts dispatch edits, selections and commits through the same lifecycle. Desktop uses absolute candidate indices and accepts an initial draft before first activation. Offline keyboards require activation and select within a page. |
 | Linux native host | [linux_ibus_host.rs](../../src/platform/linux_ibus_host.rs), [IBus C bridge](../../src/linux/ibus_engine_bridge.c) | IBus lifecycle, keys, application context, and native commits |
 | Panel | [panel.rs](../../src/bin/panel.rs), [panel/](../../src/bin/panel/) | GPU rendering, windows, settings, candidate gestures, on-screen keyboard, and tools |
-| Shared presentation state | [presentation.rs](../../src/ime/presentation.rs) | Theme, font, and speech state without GPU dependencies; existing GPU paths remain re-exports |
+| Shared presentation state | [Presentation](../../src/ime/presentation.rs), [labels](../../src/ime/presentation/labels.rs), [pages](../../src/ime/presentation/pages.rs), [standalone cards](../../src/ime/presentation/standalone.rs) | Format previews, map visible rows to their sources and expose theme, font and speech state without a GPU. Native pages need a complete, ordered source map. The standalone panel anchors three cards and lets the fourth follow selection. |
 | Panel settings synchronization | [settings_sync.rs](../../src/bin/panel/settings_sync.rs), [app_state.rs](../../src/bin/panel/app_state.rs) | Compare, apply, and save display settings; host settings ACKs, input sessions, and rendering have separate owners |
 | Platform capabilities | [platform](../../src/platform/mod.rs) | Adapter contracts, runtime capabilities, windows, and output bridges |
 | Preferences and persistence | [preferences.rs](../../src/preferences.rs), [worker](../../src/preferences/worker.rs) | Candidate preferences, decay, bounded background storage, and clearing |
@@ -43,7 +44,7 @@ Offline candidates are available first, and model results merge asynchronously. 
 
 `LanguageRegistry` registers `LanguagePlugin` implementations. The built-in language IDs are `en`, `zh-Hans`, and `ja`. Adding a language requires conversion rules; adding a JSON file with a matching name does not supply an input method.
 
-Candidates carry text, a display label, type, source, and local score. Display numbers, badges, and annotations are not part of the committed text. Lexicons supply ordered data. Matching windows, pinyin decoding, romaji handling, case, and prefix preservation belong to language implementations; [candidate_mix.rs](../../src/ime/candidate_mix.rs) mixes word and phrase candidates. Corpus expansion must preserve these contracts rather than change historical first choices or add UI exceptions. See [shortcuts](../shortcuts.md) and [IBus candidates](../ibus-candidates.md) for key behavior.
+Only the full candidate text can be committed. Two different edits may share a caption. Before acting, the standalone panel checks the draft, language and visible payloads. The [Android keyboard](../../android/README.md) cancels gestures across edits and field changes. Its offline editor checks the spelling, language, page, slot and full text together. Lexicons supply ordered data. Languages own matching windows, pinyin decoding, romaji handling, case and prefix preservation. [Ranking](../../src/ime/candidate_mix.rs) mixes words and phrases. Corpus changes must preserve historical first choices without UI exceptions. See [shortcuts](../shortcuts.md) and [IBus candidates](../ibus-candidates.md) for key behavior.
 
 ## Prediction and models
 
@@ -83,7 +84,7 @@ each mutation owner, so revision-fenced reads remain valid at `u64::MAX`.
 The session queue still owns background I/O and its absolute deadline. Sharing
 the policy does not share drafts, attach CLI scripts to IBus or grant authority.
 
-Platform adapters include macOS, Windows, and Android entry points, but Linux is the current release and primary runtime test target. A capability matrix, interface, or successful cross-compilation does not establish native runtime acceptance on another platform.
+The platform checks field identity before dispatching a callback. Repeated activation preserves a draft. Deactivate before changing fields to discard context and any unclaimed commit. Each host collects a prepared chunk once and handles delivery to the application. The [Android adapter](../../src/platform/android_jni_bridge/session.rs) maps language codes and encodes candidate pages. Load optional packs before creating or warming sessions. Linux remains the release target.
 
 ## Assistant conversation and model configuration
 

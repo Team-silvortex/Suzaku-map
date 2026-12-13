@@ -33,6 +33,8 @@ Historical sources retain their original language; new records are written in En
 | [LeseLang task limits, 13 December](2026-12/leselang-consumer-feedback-2026-12-13.md) | Five-row review, typed helpers and a standalone worker reproduction |
 | [Local input and window measurements](2026-12/input-performance-0.11.6.md) | Seven rounds of measurements and regression checks on the 0.11.6-based tree |
 | [0.11.7 source preparation](2026-12/release-0.11.7.md) | Provider handoff, native input, rendering and source checks |
+| [Candidate window latency](2026-12/candidate-latency-0.11.7.md) | Paired GTK3 and IBus measurements for single edits, typing bursts and rapid deletion |
+| [0.11.8 source preparation](2026-12/release-0.11.8.md) | Candidate actions, Android keyboard, Linux input and version checks |
 | [LeseLang revision-fenced reads](2026-12/leselang-revision-fenced-reads.md) | Candidate text/metadata revision checks, preserved declarations and scoped regressions |
 | [Lese admission and local disk cleanup](2026-12/architecture-and-disk.md) | Shared admission policy, package-scoped cache cleanup and retained artifacts |
 | [Assistant task contract](2026-12/assistant-task-contract.md) | Independent model configuration, bounded RAM sessions and untrusted operation proposals |

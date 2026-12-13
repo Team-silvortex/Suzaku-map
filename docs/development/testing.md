@@ -147,6 +147,7 @@ the record; software results do not establish hardware acceptance.
 ```sh
 bash scripts/test-linux-apps.sh gtk3
 bash scripts/test-linux-apps.sh candidates
+bash scripts/test-linux-apps.sh latency
 bash scripts/test-linux-apps.sh bottom-layout
 bash scripts/test-linux-apps.sh auto-layout
 bash scripts/test-linux-apps.sh vocabulary
@@ -160,6 +161,9 @@ These scripts own their application windows and private displays/sessions. The
 workflow's `linux-apps` job also specifies editor, browser, recovery, settings and data
 checks. GTK3, candidate positioning and layout run with both default and synchronous
 IBus transport. One mode does not replace the other.
+
+The [latency fixture](../history/2026-12/candidate-latency-0.11.7.md) measures local edits through a settled candidate frame.
+Use `SUZAKU_CANDIDATE_QA_BURST=1` for sequences of five letters or five backspaces.
 
 The full `vocabulary` entry runs all six mixed-language parts with separate private
 sessions and unchanged 240-second session limits. Its `packs` scope runs two parts

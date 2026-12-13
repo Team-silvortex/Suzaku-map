@@ -33,4 +33,29 @@ class SuzakuImeRenderSnapshotTest {
 
         assertEquals(listOf("1", "2"), snapshot.candidateLabels)
     }
+
+    @Test
+    fun pagePositionsAreIndependentOfTheEngineSelection() {
+        val page = SuzakuImeRenderSnapshot.fromPage(arrayOf("ni", "-1", "1", "2", "你们", "牛奶"))
+        assertEquals(-1, page.selectedIndex)
+        assertEquals(1, page.page)
+        assertEquals(2, page.pages)
+        assertEquals(listOf("你们", "牛奶"), page.candidateLabels)
+    }
+
+    @Test
+    fun invalidPagesCannotOfferTheWrongCandidate() {
+        val textOnly = SuzakuImeRenderSnapshot.EMPTY.copy(displayText = "ni")
+        for (payload in listOf(
+            arrayOf("ni", "0"),
+            arrayOf("ni", "0", "-1", "2", "你"),
+            arrayOf("ni", "0", "2", "2", "你"),
+            arrayOf("ni", "0", "0", "no", "你"),
+            arrayOf("ni", "0", "0", "1", "1", "2", "3", "4", "5", "6", "7"),
+        )) {
+            assertEquals(textOnly, SuzakuImeRenderSnapshot.fromPage(payload))
+        }
+        assertEquals(SuzakuImeRenderSnapshot.EMPTY,
+            SuzakuImeRenderSnapshot.fromPage(arrayOf("", "-1", "0", "0")))
+    }
 }

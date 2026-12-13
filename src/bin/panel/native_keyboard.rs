@@ -12,22 +12,28 @@ pub(super) enum KeyboardEdit {
 }
 
 pub(super) struct NativeKeyboardQueue {
-    target: NativeComposition,
+    // A queue never changes field. Only the revision varies between edits,
+    // so neither the target nor its outstanding operation needs a candidate list.
+    host: String,
+    context: u64,
+    language: String,
     last_public_seed: String,
     edits: VecDeque<KeyboardEdit>,
     text_bytes: usize,
-    pub flight: Option<NativeComposition>,
+    pub pending_revision: Option<u64>,
     pub blocked: bool,
 }
 
 impl NativeKeyboardQueue {
     pub fn new(frame: &NativeComposition) -> Self {
         Self {
-            target: frame.clone(),
+            host: frame.host.clone(),
+            context: frame.context,
+            language: frame.language.clone(),
             last_public_seed: frame.seed.clone(),
             edits: VecDeque::new(),
             text_bytes: 0,
-            flight: None,
+            pending_revision: None,
             blocked: false,
         }
     }
@@ -38,9 +44,11 @@ impl NativeKeyboardQueue {
 
     // Late ACKs still need a target identity after focus loss or disconnect.
     pub fn targets(&self, host: &str, context: u64, language: &str) -> bool {
-        self.target.host == host
-            && self.target.context == context
-            && self.target.language == language
+        self.host == host && self.context == context && self.language == language
+    }
+
+    pub fn awaits(&self, host: &str, revision: u64) -> bool {
+        self.host == host && self.pending_revision == Some(revision)
     }
 
     pub fn observe(&mut self, frame: &NativeComposition) {
@@ -205,9 +213,13 @@ mod tests {
         applied.revision += 1;
         applied.seed = "hello ".into();
         queue.observe(&applied);
-        queue.flight = Some(applied.clone());
+        queue.pending_revision = Some(applied.revision);
+        assert!(queue.awaits(&applied.host, applied.revision));
+        assert!(!queue.awaits("other", applied.revision));
+        assert!(!queue.awaits(&applied.host, applied.revision - 1));
         queue.blocked = true;
-        queue.flight = None; // The failed ACK must not erase the confirmed base.
+        queue.pending_revision = None; // The failed ACK must not erase the confirmed base.
+        assert!(!queue.awaits(&applied.host, applied.revision));
         assert_eq!(queue.recovery_seed(), "hello ");
         let mut foreign = applied.clone();
         foreign.context += 1;

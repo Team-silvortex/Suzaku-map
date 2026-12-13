@@ -2,7 +2,7 @@ use std::ops::Range;
 
 pub(crate) use crate::font_atlas::{FontAtlas, create_font_atlas};
 use bytemuck::{Pod, Zeroable};
-use suzaku_map::ime::gpu::{AtlasGlyph, CandidateQuad, RenderScene};
+use suzaku_map::ime::gpu::{AtlasGlyph, CandidateQuad, QuadShape, RenderScene};
 
 pub(super) fn surface_alpha_mode(
     supported: &[wgpu::CompositeAlphaMode],
@@ -159,31 +159,31 @@ pub(super) fn build_frame_vertices(
     height: f32,
     quad_for: impl Fn(&AtlasGlyph) -> ([f32; 4], [f32; 4]),
 ) -> FrameVertices {
-    let shape_count = scene.quads.len()
-        + overlays
-            .iter()
-            .map(|overlay| overlay.quads.len())
-            .sum::<usize>();
-    let glyph_count = scene.atlas_glyphs.len()
-        + overlays
-            .iter()
-            .map(|overlay| overlay.atlas_glyphs.len())
-            .sum::<usize>();
-    let mut frame = FrameVertices {
-        shapes: Vec::with_capacity(shape_count * 6),
-        text: Vec::with_capacity(glyph_count * 6),
-        layers: Vec::with_capacity(overlays.len() + 1),
-    };
     let sources = std::iter::once((scene.quads.as_slice(), scene.atlas_glyphs.as_slice())).chain(
         overlays
             .iter()
             .map(|overlay| (overlay.quads.as_slice(), overlay.atlas_glyphs.as_slice())),
     );
+    // Reserve enough space for every strip without reallocating the vertex array.
+    let shape_count = sources
+        .clone()
+        .flat_map(|(quads, _)| layer_quads(quads))
+        .map(|(_, interior)| if interior.is_some() { 4 } else { 1 })
+        .sum::<usize>();
+    let glyph_count = sources
+        .clone()
+        .map(|(_, glyphs)| glyphs.len())
+        .sum::<usize>();
+    let mut frame = FrameVertices {
+        shapes: Vec::with_capacity(shape_count * 6),
+        text: Vec::with_capacity(glyph_count * 6),
+        layers: Vec::with_capacity(overlays.len() + 1),
+    };
     for (quads, glyphs) in sources {
         let shape_start = frame.shapes.len() as u32;
         let text_start = frame.text.len() as u32;
-        for quad in quads {
-            push_quad_vertices(&mut frame.shapes, quad, width, height);
+        for (quad, interior) in layer_quads(quads) {
+            push_quad_vertices(&mut frame.shapes, quad, interior, width, height);
         }
         for glyph in glyphs {
             let (rect, uv) = quad_for(glyph);
@@ -201,9 +201,56 @@ pub(super) fn build_frame_vertices(
     frame
 }
 
+fn layer_quads(
+    quads: &[CandidateQuad],
+) -> impl Iterator<Item = (&CandidateQuad, Option<[f32; 4]>)> {
+    quads
+        .iter()
+        .enumerate()
+        .map(|(i, quad)| (quad, skipped_interior(quad, &quads[i + 1..])))
+}
+
+/// Only omit pixels with zero outline coverage or guaranteed opaque overdraw.
+/// All bounds are in scene pixels, with two extra pixels for analytic AA.
+fn skipped_interior(quad: &CandidateQuad, following: &[CandidateQuad]) -> Option<[f32; 4]> {
+    let QuadShape::Rounded { radius, stroke } = quad.shape else {
+        return None;
+    };
+    let [x, y, w, h] = quad.rect;
+    let inset = radius.max(stroke) + 2.0;
+    let inner_w = w - 2.0 * inset;
+    let inner_h = h - 2.0 * inset;
+    if inner_w <= 0.0 || inner_h <= 0.0 || inner_w * inner_h < 1024.0 {
+        return None;
+    }
+    let top = if stroke > 0.0 {
+        y
+    } else {
+        // Soft cards draw two offset shadows followed by the solid face.
+        // Never look through a layer boundary, clip, or translucent face.
+        if quad.color[3] >= 1.0 {
+            return None;
+        }
+        following
+            .iter()
+            .take(2)
+            .find(|face| {
+                face.color[3] == 1.0
+                    && face.clip_rect.is_none()
+                    && face.shape == quad.shape
+                    && face.rect[0] == x
+                    && face.rect[2..] == quad.rect[2..]
+                    && (0.0..=2.0).contains(&(y - face.rect[1]))
+            })?
+            .rect[1]
+    };
+    Some([x + inset, top + inset, x + w - inset, top + h - inset])
+}
+
 fn push_quad_vertices(
     vertices: &mut Vec<PanelVertex>,
     quad: &CandidateQuad,
+    interior: Option<[f32; 4]>,
     width: f32,
     height: f32,
 ) {
@@ -212,7 +259,7 @@ fn push_quad_vertices(
         return;
     }
     // Leave a pixel around curves for analytic coverage; hit geometry stays unchanged.
-    let fringe = if quad.shape == suzaku_map::ime::gpu::QuadShape::Rectangle {
+    let fringe = if quad.shape == QuadShape::Rectangle {
         0.0
     } else {
         1.0
@@ -231,22 +278,41 @@ fn push_quad_vertices(
         return;
     }
     let (geometry, style) = quad.shape_parameters();
-    for point in [
-        [left, top],
-        [right, top],
-        [right, bottom],
-        [left, top],
-        [right, bottom],
-        [left, bottom],
-    ] {
-        vertices.push(PanelVertex {
-            position: [px_to_ndc_x(point[0], width), px_to_ndc_y(point[1], height)],
-            color: quad.color,
-            point,
-            geometry,
-            style,
-        });
+    let mut emit = |[left, top, right, bottom]: [f32; 4]| {
+        if right <= left || bottom <= top {
+            return;
+        }
+        for point in [
+            [left, top],
+            [right, top],
+            [right, bottom],
+            [left, top],
+            [right, bottom],
+            [left, bottom],
+        ] {
+            vertices.push(PanelVertex {
+                position: [px_to_ndc_x(point[0], width), px_to_ndc_y(point[1], height)],
+                color: quad.color,
+                point,
+                geometry,
+                style,
+            });
+        }
+    };
+    if let Some([x0, y0, x1, y1]) = interior {
+        // Intersect the original interior with the visible bounds. The four
+        // strips share edges and keep the original curve in scene coordinates.
+        let (x0, y0) = (x0.max(left), y0.max(top));
+        let (x1, y1) = (x1.min(right), y1.min(bottom));
+        if x0 < x1 && y0 < y1 {
+            emit([left, top, right, y0]);
+            emit([left, y1, right, bottom]);
+            emit([left, y0, x0, y1]);
+            emit([x1, y0, right, y1]);
+            return;
+        }
     }
+    emit(bounds);
 }
 
 fn push_text_quad_vertices(
@@ -519,12 +585,22 @@ mod tests {
         assert_eq!(frame.layers[1].text.end as usize, frame.text.len());
     }
 
+    fn push_single(
+        vertices: &mut Vec<super::PanelVertex>,
+        quad: &CandidateQuad,
+        width: f32,
+        height: f32,
+    ) {
+        let interior = super::skipped_interior(quad, &[]);
+        super::push_quad_vertices(vertices, quad, interior, width, height);
+    }
+
     #[test]
     fn shape_clipping_preserves_curve_geometry_and_limits_the_antialias_fringe() {
         let mut quad = CandidateQuad::rounded([10.0, 10.0, 20.0, 20.0], [1.0; 4], 10.0);
         quad.clip_rect = Some([20.0, 0.0, 20.0, 40.0]);
         let mut vertices = Vec::new();
-        super::push_quad_vertices(&mut vertices, &quad, 100.0, 100.0);
+        push_single(&mut vertices, &quad, 100.0, 100.0);
         assert_eq!(vertices.len(), 6);
         for vertex in &vertices {
             assert!(vertex.point[0] >= 20.0 && vertex.point[0] <= 31.0);
@@ -533,8 +609,126 @@ mod tests {
         }
         quad.clip_rect = Some([60.0, 60.0, 1.0, 1.0]);
         vertices.clear();
-        super::push_quad_vertices(&mut vertices, &quad, 100.0, 100.0);
+        push_single(&mut vertices, &quad, 100.0, 100.0);
         assert!(vertices.is_empty());
+    }
+
+    #[test]
+    fn shadow_strips_only_skip_pixels_beneath_an_opaque_card_in_the_same_layer() {
+        let face = CandidateQuad::rounded([1.25, 0.5, 168.5, 58.25], [1.0; 4], 7.25);
+        let mut shadow = face;
+        shadow.color[3] = 0.1;
+        shadow.rect[1] += 2.0;
+        let mut near = shadow;
+        near.rect[1] -= 1.0;
+        let cards = [shadow, near, face];
+        let mut parts = super::layer_quads(&cards);
+        for _ in 0..2 {
+            let (quad, hole) = parts.next().unwrap();
+            let [left, top, right, bottom] = hole.unwrap();
+            for x in [left, right] {
+                for y in [top, bottom] {
+                    assert!(face.signed_distance([x, y]) <= -2.0);
+                }
+            }
+            let mut vertices = Vec::new();
+            super::push_quad_vertices(&mut vertices, quad, hole, 200.0, 80.0);
+            assert_eq!(vertices.len(), 24);
+        }
+        assert!(parts.next().unwrap().1.is_none());
+        for other in [
+            CandidateQuad {
+                clip_rect: Some([2.0, 2.0, 8.0, 9.0]),
+                ..face
+            },
+            CandidateQuad {
+                color: [0.99; 4],
+                ..face
+            },
+            CandidateQuad::outline(face.rect, face.color, 7.25, 1.0),
+        ] {
+            assert!(super::skipped_interior(&shadow, &[other]).is_none());
+        }
+        assert!(super::skipped_interior(&shadow, &[]).is_none());
+    }
+
+    #[test]
+    fn large_outline_strips_keep_every_visible_sample_once_after_clipping() {
+        let rect = [8.25, 6.75, 238.5, 84.25];
+        let [x, y, w, h] = rect;
+        for (radius, stroke) in [(9.75, 0.8), (3.5, 13.25)] {
+            let mut quad = CandidateQuad::outline(rect, [0.3, 0.2, 0.1, 0.5], radius, stroke);
+            let (geometry, style) = quad.shape_parameters();
+            for clip in [
+                None,
+                Some([59.25, 1.0, 194.0, 62.75]),
+                Some([0.0, 32.0, 100.75, 80.0]),
+            ] {
+                quad.clip_rect = clip;
+                let mut vertices = Vec::new();
+                push_single(&mut vertices, &quad, 256.0, 100.0);
+                assert_eq!(vertices.len(), if clip.is_some() { 12 } else { 24 });
+                for vertex in &vertices {
+                    assert_eq!(vertex.geometry, geometry);
+                    assert_eq!(vertex.style, style);
+                    assert_eq!(vertex.color, quad.color);
+                }
+                let [cx, cy, cw, ch] = clip.unwrap_or([0.0, 0.0, 256.0, 100.0]);
+                let mut skipped = 0;
+                for row in 0..100 {
+                    for column in 0..256 {
+                        let px = column as f32 + 0.5;
+                        let py = row as f32 + 0.5;
+                        let visible = (x - 1.0..x + w + 1.0).contains(&px)
+                            && (y - 1.0..y + h + 1.0).contains(&py)
+                            && (cx..cx + cw).contains(&px)
+                            && (cy..cy + ch).contains(&py);
+                        let hits = vertices
+                            .chunks_exact(6)
+                            .filter(|strip| {
+                                let [left, top] = strip[0].point;
+                                let [right, bottom] = strip[2].point;
+                                (left..right).contains(&px) && (top..bottom).contains(&py)
+                            })
+                            .count();
+                        assert!(
+                            hits <= usize::from(visible),
+                            "overlap or clip leak at {px}, {py}"
+                        );
+                        if visible && hits == 0 {
+                            assert!(
+                                quad.signed_distance([px, py]) > 1.0,
+                                "lost coverage at {px}, {py}"
+                            );
+                            skipped += 1;
+                        }
+                    }
+                }
+                assert!(skipped > 1024);
+            }
+        }
+    }
+
+    #[test]
+    fn outlines_preserve_small_or_solid_shapes_and_skip_fully_clipped_edges() {
+        let mut vertices = Vec::new();
+        for quad in [
+            CandidateQuad::rounded([0.0, 0.0, 256.0, 96.0], [1.0; 4], 8.0),
+            CandidateQuad::outline([0.0, 0.0, 28.0, 28.0], [1.0; 4], 3.0, 1.0),
+            CandidateQuad::outline([0.0, 0.0, 120.0, 120.0], [1.0; 4], 60.0, 1.0),
+            CandidateQuad::outline([0.0, 0.0, 120.0, 120.0], [1.0; 4], 4.0, 59.0),
+        ] {
+            push_single(&mut vertices, &quad, 256.0, 128.0);
+            assert_eq!(vertices.len(), 6);
+            vertices.clear();
+        }
+        let mut quad = CandidateQuad::outline([0.0, 0.0, 256.0, 96.0], [1.0; 4], 8.0, 1.0);
+        quad.clip_rect = Some([30.0, 20.0, 100.0, 40.0]);
+        push_single(&mut vertices, &quad, 256.0, 128.0);
+        assert!(vertices.is_empty());
+        quad.clip_rect = Some([0.0, 20.0, 3.0, 40.0]);
+        push_single(&mut vertices, &quad, 256.0, 128.0);
+        assert_eq!(vertices.len(), 6);
     }
 
     #[test]

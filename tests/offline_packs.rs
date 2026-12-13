@@ -73,6 +73,43 @@ fn contains(preview: &serde_json::Value, expected: &str, kind: &str) -> bool {
 }
 
 #[test]
+fn preview_uses_canonical_pack_ids_and_unmodified_offline_ranking() {
+    use suzaku_map::ime::{EngineConfig, XRTabletImeEngine};
+    let fixture = Fixture::new();
+    for (language, seed) in [
+        ("en", "hel"),
+        ("en", "hlelo"),
+        ("zh-Hans", "ni"),
+        ("ja", "su"),
+    ] {
+        let mut engine = XRTabletImeEngine::new(EngineConfig {
+            default_language: language.to_owned(),
+            ..Default::default()
+        });
+        engine.enable_ibus_candidate_mix();
+        engine.seed(seed);
+        let expected: Vec<_> = engine
+            .candidates()
+            .iter()
+            .map(|row| serde_json::json!({"text":row.text,"kind":format!("{:?}",row.kind)}))
+            .collect();
+        assert_eq!(
+            fixture.preview(language, seed)["candidates"],
+            serde_json::json!(expected)
+        );
+    }
+    for alias in ["zh", "zh-CN", "en-US", "ja-JP"] {
+        let output = fixture
+            .command()
+            .args(["preview", alias, "a"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("unsupported language"));
+    }
+}
+
+#[test]
 fn schema_rejects_unsupported_unsafe_and_ignored_fields() {
     let good = serde_json::to_value(pack()).unwrap();
     for (pointer, value) in [

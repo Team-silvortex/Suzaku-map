@@ -30,6 +30,12 @@ mod platform;
 #[path = "suzaku_tool/assistant.rs"]
 mod assistant;
 
+#[path = "suzaku_tool/android_toolchain.rs"]
+mod android_toolchain;
+
+#[path = "suzaku_tool/android_build.rs"]
+mod android_build;
+
 const CONNECTION_NAME: &str = "dev.suzaku.linux.ime";
 const IBUS_COMPONENT_NAME: &str = "org.freedesktop.IBus.Suzaku";
 const IBUS_USER_SERVICE_NAME: &str = "suzaku-ibus.service";
@@ -39,9 +45,6 @@ const LINUX_QUERY_TIMEOUT: Duration = Duration::from_secs(2);
 const GNOME_INPUT_SOURCES_SCHEMA: &str = "org.gnome.desktop.input-sources";
 const GNOME_INPUT_SOURCES_KEY: &str = "sources";
 const FCITX_CONFIG_NAME: &str = "dev_suzaku_linux_ime.conf";
-const DEFAULT_ANDROID_SDK_ROOT: &str = "/opt/homebrew/share/android-commandlinetools";
-const DEFAULT_JAVA_HOME: &str = "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home";
-const DEFAULT_ANDROID_PROFILE: &str = "debug";
 
 fn main() {
     let code = run();
@@ -70,10 +73,10 @@ fn run() -> i32 {
         "linux-register" => linux_register(&args[2..]),
         "linux-register-ime" => linux_register(&args[2..]),
         "android" => android_dispatch(&args[2..]),
-        "android-env" => android_env(&args[2..]),
+        "android-env" => android_build::print_env(),
         "android-build-native" => {
             let release = args.iter().any(|arg| arg == "--release");
-            run_android_build_native_with_flags(release)
+            android_build::run(release)
         }
         "android-install-debug" => android_install_debug(&args[2..]),
         "android-enable-ime" => android_enable_ime(&args[2..]),
@@ -121,6 +124,9 @@ fn print_help() {
     );
     println!("  suzaku_tool android env");
     println!("  suzaku_tool android build-native [--release]");
+    println!(
+        "  # Set SUZAKU_ANDROID_ABIS to a comma-separated subset of arm64-v8a,armeabi-v7a,x86,x86_64"
+    );
     println!("  suzaku_tool android install-debug");
     println!("  suzaku_tool android enable-ime");
     println!("  suzaku_tool macos build-app [panel|ime]");
@@ -1427,261 +1433,16 @@ fn process_running(name: &str) -> Result<bool, String> {
     Ok(output.status.success())
 }
 
-struct AndroidEnv {
-    android_sdk_root: PathBuf,
-    android_home: PathBuf,
-    java_home: PathBuf,
-    android_ndk_home: PathBuf,
-    suzaku_android_ndk_bin: PathBuf,
-}
-
-fn detect_latest_ndk(sdk_root: &Path) -> Result<PathBuf, String> {
-    let ndk_root = sdk_root.join("ndk");
-    let mut versions: Vec<PathBuf> = fs::read_dir(&ndk_root)
-        .map_err(|e| format!("unable to read {}: {e}", ndk_root.display()))?
-        .filter_map(|entry| {
-            entry.ok().and_then(|e| {
-                let path = e.path();
-                if path.is_dir() { Some(path) } else { None }
-            })
-        })
-        .collect();
-    versions.sort();
-    versions
-        .pop()
-        .ok_or_else(|| "no ndk folder found under $ANDROID_SDK_ROOT/ndk".to_string())
-}
-
-fn resolve_java_home() -> PathBuf {
-    if let Some(java_home) = env::var_os("JAVA_HOME")
-        .map(PathBuf::from)
-        .filter(|path| is_jdk_home(path))
-    {
-        return java_home;
-    }
-
-    ["javac", "java"]
-        .into_iter()
-        .find_map(java_home_from_command)
-        .filter(|path| is_jdk_home(path))
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_JAVA_HOME))
-}
-
-fn java_home_from_command(command: &str) -> Option<PathBuf> {
-    resolve_command_path(command)
-        .and_then(|path| fs::canonicalize(path).ok())
-        .and_then(|path| path.parent()?.parent().map(Path::to_path_buf))
-}
-
-fn is_jdk_home(path: &Path) -> bool {
-    is_executable_file(&path.join("bin/java")) && is_executable_file(&path.join("bin/javac"))
-}
-
-fn resolve_android_env() -> Result<AndroidEnv, String> {
-    let android_sdk_root = env::var("ANDROID_SDK_ROOT")
-        .or_else(|_| env::var("ANDROID_HOME"))
-        .unwrap_or_else(|_| DEFAULT_ANDROID_SDK_ROOT.to_string());
-    let android_home = env::var("ANDROID_HOME").unwrap_or_else(|_| android_sdk_root.clone());
-    if !Path::new(&android_sdk_root).is_dir() {
-        return Err(format!("ANDROID_SDK_ROOT not found: {android_sdk_root}"));
-    }
-
-    let java_home = resolve_java_home();
-    if !is_jdk_home(&java_home) {
-        return Err(format!(
-            "JDK not found (both java and javac are required): {}",
-            java_home.display()
-        ));
-    }
-
-    let android_ndk_home = detect_latest_ndk(Path::new(&android_sdk_root))?;
-    let host_tag = if cfg!(target_os = "macos") {
-        "darwin-x86_64"
-    } else if cfg!(target_os = "linux") {
-        "linux-x86_64"
-    } else {
-        "windows-x86_64"
-    };
-    let suzaku_android_ndk_bin = android_ndk_home
-        .join("toolchains")
-        .join("llvm")
-        .join("prebuilt")
-        .join(host_tag)
-        .join("bin");
-    if !suzaku_android_ndk_bin.is_dir() {
-        return Err(format!(
-            "NDK LLVM toolchain not found: {}",
-            suzaku_android_ndk_bin.display()
-        ));
-    }
-
-    Ok(AndroidEnv {
-        android_sdk_root: PathBuf::from(android_sdk_root),
-        android_home: PathBuf::from(android_home),
-        java_home,
-        android_ndk_home,
-        suzaku_android_ndk_bin,
-    })
-}
-
-fn android_env(args: &[String]) -> i32 {
-    let _ = args;
-    let env = match resolve_android_env() {
-        Ok(env) => env,
-        Err(err) => {
-            eprintln!("{err}");
-            return 1;
-        }
-    };
-
-    println!("export ANDROID_SDK_ROOT={}", env.android_sdk_root.display());
-    println!("export ANDROID_HOME={}", env.android_home.display());
-    println!("export JAVA_HOME={}", env.java_home.display());
-    println!("export ANDROID_NDK_HOME={}", env.android_ndk_home.display());
-    println!(
-        "export SUZAKU_ANDROID_NDK_BIN={}",
-        env.suzaku_android_ndk_bin.display()
-    );
-    println!(
-        "export PATH={}:{}",
-        env.java_home.join("bin").display(),
-        env_var_path()
-    );
-    0
-}
-
-fn env_var_path() -> String {
-    env::var("PATH").unwrap_or_default()
-}
-
-struct AndroidTargetSpec {
-    abi: &'static str,
-    rust_target: &'static str,
-    clang: &'static str,
-    linker_var: &'static str,
-}
-
-fn run_android_build_native_with_flags(release_flag: bool) -> i32 {
-    let profile = if release_flag {
-        "release".to_string()
-    } else {
-        env::var("SUZAKU_ANDROID_PROFILE").unwrap_or_else(|_| DEFAULT_ANDROID_PROFILE.to_string())
-    };
-
-    let root = match repo_root() {
-        Ok(root) => root,
-        Err(err) => {
-            eprintln!("{err}");
-            return 1;
-        }
-    };
-    let env = match resolve_android_env() {
-        Ok(resolved) => resolved,
-        Err(err) => {
-            eprintln!("{err}");
-            return 1;
-        }
-    };
-
-    let specs = [
-        AndroidTargetSpec {
-            abi: "arm64-v8a",
-            rust_target: "aarch64-linux-android",
-            clang: "aarch64-linux-android29-clang",
-            linker_var: "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
-        },
-        AndroidTargetSpec {
-            abi: "armeabi-v7a",
-            rust_target: "armv7-linux-androideabi",
-            clang: "armv7a-linux-androideabi29-clang",
-            linker_var: "CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER",
-        },
-        AndroidTargetSpec {
-            abi: "x86",
-            rust_target: "i686-linux-android",
-            clang: "i686-linux-android29-clang",
-            linker_var: "CARGO_TARGET_I686_LINUX_ANDROID_LINKER",
-        },
-        AndroidTargetSpec {
-            abi: "x86_64",
-            rust_target: "x86_64-linux-android",
-            clang: "x86_64-linux-android29-clang",
-            linker_var: "CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER",
-        },
-    ];
-
-    for spec in specs {
-        if let Err(err) = run_android_one_target(&root, &env, &profile, &spec, release_flag) {
-            eprintln!("{err}");
-            return 1;
-        }
-    }
-
-    println!("Rust Android libraries copied into android/app/src/main/jniLibs");
-    0
-}
-
-fn run_android_one_target(
-    root: &Path,
-    env: &AndroidEnv,
-    profile: &str,
-    spec: &AndroidTargetSpec,
-    release_flag: bool,
-) -> Result<(), String> {
-    let AndroidTargetSpec {
-        abi,
-        rust_target,
-        clang,
-        linker_var,
-    } = *spec;
-    let target_path = root
-        .join(format!("target/{rust_target}/{profile}"))
-        .join("libsuzaku_map.so");
-    let out_dir = root.join("android/app/src/main/jniLibs").join(abi);
-    fs::create_dir_all(&out_dir).map_err(|e| format!("create {}: {e}", out_dir.display()))?;
-
-    let mut build_cmd = match command("cargo") {
-        Some(cmd) => cmd,
-        None => return Err("cargo command not found".to_string()),
-    };
-    build_cmd
-        .current_dir(root)
-        .arg("build")
-        .arg("--features")
-        .arg("gpu")
-        .arg("--target")
-        .arg(rust_target);
-    if release_flag {
-        build_cmd.arg("--release");
-    }
-    let linker = env.suzaku_android_ndk_bin.join(clang);
-    let status_cmd = build_cmd
-        .env(linker_var, linker)
-        .status()
-        .map_err(|e| format!("cargo build failed for {rust_target}: {e}"))?;
-    check_exit_status(&status_cmd, &format!("cargo build for {abi}"))?;
-
-    if !target_path.exists() {
-        return Err(format!(
-            "expected Rust library missing: {}",
-            target_path.display()
-        ));
-    }
-    fs::copy(&target_path, out_dir.join("libsuzaku_map.so"))
-        .map_err(|e| format!("copy library to {} failed: {e}", out_dir.display()))
-        .map(|_| ())
-}
-
 fn android_dispatch(args: &[String]) -> i32 {
     if args.is_empty() {
         print_help();
         return 1;
     }
     match args[0].as_str() {
-        "env" => android_env(&args[1..]),
+        "env" => android_build::print_env(),
         "build-native" => {
             let release = args.iter().any(|arg| arg == "--release");
-            run_android_build_native_with_flags(release)
+            android_build::run(release)
         }
         "install-debug" => android_install_debug(&args[1..]),
         "enable-ime" => android_enable_ime(&args[1..]),
@@ -1768,49 +1529,50 @@ fn resolve_android_apk_path(root: &Path) -> Result<PathBuf, String> {
 }
 
 fn android_enable_ime(_args: &[String]) -> i32 {
-    const IME_ID: &str = "dev.suzaku.android.ime/.SuzakuInputMethodService";
-    if !command_exists("adb") {
-        eprintln!("adb command not found.");
-        return 1;
-    }
-    let state = match command("adb") {
-        Some(mut cmd) => cmd
-            .arg("get-state")
-            .status()
-            .map_err(|e| format!("failed to run adb: {e}")),
-        None => Err("adb command not found".to_string()),
-    };
-    if let Ok(status) = state {
-        if !status.success() {
-            eprintln!("No Android device or emulator is online.");
-            return 1;
+    let id = suzaku_map::platform::android_ime::recommended_service_name();
+    let result = select_android_ime(&id, |args| {
+        let output = command("adb")
+            .ok_or("adb command not found")?
+            .arg("shell")
+            .args(args)
+            .output()
+            .map_err(|error| format!("adb failed: {error}"))?;
+        check_exit_status(&output.status, "adb shell")?;
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    });
+    match result {
+        Ok(()) => {
+            println!("Enabled and selected IME: {id}");
+            0
         }
-    } else {
-        eprintln!("No Android device or emulator is online.");
-        return 1;
-    }
-    if let Some(mut cmd) = command("adb") {
-        cmd.arg("shell").arg("ime").arg("enable").arg(IME_ID);
-        if let Err(err) = run_status(cmd) {
-            eprintln!("{err}");
-            return 1;
+        Err(error) => {
+            eprintln!("{error}");
+            1
         }
-    } else {
-        eprintln!("adb command not found.");
-        return 1;
     }
-    if let Some(mut cmd) = command("adb") {
-        cmd.arg("shell").arg("ime").arg("set").arg(IME_ID);
-        if let Err(err) = run_status(cmd) {
-            eprintln!("{err}");
-            return 1;
-        }
-    } else {
-        eprintln!("adb command not found.");
-        return 1;
+}
+
+// Some Android versions return status 0 even for "Unknown input method".
+// Installation and system IME registration can finish at different times.
+fn select_android_ime(
+    id: &str,
+    mut shell: impl FnMut(&[&str]) -> Result<String, String>,
+) -> Result<(), String> {
+    let contains = |list: &str| list.lines().any(|line| line.trim() == id);
+    if !contains(&shell(&["ime", "list", "-a", "-s"])?) {
+        return Err(format!(
+            "Android has not registered {id} yet. Check installation and retry."
+        ));
     }
-    println!("Enabled and selected IME: {IME_ID}");
-    0
+    shell(&["ime", "enable", id])?;
+    if !contains(&shell(&["ime", "list", "-s"])?) {
+        return Err(format!("Android did not enable {id}."));
+    }
+    shell(&["ime", "set", id])?;
+    if shell(&["settings", "get", "secure", "default_input_method"])?.trim() != id {
+        return Err(format!("Android did not select {id}."));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -1980,12 +1742,31 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn unique_test_dir(label: &str) -> PathBuf {
+    pub(super) fn unique_test_dir(label: &str) -> PathBuf {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("system clock")
             .as_nanos();
         std::env::temp_dir().join(format!("suzaku-{label}-{}-{nonce}", std::process::id()))
+    }
+
+    #[test]
+    fn android_selection_requires_registration_enablement_and_exact_confirmation() {
+        let id = "test.app/.Ime";
+        for (outputs, ok) in [
+            (vec!["test.app/.ImeExtra"], false),
+            (vec![id, "Unknown input method", ""], false),
+            (vec![id, "", id, "", "other/.Ime"], false),
+            (
+                vec![id, "", "other/.Ime\r\ntest.app/.Ime\r\n", "", id],
+                true,
+            ),
+        ] {
+            let mut outputs = outputs.into_iter();
+            let result = super::select_android_ime(id, |_| Ok(outputs.next().unwrap().to_owned()));
+            assert_eq!(ok, result.is_ok());
+            assert_eq!(outputs.next(), None);
+        }
     }
 
     #[test]

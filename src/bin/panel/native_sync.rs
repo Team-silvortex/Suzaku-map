@@ -7,11 +7,12 @@ use std::sync::{
     mpsc::{self, SyncSender},
 };
 use std::thread::JoinHandle;
+use std::time::Instant;
 use suzaku_map::ime::{
     Mode, Snapshot,
-    candidate_mix::native_display_label_for_seed,
     companion::{NativeComposition, NativeDisplayFrame, NativeOperation, NativePrediction},
-    gpu::{InputMode, InteractionKind, NativeCandidatePage, PanelLayoutMode},
+    gpu::{InputMode, InteractionKind, PanelLayoutMode},
+    presentation::{NativeCandidatePage, native_display_label_for_seed},
 };
 use winit::event_loop::EventLoopProxy;
 
@@ -86,8 +87,27 @@ pub(super) use tests::assert_workers_cancel_on_shutdown;
 #[cfg(all(test, target_os = "linux"))]
 pub(super) use tests::present_test_frame;
 
+/// Bound only repeat paints of a shrinking public draft. The first deletion
+/// draws immediately. Later edits cannot move the deadline or delay the host.
+#[derive(Default)]
+struct DeletionPaint {
+    next: Option<Instant>,
+    pending: bool,
+}
+
+impl DeletionPaint {
+    fn defer(&mut self, now: Instant) -> bool {
+        self.pending = self.next.is_some_and(|next| now < next);
+        if !self.pending {
+            self.next = Some(now + super::UI_FRAME_INTERVAL / 2);
+        }
+        self.pending
+    }
+}
+
 #[derive(Default)]
 pub(super) struct NativeView {
+    deletion_paint: DeletionPaint,
     pub frame: Option<NativeComposition>,
     prediction: Option<NativePrediction>,
     pub showing: bool,
@@ -250,6 +270,7 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
     #[cfg(target_os = "linux")]
     {
         use std::time::Duration;
+        use suzaku_map::ime::companion::latency;
         use suzaku_map::platform::linux_ime_sync::{
             Subscription, send_action_cancellable, send_keyboard_action_cancellable, socket_path,
         };
@@ -285,6 +306,7 @@ pub(super) fn start(proxy: EventLoopProxy<PanelUserEvent>) -> Option<NativeSync>
                             }
                             match subscription.next_display_frame_cancellable(&reader_stop) {
                                 Ok(Some(frame)) => {
+                                    latency::frame("received", latency::now(), &frame.composition);
                                     received = true;
                                     backoff = Duration::from_millis(250);
                                     publish(Some(frame));
@@ -395,7 +417,21 @@ impl PanelState {
     }
 
     pub(super) fn note_native_frame_presented(&mut self) {
+        // A resize or another redraw can have painted the newest draft early.
+        self.native.deletion_paint.pending = false;
         self.native.presented = self.native_presentation_target();
+    }
+
+    pub(super) fn poll_deletion_paint(&mut self, now: Instant) -> Option<Instant> {
+        let paint = &mut self.native.deletion_paint;
+        if !paint.pending {
+            return None;
+        }
+        if paint.defer(now) {
+            return paint.next;
+        }
+        self.window.request_redraw();
+        None
     }
 
     pub(super) fn presented_native_target(
@@ -547,7 +583,7 @@ impl PanelState {
         let Some(queue) = self.native.keyboard.as_ref() else {
             return;
         };
-        if queue.blocked || queue.flight.is_some() {
+        if queue.blocked || queue.pending_revision.is_some() {
             return;
         }
         let Some(frame) = self
@@ -555,14 +591,13 @@ impl PanelState {
             .frame
             .as_ref()
             .filter(|frame| queue.matches(frame))
-            .cloned()
         else {
             return;
         };
         if !self.native.showing || self.has_local_panel_interaction() {
             return;
         }
-        match queue.front().cloned() {
+        match queue.front() {
             None => self.native.keyboard = None,
             Some(KeyboardEdit::Text(text)) => {
                 if frame.seed.len().saturating_add(text.len())
@@ -572,8 +607,11 @@ impl PanelState {
                     self.native_typing_feedback();
                     return;
                 }
-                self.native.keyboard.as_mut().unwrap().pop();
-                if self.native.keyboard.as_ref().unwrap().front().is_none() {
+                let queue = self.native.keyboard.as_mut().unwrap();
+                let Some(KeyboardEdit::Text(text)) = queue.pop() else {
+                    unreachable!();
+                };
+                if queue.front().is_none() {
                     self.native.keyboard = None;
                 }
                 self.native_literal_edit(Some(&text));
@@ -586,14 +624,14 @@ impl PanelState {
                 };
                 #[cfg(target_os = "linux")]
                 if let Ok(command) =
-                    suzaku_map::platform::linux_ime_sync::action_command(&frame, &operation)
+                    suzaku_map::platform::linux_ime_sync::action_command(frame, &operation)
                     && self.native.enqueue(ActionRequest {
                         command,
                         host: frame.host.clone(),
                         revision: frame.revision,
                     })
                 {
-                    self.native.keyboard.as_mut().unwrap().flight = Some(frame);
+                    self.native.keyboard.as_mut().unwrap().pending_revision = Some(frame.revision);
                     return;
                 }
                 let _ = operation;
@@ -612,13 +650,9 @@ impl PanelState {
         let Some(queue) = self.native.keyboard.as_ref() else {
             return;
         };
-        let Some(flight) = queue
-            .flight
-            .as_ref()
-            .filter(|flight| flight.host == host && flight.revision == revision)
-        else {
+        if !queue.awaits(&host, revision) {
             return;
-        };
+        }
         let result = result.ok().filter(|reply| {
             queue.matches(reply)
                 && reply.revision > revision
@@ -632,10 +666,9 @@ impl PanelState {
                                 && current.selected == reply.selected
                                 && current.candidates == reply.candidates))
                 })
-                && flight.context == reply.context
         });
         let queue = self.native.keyboard.as_mut().unwrap();
-        queue.flight = None;
+        queue.pending_revision = None;
         if let Some(reply) = result.filter(|_| !queue.blocked) {
             queue.pop();
             // Retire the flight before receive_native_frame can flush a follow-up.
@@ -936,30 +969,35 @@ impl PanelState {
         // skipped the action's intermediate frame after a physical edit.
         // Once typing starts, NativeTyping instead protects the unsent edits.
         self.native.confirmed_action = None;
+        let pair = self.native.frame.as_ref().zip(frame.as_ref());
         let input_target_unchanged = self.native.showing
-            && self
-                .native
-                .frame
-                .as_ref()
-                .zip(frame.as_ref())
-                .is_some_and(|(old, new)| {
-                    old.host == new.host
-                        && old.context == new.context
-                        && old.language == new.language
-                        && old.focused
-                        && !old.private
-                        && new.focused
-                        && !new.private
-                });
+            && pair.is_some_and(|(old, new)| {
+                old.host == new.host
+                    && old.context == new.context
+                    && old.language == new.language
+                    && old.focused
+                    && !old.private
+                    && new.focused
+                    && !new.private
+            });
         // Unlike keyboard/tool edits, translation sends the reviewed source
         // itself. A different draft needs a fresh explicit gesture.
-        let translation_source_unchanged = input_target_unchanged
-            && self
-                .native
-                .frame
-                .as_ref()
-                .zip(frame.as_ref())
-                .is_some_and(|(old, new)| old.seed == new.seed);
+        let translation_source_unchanged =
+            input_target_unchanged && pair.is_some_and(|(old, new)| old.seed == new.seed);
+        // Only combine paints. The confirmed draft, ACKs and interaction
+        // boundaries below must still advance immediately for every update.
+        let deleting = input_target_unchanged
+            && !translation_source_unchanged
+            && pair.is_some_and(|(old, new)| {
+                new.cursor.is_some() && !new.seed.is_empty() && old.seed.starts_with(&new.seed)
+            })
+            && self.native.presented.is_some()
+            && !self.chrome.input_modes_expanded
+            && !self.native_candidates_busy()
+            && self.native_position_active();
+        if !deleting {
+            self.native.deletion_paint = DeletionPaint::default();
+        }
         if let Some(typing) = &mut self.native.typing {
             if let Some(next) = &frame {
                 if typing.matches(next) {
@@ -1071,7 +1109,11 @@ impl PanelState {
         self.flush_native_typing();
         self.flush_native_keyboard();
         self.refresh_native_view();
-        self.window.request_redraw();
+        if deleting && self.native.deletion_paint.defer(Instant::now()) {
+            self.invalidate_native_candidate_interactivity();
+        } else {
+            self.window.request_redraw();
+        }
     }
 
     pub(super) fn native_prediction(&self) -> Option<NativePrediction> {
@@ -1145,13 +1187,8 @@ impl PanelState {
         self.chrome.sentence_candidate_source_indices.clear();
         self.chrome.sentence_candidates.clear();
         if let Some(frame) = source {
-            for (index, candidate) in frame
-                .candidates
-                .iter()
-                .enumerate()
-                .skip(page.start)
-                .take(NativeCandidatePage::SIZE)
-            {
+            for index in page.indices() {
+                let candidate = &frame.candidates[index];
                 self.chrome.sentence_candidate_source_indices.push(index);
                 self.chrome
                     .sentence_candidates

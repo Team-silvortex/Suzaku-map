@@ -394,17 +394,48 @@ impl PanelState {
     }
 
     pub(super) fn request_panel_size(&mut self, target: PhysicalSize<u32>) {
+        self.request_panel_size_from(self.window.inner_size(), target);
+    }
+
+    /// True only for a newly issued asynchronous request. Even if the WM
+    /// refuses it, a second draw for that target can use the current surface.
+    fn request_panel_size_from(
+        &mut self,
+        current: PhysicalSize<u32>,
+        target: PhysicalSize<u32>,
+    ) -> bool {
         if !self
             .window_resize_state
-            .request(self.window.inner_size(), target, Instant::now())
+            .request(current, target, Instant::now())
         {
-            return;
+            return false;
         }
         self.last_scene = None;
-        if let Some(actual) = self.window.request_inner_size(target) {
+        let actual = self.window.request_inner_size(target);
+        if let Some(actual) = actual {
             self.resize(actual.width, actual.height);
         }
         self.window.request_redraw();
+        actual.is_none()
+    }
+
+    /// Native edits can change the number of candidate rows before the
+    /// event loop's normal content fit. Skip the obsolete height once.
+    pub(super) fn defer_candidate_height_change(&mut self) -> bool {
+        if self.chrome.native_candidate_page.is_none()
+            || self.chrome.input_modes_expanded
+            || !self.native_position_active()
+            || self
+                .window_resize_state
+                .preferred_width(self.size.width, Instant::now())
+                != self.size.width
+        {
+            return false;
+        }
+        let target = self.fitted_size_for_width(self.size.width);
+        target != self.size
+            && self.window.inner_size() == self.size
+            && self.request_panel_size_from(self.size, target)
     }
 
     pub(super) fn fitted_settings_size(
@@ -454,7 +485,7 @@ impl PanelState {
         let width = self
             .window_resize_state
             .preferred_width(current.width, Instant::now());
-        self.request_panel_size(self.fitted_size_for_width(width));
+        self.request_panel_size_from(current, self.fitted_size_for_width(width));
     }
 
     pub(super) fn is_external_window_resize(&mut self, size: PhysicalSize<u32>) -> bool {
@@ -1095,6 +1126,8 @@ mod tests {
         let mut state = WindowResizeState::default();
         let folded = PhysicalSize::new(900, 160);
         assert!(state.request(PhysicalSize::new(900, 480), folded, now));
+        // A missing resize acknowledgement must not defer another redraw.
+        assert!(!state.request(PhysicalSize::new(900, 480), folded, now));
         assert!(state.observe(PhysicalSize::new(850, 160), now));
         assert_eq!(state.preferred_width(850, now), 850);
         assert!(!state.request(PhysicalSize::new(900, 300), folded, now));

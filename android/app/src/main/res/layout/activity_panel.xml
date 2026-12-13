@@ -71,7 +71,7 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
-        <androidx.appcompat.widget.SwitchCompat
+        <Switch
             android:id="@+id/panelSettingsAutoCapitalization"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -80,7 +80,7 @@
             android:text="@string/settings_auto_capitalization"
             android:textColor="#254A72" />
 
-        <androidx.appcompat.widget.SwitchCompat
+        <Switch
             android:id="@+id/panelSettingsNumberRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -88,7 +88,7 @@
             android:text="@string/settings_number_row"
             android:textColor="#254A72" />
 
-        <androidx.appcompat.widget.SwitchCompat
+        <Switch
             android:id="@+id/panelSettingsHapticFeedback"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -107,15 +107,10 @@ fn dispatch(platform: TargetPlatform, nonblocking: bool) -> ImeHostDispatch {
                 marked_text_roundtrip: bootstrap.marked_text_roundtrip_ready,
                 commit_roundtrip: bootstrap.commit_roundtrip_ready,
                 native_candidate_window: bootstrap.native_candidate_window_ready,
-                notes: if bootstrap.host_registration_ready {
-                    "Android InputMethodService host bootstrap is registered and ready for candidate-strip and commit wiring."
-                        .to_string()
-                } else {
-                    format!(
-                        "Android will route through InputMethodService; current service id is {} and the GPU panel should move toward a Gboard-like debug companion.",
-                        bootstrap.recommended_service_name
-                    )
-                },
+                notes: format!(
+                    "Android uses {} with an in-keyboard candidate strip. Check the current keyboard in Android settings.",
+                    bootstrap.recommended_service_name
+                ),
             }
         }
         TargetPlatform::Ubuntu | TargetPlatform::ArchLinux | TargetPlatform::SteamOs => {

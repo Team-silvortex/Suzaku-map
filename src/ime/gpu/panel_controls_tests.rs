@@ -40,6 +40,41 @@ fn native_header<'a>(scene: &'a RenderScene, counter: &str) -> &'a str {
 }
 
 #[test]
+fn partial_or_misaligned_native_pages_have_no_actionable_slots() {
+    let mut snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
+    snapshot.seed_text = "hel".into();
+    snapshot.selected_index = 6;
+    snapshot.candidate_labels = (0..8).map(|i| format!("word{i}")).collect();
+    let mut chrome = PanelChromeState {
+        native_candidate_page: Some(NativeCandidatePage::new(6, 8, false)),
+        sentence_candidates: snapshot.candidate_labels[6..].to_vec(),
+        sentence_candidate_source_indices: vec![6, 7],
+        ..Default::default()
+    };
+    let valid = panel(900.0, &snapshot, &chrome);
+    for index in [6, 7] {
+        target(&valid, InteractionKind::Candidate(index));
+    }
+    for indices in [
+        vec![],
+        vec![6],
+        vec![6, 6],
+        vec![0, 1],
+        vec![7, 6],
+        vec![6, 8],
+        vec![6, 7, 8],
+    ] {
+        chrome.sentence_candidate_source_indices = indices;
+        let scene = panel(900.0, &snapshot, &chrome);
+        assert!(scene.hit_targets.is_empty());
+        assert!(!scene.interactive_targets.iter().any(|t| matches!(
+            t.kind,
+            InteractionKind::Candidate(_) | InteractionKind::NativeCandidatePage(_)
+        )));
+    }
+}
+
+#[test]
 fn native_header_tracks_available_slots_and_read_only_pages() {
     let mut snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
     snapshot.seed_text = "hel".into();

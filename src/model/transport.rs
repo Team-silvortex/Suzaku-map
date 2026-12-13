@@ -88,6 +88,13 @@ impl CloudTransport {
 
 // Reuse connections without retaining an Authorization header on the client.
 thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            clippy::missing_const_for_thread_local,
+            reason = "Rust 1.95 wraps even const Android TLS initializers in a non-const function"
+        )
+    )]
     static CLIENT: RefCell<Option<CloudTransport>> = const { RefCell::new(None) };
 }
 
@@ -95,6 +102,13 @@ thread_local! {
 // The notification carries no request, response, or credential contents.
 #[cfg(test)]
 thread_local! {
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            clippy::missing_const_for_thread_local,
+            reason = "Rust 1.95 wraps even const Android TLS initializers in a non-const function"
+        )
+    )]
     static BODY_CHUNK_SEEN: RefCell<Option<std::sync::mpsc::Sender<()>>> = const { RefCell::new(None) };
 }
 

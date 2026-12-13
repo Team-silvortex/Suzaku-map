@@ -182,7 +182,6 @@ impl PanelState {
             });
         let preferred = same_context.then_some(self.native_position.side).flatten();
         let outer = self.window.outer_size();
-        let inner = self.window.inner_size();
         let maximum = PhysicalSize::new(
             screen
                 .size
@@ -195,7 +194,8 @@ impl PanelState {
                 .saturating_sub(EDGE_MARGIN as u32 * 2)
                 .max(1),
         );
-        if outer.width > maximum.width || outer.height > maximum.height {
+        let size = if outer.width > maximum.width || outer.height > maximum.height {
+            let inner = self.window.inner_size();
             // Account for any native decorations rather than treating inner and
             // outer sizes as interchangeable. No DPI multiplier is applied.
             let target = PhysicalSize::new(
@@ -217,8 +217,10 @@ impl PanelState {
                     .max(1),
             );
             self.request_panel_size(target);
-        }
-        let size = self.window.outer_size();
+            self.window.outer_size()
+        } else {
+            outer
+        };
         let (position, side) = placement(anchor.cursor, size, screen, preferred);
         self.native_position.anchor = Some(anchor);
         self.native_position.side = Some(side);

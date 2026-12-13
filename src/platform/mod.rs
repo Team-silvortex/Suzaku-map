@@ -34,6 +34,10 @@ pub struct PlatformSupport {
 }
 
 pub fn host_platform() -> TargetPlatform {
+    #[cfg(target_os = "android")]
+    {
+        return TargetPlatform::Android;
+    }
     #[cfg(target_os = "macos")]
     {
         return TargetPlatform::MacOs;

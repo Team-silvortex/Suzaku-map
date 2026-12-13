@@ -614,6 +614,36 @@ fn exact_candidate_identity(state: &mut PanelState) {
             "a caption without an identity is not a send target"
         );
         assert_eq!(state.engine.snapshot(), before);
+
+        // A plugin reload can race a gesture before the normal full refresh.
+        // Keep the same visible slots and captions but change the actual text.
+        reset(state);
+        native_sync::present_test_frame(state);
+        let mut changed = state.engine.candidates().to_vec();
+        changed[0].text = "unreviewed replacement".into();
+        state
+            .engine
+            .register_language_plugin(CaptionCandidates(changed));
+        state.engine.set_language("candidate-caption-qa");
+        assert_eq!(state.engine.candidates()[0].text, "unreviewed replacement");
+        assert_eq!(
+            state.engine.candidates()[0].label,
+            state.chrome.sentence_candidates[0]
+        );
+        let before = state.engine.snapshot();
+        assert!(!state.commit_sentence_candidate(0));
+        assert!(state.try_numbered_candidate(0));
+        state.commit_keyboard_candidate();
+        assert_eq!(state.engine.snapshot(), before);
+        assert_eq!(state.chrome.seed_text, "hel");
+        assert_eq!(server.requests().len(), count);
+        state.refresh_composition_selection();
+        assert!(state.last_scene.is_none());
+        native_sync::present_test_frame(state);
+        assert!(state.local_keyboard_choice_presented(0));
+        assert!(state.try_numbered_candidate(0));
+        assert_eq!(state.chrome.seed_text, "unreviewed replacement");
+        assert_eq!(server.requests().len(), count);
     }
     state.engine.set_language("en");
     reset(state);

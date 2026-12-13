@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<dev.suzaku.android.ime.SuzakuKeyboardDock xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="10dp">
+    android:layoutDirection="ltr"
+    android:padding="4dp">
 
     <FrameLayout
         android:id="@+id/compactBubbleShell"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="end">
 
@@ -37,34 +37,109 @@
         android:id="@+id/imePanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#DCE6F1"
+        android:background="#FBF3EA"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/composePreview"
+        <LinearLayout
+            android:id="@+id/composeBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/gboard_compose_surface"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp"
-            android:text="@string/compose_placeholder"
-            android:textColor="#173B63"
-            android:textSize="17sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/gboard_candidate_bar_bg"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="8dp">
+            <Button
+                android:id="@+id/inputLanguage"
+                android:layout_width="52dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/candidate_chip_primary"
+                android:padding="0dp"
+                android:textColor="#982F24"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                tools:text="EN" />
 
-            <HorizontalScrollView
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/composePreview"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="start"
+                android:maxLines="1"
+                android:paddingHorizontal="6dp"
+                android:text="@string/compose_placeholder"
+                android:textColor="#5F3732"
+                android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/toolMore"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/tool_button_bg"
+                android:contentDescription="@string/show_tools"
+                android:padding="10dp"
+                android:src="@drawable/ic_ime_more"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/candidatePager"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ImageButton
+                    android:id="@+id/candidatePrevious"
+                    android:layout_width="42dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/tool_button_bg"
+                    android:contentDescription="@string/candidate_previous"
+                    android:rotation="180"
+                    android:src="@drawable/ic_ime_page" />
+
+                <TextView
+                    android:id="@+id/candidatePage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:minWidth="36dp"
+                    android:paddingHorizontal="4dp"
+                    android:singleLine="true"
+                    android:textColor="#843628"
+                    android:textSize="13sp"
+                    tools:text="1/2" />
+
+                <ImageButton
+                    android:id="@+id/candidateNext"
+                    android:layout_width="42dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/tool_button_bg"
+                    android:contentDescription="@string/candidate_next"
+                    android:src="@drawable/ic_ime_page" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/candidateBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/gboard_candidate_bar_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp">
+
+            <dev.suzaku.android.ime.SuzakuCandidateScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:fillViewport="true"
+                android:fadingEdgeLength="12dp"
+                android:requiresFadingEdge="horizontal"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -73,50 +148,55 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
-        </FrameLayout>
+            </dev.suzaku.android.ime.SuzakuCandidateScrollView>
+        </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/toolBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="2dp"
             android:gravity="start|center_vertical"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/toolKeyboard"
-                android:layout_width="40dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="40dp"
                 android:background="@drawable/tool_button_bg"
                 android:contentDescription="@string/virtual_keyboard"
                 android:padding="9dp"
-                android:src="@android:drawable/ic_menu_edit" />
+                android:src="@drawable/ic_ime_keyboard" />
 
             <ImageButton
                 android:id="@+id/toolVoice"
-                android:layout_width="40dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="4dp"
                 android:background="@drawable/tool_button_bg"
                 android:contentDescription="@string/voice_input"
                 android:padding="9dp"
-                android:src="@android:drawable/ic_btn_speak_now" />
+                android:src="@drawable/ic_ime_voice" />
 
             <ImageButton
                 android:id="@+id/toolHandwrite"
-                android:layout_width="40dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="4dp"
                 android:background="@drawable/tool_button_bg"
                 android:contentDescription="@string/handwriting_input"
                 android:padding="9dp"
-                android:src="@android:drawable/ic_menu_edit" />
+                android:src="@drawable/ic_ime_write" />
 
             <ImageButton
                 android:id="@+id/toolClipboard"
-                android:layout_width="40dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="4dp"
                 android:background="@drawable/tool_button_bg"
                 android:contentDescription="@string/clipboard_input"
                 android:padding="9dp"
@@ -124,36 +204,46 @@
 
             <ImageButton
                 android:id="@+id/toolSettings"
-                android:layout_width="40dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="4dp"
                 android:background="@drawable/tool_button_bg"
                 android:contentDescription="@string/settings"
                 android:padding="9dp"
-                android:src="@android:drawable/ic_menu_manage" />
+                android:src="@drawable/ic_ime_options" />
 
-            <View
+            <ImageButton
+                android:id="@+id/toolHand"
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/tool_button_bg"
+                android:contentDescription="@string/hand_full"
+                android:padding="9dp"
+                android:src="@drawable/ic_ime_full" />
 
             <ImageButton
                 android:id="@+id/toolCollapse"
-                android:layout_width="40dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="40dp"
                 android:background="@drawable/tool_button_bg"
+                android:layout_marginStart="4dp"
                 android:contentDescription="@string/collapse_input"
                 android:padding="9dp"
-                android:src="@android:drawable/ic_media_previous" />
+                android:src="@drawable/ic_ime_fold" />
         </LinearLayout>
 
         <FrameLayout
             android:id="@+id/drawerContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="2dp"
             android:background="@drawable/gboard_drawer_bg"
-            android:padding="12dp">
+            android:paddingHorizontal="3dp"
+            android:paddingVertical="3dp">
 
             <LinearLayout
                 android:id="@+id/keyboardDrawer"
@@ -161,364 +251,20 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/keyboardDrawerTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/keyboard_drawer_title"
-                    android:textColor="#5A6E86"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
                 <LinearLayout
                     android:id="@+id/keyboardRows"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
                     android:orientation="vertical" />
             </LinearLayout>
 
-            <LinearLayout
-                android:id="@+id/voiceDrawer"
+            <ViewStub
+                android:id="@+id/auxiliaryStub"
+                android:layout="@layout/ime_auxiliary_drawers"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/voice_drawer_title"
-                        android:textColor="#173B63"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/voiceStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/voice_status_idle"
-                        android:textColor="#536A86"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/voiceLevelRow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <View
-                        android:id="@+id/voiceLevelBar1"
-                        android:layout_width="8dp"
-                        android:layout_height="12dp"
-                        android:layout_marginEnd="6dp"
-                        android:alpha="0.45"
-                        android:background="@drawable/gboard_action_button_bg" />
-
-                    <View
-                        android:id="@+id/voiceLevelBar2"
-                        android:layout_width="8dp"
-                        android:layout_height="18dp"
-                        android:layout_marginEnd="6dp"
-                        android:alpha="0.55"
-                        android:background="@drawable/gboard_action_button_bg" />
-
-                    <View
-                        android:id="@+id/voiceLevelBar3"
-                        android:layout_width="8dp"
-                        android:layout_height="14dp"
-                        android:layout_marginEnd="6dp"
-                        android:alpha="0.45"
-                        android:background="@drawable/gboard_action_button_bg" />
-
-                    <View
-                        android:id="@+id/voiceLevelBar4"
-                        android:layout_width="8dp"
-                        android:layout_height="20dp"
-                        android:alpha="0.4"
-                        android:background="@drawable/gboard_action_button_bg" />
-                </LinearLayout>
-
-                <EditText
-                    android:id="@+id/voiceTranscriptInput"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/gboard_compose_surface"
-                    android:gravity="top|start"
-                    android:hint="@string/voice_sample_hint"
-                    android:minHeight="88dp"
-                    android:padding="12dp"
-                    android:textColor="#173B63"
-                    android:textColorHint="#7A8FA8"
-                    tools:text="ni hao voice sample" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="end"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/voiceListenButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/voice_listen" />
-
-                    <Button
-                        android:id="@+id/voiceUseTranscriptButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/voice_use_transcript" />
-
-                    <Button
-                        android:id="@+id/voiceCommitButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/voice_commit_selected" />
-
-                    <Button
-                        android:id="@+id/voiceClearButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/voice_clear" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/handwriteDrawer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/handwrite_drawer_title"
-                        android:textColor="#173B63"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/handwriteStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/handwrite_status_idle"
-                        android:textColor="#536A86"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <HorizontalScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:fillViewport="true"
-                    android:scrollbars="none">
-
-                    <LinearLayout
-                        android:id="@+id/handwriteCandidateStrip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal" />
-                </HorizontalScrollView>
-
-                <dev.suzaku.android.ime.SuzakuHandwriteCanvasView
-                    android:id="@+id/handwriteCanvas"
-                    android:layout_width="match_parent"
-                    android:layout_height="248dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/gboard_compose_surface" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="end"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/handwriteApplyButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/handwrite_use_seed" />
-
-                    <Button
-                        android:id="@+id/handwriteClearButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/handwrite_clear" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/clipboardDrawer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/clipboard_drawer_title"
-                    android:textColor="#173B63"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/clipboardPreview"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/gboard_compose_surface"
-                    android:maxLines="3"
-                    android:minHeight="64dp"
-                    android:padding="12dp"
-                    android:text="@string/clipboard_empty"
-                    android:textColor="#254A72"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/clipboardStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/clipboard_privacy_note"
-                    android:textColor="#60758D"
-                    android:textSize="12sp" />
-
-                <LinearLayout
-                    style="?android:attr/buttonBarStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="end"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/clipboardRefreshButton"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/clipboard_refresh" />
-
-                    <Button
-                        android:id="@+id/clipboardPasteButton"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/clipboard_paste" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/settingsDrawer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/settings_drawer_title"
-                    android:textColor="#173B63"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/settingsAutoCapitalization"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:minHeight="48dp"
-                    android:text="@string/settings_auto_capitalization"
-                    android:textColor="#254A72" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/settingsNumberRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/settings_number_row"
-                    android:textColor="#254A72" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/settingsHapticFeedback"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/settings_haptic_feedback"
-                    android:textColor="#254A72" />
-
-                <TextView
-                    android:id="@+id/settingsStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/settings_saved"
-                    android:textColor="#60758D"
-                    android:textSize="12sp" />
-
-                <LinearLayout
-                    style="?android:attr/buttonBarStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="end"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/settingsDiagnosticsButton"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_diagnostics" />
-
-                    <Button
-                        android:id="@+id/settingsResetButton"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/settings_reset" />
-                </LinearLayout>
-            </LinearLayout>
+                android:layout_height="wrap_content" />
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/hostStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/host_status_ready"
-            android:textColor="#60758D"
-            android:textSize="12sp"
-            tools:text="Android IME host connected" />
     </LinearLayout>
 
-</LinearLayout>
+</dev.suzaku.android.ime.SuzakuKeyboardDock>

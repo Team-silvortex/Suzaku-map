@@ -879,7 +879,7 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
             };
             if let Some(notice) = native_notice {
                 use suzaku_map::ime::{
-                    candidate_mix::native_display_label_for_seed, gpu::NativeCandidatePage,
+                    gpu::NativeCandidatePage, presentation::native_display_label_for_seed,
                 };
                 chrome.prediction_notice = Some(notice);
                 chrome.native_candidate_page = Some(NativeCandidatePage::new(

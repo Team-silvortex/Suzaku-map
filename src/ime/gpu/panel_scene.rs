@@ -274,31 +274,31 @@ impl WgpuCandidateRenderer {
         let panel_tool_panel_radius = 11.4 * responsive_scale;
         let ui_tracking = tracking * 0.16 - 0.02 * responsive_scale;
         let heading_tracking = tracking * 0.10 - 0.01 * responsive_scale;
-        let visible_sentence_candidates: Vec<(usize, String)> = chrome
-            .sentence_candidates
-            .iter()
-            .take(
-                if chrome.input_modes_expanded && chrome.active_input_mode == InputMode::Translation
-                {
-                    0
-                } else if chrome.native_candidate_page.is_some() {
-                    NativeCandidatePage::SIZE
-                } else {
-                    4
-                },
-            )
-            .enumerate()
-            .map(|(display_index, label)| {
-                (
-                    chrome
-                        .sentence_candidate_source_indices
-                        .get(display_index)
-                        .copied()
-                        .unwrap_or(display_index),
-                    label.clone(),
-                )
-            })
-            .collect();
+        let labels = &chrome.sentence_candidates;
+        let indices = &chrome.sentence_candidate_source_indices;
+        let visible_sentence_candidates: Vec<(usize, String)> = if chrome.input_modes_expanded
+            && chrome.active_input_mode == InputMode::Translation
+        {
+            Vec::new()
+        } else if let Some(page) = chrome.native_candidate_page {
+            // Never infer native indices from display slots on a partial refresh.
+            if page.matches_rows(indices, labels.len()) {
+                indices
+                    .iter()
+                    .copied()
+                    .zip(labels.iter().cloned())
+                    .collect()
+            } else {
+                Vec::new()
+            }
+        } else {
+            labels
+                .iter()
+                .take(4)
+                .enumerate()
+                .map(|(slot, label)| (indices.get(slot).copied().unwrap_or(slot), label.clone()))
+                .collect()
+        };
         let hero_cards_enabled = chrome.native_candidate_page.is_none()
             && !bottom_dock
             && self.scene_width < 1360.0

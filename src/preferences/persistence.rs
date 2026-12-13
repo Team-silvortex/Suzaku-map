@@ -95,11 +95,14 @@ struct Document {
 #[derive(Clone)]
 pub struct PreferenceSnapshot {
     document: Document,
+    #[cfg(target_os = "linux")]
     pub(super) owner: PreferenceKey,
+    #[cfg(target_os = "linux")]
     pub(super) revision: u64,
 }
 
 impl PreferenceSnapshot {
+    #[cfg(target_os = "linux")]
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }
@@ -200,7 +203,9 @@ impl PreferenceCache {
                 saved_unix_millis,
                 entries,
             },
+            #[cfg(target_os = "linux")]
             owner: self.snapshot_owner(),
+            #[cfg(target_os = "linux")]
             revision: self.revision,
         })
     }

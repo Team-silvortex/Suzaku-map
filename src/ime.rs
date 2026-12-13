@@ -1,6 +1,7 @@
 //! Shared IME engine and GPU debug-companion entry points.
 
 pub mod candidate_mix;
+pub mod candidates;
 pub mod companion;
 mod core_engine;
 mod core_helpers;
@@ -8,6 +9,8 @@ mod core_helpers;
 mod core_icons_a;
 #[cfg(feature = "gpu")]
 mod core_icons_b;
+pub mod editor;
+pub mod offline;
 mod prediction;
 mod preferences;
 pub mod presentation;

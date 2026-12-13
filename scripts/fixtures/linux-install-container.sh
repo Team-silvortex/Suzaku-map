@@ -15,12 +15,10 @@ if [[ ${1:-} == --panel-smoke ]]; then
   printf '%s\n' 'ui_language=zh-Hans' > "$XDG_CONFIG_HOME/suzaku-panel/panel-settings.toml"
   /usr/bin/suzaku-panel > "$suzaku_install_gui/panel.log" 2>&1 &
   suzaku_install_panel_pid=$!
-  # shellcheck disable=SC2317 # Invoked by the EXIT trap in this conditional branch.
-  cleanup_panel() {
+  trap '
     kill "$suzaku_install_panel_pid" 2>/dev/null || true
     wait "$suzaku_install_panel_pid" 2>/dev/null || true
-  }
-  trap cleanup_panel EXIT
+  ' EXIT
   suzaku_install_rendered=0
   for ((suzaku_install_attempt=0; suzaku_install_attempt<100; suzaku_install_attempt++)); do
     kill -0 "$suzaku_install_panel_pid" 2>/dev/null || break

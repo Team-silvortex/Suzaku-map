@@ -1,53 +1,21 @@
 //! Versioned, bounded view of the active native composition. No surrounding text
 //! or committed history crosses this channel; private contexts are always blank.
-use super::candidate_mix::{CandidateKind, CandidateSource, display_label_for_seed};
+use super::candidates::{CandidateKind, CandidateSource};
+pub use super::presentation::NativeCandidatePage;
+use super::presentation::display_label_for_seed;
 use super::{Candidate, InputSource, Mode, Snapshot};
 use crate::languages::BuiltinLanguage;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[cfg(target_os = "linux")]
+#[doc(hidden)]
+pub mod latency;
+
 pub const MAX_FRAME_BYTES: usize = 65536;
 pub const MAX_TEXT_BYTES: usize = 8192;
 pub const MAX_CANDIDATES: usize = 32;
 pub const MAX_CURSOR_DIMENSION: u32 = 65_535;
-
-/// Native IBus candidates keep the host's six-slot pages and absolute indices.
-/// This is presentation state only; a page gesture is a revision-bound Select.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NativeCandidatePage {
-    pub start: usize,
-    pub total: usize,
-    pub busy: bool,
-}
-
-impl NativeCandidatePage {
-    pub const SIZE: usize = 6;
-
-    pub fn new(selected: usize, total: usize, busy: bool) -> Self {
-        Self {
-            start: selected.min(total.saturating_sub(1)) / Self::SIZE * Self::SIZE,
-            total,
-            busy,
-        }
-    }
-
-    pub fn count(self) -> usize {
-        self.total.div_ceil(Self::SIZE)
-    }
-
-    pub fn target(self, forward: bool) -> Option<usize> {
-        if self.busy || self.total == 0 {
-            return None;
-        }
-        if forward {
-            self.start
-                .checked_add(Self::SIZE)
-                .filter(|next| *next < self.total)
-        } else {
-            self.start.checked_sub(Self::SIZE)
-        }
-    }
-}
 
 /// Absolute screen pixels supplied by the native input client. Geometry is
 /// independent of candidate revisions and never contains surrounding text.
@@ -221,7 +189,7 @@ impl NativeComposition {
         NativeDisplayFrame::parse(raw).map(|frame| frame.composition)
     }
 
-    fn from_json(v: &Value) -> Result<Self, String> {
+    pub(crate) fn from_json(v: &Value) -> Result<Self, String> {
         let text = |value: &Value| -> Result<String, String> {
             let s = value.as_str().ok_or("Missing native text")?;
             if s.len() > MAX_TEXT_BYTES || s.chars().any(char::is_control) {

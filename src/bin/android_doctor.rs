@@ -5,64 +5,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
-const DEFAULT_ANDROID_SDK_ROOT: &str = "/opt/homebrew/share/android-commandlinetools";
-const DEFAULT_JAVA_HOME: &str = "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home";
-const REQUIRED_ANDROID_TARGETS: [&str; 4] = [
-    "aarch64-linux-android",
-    "armv7-linux-androideabi",
-    "i686-linux-android",
-    "x86_64-linux-android",
-];
-
-fn detect_ndk_home(sdk_root: &Path) -> String {
-    let ndk_root = sdk_root.join("ndk");
-    std::fs::read_dir(&ndk_root)
-        .ok()
-        .into_iter()
-        .flat_map(|entries| entries.flatten())
-        .filter_map(|entry| {
-            let path = entry.path();
-            if path.is_dir() {
-                Some(path.display().to_string())
-            } else {
-                None
-            }
-        })
-        .max()
-        .unwrap_or_else(|| "<missing>".to_string())
-}
-
-fn configured_sdk_root() -> PathBuf {
-    env::var_os("ANDROID_SDK_ROOT")
-        .or_else(|| env::var_os("ANDROID_HOME"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_ANDROID_SDK_ROOT))
-}
-
-fn configured_java_home() -> PathBuf {
-    if let Some(java_home) = env::var_os("JAVA_HOME")
-        .map(PathBuf::from)
-        .filter(|path| is_jdk_home(path))
-    {
-        return java_home;
-    }
-
-    ["javac", "java"]
-        .into_iter()
-        .find_map(java_home_from_command)
-        .filter(|path| is_jdk_home(path))
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_JAVA_HOME))
-}
-
-fn java_home_from_command(command: &str) -> Option<PathBuf> {
-    resolve_command_path(command)
-        .and_then(|path| std::fs::canonicalize(path).ok())
-        .and_then(|path| path.parent()?.parent().map(Path::to_path_buf))
-}
-
-fn is_jdk_home(path: &Path) -> bool {
-    is_executable_file(&path.join("bin/java")) && is_executable_file(&path.join("bin/javac"))
-}
+#[path = "suzaku_tool/android_toolchain.rs"]
+mod android_toolchain;
 
 fn command_exists(name: &str) -> bool {
     resolve_command_path(name).is_some()
@@ -121,8 +65,8 @@ fn run_and_capture(cmd: &str, args: &[&str]) -> Option<String> {
 }
 
 fn main() {
-    let sdk_root = configured_sdk_root();
-    let java_home = configured_java_home();
+    let sdk_root = android_toolchain::sdk_root();
+    let java_home = android_toolchain::java_home();
     println!("Suzaku Android Doctor");
     println!(
         "ANDROID_HOME={}",
@@ -138,8 +82,34 @@ fn main() {
     );
     println!("resolved_sdk_root={}", sdk_root.display());
     println!("resolved_java_home={}", java_home.display());
-    println!("java-home-has-compiler={}", is_jdk_home(&java_home));
-    println!("detected_ndk_home={}", detect_ndk_home(&sdk_root));
+    println!(
+        "java-home-has-compiler={}",
+        android_toolchain::is_jdk_home(&java_home)
+    );
+    let ndk = android_toolchain::ndk_home(&sdk_root);
+    match &ndk {
+        Ok(path) => println!("detected_ndk_home={}", path.display()),
+        Err(error) => println!("detected_ndk_home=<missing> ({error})"),
+    }
+    let abis = env::var("SUZAKU_ANDROID_ABIS").ok();
+    let targets = match android_toolchain::targets(abis.as_deref()) {
+        Ok(targets) => targets,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+    };
+    if let Ok(ndk) = ndk {
+        let bin = android_toolchain::ndk_bin(&ndk);
+        println!("llvm-ar={}", is_executable_file(&bin.join("llvm-ar")));
+        for target in &targets {
+            println!(
+                "{}={}",
+                target.clang,
+                is_executable_file(&bin.join(target.clang))
+            );
+        }
+    }
     println!("java={}", command_exists("java"));
     println!("javac={}", command_exists("javac"));
     println!("adb={}", command_exists("adb"));
@@ -150,9 +120,9 @@ fn main() {
     let installed_targets =
         run_and_capture("rustup", &["target", "list", "--installed"]).unwrap_or_default();
     println!("rust-targets={}", installed_targets.replace('\n', ", "));
-    let missing_targets = REQUIRED_ANDROID_TARGETS
+    let missing_targets = targets
         .iter()
-        .copied()
+        .map(|target| target.rust_target)
         .filter(|target| !installed_targets.lines().any(|line| line == *target))
         .collect::<Vec<_>>();
     println!(

@@ -5,8 +5,9 @@ use super::{
 };
 use crate::ime::settings::ImeSettings;
 use serde_json::{Map, Value, json};
+#[cfg(any(test, target_os = "linux"))]
+use std::fs;
 use std::{
-    fs,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };

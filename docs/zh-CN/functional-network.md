@@ -227,7 +227,7 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F07 分层状态诊断 | [suzaku_tool](../../src/bin/suzaku_tool.rs)；注册文件不等于运行就绪 |
 | 原生输入与草稿 | F08 输入事件和用途分流 | [IBus 桥](../../src/linux/ibus_engine_bridge.c)；密码等用途绕过组合 |
 | | F09 Compose与死键 | [Compose](../../src/linux/ibus_compose.inc.c)；未完成序列不进模型 |
-| | F10 连续原文草稿 | [宿主](../../src/ime_host.rs)；空格/标点不隐式提交 |
+| | F10 连续原文草稿 | [宿主](../../src/ime_host.rs)与[输入事件](../../src/ime/editor.rs)，空格和标点保留草稿 |
 | | F11 导航、选择与采用 | [引擎](../../src/ime/core_engine.rs)；页内数字选择，字面数字另有入口 |
 | | F12 单步补全撤回与清稿 | [IBus 桥](../../src/linux/ibus_engine_bridge.c)；不撤销应用已接收正文 |
 | | F13 完整候选精确提交 | [宿主](../../src/ime_host.rs)；装饰与省略标签不进入正文 |
@@ -273,12 +273,12 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F53 分层CI与发行门禁 | [CI](../../.github/workflows/ci.yml)；精确提交、分层验收 |
 | | F54 macOS原生IMK实验 | [macOS](../../src/platform/macos_ime.rs)；原生运行须单独验收 |
 | | F55 Windows TSF预留 | [Windows](../../src/platform/windows_ime.rs)；尚无原生提交闭环 |
-| | F56 Android原生IME实验 | [Android](../../android/README.md)；独立策略，不继承 Linux 验收 |
+| | F56 Android原生IME实验 | [Android 键盘](../../android/README.md)，[离线编辑器](../../src/ime/editor.rs)、[共享会话](../../src/ime/offline.rs)、JNI 适配、预编辑与设备测试 |
 | 离线包 | F57 离线包契约与小型SDK | [SDK](../../sdk/offline-packs/suzaku_pack.py)；仅纯数据 |
 | | F58 离线包安装和注册表事务 | [pack CLI](../../src/bin/suzaku_tool/pack.rs)；显式启停与原子持久化 |
 | | F59 启动冻结扩展词库 | [packs/runtime](../../src/lexicon/packs/runtime.rs)；需各进程重启 |
 | 交叉能力 | F60 原生候选分页与六槽操作 | [候选场景](../../src/ime/gpu/panel_scene_native_candidates_block.rs)；页内真实索引 |
-| | F61 光标跟随与屏幕避让 | [native_position](../../src/bin/panel/native_position.rs)；按 monitor 非工作区 |
+| | F61 光标跟随与屏幕避让 | [native_position](../../src/bin/panel/native_position.rs) 按整块显示器的边界定位。参见[候选区高度变化与延迟实测](../history/2026-12/candidate-latency-0.11.7.md)。 |
 | | F62 底部屏幕布局 | [bottom_layout](../../src/bin/panel/bottom_layout.rs)；覆盖窗口，不保留系统区域 |
 | | F63 平台探测与自动布局 | [panel_layout](../../src/platform/panel_layout.rs)；手动覆盖优先 |
 | | F64 中英长草稿局部续写 | [draft](../../src/languages/draft.rs)；保留完整前缀，不含日文长稿 |

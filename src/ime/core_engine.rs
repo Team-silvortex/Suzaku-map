@@ -49,6 +49,11 @@ pub enum InputSource {
     Custom(String),
 }
 
+pub(crate) enum OfflineEdit<'a> {
+    Spelling(&'a str),
+    Language(BuiltinLanguage),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Warning {
     LowPointerPrecision,
@@ -80,8 +85,8 @@ pub struct Candidate {
     pub text: String,
     pub label: String,
     pub score: f32,
-    pub kind: super::candidate_mix::CandidateKind,
-    pub source: super::candidate_mix::CandidateSource,
+    pub kind: super::candidates::CandidateKind,
+    pub source: super::candidates::CandidateSource,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -239,7 +244,7 @@ pub struct XRTabletImeEngine {
     prediction_status: PredictionStatus,
     prediction_error: Option<PredictionError>,
     selection_locked: bool,
-    ibus_candidate_mix: bool,
+    candidate_mix_enabled: bool,
     preferences: super::preferences::SelectionPreferences,
     candidate_baseline: Vec<Candidate>,
 }
@@ -262,7 +267,7 @@ impl XRTabletImeEngine {
             prediction_status: PredictionStatus::Disabled,
             prediction_error: None,
             selection_locked: false,
-            ibus_candidate_mix: false,
+            candidate_mix_enabled: false,
             preferences: Default::default(),
             candidate_baseline: Vec::new(),
             state: CompositionState {
@@ -401,6 +406,36 @@ impl XRTabletImeEngine {
         self.replace_seed(input);
     }
 
+    /// Refine the offline list in place so the labels, selection and
+    /// commit gate all use the same indices. The first row stays authoritative.
+    pub(crate) fn edit_offline_input(
+        &mut self,
+        edit: OfflineEdit<'_>,
+        arrange: impl FnOnce(&str, &str, &[Candidate], &mut Vec<Candidate>),
+    ) {
+        debug_assert!(self.prediction.is_none());
+        let previous = std::mem::take(&mut self.state.candidates);
+        match edit {
+            OfflineEdit::Spelling(input) => self.replace_seed(input),
+            OfflineEdit::Language(language) => {
+                self.activate_language(language.id());
+                self.rebuild(None);
+            }
+        }
+        arrange(
+            &self.state.active_language,
+            &self.state.seed_text,
+            &previous,
+            &mut self.state.candidates,
+        );
+        debug_assert!(
+            self.state
+                .candidates
+                .first()
+                .is_none_or(|row| row.text == self.state.draft_text)
+        );
+    }
+
     /// Apply the same edit as [`Self::seed`] without copying the session into
     /// a snapshot. The panel reads the resulting candidates by reference.
     pub fn replace_seed(&mut self, input: &str) {
@@ -431,21 +466,12 @@ impl XRTabletImeEngine {
     /// Move the highlight without allocating a session snapshot. Reaching
     /// either end without a move does not make the selection explicit.
     pub fn move_selection_in_place(&mut self, delta: isize) {
-        if self.state.candidates.is_empty() {
-            return;
+        // A clamped boundary must leave prediction and adoption undo intact.
+        if let Some(next) = super::candidates::CandidateNavigation::Move(delta)
+            .selection(self.state.selected_index, self.state.candidates.len())
+        {
+            self.select_candidate_in_place(next);
         }
-
-        let next = self
-            .state
-            .selected_index
-            .saturating_add_signed(delta)
-            .min(self.state.candidates.len() - 1);
-        // Hitting a row boundary is not an explicit choice. Keep predictions
-        // and default spelling available until a real move or absolute select.
-        if next == self.state.selected_index {
-            return;
-        }
-        self.select_candidate_in_place(next);
     }
 
     pub fn select_candidate(&mut self, index: usize) -> Snapshot {
@@ -487,7 +513,7 @@ impl XRTabletImeEngine {
 
     pub fn ibus_candidate_label(&self, index: usize) -> Option<String> {
         self.state.candidates.get(index).map(|candidate| {
-            super::candidate_mix::display_label_for_seed(
+            super::presentation::display_label_for_seed(
                 &self.state.active_language,
                 &self.state.seed_text,
                 &candidate.text,
@@ -522,7 +548,7 @@ impl XRTabletImeEngine {
     /// Stage an explicit adoption before replacing the draft. This does not
     /// learn yet: edits/undo/cancel can discard it before a successful commit.
     pub fn stage_selected_preference(&mut self) {
-        if self.ibus_candidate_mix
+        if self.candidate_mix_enabled
             && let Some(candidate) = self.state.candidates.get(self.state.selected_index)
         {
             self.preferences.stage(
@@ -548,10 +574,12 @@ impl XRTabletImeEngine {
         self.preferences.len()
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn preference_revision(&self) -> u64 {
         self.preferences.revision()
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn clear_preference_snapshot(
         &mut self,
     ) -> Result<
@@ -686,7 +714,7 @@ impl XRTabletImeEngine {
         let predict = self.will_predict();
         // Only a pending native merge with learned scores needs an unranked copy.
         // Still apply the native count and byte limits when ranking is inactive.
-        if predict && self.ibus_candidate_mix && self.preferences.can_rank() {
+        if predict && self.candidate_mix_enabled && self.preferences.can_rank() {
             self.candidate_baseline.clone_from(&self.state.candidates);
         }
         self.apply_preferences(false);
@@ -696,13 +724,19 @@ impl XRTabletImeEngine {
         }
     }
 
-    /// IBus has room for a mixed lookup list. Other hosts retain their existing policy.
-    pub fn enable_ibus_candidate_mix(&mut self) {
-        if !self.ibus_candidate_mix {
-            self.ibus_candidate_mix = true;
-            self.config.max_candidates = 12;
+    /// Opt into two pages of ranked words, sentences and literal input.
+    /// Repeated calls preserve the current draft and explicit selection.
+    pub fn enable_candidate_mix(&mut self) {
+        if !self.candidate_mix_enabled {
+            self.candidate_mix_enabled = true;
+            self.config.max_candidates = super::candidates::PAGE_SIZE * 2;
             self.rebuild(None);
         }
+    }
+
+    /// Compatibility entry point for callers using the original IBus API.
+    pub fn enable_ibus_candidate_mix(&mut self) {
+        self.enable_candidate_mix();
     }
 
     pub fn configure_prediction(&mut self, provider: Option<Arc<dyn LlmCompletionProvider>>) {
@@ -826,7 +860,7 @@ impl XRTabletImeEngine {
                     .clone()
             })
             .collect();
-        if self.ibus_candidate_mix {
+        if self.candidate_mix_enabled {
             let (merged, accepted) = super::candidate_mix::merge_predictions_with_prefix(
                 &self.state.active_language,
                 &self.state.seed_text,
@@ -890,7 +924,7 @@ impl XRTabletImeEngine {
                 text,
                 score: self.state.confidence,
                 kind: completion.kind.map(Into::into).unwrap_or_default(),
-                source: super::candidate_mix::CandidateSource::Model,
+                source: super::candidates::CandidateSource::Model,
             });
         }
         self.prediction_status = if merged.len() > pinned_count {
@@ -940,7 +974,7 @@ impl XRTabletImeEngine {
     }
 
     fn apply_preferences(&mut self, freeze_anchors: bool) {
-        if !self.ibus_candidate_mix {
+        if !self.candidate_mix_enabled {
             return;
         }
         let now = std::time::Instant::now();
@@ -1066,13 +1100,13 @@ impl XRTabletImeEngine {
                 return vec![Candidate {
                     text: self.state.seed_text.clone(),
                     label: self.state.seed_text.clone(),
-                    score: if self.ibus_candidate_mix {
+                    score: if self.candidate_mix_enabled {
                         100.0
                     } else {
                         self.state.confidence
                     },
-                    kind: super::candidate_mix::CandidateKind::Literal,
-                    source: super::candidate_mix::CandidateSource::Local,
+                    kind: super::candidates::CandidateKind::Literal,
+                    source: super::candidates::CandidateSource::Local,
                 }];
             }
             return Vec::new();
@@ -1082,8 +1116,8 @@ impl XRTabletImeEngine {
         // no supported local tail. Decide before invoking a whole-draft decoder:
         // Japanese conversion in particular must not scan a long draft merely
         // to throw all of its results away in candidate_mix::offline below.
-        // Leave bounded EN/ZH tails and non-IBus plugin behavior unchanged.
-        if self.ibus_candidate_mix
+        // Preserve bounded EN/ZH tails and the default plugin behavior.
+        if self.candidate_mix_enabled
             && self.state.seed_text.chars().count() > crate::prediction::MAX_PREDICTION_SEED_CHARS
         {
             return super::candidate_mix::offline(
@@ -1130,7 +1164,7 @@ impl XRTabletImeEngine {
                     .collect()
             });
 
-        if self.ibus_candidate_mix {
+        if self.candidate_mix_enabled {
             return super::candidate_mix::offline(
                 &self.state.active_language,
                 &self.state.seed_text,
@@ -1236,6 +1270,26 @@ impl XRTabletImeEngine {
 #[cfg(test)]
 mod tests {
     use super::{Candidate, CommitOptions, EngineConfig, LanguagePlugin, XRTabletImeEngine};
+
+    #[test]
+    fn shared_and_ibus_mix_entry_points_preserve_the_same_explicit_choice() {
+        let mut shared = XRTabletImeEngine::new(EngineConfig::default());
+        let mut legacy = XRTabletImeEngine::new(EngineConfig::default());
+        shared.enable_candidate_mix();
+        legacy.enable_ibus_candidate_mix();
+        shared.replace_seed("hel");
+        legacy.replace_seed("hel");
+        assert_eq!(shared.candidates(), legacy.candidates());
+        let choice = shared.candidates()[1].text.clone();
+        let selected = shared.select_candidate(1);
+        assert_eq!(legacy.select_candidate(1), selected);
+        shared.enable_ibus_candidate_mix();
+        legacy.enable_candidate_mix();
+        for engine in [shared, legacy] {
+            assert_eq!(engine.snapshot(), selected);
+            assert_eq!(engine.selected_completion_text(true), Some(choice.as_str()));
+        }
+    }
 
     #[test]
     fn native_prediction_only_copies_the_local_pool_when_preferences_can_rank() {

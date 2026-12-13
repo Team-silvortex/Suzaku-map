@@ -483,6 +483,14 @@ fn wake_deadline_hidden_panel_keeps_assistant_polling_and_tooltip_precedence() {
 fn wake_deadline_preserves_individual_poll_intervals_and_idle_wait() {
     let now = Instant::now();
     assert_eq!(panel_wake_deadline(now, false, false, &[]), None);
+    let deletion = PanelPollState {
+        deletion_deadline: Some(now + Duration::from_millis(3)),
+        ..Default::default()
+    };
+    assert_eq!(
+        panel_wake_deadline(now, true, true, &[deletion]),
+        deletion.deletion_deadline
+    );
     assert_eq!(
         panel_wake_deadline(now, false, true, &[]),
         Some(now + Duration::from_millis(200))

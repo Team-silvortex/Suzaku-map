@@ -8,7 +8,8 @@
 
 use super::authority::{admit_operation, validate_grants};
 use super::registry::{OperationId, Target};
-use crate::ime::companion::{NativeCandidatePage, NativeComposition, NativeOperation};
+use crate::ime::candidates::CandidateNavigation;
+use crate::ime::companion::{NativeComposition, NativeOperation};
 use crate::languages::BuiltinLanguage;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -262,28 +263,23 @@ impl NativeOperationBridge {
                     NativeOperation::Adopt(index)
                 }
             }
-            OperationId::CandidatesNext | OperationId::CandidatesPrevious => {
+            operation @ (OperationId::CandidatesNext
+            | OperationId::CandidatesPrevious
+            | OperationId::CandidatesPageNext
+            | OperationId::CandidatesPagePrevious) => {
                 if frame.candidates.is_empty() {
                     return Err("no_candidates");
                 }
-                let index = if specification.id == OperationId::CandidatesNext {
-                    frame
-                        .selected
-                        .checked_add(1)
-                        .filter(|next| *next < frame.candidates.len())
-                } else {
-                    frame.selected.checked_sub(1)
-                }
-                .ok_or("selection_boundary")?;
+                let direction = match operation {
+                    OperationId::CandidatesNext => CandidateNavigation::Move(1),
+                    OperationId::CandidatesPrevious => CandidateNavigation::Move(-1),
+                    OperationId::CandidatesPageNext => CandidateNavigation::Page(1),
+                    _ => CandidateNavigation::Page(-1),
+                };
+                let index = direction
+                    .selection(frame.selected, frame.candidates.len())
+                    .ok_or("selection_boundary")?;
                 NativeOperation::Select(index)
-            }
-            OperationId::CandidatesPageNext | OperationId::CandidatesPagePrevious => {
-                if frame.candidates.is_empty() {
-                    return Err("no_candidates");
-                }
-                let page = NativeCandidatePage::new(frame.selected, frame.candidates.len(), false);
-                let next = specification.id == OperationId::CandidatesPageNext;
-                NativeOperation::Select(page.target(next).ok_or("selection_boundary")?)
             }
             OperationId::CandidatesUndoAdoption => {
                 if frame.seed.is_empty() {

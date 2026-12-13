@@ -32,7 +32,7 @@
                 // Measure with the same font scope, number, padding and actual
                 // row height. Only a verified native shared-prefix preview is
                 // eligible; custom labels and unrelated long cards stay intact.
-                crate::ime::candidate_mix::fit_native_display_label_for_seed(
+                crate::ime::presentation::fit_native_display_label_for_seed(
                     &snapshot.active_language, &snapshot.seed_text, original, preview,
                     |label| {
                         block.text = format!("{}  {}", index % NativeCandidatePage::SIZE + 1, label);

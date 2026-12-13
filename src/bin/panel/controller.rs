@@ -6,11 +6,13 @@ use crate::helpers::point_in_rect;
 use crate::helpers::window_title;
 use crate::render::build_frame_vertices;
 use std::time::{Duration, Instant};
+#[cfg(target_os = "linux")]
+use suzaku_map::ime::companion::latency;
 use suzaku_map::ime::gpu::{
     InputMode, InteractionKind, RenderScene, SettingsScrollMetadata, VirtualKeyboardKey,
     VoiceCaptureState, VoicePermissionState, WgpuCandidateRenderer,
 };
-use suzaku_map::ime::{CommitOptions, Snapshot};
+use suzaku_map::ime::{CommitOptions, Snapshot, candidates::CandidateNavigation};
 use suzaku_map::platform::gpu_host::is_quit_shortcut;
 use suzaku_map::platform::ime_host_adapter::{ImeHostSessionBridge, shared_session_bridge};
 use suzaku_map::platform::ime_host_dispatch::current_ime_host_dispatch;
@@ -170,22 +172,7 @@ impl PanelState {
 
     pub(super) fn move_candidate_selection(&mut self, delta: isize) {
         if self.native.showing {
-            if let Some(frame) = self
-                .native
-                .frame
-                .as_ref()
-                .filter(|frame| frame.visible() && !frame.candidates.is_empty())
-            {
-                let index = frame
-                    .selected
-                    .saturating_add_signed(delta)
-                    .min(frame.candidates.len() - 1);
-                // Do not translate a relative boundary into an absolute choice:
-                // that would lock predictions and discard the host's adoption undo.
-                if index != frame.selected {
-                    self.native_action(suzaku_map::ime::companion::NativeOperation::Select(index));
-                }
-            }
+            self.navigate_native_candidates(CandidateNavigation::Move(delta));
             return;
         }
         let previous = self.engine.selected_index();
@@ -203,6 +190,10 @@ impl PanelState {
     }
 
     pub(super) fn change_native_candidate_page(&mut self, forward: bool) {
+        self.navigate_native_candidates(CandidateNavigation::Page(if forward { 1 } else { -1 }));
+    }
+
+    fn navigate_native_candidates(&mut self, navigation: CandidateNavigation) {
         if !self.native.showing || self.native_candidates_busy() {
             return;
         }
@@ -211,14 +202,7 @@ impl PanelState {
             .frame
             .as_ref()
             .filter(|frame| frame.visible())
-            .and_then(|frame| {
-                suzaku_map::ime::gpu::NativeCandidatePage::new(
-                    frame.selected,
-                    frame.candidates.len(),
-                    false,
-                )
-                .target(forward)
-            });
+            .and_then(|frame| navigation.selection(frame.selected, frame.candidates.len()));
         if let Some(index) = target {
             self.native_action(suzaku_map::ime::companion::NativeOperation::Select(index));
         }
@@ -535,14 +519,9 @@ impl PanelState {
         // Cards carry engine source indices, not normalized captions or display
         // slots. Different payloads may deliberately share a caption, case or
         // punctuation. Never redirect a click to the first similar candidate.
-        let display_index = self
-            .chrome
-            .sentence_candidate_source_indices
-            .iter()
-            .position(|candidate_index| *candidate_index == index)?;
-        let label = self.chrome.sentence_candidates.get(display_index)?;
-        let candidate = self.engine.candidates().get(index)?;
-        (label == &candidate.label).then_some(index)
+        self.current_sentence_sources()?
+            .contains(&index)
+            .then_some(index)
     }
 
     // Retain the historical formatting regression, but never use this lossy
@@ -831,8 +810,8 @@ impl PanelState {
     }
 
     pub(super) fn render(&mut self) -> Result<(), SurfaceError> {
-        // A failed surface acquisition/presentation must relinquish the popup.
-        self.native.presented = None;
+        #[cfg(target_os = "linux")]
+        let render_started = latency::now();
         self.last_scene = None;
         self.presented_pointer_scene = None;
         if let Some(view) = self.report_view.as_mut() {
@@ -842,6 +821,14 @@ impl PanelState {
             view.unpresent();
         }
         self.assistant_strip_unpresent();
+        if self.defer_candidate_height_change() {
+            // Nothing was submitted. Preserve only the last painted identity
+            // for this field while X11 resizes, never its clickable targets.
+            // presented_native_target rejects hidden, private or changed fields.
+            return Ok(());
+        }
+        // A failed surface acquisition/presentation must relinquish the popup.
+        self.native.presented = None;
         if self.defer_bottom_render() {
             // An empty keyboard can gain a full candidate page in one event.
             // Do not present zero-height choices in the old viewport while
@@ -1029,6 +1016,8 @@ impl PanelState {
 
         self.gpu.queue.submit([encoder.finish()]);
         output.present();
+        #[cfg(target_os = "linux")]
+        let presented = latency::now();
         self.interaction.presented_numbered_slots = if self.chrome.input_modes_expanded {
             0
         } else {
@@ -1133,6 +1122,17 @@ impl PanelState {
             }
             let frame = frame.to_string();
             if self.last_frame_diagnostic.as_ref() != Some(&frame) {
+                // Emit times only for the same distinct frames as the fixture.
+                // A changing timestamp in the JSON would defeat deduplication.
+                #[cfg(target_os = "linux")]
+                if synthetic_qa
+                    && self.native.showing
+                    && self.chrome.native_candidate_page.is_some()
+                    && let Some(native) = self.native.frame.as_ref()
+                {
+                    latency::frame("render", render_started, native);
+                    latency::frame("present", presented, native);
+                }
                 eprintln!("Suzaku frame: {frame}");
                 self.last_frame_diagnostic = Some(frame);
             }

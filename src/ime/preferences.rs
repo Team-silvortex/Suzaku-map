@@ -67,12 +67,14 @@ impl Default for SelectionPreferences {
 }
 
 impl SelectionPreferences {
+    #[cfg(target_os = "linux")]
     pub fn revision(&self) -> u64 {
         self.cache.revision()
     }
 
     /// An explicit global clear is allowed even in a private field. Only the
     /// already-empty cache is captured; no private draft/choice is exported.
+    #[cfg(target_os = "linux")]
     pub fn clear_snapshot(
         &mut self,
     ) -> Result<

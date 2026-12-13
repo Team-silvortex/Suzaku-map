@@ -1,21 +1,21 @@
 package dev.suzaku.android.ime
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Button
-import android.widget.TextView
 import android.view.inputmethod.InputMethodManager
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SwitchCompat
+import android.widget.Button
+import android.widget.CompoundButton
+import android.widget.TextView
 
-class SuzakuPanelActivity : AppCompatActivity() {
+class SuzakuPanelActivity : Activity() {
     private lateinit var setupStatus: TextView
     private lateinit var showImePickerButton: Button
-    private lateinit var panelSettingsAutoCapitalization: SwitchCompat
-    private lateinit var panelSettingsNumberRow: SwitchCompat
-    private lateinit var panelSettingsHapticFeedback: SwitchCompat
+    private lateinit var panelSettingsAutoCapitalization: CompoundButton
+    private lateinit var panelSettingsNumberRow: CompoundButton
+    private lateinit var panelSettingsHapticFeedback: CompoundButton
     private lateinit var panelSettingsStatus: TextView
     private lateinit var settingsStore: SuzakuImeSettingsStore
     private var panelSettings = SuzakuImeSettings()

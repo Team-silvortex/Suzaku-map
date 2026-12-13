@@ -183,9 +183,13 @@ pub fn english_word_prefix(seed: &str) -> Option<&str> {
 }
 
 pub fn is_known_english_word(word: &str) -> bool {
-    let lower = canonical_word(word);
+    contains_canonical_word(&canonical_word(word))
+}
+
+/// Reuse the sorted index for batches of already folded spellings.
+pub(crate) fn contains_canonical_word(lower: &str) -> bool {
     dictionary()
-        .binary_search_by(|entry| entry.text.as_str().cmp(&lower))
+        .binary_search_by(|entry| entry.text.as_str().cmp(lower))
         .is_ok()
 }
 

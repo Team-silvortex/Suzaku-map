@@ -172,6 +172,7 @@ fn periodic_frame_schedule(now: Instant, scheduled: Option<Instant>) -> (bool, I
 
 #[derive(Clone, Copy, Default)]
 struct PanelPollState {
+    deletion_deadline: Option<Instant>,
     translation_pending: bool,
     prediction_pending: bool,
     tooltip_deadline: Option<Instant>,
@@ -201,6 +202,7 @@ fn panel_wake_deadline(
                 .then_some(now + Duration::from_millis(30)),
             state.tooltip_deadline,
             state.scroll_deadline,
+            state.deletion_deadline,
         ]
     }))
     .flatten()
@@ -527,6 +529,7 @@ impl PanelApp {
             panel.cancel_translation();
             panel.finish_text_editing();
             panel.cancel_primary_interaction();
+            panel.invalidate_pointer_scene();
         }
         panel.window.set_visible(visible);
         self.panel_visible = visible;
@@ -1096,6 +1099,11 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 .as_ref()
                 .is_some_and(|state| state.window.id() == window_id)
             {
+                // An edit can request a draw just before the last backspace
+                // hides the popup. Show always requests a fresh frame.
+                if !self.panel_visible && matches!(event, WindowEvent::RedrawRequested) {
+                    return;
+                }
                 let panel = self.panel.as_mut().unwrap();
                 let (consumed, action) = panel.handle_assistant_strip_event(&event);
                 if consumed {
@@ -1220,30 +1228,11 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             if panel.close_requested {
                 panel.close_requested = false;
                 if self.tray.as_ref().is_some_and(SystemTray::has_icon) {
-                    self.native_auto_shown = false;
-                    if let Some(frame) = panel
-                        .native
-                        .frame
-                        .as_ref()
-                        .filter(|f| f.visible() || panel.native_composition_visible())
-                    {
-                        self.native_hidden_context = Some((frame.host.clone(), frame.context));
-                    }
-                    panel.cancel_translation();
-                    panel.finish_text_editing();
-                    panel.clear_pointer_hover();
-                    panel.chrome.settings_open = false;
-                    panel.window.set_visible(false);
-                    self.settings = None;
-                    self.next_frame_at = None;
-                    self.panel_visible = false;
-                    if let Some(tray) = self.tray.as_ref() {
-                        tray.set_panel_visible(false);
-                    }
+                    self.set_panel_visible(false);
                 } else {
                     self.request_quit(event_loop);
+                    self.close_assistant();
                 }
-                self.close_assistant();
                 return;
             }
 
@@ -1478,6 +1467,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             }
             poll_state.scroll_deadline = next_scroll;
             poll_state.tooltip_deadline = state.interaction.tooltip.deadline();
+            poll_state.deletion_deadline = state.poll_deletion_paint(now);
         }
         let wake_deadline =
             panel_wake_deadline(now, assistant_pending, presentation_active, &poll_states);

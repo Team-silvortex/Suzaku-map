@@ -40,72 +40,84 @@ class SuzakuVoiceRecognizer(
     var isListening: Boolean = false
         private set
 
-    init {
-        recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                isListening = true
-                onPhaseChanged(SuzakuVoicePhase.LISTENING)
+    // stopListening still produces a final result. Invalidate the listener
+    // before an editor change so it can never write to the next field.
+    private var generation = 0L
+
+    private fun listener(request: Long) = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (generation != request) return
+            isListening = true
+            onPhaseChanged(SuzakuVoicePhase.LISTENING)
+            onStatus("Listening now")
+        }
+
+        override fun onBeginningOfSpeech() {
+            if (generation != request) return
+            onPhaseChanged(SuzakuVoicePhase.HEARING)
+            onStatus("Hearing speech")
+        }
+
+        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onBufferReceived(buffer: ByteArray?) = Unit
+        override fun onEndOfSpeech() {
+            if (generation != request) return
+            onPhaseChanged(SuzakuVoicePhase.PROCESSING)
+            onStatus("Processing transcript")
+        }
+
+        override fun onError(error: Int) {
+            if (generation != request) return
+            isListening = false
+            onPhaseChanged(SuzakuVoicePhase.ERROR)
+            onStatus(
+                when (error) {
+                    SpeechRecognizer.ERROR_AUDIO -> "Audio input error"
+                    SpeechRecognizer.ERROR_CLIENT -> "Speech client stopped"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required"
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                    -> "Speech network unavailable"
+                    SpeechRecognizer.ERROR_NO_MATCH -> "No speech matched"
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy"
+                    SpeechRecognizer.ERROR_SERVER -> "Speech service error"
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out"
+                    else -> "Speech unavailable"
+                }
+            )
+        }
+
+        override fun onResults(results: Bundle?) {
+            if (generation != request) return
+            isListening = false
+            val transcript = extractBestResult(results)
+            if (transcript.isNotEmpty()) {
+                onTranscript(transcript)
+                onPhaseChanged(SuzakuVoicePhase.READY)
+                onStatus("Transcript ready")
+            } else {
+                onPhaseChanged(SuzakuVoicePhase.ERROR)
+                onStatus("No speech matched")
+            }
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            if (generation != request) return
+            val transcript = extractBestResult(partialResults)
+            if (transcript.isNotEmpty()) {
+                onTranscript(transcript)
+                onPhaseChanged(SuzakuVoicePhase.HEARING)
                 onStatus("Listening now")
             }
+        }
 
-            override fun onBeginningOfSpeech() {
-                onPhaseChanged(SuzakuVoicePhase.HEARING)
-                onStatus("Hearing speech")
-            }
+        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
 
-            override fun onRmsChanged(rmsdB: Float) = Unit
-
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-            override fun onEndOfSpeech() {
-                onPhaseChanged(SuzakuVoicePhase.PROCESSING)
-                onStatus("Processing transcript")
-            }
-
-            override fun onError(error: Int) {
-                isListening = false
-                onPhaseChanged(SuzakuVoicePhase.ERROR)
-                onStatus(
-                    when (error) {
-                        SpeechRecognizer.ERROR_AUDIO -> "Audio input error"
-                        SpeechRecognizer.ERROR_CLIENT -> "Speech client stopped"
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required"
-                        SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-                        -> "Speech network unavailable"
-                        SpeechRecognizer.ERROR_NO_MATCH -> "No speech matched"
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy"
-                        SpeechRecognizer.ERROR_SERVER -> "Speech service error"
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out"
-                        else -> "Speech unavailable"
-                    }
-                )
-            }
-
-            override fun onResults(results: Bundle?) {
-                isListening = false
-                val transcript = extractBestResult(results)
-                if (transcript.isNotEmpty()) {
-                    onTranscript(transcript)
-                    onPhaseChanged(SuzakuVoicePhase.READY)
-                    onStatus("Transcript ready")
-                } else {
-                    onPhaseChanged(SuzakuVoicePhase.ERROR)
-                    onStatus("No speech matched")
-                }
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                val transcript = extractBestResult(partialResults)
-                if (transcript.isNotEmpty()) {
-                    onTranscript(transcript)
-                    onPhaseChanged(SuzakuVoicePhase.HEARING)
-                    onStatus("Listening now")
-                }
-            }
-
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
+    fun cancel() {
+        generation++
+        recognizer?.cancel()
+        isListening = false
     }
 
     fun isAvailable(): Boolean = recognizer != null
@@ -118,6 +130,8 @@ class SuzakuVoiceRecognizer(
         if (isListening) {
             return
         }
+        instance.setRecognitionListener(listener(++generation))
+        isListening = true
         onPhaseChanged(SuzakuVoicePhase.STARTING)
         onStatus("Starting microphone…")
         instance.startListening(intent)
@@ -134,7 +148,7 @@ class SuzakuVoiceRecognizer(
     }
 
     fun destroy() {
-        recognizer?.cancel()
+        cancel()
         recognizer?.destroy()
         isListening = false
         onPhaseChanged(SuzakuVoicePhase.IDLE)

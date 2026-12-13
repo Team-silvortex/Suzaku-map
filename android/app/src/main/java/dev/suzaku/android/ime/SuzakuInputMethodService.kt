@@ -4,24 +4,24 @@ import android.animation.LayoutTransition
 import android.annotation.SuppressLint
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.text.InputType
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
+import android.view.ViewStub
 import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.widget.SwitchCompat
 
 private enum class DrawerMode { KEYBOARD, VOICE, HANDWRITE, CLIPBOARD, SETTINGS }
 private const val MAX_EDITOR_COMPLETIONS = 6
@@ -30,21 +30,6 @@ private data class ClipboardRead(
     val text: String?,
     val sensitive: Boolean,
     val hasContent: Boolean,
-)
-
-private enum class CandidateRenderMode {
-    SECURE,
-    DIRECT,
-    EDITOR_WAITING,
-    EDITOR_COMPLETIONS,
-    EMPTY,
-    NATIVE,
-}
-
-private data class CandidateRenderState(
-    val mode: CandidateRenderMode,
-    val labels: List<String>,
-    val selectedIndex: Int = -1,
 )
 
 private data class CandidateChipBinding(
@@ -69,43 +54,35 @@ private data class DrawerRenderState(
 )
 
 class SuzakuInputMethodService : InputMethodService() {
+    private lateinit var dock: SuzakuKeyboardDock
+    private lateinit var pager: View
+    private lateinit var previousPage: ImageButton
+    private lateinit var nextPage: ImageButton
+    private lateinit var pageNumber: TextView
+    private var drawers: SuzakuDrawerViews? = null
+    private val aux get() = checkNotNull(drawers)
+    private var hand = SuzakuHand.FULL
+    private var keyHeight = 46
+    private var rebuildingEditor: EditorInfo? = null
+    private var rebuildingConnection: InputConnection? = null
     private lateinit var composePreview: TextView
-    private lateinit var hostStatus: TextView
+    private lateinit var inputLanguage: Button
+    private var language = SuzakuInputLanguage.ENGLISH
+    private val editor = SuzakuEditorCallbacks { currentInputConnection }
+    private var composingStart = -1
+    private var writingDraft = false
+    private var nextWord: SuzakuNextWord? = null
+    private val choiceUpdates = SuzakuChoiceUpdates()
+    private lateinit var candidateScroll: SuzakuCandidateScrollView
     private lateinit var candidateStrip: LinearLayout
     private lateinit var keyboardDrawer: View
-    private lateinit var voiceDrawer: View
-    private lateinit var handwriteDrawer: View
-    private lateinit var clipboardDrawer: View
-    private lateinit var settingsDrawer: View
     private lateinit var keyboardRows: LinearLayout
-    private lateinit var voiceStatus: TextView
-    private lateinit var voiceLevelRow: LinearLayout
-    private lateinit var voiceTranscriptInput: EditText
-    private lateinit var handwriteStatus: TextView
-    private lateinit var handwriteCanvas: SuzakuHandwriteCanvasView
-    private lateinit var handwriteCandidateStrip: LinearLayout
-    private lateinit var clipboardPreview: TextView
-    private lateinit var clipboardStatus: TextView
     private lateinit var toolKeyboard: ImageButton
     private lateinit var toolVoice: ImageButton
     private lateinit var toolHandwrite: ImageButton
     private lateinit var toolClipboard: ImageButton
     private lateinit var toolSettings: ImageButton
     private lateinit var toolCollapse: ImageButton
-    private lateinit var voiceListenButton: Button
-    private lateinit var voiceUseTranscriptButton: Button
-    private lateinit var voiceCommitButton: Button
-    private lateinit var voiceClearButton: Button
-    private lateinit var handwriteApplyButton: Button
-    private lateinit var handwriteClearButton: Button
-    private lateinit var clipboardPasteButton: Button
-    private lateinit var clipboardRefreshButton: Button
-    private lateinit var settingsAutoCapitalization: SwitchCompat
-    private lateinit var settingsNumberRow: SwitchCompat
-    private lateinit var settingsHapticFeedback: SwitchCompat
-    private lateinit var settingsStatus: TextView
-    private lateinit var settingsDiagnosticsButton: Button
-    private lateinit var settingsResetButton: Button
     private lateinit var imePanel: View
     private lateinit var compactBubbleShell: View
     private lateinit var compactBubbleButton: ImageButton
@@ -117,9 +94,17 @@ class SuzakuInputMethodService : InputMethodService() {
     private var editorPolicy = SuzakuEditorPolicy.from(InputType.TYPE_CLASS_TEXT)
     private var editorCompletions: List<CompletionInfo> = emptyList()
     private var lastCandidateRenderState: CandidateRenderState? = null
+    private var editRenderPending = false
+    private val renderLatestEdit = Runnable {
+        if (editRenderPending) {
+            editRenderPending = false
+            refreshImeUi()
+        }
+    }
     private var lastDrawerRenderState: DrawerRenderState? = null
-    private var cachedHostDescription: String? = null
-    private var nativeRenderSnapshotAvailable = true
+    private var nativePagingAvailable = true
+    private var nativeCheckedCommitAvailable = true
+    private var nativeActive = false
     private var clipboardSnapshot = SuzakuClipboardPolicy.inspect(null, secureInput = false)
     private var imeSettings = SuzakuImeSettings()
     private var syncingSettingsControls = false
@@ -127,42 +112,39 @@ class SuzakuInputMethodService : InputMethodService() {
     private var lastKeyboardRows: List<List<SuzakuSoftKey>>? = null
     private val backspaceRepeatState = SuzakuKeyRepeatState()
     private var backspaceRepeatView: View? = null
+    private val keyTouch = SuzakuKeyTouch(::startBackspaceRepeat, ::finishBackspaceTouch)
     private val backspaceRepeatRunnable = object : Runnable {
         override fun run() {
             val view = backspaceRepeatView ?: return
-            val nextDelay = backspaceRepeatState.tick() ?: return
-            if (imeSettings.hapticFeedback) {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (!view.isPressed || !view.isEnabled || !view.isShown) {
+                stopBackspaceRepeat()
+                return
             }
+            val nextDelay = backspaceRepeatState.tick() ?: return
+            tap(view)
             deleteLastCharacter()
-            refreshImeUi()
-            view.postDelayed(this, nextDelay)
+            refreshAfterEdit()
+            if (backspaceRepeatView === view) view.postDelayed(this, nextDelay)
         }
     }
     private val softKeyClickListener = View.OnClickListener { view ->
         val key = view.tag as? SuzakuSoftKey ?: return@OnClickListener
-        if (imeSettings.hapticFeedback) {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        }
+        tap(view)
         handleSoftKeyPress(key)
     }
     private val nativeCandidateClickListener = View.OnClickListener { view ->
         val index = (view.tag as? CandidateChipBinding)?.index ?: return@OnClickListener
-        if (index < 0) {
-            return@OnClickListener
-        }
-        SuzakuNativeBridge.nativeSelectCandidate(index)
-        commitSelected(force = true)
-        refreshImeUi()
+        if (index < 0 || candidateStrip.getChildAt(2 * index) !== view) return@OnClickListener
+        val intent = lastCandidateRenderState?.choose(index) ?: return@OnClickListener
+        dispatchCandidate(view, intent)
     }
     private lateinit var settingsStore: SuzakuImeSettingsStore
     private lateinit var panelAnimator: SuzakuImePanelAnimator
-    private lateinit var voiceLevelMeter: SuzakuVoiceLevelMeter
-    private lateinit var voiceRecognizer: SuzakuVoiceRecognizer
+    private var voiceRecognizer: SuzakuVoiceRecognizer? = null
     private lateinit var clipboardManager: ClipboardManager
     private val clipboardChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (
-            ::clipboardPreview.isInitialized &&
+            drawers != null &&
             imePanelExpanded &&
             drawerMode == DrawerMode.CLIPBOARD
         ) {
@@ -175,73 +157,152 @@ class SuzakuInputMethodService : InputMethodService() {
         settingsStore = SuzakuImeSettingsStore(this)
         imeSettings = settingsStore.load()
         keyboardState.setNumberRowEnabled(imeSettings.numberRow)
-        clipboardManager = getSystemService(ClipboardManager::class.java)
-        clipboardManager.addPrimaryClipChangedListener(clipboardChangedListener)
     }
 
+    override fun onEvaluateFullscreenMode() = false
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        // Android synchronously restarts the same editor while rebuilding the
+        // input view. Never retain a draft across a new connection or a later
+        // restartInput, even if the package and field ID happen to match.
+        cancelKeyPresses(updateAutomaticShift = false)
+        rebuildingEditor = currentInputEditorInfo
+        rebuildingConnection = currentInputConnection
+        try {
+            super.onConfigurationChanged(newConfig)
+        } finally {
+            rebuildingEditor = null
+            rebuildingConnection = null
+        }
+    }
+
+    private fun sameEditorDuringRebuild(editor: EditorInfo?) =
+        editor != null && editor === rebuildingEditor && rebuildingConnection != null &&
+            currentInputConnection === rebuildingConnection
+
     override fun onCreateInputView(): View {
+        cancelEditRender()
+        voiceRecognizer?.destroy()
+        voiceRecognizer = null
+        drawers = null
         val root = LayoutInflater.from(this).inflate(R.layout.input_view, null, false)
         setCandidatesViewShown(false)
         bindViews(root)
         configureKeyboardRows(keyboardRows)
         configureToolButtons()
-        configureVoiceDrawer()
-        configureHandwriteDrawer()
-        configureClipboardDrawer()
-        configureSettingsDrawer()
-        collapseIme()
-        refreshImeUi()
+        drawerMode = DrawerMode.KEYBOARD
+        refreshPanelVisibility()
         return root
     }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        stopBackspaceRepeat(updateAutomaticShift = false)
+        val rebuilding = restarting && sameEditorDuringRebuild(attribute)
+        if (restarting && !rebuilding && hasDraft()) currentInputConnection?.finishComposingText()
+        resetField(keepDraft = rebuilding)
+        // Android will immediately build and start a fresh view. Keep the active
+        // session, spelling, page and shift state; never repaint the outgoing dock.
+        if (rebuilding) return
         imeSettings = settingsStore.load()
-        if (::settingsAutoCapitalization.isInitialized) {
-            syncSettingsControls()
-        }
+        hand = settingsStore.hand
+        if (::dock.isInitialized) dock.dock(hand)
+        if (drawers != null) syncSettingsControls()
         setCandidatesViewShown(false)
-        if (!restarting) {
-            editorCompletions = emptyList()
-            SuzakuNativeBridge.nativeClearMarkedText()
-        }
-        SuzakuNativeBridge.nativeActivateSession()
+        language = settingsStore.language
         resetKeyboardForEditor(attribute)
-        if (::imePanel.isInitialized) {
-            collapseIme()
-            refreshImeUi()
+        // Passwords and direct fields can be the first editor after process
+        // start. They do not need to load the native library or its dictionaries.
+        if (editorPolicy.suggestionsEnabled) {
+            nativeActive = SuzakuNativeBridge.nativeActivateSession()
+            SuzakuNativeBridge.nativeSetInputLanguage(language.code)
+            SuzakuLanguageWarmup.request(language)
+        } else {
+            deactivateSession()
         }
+        if (::imePanel.isInitialized) refreshImeUi()
     }
+
     override fun onStartInputView(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(attribute, restarting)
-        stopBackspaceRepeat(updateAutomaticShift = false)
-        setCandidatesViewShown(false)
-        if (!restarting) {
-            SuzakuNativeBridge.nativeClearMarkedText()
-        }
-        SuzakuNativeBridge.nativeActivateSession()
-        resetKeyboardForEditor(attribute)
-        collapseIme()
+        if (drawerMode != DrawerMode.KEYBOARD) cancelDrawerInput()
+        drawerMode = DrawerMode.KEYBOARD
+        dock.setToolsVisible(false)
+        imePanelExpanded = true
+        refreshPanelVisibility()
         refreshImeUi()
     }
-    override fun onFinishInput() {
-        super.onFinishInput()
-        if (::voiceRecognizer.isInitialized) {
-            voiceRecognizer.stop()
-        }
-        stopBackspaceRepeat(updateAutomaticShift = false)
-        editorCompletions = emptyList()
-        clearClipboardPreview()
-        SuzakuNativeBridge.nativeClearMarkedText()
-        SuzakuNativeBridge.nativeDeactivateSession()
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        if (!finishingInput && sameEditorDuringRebuild(currentInputEditorInfo)) return
+        resetField()
+        super.onFinishInputView(finishingInput)
     }
+
+    override fun onFinishInput() {
+        deactivateSession()
+        resetField()
+        super.onFinishInput()
+    }
+
+    private fun resetField(keepDraft: Boolean = false) {
+        editor.invalidate()
+        cancelEditRender()
+        cancelKeyPresses(updateAutomaticShift = false)
+        editorCompletions = emptyList()
+        if (!keepDraft) {
+            choiceUpdates.clear()
+            composingStart = -1
+            nextWord = null
+            if (nativeActive) SuzakuNativeBridge.nativeClearMarkedText()
+        }
+        if (!::imePanel.isInitialized) return
+        dock.cancelPendingInputEvents()
+        drawerMode = DrawerMode.KEYBOARD
+        lastCandidateRenderState = null
+        if (drawers == null) return
+        voiceRecognizer?.cancel()
+        refreshVoiceLevelMeter()
+        aux.voiceTranscriptInput.setText("")
+        voicePhase = SuzakuVoicePhase.IDLE
+        selectedHandwriteSeed = null
+        aux.handwriteCanvas.clearCanvas()
+        aux.handwriteCandidateStrip.removeAllViews()
+        aux.handwriteStatus.text = getString(R.string.handwrite_status_idle)
+        clearClipboardPreview()
+    }
+
+    private fun deactivateSession() {
+        if (!nativeActive) return
+        SuzakuNativeBridge.nativeDeactivateSession()
+        nativeActive = false
+    }
+
+    private fun setLanguage(next: SuzakuInputLanguage) {
+        choiceUpdates.clear()
+        discardNextWord()
+        if (nativeActive && !SuzakuNativeBridge.nativeSetInputLanguage(next.code)) return
+        language = next
+        if (nativeActive) SuzakuLanguageWarmup.request(next)
+        settingsStore.language = next
+        if (!useAutomaticShift() && keyboardState.applyAutomaticShift(false)) {
+            configureKeyboardRows(keyboardRows)
+        }
+        refreshAutomaticShift()
+        refreshImeUi()
+    }
+
     override fun onDestroy() {
-        stopBackspaceRepeat(updateAutomaticShift = false)
+        editor.invalidate()
+        cancelEditRender()
+        cancelKeyPresses(updateAutomaticShift = false)
         editorCompletions = emptyList()
         if (::clipboardManager.isInitialized) {
             clipboardManager.removePrimaryClipChangedListener(clipboardChangedListener)
         }
-        if (::voiceRecognizer.isInitialized) voiceRecognizer.destroy()
+        voiceRecognizer?.destroy()
+        voiceRecognizer = null
+        drawers = null
+        deactivateSession()
         super.onDestroy()
     }
 
@@ -276,8 +337,13 @@ class SuzakuInputMethodService : InputMethodService() {
             candidatesStart,
             candidatesEnd,
         )
-        if (editorPolicy.suggestionsEnabled) {
+        if (nativeActive) {
+            if (choiceUpdates.consume(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
+                return
+            }
             val hasComposition = SuzakuNativeBridge.nativeDisplayText().isNotEmpty()
+            composingStart = if (hasComposition || writingDraft) candidatesStart else -1
+            if (nextWord?.at(newSelStart, newSelEnd) == false) discardNextWord()
             if (
                 SuzakuCompositionSelectionPolicy.shouldCancel(
                     hasComposition = hasComposition,
@@ -287,6 +353,7 @@ class SuzakuInputMethodService : InputMethodService() {
                     composingEnd = candidatesEnd,
                 )
             ) {
+                composingStart = -1
                 SuzakuNativeBridge.nativeClearMarkedText()
                 selectedHandwriteSeed = null
                 currentInputConnection?.finishComposingText()
@@ -299,149 +366,181 @@ class SuzakuInputMethodService : InputMethodService() {
             refreshAutomaticShift()
         }
     }
+
     private fun bindViews(root: View) {
+        dock = root as SuzakuKeyboardDock
+        dock.dock(hand)
+        pager = root.findViewById(R.id.candidatePager)
+        pageNumber = root.findViewById(R.id.candidatePage)
+        previousPage = root.findViewById(R.id.candidatePrevious)
+        nextPage = root.findViewById(R.id.candidateNext)
+        previousPage.setOnClickListener { changePage(it, -1) }
+        nextPage.setOnClickListener { changePage(it, 1) }
+        dock.onHandChange = { source, next ->
+            cancelKeyPresses()
+            tap(source)
+            hand = next
+            settingsStore.hand = hand
+            dock.dock(hand)
+        }
         imePanel = root.findViewById(R.id.imePanel)
         compactBubbleShell = root.findViewById(R.id.compactBubbleShell)
         compactBubbleButton = root.findViewById(R.id.compactBubbleButton)
         compactBubbleDot = root.findViewById(R.id.compactBubbleDot)
         composePreview = root.findViewById(R.id.composePreview)
-        hostStatus = root.findViewById(R.id.hostStatus)
+        inputLanguage = root.findViewById(R.id.inputLanguage)
+        inputLanguage.setOnClickListener {
+            if (editorPolicy.suggestionsEnabled) {
+                tap(it)
+                setLanguage(language.next())
+            }
+        }
         candidateStrip = root.findViewById(R.id.candidateStrip)
+        val scroll = candidateStrip.parent as SuzakuCandidateScrollView
+        candidateScroll = scroll
+        scroll.onPage = { changePage(scroll, it) }
         keyboardDrawer = root.findViewById(R.id.keyboardDrawer)
-        voiceDrawer = root.findViewById(R.id.voiceDrawer)
-        handwriteDrawer = root.findViewById(R.id.handwriteDrawer)
-        clipboardDrawer = root.findViewById(R.id.clipboardDrawer)
-        settingsDrawer = root.findViewById(R.id.settingsDrawer)
         keyboardRows = root.findViewById(R.id.keyboardRows)
-        voiceStatus = root.findViewById(R.id.voiceStatus)
-        voiceLevelRow = root.findViewById(R.id.voiceLevelRow)
-        voiceTranscriptInput = root.findViewById(R.id.voiceTranscriptInput)
-        handwriteStatus = root.findViewById(R.id.handwriteStatus)
-        handwriteCanvas = root.findViewById(R.id.handwriteCanvas)
-        handwriteCandidateStrip = root.findViewById(R.id.handwriteCandidateStrip)
-        clipboardPreview = root.findViewById(R.id.clipboardPreview)
-        clipboardStatus = root.findViewById(R.id.clipboardStatus)
         toolKeyboard = root.findViewById(R.id.toolKeyboard)
         toolVoice = root.findViewById(R.id.toolVoice)
         toolHandwrite = root.findViewById(R.id.toolHandwrite)
         toolClipboard = root.findViewById(R.id.toolClipboard)
         toolSettings = root.findViewById(R.id.toolSettings)
         toolCollapse = root.findViewById(R.id.toolCollapse)
-        voiceListenButton = root.findViewById(R.id.voiceListenButton)
-        voiceUseTranscriptButton = root.findViewById(R.id.voiceUseTranscriptButton)
-        voiceCommitButton = root.findViewById(R.id.voiceCommitButton)
-        voiceClearButton = root.findViewById(R.id.voiceClearButton)
-        handwriteApplyButton = root.findViewById(R.id.handwriteApplyButton)
-        handwriteClearButton = root.findViewById(R.id.handwriteClearButton)
-        clipboardPasteButton = root.findViewById(R.id.clipboardPasteButton)
-        clipboardRefreshButton = root.findViewById(R.id.clipboardRefreshButton)
-        settingsAutoCapitalization = root.findViewById(R.id.settingsAutoCapitalization)
-        settingsNumberRow = root.findViewById(R.id.settingsNumberRow)
-        settingsHapticFeedback = root.findViewById(R.id.settingsHapticFeedback)
-        settingsStatus = root.findViewById(R.id.settingsStatus)
-        settingsDiagnosticsButton = root.findViewById(R.id.settingsDiagnosticsButton)
-        settingsResetButton = root.findViewById(R.id.settingsResetButton)
-        voiceLevelMeter = SuzakuVoiceLevelMeter(
-            voiceLevelRow,
-            listOf(
-                root.findViewById(R.id.voiceLevelBar1),
-                root.findViewById(R.id.voiceLevelBar2),
-                root.findViewById(R.id.voiceLevelBar3),
-                root.findViewById(R.id.voiceLevelBar4),
-            ),
-        )
         panelAnimator = SuzakuImePanelAnimator(imePanel, compactBubbleShell)
         lastCandidateRenderState = null
         lastDrawerRenderState = null
         lastKeyboardRows = null
-        handwriteCandidateStrip.layoutTransition = buildStripTransition()
     }
+
+    private fun ensureDrawer(mode: DrawerMode) {
+        if (mode == DrawerMode.KEYBOARD) return
+        if (drawers == null) {
+            val root = dock.findViewById<ViewStub>(R.id.auxiliaryStub).inflate()
+            drawers = SuzakuDrawerViews(root)
+            aux.handwriteCandidateStrip.layoutTransition = buildStripTransition()
+            configureHandwriteDrawer()
+            configureClipboardDrawer()
+            configureSettingsDrawer()
+        }
+        if (mode == DrawerMode.VOICE && voiceRecognizer == null) configureVoiceDrawer()
+        if (mode == DrawerMode.CLIPBOARD && !::clipboardManager.isInitialized) {
+            clipboardManager = getSystemService(ClipboardManager::class.java)
+            clipboardManager.addPrimaryClipChangedListener(clipboardChangedListener)
+        }
+    }
+
+    private fun ownsDrawer(owner: SuzakuDrawerViews, mode: DrawerMode) =
+        drawers === owner && drawerMode == mode && imePanelExpanded && !editorPolicy.secureInput
+
+    private fun cancelDrawerInput() {
+        drawers?.root?.cancelPendingInputEvents()
+        when (drawerMode) {
+            // stopListening can leave a final result pending after isListening turns false.
+            DrawerMode.VOICE -> {
+                voiceRecognizer?.cancel()
+                voicePhase = SuzakuVoicePhase.IDLE
+            }
+            DrawerMode.HANDWRITE -> drawers?.handwriteCanvas?.cancelPendingStroke()
+            else -> Unit
+        }
+    }
+
+    private fun tap(view: View) = SuzakuTouchFeedback.tap(view, imeSettings.hapticFeedback)
+
     private fun configureToolButtons() {
-        styleToolButton(toolKeyboard)
-        styleToolButton(toolVoice)
-        styleToolButton(toolHandwrite)
-        styleToolButton(toolClipboard)
-        styleToolButton(toolSettings)
-        styleToolButton(toolCollapse)
-        styleToolButton(compactBubbleButton)
-        toolKeyboard.setOnClickListener { expandIme(DrawerMode.KEYBOARD) }
-        toolVoice.setOnClickListener { expandIme(DrawerMode.VOICE) }
-        toolHandwrite.setOnClickListener { expandIme(DrawerMode.HANDWRITE) }
-        toolClipboard.setOnClickListener { expandIme(DrawerMode.CLIPBOARD) }
-        toolSettings.setOnClickListener { expandIme(DrawerMode.SETTINGS) }
-        toolCollapse.setOnClickListener { collapseIme() }
-        compactBubbleButton.setOnClickListener { expandIme(drawerMode) }
+        fun tool(button: ImageButton, action: () -> Unit) {
+            styleToolButton(button)
+            button.setOnClickListener {
+                tap(it)
+                action()
+            }
+        }
+        val more = dock.findViewById<ImageButton>(R.id.toolMore)
+        tool(more) {
+            if (drawerMode != DrawerMode.KEYBOARD) expandIme(DrawerMode.KEYBOARD)
+            else dock.setToolsVisible(!more.isSelected)
+        }
+        tool(toolKeyboard) { expandIme(DrawerMode.KEYBOARD) }
+        tool(toolVoice) { expandIme(DrawerMode.VOICE) }
+        tool(toolHandwrite) { expandIme(DrawerMode.HANDWRITE) }
+        tool(toolClipboard) { expandIme(DrawerMode.CLIPBOARD) }
+        tool(toolSettings) { expandIme(DrawerMode.SETTINGS) }
+        tool(toolCollapse) { collapseIme() }
+        compactBubbleButton.setOnClickListener {
+            tap(it)
+            expandIme(drawerMode)
+        }
     }
 
     private fun configureVoiceDrawer() {
-        styleActionButton(voiceListenButton)
-        styleActionButton(voiceUseTranscriptButton)
-        styleActionButton(voiceCommitButton)
-        styleActionButton(voiceClearButton)
-        voiceRecognizer = SuzakuVoiceRecognizer(
+        val owner = aux
+        styleActionButton(aux.voiceListenButton)
+        styleActionButton(aux.voiceUseTranscriptButton)
+        styleActionButton(aux.voiceCommitButton)
+        styleActionButton(aux.voiceClearButton)
+        val recognizer = SuzakuVoiceRecognizer(
             context = this,
-            onStatus = { status ->
-                voiceStatus.text = status
+            onStatus = statusUpdate@ { status ->
+                if (!ownsDrawer(owner, DrawerMode.VOICE)) return@statusUpdate
+                owner.voiceStatus.text = status
                 updateVoiceListenButton()
             },
-            onTranscript = secureTranscript@ { transcript ->
-                if (editorPolicy.secureInput) {
-                    return@secureTranscript
-                }
-                voiceTranscriptInput.setText(transcript)
-                voiceTranscriptInput.setSelection(transcript.length)
+            onTranscript = transcriptUpdate@ { transcript ->
+                if (!ownsDrawer(owner, DrawerMode.VOICE)) return@transcriptUpdate
+                owner.voiceTranscriptInput.setText(transcript)
+                owner.voiceTranscriptInput.setSelection(transcript.length)
                 if (transcript.isNotBlank() && editorPolicy.suggestionsEnabled) {
-                    SuzakuNativeBridge.nativeReplaceMarkedText(transcript)
+                    replaceDraft(transcript)
                     refreshImeUi()
                 }
             },
-            onPhaseChanged = { phase ->
+            onPhaseChanged = phaseUpdate@ { phase ->
+                if (!ownsDrawer(owner, DrawerMode.VOICE)) return@phaseUpdate
                 voicePhase = phase
                 syncVoiceStatusFromPhase()
                 refreshVoiceLevelMeter()
             },
         )
 
-        voiceListenButton.setOnClickListener {
-            if (editorPolicy.secureInput) {
-                return@setOnClickListener
-            }
-            if (voiceRecognizer.isListening) {
-                voiceRecognizer.stop()
+        voiceRecognizer = recognizer
+        aux.voiceListenButton.setOnClickListener {
+            if (!ownsDrawer(owner, DrawerMode.VOICE)) return@setOnClickListener
+            if (recognizer.isListening) {
+                recognizer.stop()
             } else {
-                voiceRecognizer.start()
+                recognizer.start()
             }
             updateVoiceListenButton()
             refreshVoiceLevelMeter()
         }
-        voiceUseTranscriptButton.setOnClickListener {
-            if (editorPolicy.secureInput) {
-                return@setOnClickListener
-            }
-            val transcript = voiceTranscriptInput.text?.toString()?.trim().orEmpty()
+        aux.voiceUseTranscriptButton.setOnClickListener {
+            if (!ownsDrawer(owner, DrawerMode.VOICE)) return@setOnClickListener
+            val transcript = aux.voiceTranscriptInput.text?.toString()?.trim().orEmpty()
             if (transcript.isNotEmpty()) {
                 if (editorPolicy.suggestionsEnabled) {
-                    SuzakuNativeBridge.nativeReplaceMarkedText(transcript)
+                    replaceDraft(transcript)
                 } else {
                     currentInputConnection?.commitText(transcript, 1)
                 }
-                voiceStatus.text = getString(R.string.voice_status_applied)
+                aux.voiceStatus.text = getString(R.string.voice_status_applied)
                 refreshImeUi()
             }
         }
-        voiceCommitButton.setOnClickListener {
+        aux.voiceCommitButton.setOnClickListener {
+            if (!ownsDrawer(owner, DrawerMode.VOICE)) return@setOnClickListener
             if (commitSelected(force = true)) {
-                voiceStatus.text = getString(R.string.voice_status_committed)
+                aux.voiceStatus.text = getString(R.string.voice_status_committed)
                 refreshImeUi()
             }
         }
-        voiceClearButton.setOnClickListener {
-            voiceRecognizer.stop()
-            voiceTranscriptInput.setText("")
-            SuzakuNativeBridge.nativeClearMarkedText()
+        aux.voiceClearButton.setOnClickListener {
+            if (!ownsDrawer(owner, DrawerMode.VOICE)) return@setOnClickListener
+            voiceRecognizer?.cancel()
+            aux.voiceTranscriptInput.setText("")
+            if (editorPolicy.suggestionsEnabled) replaceDraft("")
             voicePhase = SuzakuVoicePhase.IDLE
             syncVoiceStatusFromPhase()
-            currentInputConnection?.finishComposingText()
             updateVoiceListenButton()
             refreshVoiceLevelMeter()
             refreshImeUi()
@@ -450,21 +549,31 @@ class SuzakuInputMethodService : InputMethodService() {
         updateVoiceListenButton()
         refreshVoiceLevelMeter()
     }
+
     private fun configureHandwriteDrawer() {
-        styleActionButton(handwriteApplyButton, compact = true)
-        styleActionButton(handwriteClearButton, compact = true)
-        handwriteCanvas.onStrokeStarted = {
-            if (!editorPolicy.secureInput) {
-                handwriteStatus.text = getString(R.string.handwrite_status_writing)
+        val owner = aux
+        styleActionButton(aux.handwriteApplyButton, compact = true)
+        styleActionButton(aux.handwriteClearButton, compact = true)
+        aux.handwriteCanvas.onStrokeStarted = {
+            if (ownsDrawer(owner, DrawerMode.HANDWRITE)) {
+                owner.handwriteStatus.text = getString(R.string.handwrite_status_writing)
             }
         }
-        handwriteCanvas.onStrokeFinished = secureStroke@ { strokes ->
-            if (editorPolicy.secureInput) {
-                return@secureStroke
-            }
-            handwriteStatus.text = getString(R.string.handwrite_status_recognizing)
-            handwriteCanvas.post {
-                if (editorPolicy.secureInput) {
+        aux.handwriteCanvas.onStrokeCancelled = {
+            owner.handwriteStatus.text = selectedHandwriteSeed?.let {
+                getString(R.string.handwrite_status_ready, it)
+            } ?: getString(R.string.handwrite_status_idle)
+        }
+        aux.handwriteCanvas.onStrokeFinished = secureStroke@ { strokes ->
+            if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return@secureStroke
+            owner.handwriteStatus.text = getString(R.string.handwrite_status_recognizing)
+            val field = editor.generation
+            val canvas = owner.handwriteCanvas
+            val revision = canvas.revision
+            canvas.post {
+                if (field != editor.generation || revision != canvas.revision ||
+                    !ownsDrawer(owner, DrawerMode.HANDWRITE)
+                ) {
                     return@post
                 }
                 val seeds = SuzakuHandwriteRecognizer.candidateSeeds(strokes)
@@ -474,60 +583,68 @@ class SuzakuInputMethodService : InputMethodService() {
                 }
             }
         }
-        handwriteApplyButton.setOnClickListener {
-            if (editorPolicy.secureInput) {
-                return@setOnClickListener
-            }
+        aux.handwriteApplyButton.setOnClickListener {
+            if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return@setOnClickListener
             selectedHandwriteSeed?.let { seed ->
-                applyHandwriteSeed(seed, auto = false, totalSeeds = handwriteCandidateStrip.childCount)
+                val field = editor.generation
+                if (!applyHandwriteSeed(seed, auto = false, totalSeeds = owner.handwriteCandidateStrip.childCount)) {
+                    return@setOnClickListener
+                }
                 if (editorPolicy.suggestionsEnabled) {
-                    commitSelected(force = true)
+                    if (!commitSelected(force = true)) return@setOnClickListener
                 } else {
-                    currentInputConnection?.commitText(seed, 1)
+                    val connection = currentInputConnection ?: return@setOnClickListener
+                    if (!connection.commitText(seed, 1) || !editor.owns(field, connection)) return@setOnClickListener
                     selectedHandwriteSeed = null
                 }
-                handwriteStatus.text = getString(R.string.handwrite_status_committed)
+                owner.handwriteStatus.text = getString(R.string.handwrite_status_committed)
                 refreshImeUi()
             }
         }
-        handwriteClearButton.setOnClickListener {
-            handwriteCanvas.clearCanvas()
+        aux.handwriteClearButton.setOnClickListener {
+            if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return@setOnClickListener
+            aux.handwriteCanvas.clearCanvas()
             selectedHandwriteSeed = null
-            handwriteCandidateStrip.removeAllViews()
-            handwriteStatus.text = getString(R.string.handwrite_status_idle)
+            aux.handwriteCandidateStrip.removeAllViews()
+            aux.handwriteStatus.text = getString(R.string.handwrite_status_idle)
         }
     }
 
     private fun configureClipboardDrawer() {
-        styleActionButton(clipboardRefreshButton, compact = true)
-        styleActionButton(clipboardPasteButton, compact = true)
-        clipboardRefreshButton.setOnClickListener { refreshClipboardDrawer() }
-        clipboardPasteButton.setOnClickListener { pasteClipboard() }
+        val owner = aux
+        styleActionButton(aux.clipboardRefreshButton, compact = true)
+        styleActionButton(aux.clipboardPasteButton, compact = true)
+        owner.clipboardRefreshButton.setOnClickListener {
+            if (ownsDrawer(owner, DrawerMode.CLIPBOARD)) refreshClipboardDrawer()
+        }
+        owner.clipboardPasteButton.setOnClickListener {
+            if (ownsDrawer(owner, DrawerMode.CLIPBOARD)) pasteClipboard(owner)
+        }
         clearClipboardPreview()
     }
 
     private fun configureSettingsDrawer() {
-        styleActionButton(settingsDiagnosticsButton, compact = true)
-        styleActionButton(settingsResetButton, compact = true)
+        styleActionButton(aux.settingsDiagnosticsButton, compact = true)
+        styleActionButton(aux.settingsResetButton, compact = true)
         syncSettingsControls()
 
-        settingsAutoCapitalization.setOnCheckedChangeListener { _, enabled ->
+        aux.settingsAutoCapitalization.setOnCheckedChangeListener { _, enabled ->
             if (!syncingSettingsControls) {
                 applyImeSettings(imeSettings.copy(autoCapitalization = enabled))
             }
         }
-        settingsNumberRow.setOnCheckedChangeListener { _, enabled ->
+        aux.settingsNumberRow.setOnCheckedChangeListener { _, enabled ->
             if (!syncingSettingsControls) {
                 applyImeSettings(imeSettings.copy(numberRow = enabled))
             }
         }
-        settingsHapticFeedback.setOnCheckedChangeListener { _, enabled ->
+        aux.settingsHapticFeedback.setOnCheckedChangeListener { _, enabled ->
             if (!syncingSettingsControls) {
                 applyImeSettings(imeSettings.copy(hapticFeedback = enabled))
             }
         }
-        settingsDiagnosticsButton.setOnClickListener {
-            settingsStatus.text = buildString {
+        aux.settingsDiagnosticsButton.setOnClickListener {
+            aux.settingsStatus.text = buildString {
                 append(SuzakuNativeBridge.nativeRegistrationHint())
                 append(" · ")
                 append(SuzakuNativeBridge.nativeRegistrationTarget())
@@ -535,14 +652,17 @@ class SuzakuInputMethodService : InputMethodService() {
                 append(SuzakuNativeBridge.nativeRegistrationReady())
             }
         }
-        settingsResetButton.setOnClickListener {
+        aux.settingsResetButton.setOnClickListener {
             imeSettings = settingsStore.reset()
+            hand = settingsStore.hand
+            dock.dock(hand)
+            setLanguage(settingsStore.language)
             keyboardState.setNumberRowEnabled(imeSettings.numberRow)
             syncSettingsControls()
             keyboardState.applyAutomaticShift(false)
             refreshAutomaticShift()
             configureKeyboardRows(keyboardRows)
-            settingsStatus.text = getString(R.string.settings_defaults_restored)
+            aux.settingsStatus.text = getString(R.string.settings_defaults_restored)
         }
     }
 
@@ -550,6 +670,7 @@ class SuzakuInputMethodService : InputMethodService() {
         val previous = imeSettings
         imeSettings = updated
         settingsStore.save(updated)
+        if (previous.hapticFeedback != updated.hapticFeedback) syncKeyHaptics()
         val numberRowChanged = keyboardState.setNumberRowEnabled(updated.numberRow)
 
         if (numberRowChanged) {
@@ -562,24 +683,34 @@ class SuzakuInputMethodService : InputMethodService() {
                 configureKeyboardRows(keyboardRows)
             }
         }
-        settingsStatus.text = getString(R.string.settings_saved)
+        aux.settingsStatus.text = getString(R.string.settings_saved)
     }
 
     private fun syncSettingsControls() {
         syncingSettingsControls = true
-        settingsAutoCapitalization.isChecked = imeSettings.autoCapitalization
-        settingsNumberRow.isChecked = imeSettings.numberRow
-        settingsHapticFeedback.isChecked = imeSettings.hapticFeedback
+        aux.settingsAutoCapitalization.isChecked = imeSettings.autoCapitalization
+        aux.settingsNumberRow.isChecked = imeSettings.numberRow
+        aux.settingsHapticFeedback.isChecked = imeSettings.hapticFeedback
         syncingSettingsControls = false
+        syncKeyHaptics()
+    }
+
+    private fun syncKeyHaptics() {
+        for (i in 0 until keyboardRows.childCount) {
+            val row = keyboardRows.getChildAt(i) as LinearLayout
+            for (j in 0 until row.childCount) {
+                row.getChildAt(j).isHapticFeedbackEnabled = imeSettings.hapticFeedback
+            }
+        }
     }
 
     private fun configureKeyboardRows(container: LinearLayout) {
-        stopBackspaceRepeat(updateAutomaticShift = false)
         val rows = keyboardState.rows()
         if (rows == lastKeyboardRows) {
             return
         }
 
+        keyHeight = dock.geometry.keyHeight(rows.size)
         container.suppressLayout(true)
         try {
             if (canReuseKeyboardRows(container, rows)) {
@@ -590,6 +721,7 @@ class SuzakuInputMethodService : InputMethodService() {
                     }
                 }
             } else {
+                cancelKeyPresses(updateAutomaticShift = false)
                 container.removeAllViews()
                 rows.forEach { row -> container.addView(buildKeyboardRow(row)) }
             }
@@ -621,7 +753,7 @@ class SuzakuInputMethodService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(6) }
+            )
         }
 
         keys.forEach { key ->
@@ -631,16 +763,12 @@ class SuzakuInputMethodService : InputMethodService() {
         return row
     }
 
-    // Reused Button instances keep normal click accessibility; touch handling is only swapped
-    // in for backspace hold-to-repeat and removed again when a slot changes action.
     @SuppressLint("ClickableViewAccessibility")
     private fun bindKeyboardButton(button: Button, key: SuzakuSoftKey) {
         val previousKey = button.tag as? SuzakuSoftKey
         val params = button.layoutParams as? LinearLayout.LayoutParams
         if (params == null) {
-            button.layoutParams = LinearLayout.LayoutParams(0, dp(46), key.weight).apply {
-                marginEnd = dp(6)
-            }
+            button.layoutParams = LinearLayout.LayoutParams(0, dp(keyHeight + dock.geometry.gap), key.weight)
         } else if (params.weight != key.weight) {
             params.weight = key.weight
             button.layoutParams = params
@@ -649,84 +777,65 @@ class SuzakuInputMethodService : InputMethodService() {
         if (button.contentDescription != key.accessibilityLabel) {
             button.contentDescription = key.accessibilityLabel
         }
+        // Preserve a second thumb's letter across one-shot shift, never across a new action.
+        if (previousKey != null &&
+            (previousKey.action != key.action || previousKey.weight != key.weight ||
+                !previousKey.value.equals(key.value, ignoreCase = true))
+        ) {
+            if (backspaceRepeatView === button) stopBackspaceRepeat(updateAutomaticShift = false)
+            keyTouch.cancel(button)
+        }
         button.tag = key
         if (previousKey == null) {
+            button.isSingleLine = true
+            button.stateListAnimator = null
+            button.elevation = 0f
+            button.minWidth = 0
             button.isAllCaps = false
-            button.minHeight = dp(46)
+            button.minHeight = 0
+            button.isHapticFeedbackEnabled = imeSettings.hapticFeedback
             button.setOnClickListener(softKeyClickListener)
         }
         if (previousKey == null || previousKey.active != key.active) {
-            button.setBackgroundResource(
-                if (key.active) R.drawable.candidate_chip_selected else R.drawable.gboard_key_bg
+            // Let adjacent hit targets meet. Only the painted key cap is inset.
+            val background = if (key.active) R.drawable.candidate_chip_selected else R.drawable.gboard_key_bg
+            val horizontal = dp(3)
+            val vertical = dp(dock.geometry.gap)
+            button.background = InsetDrawable(
+                getDrawable(background), horizontal / 2, vertical / 2,
+                horizontal - horizontal / 2, vertical - vertical / 2,
             )
-            button.setTextColor(Color.parseColor(if (key.active) "#123A63" else "#24476C"))
+            button.setPadding(0, 0, 0, 0)
+            button.setTextColor(Color.parseColor(if (key.active) "#962B21" else "#482B27"))
         }
-        val textSize = if (
-            key.action == SuzakuSoftKeyAction.INSERT ||
-            key.action == SuzakuSoftKeyAction.COMMIT_LITERAL
-        ) 19f else 16f
-        val previousUsesLargeText = previousKey?.action == SuzakuSoftKeyAction.INSERT ||
-            previousKey?.action == SuzakuSoftKeyAction.COMMIT_LITERAL
-        val nextUsesLargeText = key.action == SuzakuSoftKeyAction.INSERT ||
-            key.action == SuzakuSoftKeyAction.COMMIT_LITERAL
-        if (previousKey == null || previousUsesLargeText != nextUsesLargeText) {
-            button.textSize = textSize
-        }
-
         if (previousKey?.action != key.action) {
-            button.setOnTouchListener(null)
-            button.setOnLongClickListener(null)
-            button.isLongClickable = false
-            when (key.action) {
-                SuzakuSoftKeyAction.BACKSPACE -> configureBackspaceRepeat(button)
-                SuzakuSoftKeyAction.SWITCH_INPUT_METHOD -> {
-                    button.setOnLongClickListener {
-                        showInputMethodPicker()
-                        true
-                    }
+            button.textSize = when (key.action) {
+                SuzakuSoftKeyAction.INSERT, SuzakuSoftKeyAction.COMMIT_LITERAL -> 19f
+                SuzakuSoftKeyAction.SHIFT, SuzakuSoftKeyAction.BACKSPACE -> 18f
+                else -> 14f
+            }
+            if (key.action == SuzakuSoftKeyAction.SWITCH_INPUT_METHOD) {
+                button.setOnTouchListener(null)
+                button.setOnLongClickListener {
+                    showInputMethodPicker()
+                    true
                 }
-                else -> Unit
+            } else {
+                button.setOnLongClickListener(null)
+                button.isLongClickable = false
+                button.setOnTouchListener(keyTouch)
             }
         }
     }
 
-    // Quick taps delegate to performClick(); the touch listener only adds hold-to-repeat timing.
-    @SuppressLint("ClickableViewAccessibility")
-    private fun configureBackspaceRepeat(button: Button) {
-        button.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    view.isPressed = true
-                    startBackspaceRepeat(view)
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val outside = event.x < 0f || event.y < 0f ||
-                        event.x >= view.width.toFloat() || event.y >= view.height.toFloat()
-                    if (outside) {
-                        view.isPressed = false
-                        stopBackspaceRepeat()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    val shouldClick = backspaceRepeatState.isActive &&
-                        !backspaceRepeatState.hasRepeated
-                    view.isPressed = false
-                    stopBackspaceRepeat()
-                    if (shouldClick) {
-                        view.performClick()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
-                    view.isPressed = false
-                    stopBackspaceRepeat()
-                    true
-                }
-                else -> true
-            }
-        }
+    private fun finishBackspaceTouch(view: View): Boolean {
+        if (backspaceRepeatView !== view || !backspaceRepeatState.isActive) return false
+        return !stopBackspaceRepeat()
+    }
+
+    private fun cancelKeyPresses(updateAutomaticShift: Boolean = true) {
+        keyTouch.clear()
+        stopBackspaceRepeat(updateAutomaticShift)
     }
 
     private fun startBackspaceRepeat(view: View) {
@@ -736,6 +845,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun stopBackspaceRepeat(updateAutomaticShift: Boolean = true): Boolean {
+        backspaceRepeatView?.isPressed = false
         backspaceRepeatView?.removeCallbacks(backspaceRepeatRunnable)
         backspaceRepeatView = null
         val repeated = backspaceRepeatState.finish()
@@ -756,8 +866,10 @@ class SuzakuInputMethodService : InputMethodService() {
                 }
             }
             is SuzakuKeyboardEffect.CommitLiteral -> {
-                commitSelected(force = true)
-                currentInputConnection?.commitText(effect.text, 1)
+                discardNextWord()
+                if (!hasDraft() || commitSelected(force = true)) {
+                    currentInputConnection?.commitText(effect.text, 1)
+                }
                 textChanged = true
             }
             SuzakuKeyboardEffect.Backspace -> {
@@ -769,15 +881,31 @@ class SuzakuInputMethodService : InputMethodService() {
                 textChanged = true
             }
             SuzakuKeyboardEffect.Space -> {
-                commitSelected(force = true)
-                currentInputConnection?.commitText(" ", 1)
+                if (hasDraft()) {
+                    appendCharacter(" ")
+                } else {
+                    val field = editor.generation
+                    val connection = currentInputConnection ?: return discardNextWord()
+                    // A local editor can report the caret synchronously from
+                    // commitText. Register the expected move before delivery.
+                    val continuation = nextWord?.afterSpace()
+                    if (continuation == null) {
+                        discardNextWord()
+                    } else {
+                        choiceUpdates.space(continuation.caret - 1)
+                        nextWord = continuation
+                    }
+                    val written = connection.commitText(" ", 1)
+                    if (!editor.owns(field, connection)) return
+                    if (!written) discardNextWord()
+                }
                 textChanged = true
             }
             SuzakuKeyboardEffect.SwitchInputMethod -> switchInputMethod()
             SuzakuKeyboardEffect.KeysChanged -> configureKeyboardRows(keyboardRows)
         }
-        refreshImeUi()
         if (textChanged) {
+            refreshAfterEdit()
             refreshAutomaticShift()
         }
     }
@@ -795,14 +923,19 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun handleEnter() {
-        commitSelected(force = true)
+        // Finishing a draft must never double as pressing Send or Next.
+        if (hasDraft()) {
+            commitSelected(force = true)
+            return
+        }
+        discardNextWord()
         val editorAction = editorPolicy.editorAction
         val hasEditorAction = editorAction != EditorInfo.IME_ACTION_NONE &&
             editorAction != EditorInfo.IME_ACTION_UNSPECIFIED
-        if (hasEditorAction && currentInputConnection?.performEditorAction(editorAction) == true) {
-            return
-        }
-        currentInputConnection?.commitText("\n", 1)
+        editor.dispatch(
+            action = { hasEditorAction && it.performEditorAction(editorAction) },
+            fallback = { it.commitText("\n", 1) },
+        )
     }
 
     private fun appendCharacter(key: String) {
@@ -811,7 +944,7 @@ class SuzakuInputMethodService : InputMethodService() {
             return
         }
         val current = SuzakuNativeBridge.nativeDisplayText()
-        SuzakuNativeBridge.nativeReplaceMarkedText(current + key)
+        replaceDraft(current + key, typing = true)
     }
 
     private fun deleteLastCharacter() {
@@ -821,17 +954,58 @@ class SuzakuInputMethodService : InputMethodService() {
         }
         val current = SuzakuNativeBridge.nativeDisplayText()
         if (current.isEmpty()) {
+            discardNextWord()
             currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0)
             return
         }
 
-        val updated = dropLastTextElement(current)
-        if (updated.isEmpty()) {
-            SuzakuNativeBridge.nativeClearMarkedText()
-            currentInputConnection?.finishComposingText()
-        } else {
-            SuzakuNativeBridge.nativeReplaceMarkedText(updated)
+        replaceDraft(dropLastTextElement(current))
+    }
+
+    private fun hasDraft() =
+        nativeActive && SuzakuNativeBridge.nativeDisplayText().isNotEmpty()
+
+    // Only set between a successful chip commit and the next composition.
+    private fun discardNextWord() {
+        if (nextWord == null) return
+        choiceUpdates.clear()
+        nextWord = null
+        SuzakuNativeBridge.nativeClearMarkedText()
+    }
+
+    // Only edits write to the editor. A redraw or a language switch must not
+    // reinsert text at a new cursor position or clear an unrelated selection.
+    private fun replaceDraft(text: String, typing: Boolean = false): Boolean {
+        val connection = currentInputConnection ?: return false
+        if (!editorPolicy.suggestionsEnabled) return false
+        if (!typing || nextWord?.needsSpace == true) discardNextWord()
+        val field = editor.generation
+        if (text.isEmpty()) {
+            if (hasDraft() && connection.commitText("", 1) && editor.owns(field, connection)) {
+                choiceUpdates.clear()
+                composingStart = -1
+                SuzakuNativeBridge.nativeClearMarkedText()
+                return true
+            }
+            return false
         }
+        // Consume the one-shot choice before the editor can acknowledge
+        // the first letter. That cursor move belongs to the new draft.
+        val continuing = nextWord != null
+        nextWord = null
+        writingDraft = true
+        val written = try {
+            connection.setComposingText(text, 1)
+        } finally {
+            writingDraft = false
+        }
+        if (!editor.owns(field, connection)) return false
+        if (written) return SuzakuNativeBridge.nativeReplaceMarkedText(text)
+        if (continuing) {
+            choiceUpdates.clear()
+            SuzakuNativeBridge.nativeClearMarkedText()
+        }
+        return false
     }
 
     private fun refreshClipboardDrawer() {
@@ -845,8 +1019,12 @@ class SuzakuInputMethodService : InputMethodService() {
         renderClipboardSnapshot(clipboardSnapshot)
     }
 
-    private fun pasteClipboard() {
+    private fun pasteClipboard(owner: SuzakuDrawerViews) {
+        val field = editor.generation
+        val connection = currentInputConnection ?: return
+        fun stillHere() = editor.owns(field, connection) && ownsDrawer(owner, DrawerMode.CLIPBOARD)
         val clipboard = readClipboard(includeSensitiveText = true)
+        if (!stillHere()) return
         val snapshot = SuzakuClipboardPolicy.inspect(
             text = clipboard.text,
             secureInput = editorPolicy.secureInput,
@@ -859,17 +1037,19 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!snapshot.canPaste || text.isNullOrEmpty()) {
             return
         }
-        val connection = currentInputConnection ?: return
-
+        discardNextWord()
         connection.beginBatchEdit()
         val pasted = try {
-            commitSelected(force = true)
+            if (!stillHere()) return
+            if (hasDraft() && !commitSelected(force = true)) return
+            if (!stillHere()) return
             editorCompletions = emptyList()
             selectedHandwriteSeed = null
             connection.commitText(text, 1)
         } finally {
             connection.endBatchEdit()
         }
+        if (!stillHere()) return
         renderClipboardSnapshot(
             snapshot,
             statusText = getString(
@@ -927,19 +1107,19 @@ class SuzakuInputMethodService : InputMethodService() {
         snapshot: SuzakuClipboardSnapshot,
         statusText: String = getString(R.string.clipboard_privacy_note),
     ) {
-        if (!::clipboardPreview.isInitialized) {
+        if (drawers == null) {
             return
         }
-        clipboardPreview.text = when (snapshot.availability) {
+        aux.clipboardPreview.text = when (snapshot.availability) {
             SuzakuClipboardAvailability.BLOCKED -> getString(R.string.clipboard_secure)
             SuzakuClipboardAvailability.EMPTY -> getString(R.string.clipboard_empty)
             SuzakuClipboardAvailability.SENSITIVE -> getString(R.string.clipboard_sensitive)
             SuzakuClipboardAvailability.READY -> snapshot.preview
                 ?: getString(R.string.clipboard_whitespace)
         }
-        clipboardStatus.text = statusText
-        clipboardPasteButton.isEnabled = snapshot.canPaste
-        clipboardPasteButton.alpha = if (snapshot.canPaste) 1f else 0.45f
+        aux.clipboardStatus.text = statusText
+        aux.clipboardPasteButton.isEnabled = snapshot.canPaste
+        aux.clipboardPasteButton.alpha = if (snapshot.canPaste) 1f else 0.45f
     }
 
     private fun clearClipboardPreview() {
@@ -958,16 +1138,7 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!editorPolicy.editorCompletionsEnabled) {
             editorCompletions = emptyList()
         }
-        if (!editorPolicy.suggestionsEnabled) {
-            enterDirectInputMode()
-        }
-        if (editorPolicy.secureInput) {
-            enterSecureInputMode()
-        }
-        val capsMode = currentInputConnection?.getCursorCapsMode(editorPolicy.inputType)
-            ?: editorPolicy.capitalizationFlags
-        val capitalize = imeSettings.autoCapitalization &&
-            capsMode.and(editorPolicy.capitalizationFlags) != 0
+        val capitalize = useAutomaticShift() && (cursorCapitalization() ?: true)
         keyboardState.setNumberRowEnabled(imeSettings.numberRow)
         keyboardState.reset(
             profile = editorPolicy.keyboardProfile,
@@ -981,55 +1152,57 @@ class SuzakuInputMethodService : InputMethodService() {
         }
     }
 
+    private fun useAutomaticShift(): Boolean =
+        imeSettings.autoCapitalization && !editorPolicy.secureInput &&
+            (!editorPolicy.suggestionsEnabled || language == SuzakuInputLanguage.ENGLISH)
+
+    // Avoid a round trip to the editor when it has requested no capitalization.
+    private fun cursorCapitalization(): Boolean? {
+        val flags = editorPolicy.capitalizationFlags
+        if (flags == 0) return false
+        val mode = currentInputConnection?.getCursorCapsMode(editorPolicy.inputType) ?: return null
+        return mode.and(flags) != 0
+    }
+
     private fun refreshAutomaticShift() {
-        if (!imeSettings.autoCapitalization) {
+        if (!useAutomaticShift()) {
             return
         }
-        val capsMode = currentInputConnection?.getCursorCapsMode(editorPolicy.inputType) ?: return
-        if (
-            keyboardState.applyAutomaticShift(
-                capsMode.and(editorPolicy.capitalizationFlags) != 0
-            ) &&
-            ::keyboardRows.isInitialized
-        ) {
+        val capitalize = cursorCapitalization() ?: return
+        if (keyboardState.applyAutomaticShift(capitalize) && ::keyboardRows.isInitialized) {
             configureKeyboardRows(keyboardRows)
         }
     }
 
-    private fun enterDirectInputMode() {
-        SuzakuNativeBridge.nativeClearMarkedText()
-        currentInputConnection?.finishComposingText()
+    // Apply every edit to the editor and engine immediately. If the previous
+    // strip still awaits layout, bind the latest rows once on the next loop
+    // turn. Never delay the first draft, extend the wait or queue text.
+    private fun refreshAfterEdit() {
+        if (editRenderPending) return
+        if (nativeActive && lastCandidateRenderState?.mode == CandidateRenderMode.NATIVE &&
+            candidateStrip.isLayoutRequested && dock.isAttachedToWindow
+        ) {
+            editRenderPending = dock.post(renderLatestEdit)
+            if (editRenderPending) {
+                // A second edit can restore the exact same spelling before
+                // the next frame. The old press still belongs to an earlier edit.
+                cancelCandidatePresses()
+                return
+            }
+        }
+        refreshImeUi()
     }
 
-    private fun enterSecureInputMode() {
-        enterDirectInputMode()
-        editorCompletions = emptyList()
-        if (::voiceRecognizer.isInitialized) {
-            voiceRecognizer.stop()
+    private fun cancelEditRender() {
+        if (editRenderPending) {
+            dock.removeCallbacks(renderLatestEdit)
+            editRenderPending = false
         }
-        if (::voiceTranscriptInput.isInitialized) {
-            voiceTranscriptInput.setText("")
-        }
-        voicePhase = SuzakuVoicePhase.IDLE
-        selectedHandwriteSeed = null
-        if (::handwriteCanvas.isInitialized) {
-            handwriteCanvas.clearCanvas()
-        }
-        if (::handwriteCandidateStrip.isInitialized) {
-            handwriteCandidateStrip.removeAllViews()
-        }
-        if (
-            drawerMode == DrawerMode.VOICE ||
-            drawerMode == DrawerMode.HANDWRITE ||
-            drawerMode == DrawerMode.CLIPBOARD
-        ) {
-            drawerMode = DrawerMode.KEYBOARD
-        }
-        clearClipboardPreview()
     }
 
     private fun refreshImeUi() {
-        val snapshot = if (editorPolicy.suggestionsEnabled) {
+        cancelEditRender()
+        val snapshot = if (nativeActive) {
             readImeRenderSnapshot()
         } else {
             SuzakuImeRenderSnapshot.EMPTY
@@ -1041,46 +1214,64 @@ class SuzakuInputMethodService : InputMethodService() {
             else -> snapshot.displayText
         }
         setTextIfChanged(composePreview, preview)
-        val status = if (editorPolicy.secureInput) {
-            getString(R.string.host_status_secure)
-        } else {
-            cachedHostDescription ?: SuzakuNativeBridge.nativeDescribeImeHost().also {
-                cachedHostDescription = it
-            }
-        }
-        setTextIfChanged(hostStatus, status)
-        refreshCandidateStrip(candidateStrip, snapshot)
-        val hasCandidateActivity = when {
-            editorPolicy.editorCompletionsEnabled -> editorCompletions.isNotEmpty()
-            editorPolicy.suggestionsEnabled ->
-                snapshot.candidateLabels.isNotEmpty() || snapshot.displayText.isNotEmpty()
-            else -> false
-        }
-        setVisibilityIfChanged(
-            compactBubbleDot,
-            if (hasCandidateActivity) View.VISIBLE else View.GONE,
+        setVisibilityIfChanged(inputLanguage, if (editorPolicy.suggestionsEnabled) View.VISIBLE else View.GONE)
+        setTextIfChanged(inputLanguage, language.label)
+        inputLanguage.contentDescription = getString(R.string.switch_language, language.label, language.next().label)
+        val candidates = CandidateRenderState.present(
+            snapshot, editor.generation, language.code,
+            secure = editorPolicy.secureInput,
+            suggestions = editorPolicy.suggestionsEnabled,
+            editorLabels = if (editorPolicy.editorCompletionsEnabled) {
+                editorCompletions.map(::editorCompletionLabel)
+            } else null,
         )
+        refreshCandidateStrip(candidateStrip, candidates)
+        setVisibilityIfChanged(compactBubbleDot, if (candidates.hasActivity) View.VISIBLE else View.GONE)
         refreshDrawerVisibility()
-        if (editorPolicy.suggestionsEnabled) {
-            syncComposingText(snapshot.displayText)
-        }
     }
 
     private fun readImeRenderSnapshot(): SuzakuImeRenderSnapshot {
-        if (nativeRenderSnapshotAvailable) {
-            runCatching { SuzakuNativeBridge.nativeRenderSnapshot() }
-                .onSuccess { payload ->
-                    return SuzakuImeRenderSnapshot.fromNativePayload(payload)
-                }
-                .onFailure { nativeRenderSnapshotAvailable = false }
+        if (nativePagingAvailable) {
+            try {
+                return SuzakuImeRenderSnapshot.fromPage(SuzakuNativeBridge.nativeRenderPage())
+            } catch (_: UnsatisfiedLinkError) {
+                nativePagingAvailable = false
+            }
         }
+        return SuzakuImeRenderSnapshot.fromNativePayload(SuzakuNativeBridge.nativeRenderSnapshot())
+    }
 
-        val count = SuzakuNativeBridge.nativeCandidateCount().coerceAtMost(6)
-        return SuzakuImeRenderSnapshot(
-            displayText = SuzakuNativeBridge.nativeDisplayText(),
-            selectedIndex = SuzakuNativeBridge.nativeSelectedIndex(),
-            candidateLabels = (0 until count).map(SuzakuNativeBridge::nativeCandidateLabel),
-        )
+    private fun changePage(source: View, delta: Int) {
+        if (source !== candidateScroll && source !== previousPage && source !== nextPage) return
+        val intent = lastCandidateRenderState?.turnPage(delta) ?: return
+        dispatchCandidate(source, intent)
+    }
+
+    private fun canUseCandidate(source: View) = imePanelExpanded && !editRenderPending &&
+        source.isEnabled && source.isAttachedToWindow && source.isShown
+
+    private fun dispatchCandidate(source: View, intent: CandidateIntent) {
+        val target = intent.target
+        if (!canUseCandidate(source) || !nativeActive || !editorPolicy.suggestionsEnabled ||
+            target !== lastCandidateRenderState || target.field != editor.generation ||
+            target.language != language.code
+        ) return
+        val accepted = when (intent) {
+            is CandidateIntent.Choose -> commitSelected(force = true, candidate = intent)
+            is CandidateIntent.TurnPage -> target.matches(readImeRenderSnapshot()) &&
+                SuzakuNativeBridge.nativePageCandidates(intent.delta)
+        }
+        if (accepted) tap(source)
+        refreshImeUi()
+    }
+
+    private fun refreshPager(state: CandidateRenderState) {
+        setVisibilityIfChanged(pager, if (state.showPager) View.VISIBLE else View.GONE)
+        if (!state.showPager) return
+        setEnabledState(previousPage, state.hasPrevious, disabledAlpha = 0.36f)
+        setEnabledState(nextPage, state.hasNext, disabledAlpha = 0.36f)
+        setTextIfChanged(pageNumber, getString(R.string.candidate_page, state.page + 1, state.pages))
+        pageNumber.contentDescription = getString(R.string.candidate_page_description, state.page + 1, state.pages)
     }
 
     private fun refreshDrawerVisibility() {
@@ -1094,9 +1285,22 @@ class SuzakuInputMethodService : InputMethodService() {
         ) {
             drawerMode = DrawerMode.KEYBOARD
         }
-        val voiceListening = ::voiceRecognizer.isInitialized && voiceRecognizer.isListening
+        val multimodalInputEnabled = !editorPolicy.secureInput
+        setEnabledState(toolVoice, multimodalInputEnabled, disabledAlpha = 0.38f)
+        setEnabledState(toolHandwrite, multimodalInputEnabled, disabledAlpha = 0.38f)
+        setEnabledState(toolClipboard, multimodalInputEnabled, disabledAlpha = 0.38f)
+        if (drawerMode == DrawerMode.KEYBOARD) {
+            setVisibilityIfChanged(keyboardDrawer, View.VISIBLE)
+            drawers?.root?.let { setVisibilityIfChanged(it, View.GONE) }
+            if (lastDrawerRenderState != null) {
+                lastDrawerRenderState = null
+                refreshVoiceLevelMeter()
+            }
+            return
+        }
+        val voiceListening = voiceRecognizer?.isListening == true
         if (!voiceListening) {
-            voicePhase = if (voiceTranscriptInput.text?.isNotBlank() == true) {
+            voicePhase = if (aux.voiceTranscriptInput.text?.isNotBlank() == true) {
                 SuzakuVoicePhase.READY
             } else if (voicePhase == SuzakuVoicePhase.ERROR) {
                 SuzakuVoicePhase.ERROR
@@ -1107,10 +1311,10 @@ class SuzakuInputMethodService : InputMethodService() {
         val nextHandwriteStatus = when {
             selectedHandwriteSeed != null ->
                 getString(R.string.handwrite_status_ready, selectedHandwriteSeed)
-            handwriteStatus.text == getString(R.string.handwrite_status_writing) ->
-                handwriteStatus.text.toString()
-            handwriteStatus.text == getString(R.string.handwrite_status_recognizing) ->
-                handwriteStatus.text.toString()
+            aux.handwriteStatus.text == getString(R.string.handwrite_status_writing) ->
+                aux.handwriteStatus.text.toString()
+            aux.handwriteStatus.text == getString(R.string.handwrite_status_recognizing) ->
+                aux.handwriteStatus.text.toString()
             else -> getString(R.string.handwrite_status_idle)
         }
         val state = DrawerRenderState(
@@ -1120,7 +1324,7 @@ class SuzakuInputMethodService : InputMethodService() {
             suggestionsEnabled = editorPolicy.suggestionsEnabled,
             voicePhase = voicePhase,
             voiceListening = voiceListening,
-            voiceAvailable = ::voiceRecognizer.isInitialized && voiceRecognizer.isAvailable(),
+            voiceAvailable = voiceRecognizer?.isAvailable() == true,
             clipboardCanPaste = clipboardSnapshot.canPaste,
             selectedHandwriteSeed = selectedHandwriteSeed,
             handwriteStatus = nextHandwriteStatus,
@@ -1128,75 +1332,84 @@ class SuzakuInputMethodService : InputMethodService() {
         if (state == lastDrawerRenderState) {
             return
         }
+        if (state.mode != lastDrawerRenderState?.mode) aux.root.scrollTo(0, 0)
         lastDrawerRenderState = state
+        setVisibilityIfChanged(aux.root, View.VISIBLE)
+        setVisibilityIfChanged(keyboardDrawer, View.GONE)
         setVisibilityIfChanged(
-            keyboardDrawer,
-            if (drawerMode == DrawerMode.KEYBOARD) View.VISIBLE else View.GONE,
-        )
-        setVisibilityIfChanged(
-            voiceDrawer,
+            aux.voiceDrawer,
             if (drawerMode == DrawerMode.VOICE) View.VISIBLE else View.GONE,
         )
         setVisibilityIfChanged(
-            handwriteDrawer,
+            aux.handwriteDrawer,
             if (drawerMode == DrawerMode.HANDWRITE) View.VISIBLE else View.GONE,
         )
         setVisibilityIfChanged(
-            clipboardDrawer,
+            aux.clipboardDrawer,
             if (drawerMode == DrawerMode.CLIPBOARD) View.VISIBLE else View.GONE,
         )
         setVisibilityIfChanged(
-            settingsDrawer,
+            aux.settingsDrawer,
             if (drawerMode == DrawerMode.SETTINGS) View.VISIBLE else View.GONE,
         )
-        val multimodalInputEnabled = !editorPolicy.secureInput
-        setEnabledState(toolVoice, multimodalInputEnabled, disabledAlpha = 0.38f)
-        setEnabledState(toolHandwrite, multimodalInputEnabled, disabledAlpha = 0.38f)
-        setEnabledState(toolClipboard, multimodalInputEnabled, disabledAlpha = 0.38f)
         setEnabledState(
-            clipboardPasteButton,
+            aux.clipboardPasteButton,
             multimodalInputEnabled && clipboardSnapshot.canPaste,
             disabledAlpha = 0.45f,
         )
-        setEnabledState(handwriteCanvas, multimodalInputEnabled)
-        setEnabledState(handwriteApplyButton, multimodalInputEnabled)
-        setEnabledState(handwriteClearButton, multimodalInputEnabled)
+        setEnabledState(aux.handwriteCanvas, multimodalInputEnabled)
+        setEnabledState(aux.handwriteApplyButton, multimodalInputEnabled)
+        setEnabledState(aux.handwriteClearButton, multimodalInputEnabled)
         setEnabledState(
-            voiceCommitButton,
+            aux.voiceCommitButton,
             multimodalInputEnabled && editorPolicy.suggestionsEnabled,
         )
         syncVoiceStatusFromPhase()
         updateVoiceListenButton()
         refreshVoiceLevelMeter()
-        setTextIfChanged(handwriteStatus, nextHandwriteStatus)
+        setTextIfChanged(aux.handwriteStatus, nextHandwriteStatus)
     }
 
     private fun updateVoiceListenButton() {
-        if (!::voiceRecognizer.isInitialized) {
-            return
-        }
+        val recognizer = voiceRecognizer ?: return
         setTextIfChanged(
-            voiceListenButton,
+            aux.voiceListenButton,
             getString(
-                if (voiceRecognizer.isListening) R.string.voice_stop else R.string.voice_listen
+                if (recognizer.isListening) R.string.voice_stop else R.string.voice_listen
             ),
         )
         setEnabledState(
-            voiceListenButton,
-            !editorPolicy.secureInput && voiceRecognizer.isAvailable(),
+            aux.voiceListenButton,
+            !editorPolicy.secureInput && recognizer.isAvailable(),
         )
     }
 
-    private fun refreshCandidateStrip(
-        strip: LinearLayout?,
-        snapshot: SuzakuImeRenderSnapshot,
-    ) {
-        strip ?: return
-        val state = candidateRenderState(snapshot)
-        if (state == lastCandidateRenderState) {
-            return
+    private fun cancelCandidatePresses() {
+        previousPage.cancelPendingInputEvents()
+        previousPage.isPressed = false
+        nextPage.cancelPendingInputEvents()
+        nextPage.isPressed = false
+        candidateScroll.cancelActiveGesture()
+        for (index in 0 until candidateStrip.childCount) {
+            candidateStrip.getChildAt(index).apply {
+                cancelPendingInputEvents()
+                isPressed = false
+            }
+        }
+    }
+
+    private fun refreshCandidateStrip(strip: LinearLayout, state: CandidateRenderState) {
+        val previous = lastCandidateRenderState
+        if (state == previous) return
+        if (!state.sameTargets(previous)) {
+            cancelCandidatePresses()
+            val keepAnchor = state.mode == CandidateRenderMode.NATIVE && state.sharesPage(previous)
+            if (!keepAnchor || state.labels != previous?.labels) {
+                candidateScroll.rebind(if (keepAnchor) previous?.labels.orEmpty() else emptyList(), state.labels)
+            }
         }
         lastCandidateRenderState = state
+        refreshPager(state)
         strip.suppressLayout(true)
         try {
             when (state.mode) {
@@ -1205,43 +1418,17 @@ class SuzakuInputMethodService : InputMethodService() {
                     refreshEditorCompletions(strip)
                 }
                 CandidateRenderMode.NATIVE -> renderNativeCandidates(strip, state)
-                else -> renderStaticCandidate(strip, state.labels.single())
+                CandidateRenderMode.SECURE -> renderStaticCandidate(strip, getString(R.string.candidate_secure_input))
+                CandidateRenderMode.DIRECT -> renderStaticCandidate(strip, getString(R.string.candidate_direct_input))
+                CandidateRenderMode.EMPTY -> renderStaticCandidate(strip, getString(R.string.candidate_empty))
+                CandidateRenderMode.EDITOR_WAITING ->
+                    renderStaticCandidate(strip, getString(R.string.candidate_editor_completion_waiting))
             }
         } finally {
             strip.suppressLayout(false)
             strip.requestLayout()
         }
     }
-
-    private fun candidateRenderState(snapshot: SuzakuImeRenderSnapshot): CandidateRenderState =
-        when {
-            editorPolicy.secureInput -> CandidateRenderState(
-                CandidateRenderMode.SECURE,
-                listOf(getString(R.string.candidate_secure_input)),
-            )
-            editorPolicy.editorCompletionsEnabled && editorCompletions.isEmpty() ->
-                CandidateRenderState(
-                    CandidateRenderMode.EDITOR_WAITING,
-                    listOf(getString(R.string.candidate_editor_completion_waiting)),
-                )
-            editorPolicy.editorCompletionsEnabled -> CandidateRenderState(
-                CandidateRenderMode.EDITOR_COMPLETIONS,
-                editorCompletions.map(::editorCompletionLabel),
-            )
-            !editorPolicy.suggestionsEnabled -> CandidateRenderState(
-                CandidateRenderMode.DIRECT,
-                listOf(getString(R.string.candidate_direct_input)),
-            )
-            snapshot.candidateLabels.isEmpty() -> CandidateRenderState(
-                CandidateRenderMode.EMPTY,
-                listOf(getString(R.string.candidate_empty)),
-            )
-            else -> CandidateRenderState(
-                CandidateRenderMode.NATIVE,
-                snapshot.candidateLabels,
-                snapshot.selectedIndex,
-            )
-        }
 
     private fun renderNativeCandidates(strip: LinearLayout, state: CandidateRenderState) {
         var childIndex = 0
@@ -1313,7 +1500,7 @@ class SuzakuInputMethodService : InputMethodService() {
             marginEnd = dp(2)
             gravity = Gravity.CENTER_VERTICAL
         }
-        setBackgroundColor(Color.parseColor("#C8D7E7"))
+        setBackgroundColor(Color.parseColor("#E2C9BE"))
         alpha = 0.55f
     }
 
@@ -1324,26 +1511,21 @@ class SuzakuInputMethodService : InputMethodService() {
             ?: completion.text.toString()
 
     private fun refreshEditorCompletions(strip: LinearLayout) {
-        if (editorCompletions.isEmpty()) {
-            strip.addView(
-                buildCandidateChip(
-                    getString(R.string.candidate_editor_completion_waiting),
-                    primary = false,
-                    selected = false,
-                    index = -1,
-                )
-            )
-            return
-        }
-
-        editorCompletions.forEachIndexed { index, completion ->
+        val choices = editorCompletions
+        choices.forEachIndexed { index, completion ->
             val chip = buildCandidateChip(
                 text = editorCompletionLabel(completion),
                 primary = index == 0,
                 selected = false,
                 index = -1,
             )
-            chip.setOnClickListener { commitEditorCompletion(completion) }
+            chip.setOnClickListener {
+                if (canUseCandidate(it) && choices === editorCompletions && strip === candidateStrip &&
+                    strip.getChildAt(index) === it
+                ) {
+                    commitEditorCompletion(completion)
+                }
+            }
             strip.addView(chip)
         }
     }
@@ -1352,22 +1534,27 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!editorPolicy.editorCompletionsEnabled || editorPolicy.secureInput) {
             return
         }
-        val connection = currentInputConnection ?: return
+        val choices = editorCompletions
         val text = completion.text?.toString().orEmpty()
         if (text.isEmpty()) {
             return
         }
-        if (!connection.commitCompletion(completion)) {
-            connection.commitText(text, 1)
-        }
+        val sameField = editor.dispatch(
+            action = { it.commitCompletion(completion) },
+            fallback = { if (choices === editorCompletions) it.commitText(text, 1) },
+        )
+        if (!sameField || choices !== editorCompletions) return
         editorCompletions = emptyList()
         refreshImeUi()
     }
 
     private fun refreshHandwriteCandidates(seeds: List<String>) {
-        handwriteCandidateStrip.removeAllViews()
+        val owner = aux
+        val field = editor.generation
+        val strip = owner.handwriteCandidateStrip
+        strip.removeAllViews()
         if (seeds.isEmpty()) {
-            handwriteStatus.text = getString(R.string.handwrite_status_idle)
+            aux.handwriteStatus.text = getString(R.string.handwrite_status_idle)
             return
         }
 
@@ -1380,29 +1567,34 @@ class SuzakuInputMethodService : InputMethodService() {
                 animateAppearance = true,
             )
             chip.setOnClickListener {
-                applyHandwriteSeed(seed, auto = false)
-                refreshHandwriteCandidates(seeds)
+                // A disappearing chip can retain its parent during a strip transition.
+                if (field != editor.generation || !ownsDrawer(owner, DrawerMode.HANDWRITE) ||
+                    strip.getChildAt(index) !== it
+                ) return@setOnClickListener
+                if (applyHandwriteSeed(seed, auto = false)) {
+                    refreshHandwriteCandidates(seeds)
+                }
             }
-            handwriteCandidateStrip.addView(chip)
+            strip.addView(chip)
         }
     }
 
-    private fun applyHandwriteSeed(seed: String, auto: Boolean, totalSeeds: Int = 1) {
-        if (editorPolicy.secureInput) {
-            return
-        }
+    private fun applyHandwriteSeed(seed: String, auto: Boolean, totalSeeds: Int = 1): Boolean {
+        val owner = drawers ?: return false
+        if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return false
         selectedHandwriteSeed = seed
         if (editorPolicy.suggestionsEnabled) {
-            SuzakuNativeBridge.nativeReplaceMarkedText(seed)
-            syncComposingText()
+            if (!replaceDraft(seed) || !ownsDrawer(owner, DrawerMode.HANDWRITE)) return false
+            refreshImeUi()
         }
-        handwriteStatus.text = if (auto) {
+        owner.handwriteStatus.text = if (auto) {
             getString(R.string.handwrite_status_auto, seed)
         } else if (totalSeeds > 1) {
             getString(R.string.handwrite_status_ready_count, totalSeeds, seed)
         } else {
             getString(R.string.handwrite_status_ready, seed)
         }
+        return true
     }
 
     private fun buildCandidateChip(
@@ -1432,9 +1624,13 @@ class SuzakuInputMethodService : InputMethodService() {
             return
         }
         view.animate().cancel()
+        view.isSingleLine = true
         setTextIfChanged(view, binding.text)
-        val horizontal = if (binding.primary) dp(18) else if (binding.continuous) dp(10) else dp(14)
-        val vertical = if (binding.primary) dp(11) else if (binding.continuous) dp(8) else dp(10)
+        val horizontal = if (binding.primary) dp(12) else if (binding.continuous) dp(10) else dp(14)
+        // A word, a long sentence and the empty hint share one touch height.
+        view.gravity = Gravity.CENTER
+        view.minHeight = dp(44)
+        val vertical = dp(3)
         if (
             view.paddingLeft != horizontal ||
             view.paddingTop != vertical ||
@@ -1452,7 +1648,11 @@ class SuzakuInputMethodService : InputMethodService() {
         if (previous == null || previousTextSize != textSize) {
             view.textSize = textSize
         }
-        val minWidth = if (binding.primary) dp(104) else dp(0)
+        val minWidth = when {
+            binding.primary -> dp(80)
+            binding.continuous -> dp(44)
+            else -> 0
+        }
         if (view.minWidth != minWidth) {
             view.minWidth = minWidth
         }
@@ -1464,9 +1664,9 @@ class SuzakuInputMethodService : InputMethodService() {
         ) {
             view.setTextColor(
                 when {
-                    binding.selected -> 0xFF163A61.toInt()
-                    binding.primary -> 0xFF173B63.toInt()
-                    else -> 0xFF254A72.toInt()
+                    binding.selected -> 0xFF8F2F20.toInt()
+                    binding.primary -> 0xFF6D2D20.toInt()
+                    else -> 0xFF664039.toInt()
                 }
             )
             view.setBackgroundResource(
@@ -1500,39 +1700,63 @@ class SuzakuInputMethodService : InputMethodService() {
         }
     }
 
-    private fun commitSelected(force: Boolean): Boolean {
-        if (!editorPolicy.suggestionsEnabled) {
-            return false
+    private fun prepareCandidate(choice: CandidateIntent.Choose): Boolean {
+        val page = choice.target
+        if (nativeCheckedCommitAvailable) {
+            try {
+                return SuzakuNativeBridge.nativeCommitCandidate(
+                    page.language, page.spelling, page.page, choice.slot, choice.text,
+                )
+            } catch (_: UnsatisfiedLinkError) {
+                nativeCheckedCommitAvailable = false
+            }
         }
-        val committed = SuzakuNativeBridge.nativeCommitSelected(force)
-        if (!committed) {
-            return false
-        }
+        // Older libraries have no checked commit. All editor edits run on
+        // the main thread. Compare the entire page before using the old pair.
+        if (!page.matches(readImeRenderSnapshot())) return false
+        SuzakuNativeBridge.nativeSelectCandidate(choice.slot)
+        return SuzakuNativeBridge.nativeCommitSelected(true)
+    }
 
-        val delta = SuzakuNativeBridge.nativeTakeLastCommittedText()
-        if (delta.isNotEmpty()) {
-            currentInputConnection?.finishComposingText()
-            currentInputConnection?.commitText(delta, 1)
+    private fun commitSelected(force: Boolean, candidate: CandidateIntent.Choose? = null): Boolean {
+        val connection = currentInputConnection ?: return false
+        if (!editorPolicy.suggestionsEnabled) return false
+        val field = editor.generation
+        val start = composingStart
+        val original = candidate?.target?.spelling ?: SuzakuNativeBridge.nativeDisplayText()
+        val prepared = if (candidate == null) {
+            SuzakuNativeBridge.nativeCommitSelected(force)
+        } else {
+            prepareCandidate(candidate)
         }
-        SuzakuNativeBridge.nativeClearMarkedText()
+        if (!prepared) return false
+        val text = SuzakuNativeBridge.nativeTakeLastCommittedText()
+        choiceUpdates.clear()
+        composingStart = -1
+        if (candidate != null) {
+            val choice = SuzakuNextWord.afterChoice(start, text.length, language)
+            nextWord = choice
+            if (choice != null) {
+                choiceUpdates.choice(start + original.length, choice.caret)
+            } else {
+                SuzakuNativeBridge.nativeClearMarkedText()
+            }
+        }
+        // commitText replaces the composing region. Finishing it first would
+        // keep the phonetic spelling and append the conversion a second time.
+        val written = text.isNotEmpty() && connection.commitText(text, 1)
+        if (!editor.owns(field, connection)) return false
+        if (!written) {
+            choiceUpdates.clear()
+            nextWord = null
+            composingStart = start
+            SuzakuNativeBridge.nativeClearMarkedText()
+            SuzakuNativeBridge.nativeReplaceMarkedText(original)
+            return false
+        }
         selectedHandwriteSeed = null
         refreshAutomaticShift()
         return true
-    }
-
-    private fun syncComposingText(
-        displayText: String = SuzakuNativeBridge.nativeDisplayText(),
-    ) {
-        val connection = currentInputConnection ?: return
-        if (!editorPolicy.suggestionsEnabled) {
-            connection.finishComposingText()
-            return
-        }
-        if (displayText.isEmpty()) {
-            connection.finishComposingText()
-        } else {
-            connection.setComposingText(displayText, 1)
-        }
     }
 
     private fun setTextIfChanged(view: TextView, value: CharSequence) {
@@ -1567,7 +1791,7 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun styleToolButton(button: ImageButton) {
         button.setBackgroundResource(R.drawable.tool_button_bg)
-        button.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#486989"))
+        button.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#784238"))
     }
 
     private fun styleActionButton(button: Button, compact: Boolean = false) {
@@ -1600,21 +1824,22 @@ class SuzakuInputMethodService : InputMethodService() {
             SuzakuVoicePhase.HEARING -> getString(R.string.voice_status_hearing)
             SuzakuVoicePhase.PROCESSING -> getString(R.string.voice_status_processing)
             SuzakuVoicePhase.READY -> getString(R.string.voice_status_ready)
-            SuzakuVoicePhase.ERROR -> voiceStatus.text?.takeIf { it.isNotBlank() }
+            SuzakuVoicePhase.ERROR -> aux.voiceStatus.text?.takeIf { it.isNotBlank() }
                 ?: getString(R.string.voice_status_idle)
         }
-        setTextIfChanged(voiceStatus, status)
+        setTextIfChanged(aux.voiceStatus, status)
     }
 
     private fun refreshVoiceLevelMeter() =
-        voiceLevelMeter.refresh(voicePhase, imePanelExpanded && drawerMode == DrawerMode.VOICE)
+        drawers?.voiceLevelMeter?.refresh(voicePhase, imePanelExpanded && drawerMode == DrawerMode.VOICE)
 
     private fun refreshPanelVisibility() {
         panelAnimator.sync(imePanelExpanded)
     }
 
     private fun expandIme(mode: DrawerMode) {
-        drawerMode = if (
+        cancelKeyPresses()
+        val next = if (
             editorPolicy.secureInput &&
             (
                 mode == DrawerMode.VOICE ||
@@ -1626,6 +1851,10 @@ class SuzakuInputMethodService : InputMethodService() {
         } else {
             mode
         }
+        if (next != drawerMode) cancelDrawerInput()
+        drawerMode = next
+        ensureDrawer(drawerMode)
+        dock.setToolsVisible(drawerMode != DrawerMode.KEYBOARD)
         val wasExpanded = imePanelExpanded
         imePanelExpanded = true
         if (!wasExpanded) panelAnimator.expand()
@@ -1636,7 +1865,9 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun collapseIme() {
-        stopBackspaceRepeat()
+        cancelCandidatePresses()
+        cancelKeyPresses()
+        cancelDrawerInput()
         clearClipboardPreview()
         lastDrawerRenderState = null
         val wasExpanded = imePanelExpanded

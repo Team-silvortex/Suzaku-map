@@ -33,8 +33,11 @@ class SuzakuHandwriteCanvasView @JvmOverloads constructor(
     private val strokes = mutableListOf<List<StrokePoint>>()
     private var currentPath = Path()
     private var currentStroke = mutableListOf<StrokePoint>()
+    internal var revision = 0L
+        private set
     var onStrokeFinished: ((List<List<StrokePoint>>) -> Unit)? = null
     var onStrokeStarted: (() -> Unit)? = null
+    var onStrokeCancelled: (() -> Unit)? = null
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -45,8 +48,10 @@ class SuzakuHandwriteCanvasView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                revision++
                 parent?.requestDisallowInterceptTouchEvent(true)
                 currentPath = Path().apply { moveTo(event.x, event.y) }
                 currentStroke = mutableListOf(StrokePoint(event.x, event.y))
@@ -55,6 +60,7 @@ class SuzakuHandwriteCanvasView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (currentStroke.isEmpty()) return false
                 for (index in 0 until event.historySize) {
                     appendPoint(event.getHistoricalX(index), event.getHistoricalY(index))
                 }
@@ -62,18 +68,19 @@ class SuzakuHandwriteCanvasView @JvmOverloads constructor(
                 postInvalidateOnAnimation()
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_CANCEL -> {
+                if (currentStroke.isEmpty()) return false
+                cancelPendingStroke()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (currentStroke.isEmpty()) return false
                 appendPoint(event.x, event.y)
                 paths.add(currentPath)
                 strokes.add(currentStroke.toList())
-                currentPath = Path()
-                currentStroke = mutableListOf()
-                parent?.requestDisallowInterceptTouchEvent(false)
-                postInvalidateOnAnimation()
+                resetCurrentStroke()
                 onStrokeFinished?.invoke(strokes.map { it.toList() })
-                if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    performClick()
-                }
+                performClick()
                 return true
             }
         }
@@ -86,8 +93,22 @@ class SuzakuHandwriteCanvasView @JvmOverloads constructor(
     }
 
     fun clearCanvas() {
+        revision++
         paths.clear()
         strokes.clear()
+        resetCurrentStroke()
+    }
+
+    // A finished stroke can still have recognition waiting on the main queue.
+    // Invalidate it even if the same drawer is reopened before that queue drains.
+    internal fun cancelPendingStroke() {
+        revision++
+        if (currentStroke.isNotEmpty()) resetCurrentStroke()
+        onStrokeCancelled?.invoke()
+    }
+
+    private fun resetCurrentStroke() {
+        if (currentStroke.isNotEmpty()) parent?.requestDisallowInterceptTouchEvent(false)
         currentPath = Path()
         currentStroke.clear()
         postInvalidateOnAnimation()

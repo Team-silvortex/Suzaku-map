@@ -1,7 +1,8 @@
 use std::path::Path;
 use suzaku_map::{
     data::files::StagedFile,
-    ime::{EngineConfig, XRTabletImeEngine},
+    ime::offline::{CorrectionMode, OfflineSession},
+    languages::BuiltinLanguage,
     lexicon::packs::{self, OfflinePack, PackStore},
 };
 
@@ -126,19 +127,17 @@ fn dispatch(args: &[String]) -> Result<(), String> {
             }))?;
         }
         ["preview", language, seed] => {
-            if suzaku_map::lexicon::builtin(language).is_none() {
-                return Err("unsupported language".into());
-            }
+            // Pack IDs are canonical. Aliases belong to individual hosts.
+            let language = BuiltinLanguage::ALL
+                .into_iter()
+                .find(|lang| lang.id() == *language)
+                .ok_or("unsupported language")?;
             let report = packs::initialize(&PackStore::current()?)?;
-            let mut engine = XRTabletImeEngine::new(EngineConfig {
-                default_language: (*language).into(),
-                ..Default::default()
-            });
-            engine.enable_ibus_candidate_mix();
-            engine.seed(seed);
+            let mut input = OfflineSession::new(language, CorrectionMode::Disabled);
+            input.replace(seed);
             print_json(&serde_json::json!({
                 "report": report,
-                "candidates": engine.candidates().iter().map(|c| serde_json::json!({"text":c.text,"kind":format!("{:?}",c.kind)})).collect::<Vec<_>>()
+                "candidates": input.candidates().iter().map(|c| serde_json::json!({"text":c.text,"kind":format!("{:?}",c.kind)})).collect::<Vec<_>>()
             }))?;
         }
         ["install", file] | ["install", file, "--replace"] => {

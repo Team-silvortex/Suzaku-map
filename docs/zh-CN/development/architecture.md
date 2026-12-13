@@ -8,7 +8,7 @@
 Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再由平台宿主完成真实提交。
 面板是输入与展示端，不是第二个系统输入法；模型提供器只返回预测结果，不拥有键盘事件或提交权限。
 
-## 主链路
+## Linux 输入链路
 
 ```text
 应用键盘事件 → Linux IBus 桥 → HostImeSession → 共享引擎 → 语言转换与离线候选
@@ -26,7 +26,8 @@ Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再�
 
 | 边界 | 代码入口 | 负责什么 |
 | --- | --- | --- |
-| 输入引擎 | [core_engine.rs](../../../src/ime/core_engine.rs) | 草稿、语言注册、候选、选择、提交和会话上下文 |
+| 输入引擎 | [核心引擎](../../../src/ime/core_engine.rs)、[候选操作](../../../src/ime/candidates.rs) | 管理草稿、语言、选择、提交和会话上下文。桌面原生面板和 LeseLang 翻页时选中新页首项，离线键盘翻页时保留原有选择。 |
+| 离线输入 | [OfflineSession](../../../src/ime/offline.rs)、[QWERTY 纠错](../../../src/ime/offline/typo.rs) | 每个编辑器独立管理草稿、翻页、选词与短续写。[词库预览](../../../src/bin/suzaku_tool/pack.rs)读取完整候选列表，关闭键盘纠错。 |
 | 语言实现 | [languages](../../../src/languages/mod.rs) | 英文补全、中文拼音与日文罗马音的归一化、解码和语言策略 |
 | 数据契约 | [lexicon.rs](../../../src/lexicon.rs)、[packs](../../../src/lexicon/packs.rs) | 有序词句、格式校验、可选包与启动快照 |
 | 预测契约 | [prediction](../../../src/prediction/mod.rs) | 版本、请求编号、任务输入输出、预算、取消和类型化错误 |
@@ -34,10 +35,10 @@ Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再�
 | 共享云接入准备 | [shared_services.rs](../../../src/shared_services.rs) | 独立会话门禁、候选/翻译授权与迟到结果隔离；[未接生产路径的应用侧接口](silvortex-service-interface.md)，不是已实现登录 |
 | LeseLang 应用操作 | [leselang.rs](../../../src/leselang.rs)、[registry](../../../src/leselang/registry.rs)、[native_session](../../../src/leselang/native_session.rs)、[assistant_window](../../../src/bin/panel/assistant_window.rs) | [统一类型目录](leselang-integration.md)、隔离草稿与原生后台队列；本地助手只准备提案，候选面板单次授权接 IBus 同连接回执，不开放模型规划、CLI 原生脚本或系统提交 |
 | 模型本地传输 | [local_http.rs](../../../src/model/local_http.rs) | loopback URL 校验、单次 socket 请求及有界 HTTP 解码；不依赖模型名称、部署配置或云凭据 |
-| 宿主会话 | [ime_host.rs](../../../src/ime_host.rs) | 共享引擎与平台事件的桥接、会话状态和 FFI 接口 |
+| 编辑器会话 | [输入事件](../../../src/ime/editor.rs)、[桌面宿主](../../../src/ime_host.rs) | 两端共用激活、编辑、选词与提交规则。桌面端按完整列表下标选词，允许首次激活前预填草稿。离线键盘先激活，再按当前页下标选词。 |
 | Linux 原生宿主 | [linux_ibus_host.rs](../../../src/platform/linux_ibus_host.rs)、[IBus C 桥](../../../src/linux/ibus_engine_bridge.c) | IBus 生命周期、按键与应用上下文、原生提交 |
 | 面板 | [panel.rs](../../../src/bin/panel.rs)、[panel/](../../../src/bin/panel) | GPU 绘制、窗口、设置、候选手势、屏幕键盘和工具交互 |
-| 共享呈现状态 | [presentation.rs](../../../src/ime/presentation.rs) | 不依赖 GPU 的主题、字体与语音状态值；GPU 公开路径保留重导出，原生宿主和离线工具不需渲染依赖 |
+| 共享呈现状态 | [呈现入口](../../../src/ime/presentation.rs)、[标签](../../../src/ime/presentation/labels.rs)、[分页](../../../src/ime/presentation/pages.rs)、[独立面板卡片](../../../src/ime/presentation/standalone.rs) | 处理预览、候选位置映射和主题、字体、语音状态，无需 GPU。原生页要求完整、有序的来源索引。独立面板固定前三张卡，第四张跟随选中项。 |
 | 面板设置同步 | [settings_sync.rs](../../../src/bin/panel/settings_sync.rs)、[app_state.rs](../../../src/bin/panel/app_state.rs) | 比较显示设置差异、应用和保存；不拥有宿主设置 ACK、输入会话或 GPU 呈现 |
 | 平台能力 | [platform](../../../src/platform/mod.rs) | 适配器契约、运行时能力、窗口与输出桥 |
 | 偏好与持久化 | [preferences.rs](../../../src/preferences.rs)、[worker](../../../src/preferences/worker.rs) | 候选偏好、衰减、有界后台存储与清除 |
@@ -47,7 +48,7 @@ Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再�
 
 `LanguageRegistry` 注册 `LanguagePlugin`。内置语言 ID 是 `en`、`zh-Hans` 和 `ja`；
 新增语言要实现转换规则，添加同名 JSON 不能自动提供新的输入法。
-候选包含正文、展示标签、类型、来源和本地评分；展示的序号、角标和注解不属于提交正文。
+提交使用完整候选正文。同名标签可能对应不同正文，独立面板在操作前会核对草稿、语言和可见候选的实际内容。[安卓键盘](../../../android/README.md)在编辑或切换输入框时取消旧手势，离线编辑器在一次操作中核对拼写、语言、页码、位置和完整正文。
 
 词库只提供有序数据。匹配窗口、拼音解码、罗马音处理、大小写和前缀保留属于语言实现；
 词句混排属于 [candidate_mix.rs](../../../src/ime/candidate_mix.rs)。
@@ -95,6 +96,8 @@ Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再�
 保留独立设置窗口不直接写盘、实时窗口缩放覆盖保存值以及保存失败反馈。
 `prediction_settings::PanelImeSettingsSync` 仍独立负责宿主已确认/在途状态，不能把显示设置
 复制、状态刷新或本地保存成功当作原生设置 ACK。
+
+平台须先核对回调所属输入框，再分发事件。同一输入框重复激活时保留草稿，切换输入框前停用会话，清除上下文与未取走的提交结果。宿主只能领取一次待上屏文字，随后由宿主写入应用。[安卓 JNI 适配层](../../../src/platform/android_jni_bridge/session.rs)转换语言代码并编码候选页。先加载可选词库包，再创建或预热离线会话。
 
 平台抽象保留 macOS、Windows、Android 等适配入口，但当前发行与重点实测在 Linux。
 代码里的能力矩阵、接口存在或跨平台编译成功，都不是平台原生运行已经验收的证明。

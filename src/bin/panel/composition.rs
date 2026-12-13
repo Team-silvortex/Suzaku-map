@@ -1,6 +1,7 @@
 use super::{CommitAttempt, PanelState, PanelWindowKind};
 use std::time::{Duration, Instant};
 use suzaku_map::ime::gpu::InteractionKind;
+pub(super) use suzaku_map::ime::presentation::standalone::LocalSentenceFrame;
 use suzaku_map::ime::{InputSource, SignalState, XRTabletImeEngine};
 use suzaku_map::languages::llm::LlmProviderError;
 use suzaku_map::model::{HttpModelProvider, ModelProviderConfig};
@@ -12,42 +13,10 @@ use suzaku_map::platform::ime_host_dispatch::current_ime_host_dispatch;
 const COMMIT_INPUT_REPEAT_WINDOW: Duration = Duration::from_millis(260);
 const ACTION_REPEAT_WINDOW: Duration = Duration::from_millis(260);
 
-/// Captions and slots are not candidate identities. Retain the local source
-/// draft and exact visible payloads across refreshes, without binding gestures
-/// to score-only updates or the native host's separate revision protocol.
-#[derive(PartialEq, Eq)]
-pub(super) struct LocalSentenceFrame {
-    display_seed: String,
-    source_seed: String,
-    language: String,
-    candidates: Vec<(usize, String, String)>,
-}
-
-/// Compare the visible rows by reference when the highlight moves. Only a
-/// change of rows requires rebuilding the owned labels and word completions.
-fn local_sentence_cards(
+fn local_candidate_previews(
     engine: &XRTabletImeEngine,
-) -> impl ExactSizeIterator<Item = (usize, &str)> {
-    let candidates = engine.candidates();
-    let count = if engine.marked_text().trim().is_empty() {
-        0
-    } else {
-        candidates.len().min(4)
-    };
-    let selected = engine.selected_index();
-    (0..count).map(move |slot| {
-        // Keep all choices reachable. Numbers address slots, cards carry
-        // the engine source index even when the last slot follows selection.
-        let index = if slot + 1 == count && (count..candidates.len()).contains(&selected) {
-            selected
-        } else {
-            slot
-        };
-        (index, candidates[index].label.as_str())
-    })
-}
-
-fn local_candidate_previews(engine: &XRTabletImeEngine) -> CompositionCandidatePreviews {
+    frame: &LocalSentenceFrame,
+) -> CompositionCandidatePreviews {
     let mut previews = composition_candidate_previews(
         engine.marked_text(),
         engine.active_language(),
@@ -55,7 +24,8 @@ fn local_candidate_previews(engine: &XRTabletImeEngine) -> CompositionCandidateP
         6,
         0,
     );
-    previews.sentences = local_sentence_cards(engine)
+    previews.sentences = frame
+        .cards()
         .map(|(index, label)| (index, label.to_owned()))
         .collect();
     previews
@@ -266,16 +236,21 @@ impl PanelState {
         self.completion_history.clear();
     }
 
-    pub(super) fn refresh_composition_selection(&mut self) {
+    pub(super) fn current_sentence_sources(&self) -> Option<&[usize]> {
         let indices = &self.chrome.sentence_candidate_source_indices;
-        let labels = &self.chrome.sentence_candidates;
-        let changed = indices.len() != labels.len()
-            || indices
-                .iter()
-                .copied()
-                .zip(labels.iter().map(String::as_str))
-                .ne(local_sentence_cards(&self.engine));
-        if changed {
+        self.local_sentence_frame
+            .as_ref()?
+            .matches(
+                &self.chrome.seed_text,
+                &self.engine,
+                indices,
+                &self.chrome.sentence_candidates,
+            )
+            .then_some(indices)
+    }
+
+    pub(super) fn refresh_composition_selection(&mut self) {
+        if self.current_sentence_sources().is_none() {
             // Only a changed projection retires its presentation and held cards.
             // Moving among cards already drawn does not invalidate their payloads.
             self.refresh_composition_candidates();
@@ -288,29 +263,13 @@ impl PanelState {
             return;
         }
         self.chrome.composed_tokens = self.completion_history.labels();
-        let previews = local_candidate_previews(&self.engine);
-        let sentence_frame = LocalSentenceFrame {
-            display_seed: self.chrome.seed_text.clone(),
-            source_seed: self.engine.marked_text().to_owned(),
-            language: self.engine.active_language().to_owned(),
-            candidates: previews
-                .sentences
-                .iter()
-                .map(|(index, label)| {
-                    (
-                        *index,
-                        label.clone(),
-                        self.engine.candidates()[*index].text.clone(),
-                    )
-                })
-                .collect(),
-        };
+        let sentence_frame = LocalSentenceFrame::capture(&self.chrome.seed_text, &self.engine);
+        let previews = local_candidate_previews(&self.engine, &sentence_frame);
         let (source_indices, sentences): (Vec<_>, Vec<_>) = previews.sentences.into_iter().unzip();
-        let completion_context_changed = self.local_sentence_frame.as_ref().is_none_or(|old| {
-            old.display_seed != sentence_frame.display_seed
-                || old.source_seed != sentence_frame.source_seed
-                || old.language != sentence_frame.language
-        });
+        let completion_context_changed = self
+            .local_sentence_frame
+            .as_ref()
+            .is_none_or(|old| !old.same_context(&sentence_frame));
         if self
             .interaction
             .next_token_candidate_scroll_index
@@ -415,7 +374,7 @@ impl PanelState {
         self.refresh_seed_with_text(&full_seed);
         if self.show_quick_start()
             && let Some(frame) = &self.local_sentence_frame
-            && self.intro.finish(&self.chrome, &frame.language)
+            && self.intro.finish(&self.chrome, frame.language())
         {
             self.remember_first_draft();
         }
@@ -621,9 +580,10 @@ mod tests {
             if selected >= 4 {
                 expected.sentences[3] = (selected, engine.candidates()[selected].label.clone());
             }
-            assert_eq!(local_candidate_previews(&engine), expected);
+            let frame = LocalSentenceFrame::capture("hel", &engine);
+            assert_eq!(local_candidate_previews(&engine, &frame), expected);
             assert!(
-                local_sentence_cards(&engine).eq(expected
+                frame.cards().eq(expected
                     .sentences
                     .iter()
                     .map(|(index, label)| (*index, label.as_str())))
@@ -631,9 +591,10 @@ mod tests {
         }
         engine.replace_seed("  ");
         assert!(!engine.candidates().is_empty());
-        assert_eq!(local_sentence_cards(&engine).len(), 0);
+        let frame = LocalSentenceFrame::capture("  ", &engine);
+        assert_eq!(frame.cards().len(), 0);
         assert_eq!(
-            local_candidate_previews(&engine),
+            local_candidate_previews(&engine, &frame),
             CompositionCandidatePreviews::default()
         );
     }

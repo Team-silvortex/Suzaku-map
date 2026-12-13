@@ -2,10 +2,10 @@
   "schema_version": 2,
   "snapshot": {
     "date": "2026-12-13",
-    "head": "dd98000a9b699f6b1f48cafc34dd3034b3ea75bf",
+    "head": "bcb45141dc116af20589a9fc6adfda5ee29feafc",
     "dirty": true,
-    "source_sha256": "5a0bead3da0be29360d5ba9f63c7f4c8e09909bc42f23d80dd551cf35444f5e9",
-    "note": "Source preparation for 0.11.7/build 66, based on 0.11.6/build 65. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. Measurements exclude full desktop startup, key-to-screen latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged."
+    "source_sha256": "307274ef0ccc3b8932fab2da4a5e66c650c451f8a94c284c8bc740e71f3afb36",
+    "note": "Source preparation for 0.11.8/build 67 on the 0.11.7 baseline. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance."
   },
   "architectures": [
     {
@@ -205,9 +205,12 @@
       "scope": "Linux IBus",
       "paths": [
         "src/ime_host.rs",
+        "src/ime/editor.rs",
         "src/ime_host/control.rs"
       ],
       "tests": [
+        "src/ime_host/lifecycle_tests.rs",
+        "tests/editor_lifecycle.rs",
         "examples/input_session_bench.rs",
         "tests/functional_network_audit.rs",
         "scripts/test-native-sync.py"
@@ -219,11 +222,19 @@
       "title": "组合与确认状态机",
       "scope": "共享引擎；主验收Linux",
       "paths": [
+        "src/ime/candidates.rs",
         "src/ime/core_engine.rs",
+        "src/ime/editor.rs",
+        "src/ime/offline.rs",
+        "src/ime/offline/typo.rs",
         "src/ime/core_helpers.rs"
       ],
       "tests": [
+        "src/ime/candidates.rs",
         "tests/ime_engine_core.rs",
+        "tests/editor_lifecycle.rs",
+        "src/ime/offline/tests.rs",
+        "src/ime/offline/typo.rs",
         "tests/ime_engine.rs",
         "tests/ime_prediction.rs",
         "tests/commit_history.rs",
@@ -239,6 +250,8 @@
       "title": "候选分类/排序/字节预算",
       "scope": "共享引擎 + IBus混排策略",
       "paths": [
+        "src/ime/candidates.rs",
+        "src/ime/presentation/labels.rs",
         "src/ime/candidate_mix.rs",
         "src/ime/companion.rs"
       ],
@@ -832,6 +845,7 @@
         "src/lexicon/packs/catalog.rs",
         "src/lexicon/packs/store.rs",
         "src/lexicon/packs/runtime.rs",
+        "src/ime/offline.rs",
         "src/bin/suzaku_tool/pack.rs"
       ],
       "tests": [
@@ -1027,6 +1041,7 @@
       "scope": "本用户Unix通道/Linux IBus",
       "paths": [
         "src/ime/companion.rs",
+        "src/ime/companion/latency.rs",
         "src/ime_host.rs",
         "src/linux/ibus_engine_bridge.c",
         "src/platform/linux_ime_sync.rs",
@@ -1049,6 +1064,7 @@
         "scripts/test-native-core-partitions.py",
         "src/bin/panel/native_action_audit_test.rs",
         "scripts/test-native-sync.py",
+        "scripts/fixtures/candidate_latency.py",
         "scripts/test-linux-native-candidates.py"
       ]
     },
@@ -1073,6 +1089,7 @@
       "title": "独立编辑器与确认发送",
       "scope": "Linux面板；共享引擎独立实例",
       "paths": [
+        "src/ime/presentation/standalone.rs",
         "src/bin/panel/assistant_focus.rs",
         "src/bin/panel.rs",
         "src/bin/panel/keyboard.rs",
@@ -1086,6 +1103,7 @@
         "src/platform/text_output_host.rs"
       ],
       "tests": [
+        "src/ime/presentation/standalone.rs",
         "src/bin/panel/assistant_native_test.rs",
         "src/bin/panel/keyboard_native_test.rs",
         "src/bin/panel/quick_start.rs",
@@ -1184,12 +1202,14 @@
         "src/ime/gpu/brand.rs",
         "src/ime/gpu/guardians.rs",
         "src/ime/core_icons_a.rs",
+        "src/bin/panel/render.rs",
         "scripts/export-macos-icon.py",
         "src/ime/gpu/theme_metrics.rs",
         "src/bin/panel/tray.rs"
       ],
       "tests": [
         "examples/guardian_assets.rs",
+        "src/bin/panel/render.rs",
         "tests/ime_panel_theme.rs",
         "tests/ime_engine_ui_alignment.rs"
       ]
@@ -1302,6 +1322,10 @@
       "title": "自绘六槽分页",
       "scope": "Linux伴随候选",
       "paths": [
+        "src/ime/candidates.rs",
+        "src/ime/presentation/pages.rs",
+        "src/ime/presentation/labels.rs",
+        "src/bin/panel/native_sync.rs",
         "src/ime/gpu/panel_scene.rs",
         "src/ime/gpu/panel_scene_native_candidates_block.rs",
         "src/ime/gpu/types.rs",
@@ -1314,6 +1338,7 @@
         "src/bin/panel/input.rs"
       ],
       "tests": [
+        "src/ime/candidates.rs",
         "scripts/test-linux-native-candidates.py",
         "src/bin/panel/native_action_audit_test.rs",
         "src/bin/panel/prediction_settings.rs",
@@ -1334,6 +1359,8 @@
       ],
       "tests": [
         "src/bin/panel/native_position.rs",
+        "src/bin/panel/native_sync_test.rs",
+        "scripts/fixtures/candidate_latency.py",
         "scripts/test-linux-native-candidates.py"
       ]
     },
@@ -1541,14 +1568,56 @@
       "id": "android",
       "a": "A10",
       "title": "InputMethodService/JNI",
-      "scope": "Android实验；无当前CI/真机结果",
+      "scope": "Android 10+ experimental keyboard with offline English, Pinyin and Romaji, background vocabulary preparation, same-field continuations, optional English corrections, stable candidate positions, one-handed layouts, independent page browsing and touch cancellation. The editor validates each tapped replacement against the live draft, language, page and slot before preparing a commit.",
       "paths": [
+        "src/ime/candidates.rs",
+        "src/ime/presentation/pages.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
         "src/platform/android_jni_bridge.rs",
-        "scripts/android-build-native.sh"
+        "scripts/android-build-native.sh",
+        "src/platform/android_jni_bridge/session.rs",
+        "src/ime/editor.rs",
+        "src/ime/offline.rs",
+        "src/ime/offline/typo.rs",
+        "src/bin/suzaku_tool/android_build.rs",
+        "src/bin/suzaku_tool/android_toolchain.rs",
+        "android/app/build.gradle.kts",
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeBridge.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorCallbacks.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceRecognizer.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuImeSettings.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLanguageWarmup.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteCanvasView.kt",
+        "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuImeRenderSnapshot.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuPageSwipe.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTouchFeedback.kt",
+        "android/app/src/main/res/layout/input_view.xml"
       ],
       "tests": [
-        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt"
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorCallbacksTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyTouchTest.kt",
+        "src/platform/android_jni_bridge.rs",
+        "src/platform/android_jni_bridge/session/tests.rs",
+        "tests/editor_lifecycle.rs",
+        "src/ime/offline/tests.rs",
+        "src/ime/offline/typo.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuInputLanguageTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuPageSwipeTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuImeRenderSnapshotTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt"
       ]
     },
     {
@@ -1678,6 +1747,7 @@
       "title": "Native Lese ownership and receipts",
       "scope": "Linux panel-to-IBus native adapter, separately indexed from the historical isolated-worker score. Presented single-use grants, exact target/revision admission, bounded owned edits and same-connection receipts; no native CLI scripts, desktop control or automatic commits.",
       "paths": [
+        "src/ime/candidates.rs",
         "src/leselang/authority.rs",
         "src/leselang/native.rs",
         "src/leselang/native_session.rs",
@@ -1688,6 +1758,7 @@
         "src/linux/ibus_companion.inc.c"
       ],
       "tests": [
+        "src/leselang/native.rs",
         "src/leselang/native_session_tests.rs",
         "src/bin/panel/assistant_native_test.rs",
         "src/bin/panel/assistant_completion_native_test.rs",
@@ -4097,7 +4168,7 @@
         "android/README.md"
       ],
       "scope": "macOS/Windows编译检查；Android实验工程",
-      "note": "没有当前原生平台验收；Android不在现有CI任务中，Windows TSF未接通。"
+      "note": "The Android guide covers separate local builds and emulator checks. Android is outside current CI and Windows TSF remains disconnected."
     },
     {
       "id": "E-limits",
@@ -7165,7 +7236,7 @@
       "evidence": [
         "E-platform-contract"
       ],
-      "limit": "真实Kotlin/JNI与策略测试源码；没有当前CI任务/执行结果/真机验收，不继承Linux规则。"
+      "limit": "Offline keyboard only. The candidate-action build passed 68 JVM tests and nine flows together on a fresh Android 10 x86_64 emulator. Coverage includes rapid edits, overlapping presses, handwriting cancellation and removed chips, English correction and continuation, stable scroll position, held presses across coalesced edits, paging, handedness and stale callbacks after rotation. Earlier builds encountered a rotation timeout and six setup timeouts while System UI held focus. Chinese and Japanese continuation checks ran in Rust. No physical device, live speech service, vibration motor, Android CI or published build is covered."
     },
     {
       "a": "A03",

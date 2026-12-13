@@ -11,6 +11,21 @@ use winit::{
     window::WindowId,
 };
 
+#[test]
+fn continued_deletion_never_postpones_the_first_paint_deadline() {
+    let start = Instant::now();
+    let mut paint = DeletionPaint::default();
+    assert!(!paint.defer(start));
+    let due = start + crate::UI_FRAME_INTERVAL / 2;
+    for elapsed in [1, 3, 6, 7] {
+        assert!(paint.defer(start + Duration::from_millis(elapsed)));
+        assert_eq!(paint.next, Some(due));
+    }
+    assert!(!paint.defer(due));
+    assert!(!paint.pending);
+    assert!(!paint.defer(due + Duration::from_secs(1)));
+}
+
 /// A finite private listener exercises the actual NativeSync Drop path. Its
 /// failsafe closes every socket even if a future regression makes join block.
 pub(crate) fn assert_workers_cancel_on_shutdown(proxy: EventLoopProxy<PanelUserEvent>) {
@@ -276,9 +291,36 @@ fn hidden_panel_wakes_for_new_contexts_after_coalesced_updates() {
             app.user_event(events, PanelUserEvent::HidePanel);
             frame.context += 1;
             frame.revision += 1;
-            publish_wake_frames(&mut app, events, [Some(frame)]);
+            publish_wake_frames(&mut app, events, [Some(frame.clone())]);
             assert_panel_visibility(&app, true);
             assert!(app.native_auto_shown);
+
+            // The last backspace can hide the window after a redraw for an
+            // earlier edit was queued. Re-typing must start without old hits.
+            let id = app.panel.as_ref().unwrap().window.id();
+            app.window_event(events, id, WindowEvent::RedrawRequested);
+            assert!(app.native_presentation_target().is_some());
+            let mut empty = frame.clone();
+            empty.revision += 1;
+            empty.seed.clear();
+            empty.candidates.clear();
+            publish_wake_frames(&mut app, events, [Some(empty)]);
+            assert_panel_visibility(&app, false);
+            app.window_event(events, id, WindowEvent::RedrawRequested);
+            let hidden = app.panel.as_ref().unwrap();
+            assert!(
+                hidden.last_scene.is_none() && hidden.presented_pointer_scene.is_none(),
+                "a queued redraw revived a hidden candidate scene"
+            );
+            frame.revision += 2;
+            publish_wake_frames(&mut app, events, [Some(frame.clone())]);
+            assert_panel_visibility(&app, true);
+            assert!(app.native_presentation_target().is_none());
+            app.window_event(events, id, WindowEvent::RedrawRequested);
+            assert_eq!(
+                app.native_presentation_target().unwrap().revision,
+                frame.revision
+            );
             publish_wake_frames(&mut app, events, [None]);
             assert_panel_visibility(&app, false);
             assert_activation_visibility(&mut app, events);
@@ -485,6 +527,76 @@ fn assert_presentation_requires_visible_rendered_candidates(
     frame.seed = "hello".into();
     publish_wake_frames(app, events, [Some(frame.clone())]);
     assert_eq!(app.native_presentation_target().unwrap(), target);
+    redraw(app);
+    assert_eq!(
+        app.native_presentation_target().unwrap().revision,
+        frame.revision
+    );
+
+    // A shorter follow-caret page must not publish a fresh target or leave
+    // pointer hits at the previous height while X11 processes the resize.
+    let panel = app.panel.as_mut().unwrap();
+    panel.fit_window_to_content();
+    let full = panel.window.inner_size();
+    app.window_event(events, window, WindowEvent::Resized(full));
+    redraw(app);
+    let painted = app.native_presentation_target().unwrap();
+    let mut short = frame.clone();
+    short.revision += 1;
+    short.cursor = suzaku_map::ime::companion::NativeCursorRect::new(200, 100, 1, 20);
+    short.candidates.truncate(1);
+    publish_wake_frames(app, events, [Some(short.clone())]);
+    let panel = app.panel.as_ref().unwrap();
+    assert!(panel.native_position_active());
+    let fitted = panel.fitted_size_for_width(full.width);
+    assert!(fitted.height < full.height);
+    redraw(app);
+    assert_eq!(
+        app.native_presentation_target(),
+        Some(painted),
+        "do not release the same field or claim an unpainted revision during resize"
+    );
+    let panel = app.panel.as_ref().unwrap();
+    assert!(panel.last_scene.is_none() && panel.presented_pointer_scene.is_none());
+    assert_eq!(panel.window.inner_size(), fitted);
+    app.window_event(events, window, WindowEvent::Resized(fitted));
+    redraw(app);
+    assert_eq!(
+        app.native_presentation_target().unwrap().revision,
+        short.revision
+    );
+
+    // Simulate a busy renderer with an explicit clock, without depending on
+    // the GPU or this test thread finishing within a particular interval.
+    let now = Instant::now();
+    let due = now + Duration::from_secs(1);
+    app.panel.as_mut().unwrap().native.deletion_paint.next = Some(due);
+    for text in ["hell", "hel"] {
+        short.seed = text.into();
+        short.revision += 1;
+        publish_wake_frames(app, events, [Some(short.clone())]);
+        let panel = app.panel.as_mut().unwrap();
+        assert_eq!(panel.chrome.seed_text, text);
+        assert!(panel.presented_pointer_scene.is_none());
+        assert_eq!(panel.poll_deletion_paint(now), Some(due));
+    }
+    let panel = app.panel.as_mut().unwrap();
+    assert_eq!(panel.poll_deletion_paint(due), None);
+    assert!(!panel.native.deletion_paint.pending);
+    redraw(app);
+    assert_eq!(
+        app.native_presentation_target().unwrap().revision,
+        short.revision
+    );
+
+    short.revision += 1;
+    short.seed.pop();
+    publish_wake_frames(app, events, [Some(short.clone())]);
+    assert!(app.panel.as_ref().unwrap().native.deletion_paint.pending);
+    // A page without caret geometry is still rendered immediately.
+    frame.revision = short.revision + 1;
+    publish_wake_frames(app, events, [Some(frame.clone())]);
+    assert_eq!(app.panel.as_mut().unwrap().poll_deletion_paint(now), None);
     redraw(app);
     assert_eq!(
         app.native_presentation_target().unwrap().revision,
@@ -739,9 +851,9 @@ fn assert_explicit_interaction_visibility(app: &mut crate::PanelApp, events: &Ac
 }
 
 pub(crate) fn present_test_frame(state: &mut PanelState) {
-    // Bottom-dock layout may request its fitted viewport while preparing a
-    // frame. Issue that request before reading back this private X11 window.
-    if state.bottom_layout_enabled() {
+    // Direct pointer fixtures skip the event loop's size acknowledgement.
+    // Fit both anchored layouts before reading back this private X11 window.
+    if state.bottom_layout_enabled() || state.native_position_active() {
         state.fit_window_to_content();
     }
     let actual = state.window.inner_size();

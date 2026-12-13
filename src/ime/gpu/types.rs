@@ -1,7 +1,6 @@
 use super::{intersect_rect, layout_text_block, point_in_rect};
-pub use crate::ime::companion::NativeCandidatePage;
 pub use crate::ime::presentation::{
-    FontFaceChoice, ThemePreset, VoiceCaptureState, VoicePermissionState,
+    FontFaceChoice, NativeCandidatePage, ThemePreset, VoiceCaptureState, VoicePermissionState,
 };
 use crate::ime::shortcuts::{ShortcutAction, ShortcutBindings, ShortcutProfile};
 

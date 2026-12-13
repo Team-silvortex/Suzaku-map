@@ -1,3 +1,6 @@
+#[cfg(target_os = "linux")]
+use crate::ime::companion::latency;
+use crate::ime::editor::{EditorEvent, EditorLifecycle};
 use crate::ime::settings::ImeSettings;
 use crate::ime::{
     CommitOptions, CommitResult, EngineConfig, InputSource, SignalState, Snapshot,
@@ -9,6 +12,8 @@ use std::ffi::{CStr, CString};
 use std::sync::{Arc, Mutex, OnceLock};
 
 mod control;
+#[cfg(test)]
+mod lifecycle_tests;
 #[cfg(target_os = "linux")]
 pub mod persistence;
 
@@ -24,7 +29,7 @@ pub struct HostImeUpdate {
 
 pub struct HostImeSession {
     engine: XRTabletImeEngine,
-    active: bool,
+    editor: EditorLifecycle,
     settings: ImeSettings,
     private: bool,
     #[cfg(target_os = "linux")]
@@ -52,7 +57,7 @@ impl HostImeSession {
         };
         Self {
             engine: XRTabletImeEngine::new(config),
-            active: false,
+            editor: EditorLifecycle::staging(),
             settings,
             private: false,
             #[cfg(target_os = "linux")]
@@ -60,19 +65,35 @@ impl HostImeSession {
         }
     }
 
+    /// Process a native editor event without allocating a full update. A
+    /// desktop host supplies absolute candidate indices and owns paging.
+    /// Successful commit events prepare one chunk for [`Self::take_commit`].
+    pub fn dispatch(&mut self, event: EditorEvent<'_>) -> bool {
+        let committing = matches!(event, EditorEvent::Commit(_));
+        let accepted = self.editor.dispatch(&mut self.engine, event);
+        if committing {
+            self.clear_private_context_after_attempt();
+        }
+        accepted
+    }
+
+    /// Take the pending native chunk exactly once, before the next edit.
+    pub fn take_commit(&mut self) -> Option<String> {
+        self.editor.take_commit()
+    }
+
     pub fn activate(&mut self) -> HostImeUpdate {
-        self.active = true;
+        self.dispatch(EditorEvent::Activate);
         self.current_update()
     }
 
     pub fn deactivate(&mut self) -> HostImeUpdate {
-        self.active = false;
-        self.engine.clear_session_context();
+        self.dispatch(EditorEvent::Deactivate);
         self.current_update()
     }
 
     pub fn is_active(&self) -> bool {
-        self.active
+        self.editor.is_active()
     }
 
     pub fn update_signal(&mut self, signal: SignalState) -> HostImeUpdate {
@@ -81,7 +102,7 @@ impl HostImeSession {
     }
 
     pub fn replace_marked_text(&mut self, text: &str, source: InputSource) -> HostImeUpdate {
-        self.engine.replace_marked_text(text, source);
+        self.dispatch(EditorEvent::Replace(text, source));
         self.current_update()
     }
 
@@ -90,16 +111,19 @@ impl HostImeSession {
     }
 
     pub fn move_selection(&mut self, delta: isize) -> HostImeUpdate {
-        self.engine.move_selection_in_place(delta);
+        self.dispatch(EditorEvent::Move(delta));
         self.current_update()
     }
 
     pub fn select_candidate(&mut self, index: usize) -> HostImeUpdate {
-        self.engine.select_candidate_in_place(index);
+        self.dispatch(EditorEvent::Select(index));
         self.current_update()
     }
 
     pub fn commit_selected(&mut self, options: CommitOptions) -> (CommitResult, HostImeUpdate) {
+        // Direct Rust callers receive the full result now, never a second
+        // copy through the native take API.
+        self.editor.discard_commit();
         let result = self.engine.commit_verbatim(options);
         self.clear_private_context_after_attempt();
         let update = self.current_update();
@@ -118,6 +142,9 @@ impl HostImeSession {
 
     pub fn apply_settings(&mut self, settings: ImeSettings) {
         let language_changed = self.settings.language != settings.language;
+        if language_changed {
+            self.editor.discard_commit();
+        }
         // Only a task switch can reuse the current binding. A provider change
         // or disabling suggestions must retire even explicitly selected rows.
         if !language_changed
@@ -149,6 +176,7 @@ impl HostImeSession {
 
     pub fn set_private(&mut self, private: bool) {
         if self.private != private {
+            self.editor.discard_commit();
             self.private = private;
             #[cfg(target_os = "linux")]
             if let Some(writer) = &self.preferences.writer {
@@ -218,7 +246,7 @@ impl HostImeSession {
     pub fn current_update(&self) -> HostImeUpdate {
         let snapshot = self.engine.snapshot();
         HostImeUpdate {
-            active: self.active,
+            active: self.is_active(),
             marked_text: snapshot.seed_text,
             draft_text: snapshot.draft_text,
             selected_index: snapshot.selected_index,
@@ -229,7 +257,6 @@ impl HostImeSession {
 }
 
 static HOST_IME_BRIDGE_SESSION: OnceLock<Mutex<HostImeSession>> = OnceLock::new();
-static HOST_IME_BRIDGE_LAST_COMMIT: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
 #[cfg(test)]
 pub(crate) fn test_session_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -249,10 +276,6 @@ fn shared_host_ime_session() -> &'static Mutex<HostImeSession> {
         session.apply_settings(settings);
         Mutex::new(session)
     })
-}
-
-fn shared_last_commit() -> &'static Mutex<Option<String>> {
-    HOST_IME_BRIDGE_LAST_COMMIT.get_or_init(|| Mutex::new(None))
 }
 
 fn with_shared_host_ime_session<T>(f: impl FnOnce(&mut HostImeSession) -> T) -> T {
@@ -284,72 +307,42 @@ pub fn reset_host_bridge_session() {
     with_shared_host_ime_session(|session| {
         *session = HostImeSession::new(EngineConfig::default());
     });
-    *shared_last_commit()
-        .lock()
-        .expect("shared host ime last commit lock poisoned") = None;
+}
+
+fn dispatch_host_event(event: EditorEvent<'_>) -> bool {
+    with_shared_host_ime_session(|session| session.dispatch(event))
 }
 
 pub fn host_bridge_activate() -> bool {
-    with_shared_host_ime_session(|session| {
-        session.activate();
-        true
-    })
+    dispatch_host_event(EditorEvent::Activate)
 }
 
 pub fn host_bridge_deactivate() {
-    with_shared_host_ime_session(|session| {
-        session.deactivate();
-    });
+    dispatch_host_event(EditorEvent::Deactivate);
 }
 
 pub fn host_bridge_replace_marked_text(text: &str, source: InputSource) -> bool {
-    with_shared_host_ime_session(|session| {
-        session.engine.replace_marked_text(text, source);
-        true
-    })
+    dispatch_host_event(EditorEvent::Replace(text, source))
 }
 
 pub fn host_bridge_clear_marked_text() {
-    host_bridge_replace_marked_text("", InputSource::OnScreenPanel);
+    dispatch_host_event(EditorEvent::Clear);
 }
 
 pub fn host_bridge_move_selection(delta: isize) {
-    with_shared_host_ime_session(|session| {
-        session.engine.move_selection_in_place(delta);
-    });
+    dispatch_host_event(EditorEvent::Move(delta));
 }
 
 pub fn host_bridge_select_candidate(index: usize) {
-    with_shared_host_ime_session(|session| {
-        session.engine.select_candidate_in_place(index);
-    });
+    dispatch_host_event(EditorEvent::Select(index));
 }
 
 pub fn host_bridge_commit_selected(force: bool) -> bool {
-    with_shared_host_ime_session(|session| {
-        // The engine's commit result is cumulative session context, not an output
-        // payload. Preserve this candidate verbatim instead of trimming a delta.
-        let committed_chunk = session
-            .engine
-            .selected_completion_text(false)
-            .map(str::to_owned);
-        let ok = session
-            .engine
-            .commit_verbatim_in_place(CommitOptions { force });
-        session.clear_private_context_after_attempt();
-        *shared_last_commit()
-            .lock()
-            .expect("shared host ime last commit lock poisoned") =
-            if ok { committed_chunk } else { None };
-        ok
-    })
+    dispatch_host_event(EditorEvent::Commit(CommitOptions { force }))
 }
 
 pub fn host_bridge_take_last_committed_text() -> Option<String> {
-    shared_last_commit()
-        .lock()
-        .expect("shared host ime last commit lock poisoned")
-        .take()
+    with_shared_host_ime_session(HostImeSession::take_commit)
 }
 
 fn read_optional_utf8(raw: *const std::os::raw::c_char) -> Option<String> {
@@ -398,7 +391,7 @@ pub extern "C" fn suzaku_host_ime_companion_snapshot_utf8(
     };
     let mut display = with_shared_host_ime_session(|session| {
         let engine = &session.engine;
-        let public = focused && session.active && !private && !session.private;
+        let public = focused && session.is_active() && !private && !session.private;
         let visible = public && !engine.marked_text().is_empty();
         let composition = NativeComposition {
             host,
@@ -441,14 +434,19 @@ pub extern "C" fn suzaku_host_ime_companion_snapshot_utf8(
             },
         }
     });
-    let mut raw = display.to_json().to_string();
+    let mut payload = display.to_json();
+    let mut raw = payload.to_string();
     let frame = &mut display.composition;
     // Never evict a previously valid draft to make room for optional metadata.
-    if raw.len() >= MAX_FRAME_BYTES && display.prediction.is_some() {
-        raw = frame.to_json().to_string();
+    if raw.len() >= MAX_FRAME_BYTES
+        && let Some(fields) = payload.as_object_mut()
+        && fields.remove("prediction").is_some()
+    {
+        raw = payload.to_string();
     }
-    // Fail closed rather than truncating a composition into a different candidate.
-    if raw.len() >= MAX_FRAME_BYTES || NativeComposition::parse(raw.as_bytes()).is_err() {
+    // Keep the serialized byte limit (including the newline) and the receiver's
+    // semantic checks without decoding our own serialization on every edit.
+    if raw.len() >= MAX_FRAME_BYTES || NativeComposition::from_json(&payload).is_err() {
         frame.private = true;
         frame.cursor = None;
         frame.seed.clear();
@@ -456,6 +454,8 @@ pub extern "C" fn suzaku_host_ime_companion_snapshot_utf8(
         frame.selected = 0;
         raw = frame.to_json().to_string();
     }
+    #[cfg(target_os = "linux")]
+    latency::frame("published", latency::now(), frame);
     into_raw_c_string(raw + "\n")
 }
 
@@ -472,14 +472,14 @@ pub extern "C" fn suzaku_host_ime_deactivate() {
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_poll_prediction() -> bool {
     with_shared_host_ime_session(|session| {
-        session.active && !session.private && session.engine.poll_prediction()
+        session.is_active() && !session.private && session.engine.poll_prediction()
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_prediction_pending() -> bool {
     with_shared_host_ime_session(|session| {
-        session.active && !session.private && session.engine.prediction_pending()
+        session.is_active() && !session.private && session.engine.prediction_pending()
     })
 }
 
@@ -501,7 +501,7 @@ pub extern "C" fn suzaku_host_ime_language_kind() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_alt_shortcut(key: u32) -> u32 {
     with_shared_host_ime_session(|session| {
-        if !session.active || session.private {
+        if !session.is_active() || session.private {
             return 0;
         }
         char::from_u32(key)
@@ -515,7 +515,7 @@ pub extern "C" fn suzaku_host_ime_alt_shortcut(key: u32) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_shortcut(key: u32, modifiers: u32) -> u32 {
     with_shared_host_ime_session(|session| {
-        if !session.active || session.private {
+        if !session.is_active() || session.private {
             return 0;
         }
         session
@@ -565,7 +565,19 @@ pub extern "C" fn suzaku_host_ime_replace_marked_text_utf8(
         return false;
     };
 
-    host_bridge_replace_marked_text(&text, InputSource::HardwareKeyboard)
+    #[cfg(target_os = "linux")]
+    let start = latency::now();
+    let accepted = host_bridge_replace_marked_text(&text, InputSource::HardwareKeyboard);
+    #[cfg(target_os = "linux")]
+    if let Some(start) = start
+        && let Some(end) = latency::now()
+        && accepted
+        && !text.is_empty()
+        && with_shared_host_ime_session(|session| session.is_active() && !session.private)
+    {
+        latency::engine(start, end);
+    }
+    accepted
 }
 
 #[unsafe(no_mangle)]
@@ -606,7 +618,7 @@ pub extern "C" fn suzaku_host_ime_enable_ibus_candidates() {
 #[unsafe(no_mangle)]
 pub extern "C" fn suzaku_host_ime_stage_completion_preference() {
     with_shared_host_ime_session(|session| {
-        if session.active && !session.private {
+        if session.is_active() && !session.private {
             session.engine.stage_selected_preference();
         }
     });
@@ -617,7 +629,7 @@ pub extern "C" fn suzaku_host_ime_completion_text_utf8(
     explicit_only: bool,
 ) -> *mut std::os::raw::c_char {
     with_shared_host_ime_session(|session| {
-        if !session.active {
+        if !session.is_active() {
             return std::ptr::null_mut();
         }
         session

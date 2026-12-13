@@ -1,6 +1,6 @@
 [package]
 name = "suzaku-map"
-version = "0.11.7"
+version = "0.11.8"
 edition = "2024"
 license = "MIT"
 description = "TDD-driven XR and tablet IME engine prototype in Rust"
@@ -24,7 +24,6 @@ linux-ibus = ["gpu"]
 base64 = "0.22.1"
 bytemuck = { version = "1.24.0", features = ["derive"], optional = true }
 fontdue = { version = "0.9.4", optional = true }
-jni = "0.21.1"
 pollster = { version = "0.4.0", optional = true }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -34,6 +33,9 @@ tokio = { version = "1.53.1", default-features = false, features = ["rt", "time"
 unicode-width = "0.2.2"
 wgpu = { version = "27.0.1", optional = true, default-features = false, features = ["dx12", "gles", "vulkan", "wgsl", "metal"] }
 winit = { version = "0.30.12", optional = true, default-features = false, features = ["android-native-activity", "rwh_06", "x11", "wayland", "wayland-dlopen"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.189"
@@ -56,6 +58,8 @@ crate-type = ["rlib", "cdylib"]
 cc = "1.1.31"
 
 [dev-dependencies]
+# Exercise modified UTF-8 conversion in the Android bridge on desktop CI.
+jni = "0.21.1"
 rcgen = "0.13.2"
 rustls = { version = "0.23.44", default-features = false, features = ["ring", "std"] }
 
@@ -91,7 +95,6 @@ required-features = ["linux-ibus"]
 [[bin]]
 name = "android_ime_host"
 path = "src/bin/android_ime_host.rs"
-required-features = ["gpu"]
 
 [[bin]]
 name = "suzaku_tool"
@@ -100,7 +103,6 @@ path = "src/bin/suzaku_tool.rs"
 [[bin]]
 name = "android_doctor"
 path = "src/bin/android_doctor.rs"
-required-features = ["gpu"]
 
 [[example]]
 name = "guardian_assets"

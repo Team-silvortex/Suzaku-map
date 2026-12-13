@@ -3,6 +3,17 @@
 //! These values require neither a renderer nor windowing dependencies. GPU
 //! callers retain their original public paths through re-exports.
 
+mod labels;
+mod pages;
+pub mod standalone;
+
+pub use pages::{CandidatePage, NativeCandidatePage};
+
+pub use labels::{
+    PREVIEW_CHARS, display_label, display_label_for_seed, fit_native_display_label_for_seed,
+    native_display_label_for_seed,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontFaceChoice {
     Auto,

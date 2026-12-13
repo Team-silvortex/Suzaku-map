@@ -5,8 +5,12 @@ suzaku_apps_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd -- "$suzaku_apps_root"
 suzaku_apps_suite=${1:-gtk}
 case "$suzaku_apps_suite" in
-  gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor) ;;
-  *) printf 'Usage: bash scripts/test-linux-apps.sh [gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor]\n' >&2; exit 2 ;;
+  gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor) ;;
+  *) printf 'Usage: bash scripts/test-linux-apps.sh [gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor]\n' >&2; exit 2 ;;
+esac
+suzaku_apps_native=0
+case "$suzaku_apps_suite" in
+  candidates|latency|bottom-layout|auto-layout) suzaku_apps_native=1 ;;
 esac
 # Reject a misspelled vocabulary scope before any dependency/build/session work.
 # Complete builtin and all-pack gates have distinct, sequential private parts;
@@ -37,7 +41,7 @@ suzaku_apps_run_vocabulary_partitions() {
 # diagnostic also exercises the installed client's default, without inheriting
 # a desktop override or changing any user environment/configuration.
 suzaku_apps_input_env=(IBUS_ENABLE_SYNC_MODE=1)
-if [[ $suzaku_apps_suite == gtk3 || $suzaku_apps_suite == candidates || $suzaku_apps_suite == bottom-layout || $suzaku_apps_suite == auto-layout ]]; then
+if [[ $suzaku_apps_suite == gtk3 || $suzaku_apps_native == 1 ]]; then
   case "${SUZAKU_GTK3_QA_SYNC_MODE:-default}" in
     default) suzaku_apps_input_env=() ;;
     1) ;;
@@ -69,7 +73,7 @@ for suzaku_apps_command in "${suzaku_apps_dependencies[@]}"; do
     printf 'Missing application QA dependency: %s\n' "$suzaku_apps_command" >&2; exit 1;
   }
 done
-if [[ $suzaku_apps_suite == candidates || $suzaku_apps_suite == bottom-layout || $suzaku_apps_suite == auto-layout ]]; then
+if [[ $suzaku_apps_native == 1 ]]; then
   env PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c \
     'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("GdkX11", "3.0"); from gi.repository import Gtk, GdkX11' || {
       printf 'Native candidate QA needs the GTK3/GdkX11 Python GI bindings.\n' >&2
@@ -103,9 +107,7 @@ suzaku_apps_script=scripts/test-linux-cross-apps.py
 [[ $suzaku_apps_suite != gtk3 ]] || suzaku_apps_script=scripts/test-linux-gtk3.py
 [[ $suzaku_apps_suite != vocabulary ]] || suzaku_apps_script=scripts/test-linux-vocabulary.py
 [[ $suzaku_apps_suite != popup ]] || suzaku_apps_script=scripts/test-linux-candidate-window.py
-[[ $suzaku_apps_suite != candidates ]] || suzaku_apps_script=scripts/test-linux-native-candidates.py
-[[ $suzaku_apps_suite != bottom-layout ]] || suzaku_apps_script=scripts/test-linux-native-candidates.py
-[[ $suzaku_apps_suite != auto-layout ]] || suzaku_apps_script=scripts/test-linux-native-candidates.py
+[[ $suzaku_apps_native != 1 ]] || suzaku_apps_script=scripts/test-linux-native-candidates.py
 [[ $suzaku_apps_suite != lifecycle ]] || suzaku_apps_script=scripts/test-linux-input-lifecycle.py
 [[ $suzaku_apps_suite != bus-restart ]] || suzaku_apps_script=scripts/test-linux-bus-restart.py
 [[ $suzaku_apps_suite != keyboard ]] || suzaku_apps_script=scripts/test-linux-keyboard.py
@@ -113,7 +115,7 @@ suzaku_apps_script=scripts/test-linux-cross-apps.py
 [[ $suzaku_apps_suite != vscode ]] || suzaku_apps_script=scripts/test-linux-vscode.py
 [[ $suzaku_apps_suite != model ]] || suzaku_apps_script=scripts/test-linux-model-live.py
 suzaku_apps_binaries=(panel linux_ime_host)
-if [[ $suzaku_apps_suite == candidates || $suzaku_apps_suite == bottom-layout || $suzaku_apps_suite == auto-layout ]]; then
+if [[ $suzaku_apps_native == 1 && $suzaku_apps_suite != latency ]]; then
   suzaku_apps_binaries+=(suzaku_tool)
 fi
 if [[ $suzaku_apps_suite == vocabulary ]]; then
@@ -162,9 +164,7 @@ mkdir -m 700 "$suzaku_apps_tmp/runtime"
 install -m 600 "$suzaku_apps_root/scripts/fixtures/compose.XCompose" "$suzaku_apps_tmp/compose.XCompose"
 suzaku_apps_screen=1920x1080x24
 [[ $suzaku_apps_suite != popup ]] || suzaku_apps_screen=800x600x24
-[[ $suzaku_apps_suite != candidates ]] || suzaku_apps_screen=1024x768x24
-[[ $suzaku_apps_suite != bottom-layout ]] || suzaku_apps_screen=1024x768x24
-[[ $suzaku_apps_suite != auto-layout ]] || suzaku_apps_screen=1024x768x24
+[[ $suzaku_apps_native != 1 ]] || suzaku_apps_screen=1024x768x24
 # Use the production session detector, not a test-only layout override. These
 # variables belong only to the fresh fixture child; the desktop is untouched.
 suzaku_apps_desktop_env=(XDG_CURRENT_DESKTOP=SuzakuQA XDG_SESSION_DESKTOP=SuzakuQA)

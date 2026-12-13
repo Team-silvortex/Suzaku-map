@@ -234,7 +234,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F07 Layered diagnostics | [suzaku_tool](../src/bin/suzaku_tool.rs); registration files do not prove readiness |
 | Native input and drafts | F08 Events and input-purpose routing | [IBus bridge](../src/linux/ibus_engine_bridge.c); passwords and similar purposes bypass composition |
 | | F09 Compose and dead keys | [Compose](../src/linux/ibus_compose.inc.c); unfinished sequences do not enter models |
-| | F10 Continuous raw draft | [host](../src/ime_host.rs); spaces/punctuation do not implicitly commit |
+| | F10 Continuous raw draft | [Host](../src/ime_host.rs) and [editor events](../src/ime/editor.rs) · spaces and punctuation preserve the draft |
 | | F11 Navigation, selection, adoption | [engine](../src/ime/core_engine.rs); page-relative numbers, separate literal-number path |
 | | F12 One-step adoption undo and clear | [IBus bridge](../src/linux/ibus_engine_bridge.c); no undo of application-received text |
 | | F13 Exact full-candidate commit | [host](../src/ime_host.rs); decorations and shortened labels stay out of text |
@@ -280,12 +280,12 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F53 Layered CI and release gates | [CI](../.github/workflows/ci.yml); exact commits and scoped acceptance |
 | | F54 Experimental macOS IMK | [macOS](../src/platform/macos_ime.rs); separate native acceptance required |
 | | F55 Windows TSF placeholder | [Windows](../src/platform/windows_ime.rs); no complete native commit path |
-| | F56 Experimental Android IME | [Android](../android/README.md); separate policy and acceptance |
+| | F56 Experimental Android IME | [Android keyboard](../android/README.md) · [offline editor](../src/ime/editor.rs), [shared session](../src/ime/offline.rs), JNI adapter, composing spans and device tests |
 | Offline packs | F57 Pack contract and small SDK | [SDK](../sdk/offline-packs/suzaku_pack.py); data only |
 | | F58 Pack installation and registry transactions | [pack CLI](../src/bin/suzaku_tool/pack.rs); explicit enablement and atomic persistence |
 | | F59 Frozen startup extensions | [packs/runtime](../src/lexicon/packs/runtime.rs); restart each process |
 | Cross-cutting capabilities | F60 Native paging and six-slot actions | [candidate scene](../src/ime/gpu/panel_scene_native_candidates_block.rs); actual page-relative indices |
-| | F61 Caret following and screen avoidance | [native_position](../src/bin/panel/native_position.rs); monitor bounds, not work area |
+| | F61 Caret following and screen avoidance | [native_position](../src/bin/panel/native_position.rs) uses full monitor bounds. See [candidate resizing and latency](history/2026-12/candidate-latency-0.11.7.md). |
 | | F62 Bottom screen layout | [bottom_layout](../src/bin/panel/bottom_layout.rs); overlay without system-reserved space |
 | | F63 Platform detection and automatic layout | [panel_layout](../src/platform/panel_layout.rs); manual override wins |
 | | F64 Local EN/ZH long-draft continuation | [draft](../src/languages/draft.rs); preserve full prefix; excludes Japanese long drafts |

@@ -19,7 +19,7 @@ spec = importlib.util.spec_from_file_location(
 qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)  # Validate the private display, bus and config first.
 suite = qa.os.environ["SUZAKU_APP_QA_SUITE"]
-assert suite in ("candidates", "bottom-layout", "auto-layout")
+assert suite in ("candidates", "latency", "bottom-layout", "auto-layout")
 auto_layout = suite == "auto-layout"
 bottom_layout = suite in ("bottom-layout", "auto-layout")
 if auto_layout:
@@ -305,7 +305,7 @@ def stable(check, label, duration=.15):
         time.sleep(.003)
 
 
-def key(symbol, expect=None):
+def key(symbol, expect=None, *, burst=False):
     global last_action
     assert owned_focus(), "physical key target is not the owned GTK TextView"
     code = x.x.XKeysymToKeycode(x.display, symbol)
@@ -315,9 +315,10 @@ def key(symbol, expect=None):
     x.x.XQueryKeymap(x.display, keys)
     assert not any(keys.raw), "a previous physical key is still held"
     try:
+        start_ns = time.monotonic_ns() if suite == "latency" else None
         assert x.xt.XTestFakeKeyEvent(x.display, code, 1, 0)
         x.x.XSync(x.display, 0)
-        deadline = time.monotonic() + .015
+        deadline = time.monotonic() + (.002 if burst else .015)
         while time.monotonic() < deadline:
             pump()
             time.sleep(.002)
@@ -329,6 +330,7 @@ def key(symbol, expect=None):
     if expect is not None:
         wait(lambda: seed_is(expect), "one physical key produced the exact draft")
     assert owned_focus(), "physical key processing changed application focus"
+    return start_ns
 
 
 def type_text(text):
@@ -358,8 +360,9 @@ def clear_buffer():
     expect_unchanged_buffer()
 
 
-def page_ready(start=None):
-    frame = qa.companion_frame()
+def page_ready(start=None, *, frame=None):
+    if frame is None:
+        frame = qa.companion_frame()
     page = frame.get("native_page")
     host = qa.watch.latest
     if (not page or page["busy"] or frame.get("viewport_settled") is not True or
@@ -409,7 +412,10 @@ def capture_owned_display(name):
 
 def page(start=None):
     wait(lambda: page_ready(start), "current native candidate page was actually presented")
-    frame = page_ready(start)
+    return check_page(page_ready(start))
+
+
+def check_page(frame):
     host = qa.watch.latest
     current = frame["native_page"]
     assert current["total"] == len(host["candidates"])
@@ -1309,7 +1315,8 @@ def stale_press_check():
 
 
 try:
-    prepare_candidate_budget_pack()
+    if suite != "latency":
+        prepare_candidate_budget_pack()
     bus, x = qa.start()
     fake_context = bus.current_input_context()
     x.x.XQueryKeymap.argtypes = [C.c_void_p, C.c_void_p]
@@ -1359,6 +1366,11 @@ try:
     wait(lambda: qa.companion_frame().get("runtime_font"), "real native companion startup", timeout=30)
     assert companion.poll() is None and owned_focus()
     print("READY: real default native panel and GTK TextView on private 1024x768 display", flush=True)
+
+    if suite == "latency":
+        from fixtures.candidate_latency import run
+        run(sys.modules[__name__])
+        raise SystemExit(0)
 
     drag_only = qa.os.environ.get("SUZAKU_APP_QA_QUEUED_DRAG_ONLY") == "1"
     if qa.os.environ.get("SUZAKU_APP_QA_STATIONARY_POINTER_ONLY") == "1" or drag_only:
@@ -1455,6 +1467,9 @@ try:
     print(f"RESULT: {passed} native candidate {suite if bottom_layout else 'paging/caret'} workflows passed; "
           f"every {total} English card clicked, real GTK/IBus/XTest only", flush=True)
 except Exception:
+    if suite == "latency":
+        # Performance logs need no candidate text, keystrokes or screenshots.
+        raise
     print("NATIVE CANDIDATE DIAGNOSTIC:", json.dumps({
         "last_action": last_action,
         "host": None if qa.watch is None else qa.watch.latest,

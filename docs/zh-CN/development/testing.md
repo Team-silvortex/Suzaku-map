@@ -122,6 +122,7 @@ SUZAKU_PANEL_SURFACE_DIAGNOSTICS=1 bash scripts/test-settings-chain-audit.sh
 ```sh
 bash scripts/test-linux-apps.sh gtk3
 bash scripts/test-linux-apps.sh candidates
+bash scripts/test-linux-apps.sh latency
 bash scripts/test-linux-apps.sh bottom-layout
 bash scripts/test-linux-apps.sh auto-layout
 bash scripts/test-linux-apps.sh vocabulary
@@ -130,6 +131,9 @@ bash scripts/test-linux-apps.sh lifecycle
 bash scripts/test-linux-apps.sh qt5
 bash scripts/test-linux-apps.sh qt6
 ```
+
+[候选延迟测试](../../history/2026-12/candidate-latency-0.11.7.md)对英、中、日三语各测 100 次本地编辑，记录从注入合成按键到面板按目标尺寸提交候选帧的用时。
+设置 `SUZAKU_CANDIDATE_QA_BURST=1` 可分别测量连打五个字母和连续退格五次后，最后一次按键到候选稳定显示的延迟。
 
 另有编辑器、浏览器、恢复、设置和数据等专项；准确组合见工作流的 `linux-apps` job。
 GTK3、候选定位和布局还分别验证默认及同步 IBus 传输，不用其中一种替代另一种。

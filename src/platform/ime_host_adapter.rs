@@ -188,7 +188,7 @@ impl ImePlatformAdapter for AndroidPlatformAdapter {
             registration_target: bootstrap.recommended_service_name.clone(),
             bootstrap_summary: bootstrap.describe(),
             registration_hint: format!(
-                "Ship {} as the InputMethodService and only open Suzaku's expanded panel on explicit user action.",
+                "Enable {} in Android input method settings and choose Suzaku as the current keyboard.",
                 bootstrap.recommended_service_name
             ),
             lifecycle: ImeHostLifecycleCapabilities {
