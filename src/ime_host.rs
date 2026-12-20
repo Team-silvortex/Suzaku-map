@@ -3,7 +3,7 @@ use crate::ime::companion::latency;
 use crate::ime::editor::{EditorEvent, EditorLifecycle};
 use crate::ime::settings::ImeSettings;
 use crate::ime::{
-    CommitOptions, CommitResult, EngineConfig, InputSource, SignalState, Snapshot,
+    CommitOptions, CommitResult, EngineConfig, InputSource, SignalState, Snapshot, SpellingEdit,
     XRTabletImeEngine,
 };
 use crate::languages::BuiltinLanguage;
@@ -106,6 +106,12 @@ impl HostImeSession {
         self.current_update()
     }
 
+    fn mirror_panel_spelling(&mut self, text: &str) {
+        self.dispatch(EditorEvent::Activate);
+        self.editor.discard_commit();
+        self.engine.mirror_panel_spelling(text);
+    }
+
     pub fn clear_marked_text(&mut self) -> HostImeUpdate {
         self.replace_marked_text("", InputSource::OnScreenPanel)
     }
@@ -165,11 +171,12 @@ impl HostImeSession {
         });
         // Native language boundaries start an empty composition. A provider
         // change in the same field must preserve the spelling.
-        self.engine.configure_input_prediction(
+        self.engine.configure_input_prediction_with_wait(
             language_changed.then_some(settings.language),
             language_changed.then_some(""),
             provider,
             settings.completion_mode,
+            settings.provider.prediction_wait(),
         );
         self.settings = settings;
     }
@@ -323,6 +330,10 @@ pub fn host_bridge_deactivate() {
 
 pub fn host_bridge_replace_marked_text(text: &str, source: InputSource) -> bool {
     dispatch_host_event(EditorEvent::Replace(text, source))
+}
+
+pub(crate) fn host_bridge_mirror_panel_spelling(text: &str) {
+    with_shared_host_ime_session(|session| session.mirror_panel_spelling(text));
 }
 
 pub fn host_bridge_clear_marked_text() {
@@ -561,13 +572,43 @@ pub extern "C" fn suzaku_host_ime_control_utf8(
 pub extern "C" fn suzaku_host_ime_replace_marked_text_utf8(
     raw_text: *const std::os::raw::c_char,
 ) -> bool {
+    replace_native_spelling(raw_text, SpellingEdit::Input)
+}
+
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub extern "C" fn suzaku_host_ime_completion_edit_utf8(
+    raw_text: *const std::os::raw::c_char,
+    undo: bool,
+) -> bool {
+    replace_native_spelling(
+        raw_text,
+        if undo {
+            SpellingEdit::UndoAdoption
+        } else {
+            SpellingEdit::Adopt
+        },
+    )
+}
+
+fn replace_native_spelling(raw_text: *const std::os::raw::c_char, edit: SpellingEdit) -> bool {
     let Some(text) = read_optional_utf8(raw_text) else {
         return false;
     };
 
     #[cfg(target_os = "linux")]
     let start = latency::now();
-    let accepted = host_bridge_replace_marked_text(&text, InputSource::HardwareKeyboard);
+    let accepted = with_shared_host_ime_session(|session| {
+        if edit != SpellingEdit::Input && (session.private || text.is_empty()) {
+            return false;
+        }
+        session.editor.replace(
+            &mut session.engine,
+            &text,
+            InputSource::HardwareKeyboard,
+            edit,
+        )
+    });
     #[cfg(target_os = "linux")]
     if let Some(start) = start
         && let Some(end) = latency::now()

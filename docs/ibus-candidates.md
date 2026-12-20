@@ -27,6 +27,12 @@ Typing builds an editable draft. Adopting a candidate replaces that draft with i
 
 For example, type `hel`, adopt `hello`, press Space, and type `world!`. The full `hello world!` remains editable until Enter or a candidate click commits it. Selecting `hello` with Tab and pressing Space also produces `hello `. Japanese conversion consumes reading separators, while the complete romaji original remains available as a candidate.
 
+If the panel suggests **AI sentence · Press 4 to adopt**, press `4` on that
+page to try the sentence. Check it before pressing Enter. Immediate Backspace
+can [restore the earlier choices](model-providers.md#try-a-suggestion-and-go-back).
+After adopting Chinese or Japanese text, the next reading can still convert.
+For example, choose `完了` and type `shitara` to get `完了したら`.
+
 Adoption has one temporary undo step. Ordinary typing, another selection, clearing, a language or privacy change, and loss of focus retire that step. Ctrl+Backspace deletes a word; it does not restore an earlier adoption or change text already committed to the application. It includes contractions, attached punctuation, and Unicode characters in the deleted word. With an empty draft, in Chinese or Japanese, in a password field, or with extra Shift/Alt/AltGr/Super modifiers, Ctrl+Backspace passes to the application.
 
 Navigation at the first or last candidate or page has no side effects: it does not create an explicit selection, discard adoption undo, freeze the list, or cancel a prediction. Suzaku still consumes these keys while a draft exists, so they do not move the application's cursor. Real movement to another candidate follows the normal selection rules. See [Keyboard shortcuts](shortcuts.md) for the optional home-row profile, custom bindings, and keypad navigation.

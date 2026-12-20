@@ -82,28 +82,89 @@ Use **standard** (the default) for frequent word and short phrase suggestions. T
 On Linux, open **Settings → Model → Completion** and select **Standard** or
 **Deep**. Search for “completion” to jump to the controls. An ellipsis beside
 the label means the change is waiting for the input host. The [Assistant](assistant.md#review-input-completion-on-linux)
-can also prepare this change. Both paths keep the existing timeout.
+can also prepare this change. Both paths preserve your choice of automatic or fixed timing.
 
 If you already chose a candidate with the arrow keys, switching only the
 completion mode preserves the choice and the displayed list. You can still
 use Space to continue from that candidate. The next edit uses the new mode.
 Changing provider, language or prediction access can invalidate the old list.
 
-To give the provider a separate 2.5-second budget, preview and save both settings.
+Deep completion requires wording beyond the preserved prefix. The added text
+must include a Unicode letter or number, including Han or kana. If the only
+reply adds punctuation, spaces or emoji, the local list stays available.
+Check the wording yourself, especially when completing a quotation.
+
+### Try a suggestion and go back
+
+When a model sentence is visible, the title can show **AI sentence · Press 4
+to adopt**. Use the number on the current page. The choice stays editable.
+For example, after choosing `確認したい`, typing `desu` gives `確認したいです`.
+The input method converts the new reading and keeps the spelling you chose.
+Press Enter to commit after reviewing it.
+
+In IBus, press **Backspace** immediately after adoption to return to the
+previous spelling. In the [independent panel](shortcuts.md#independent-panel-candidates),
+press **↓** to fold the on-screen keyboard, then choose a visible number.
+Press **Ctrl+Z** in that view to go back. If the previous prediction
+had settled, Suzaku can restore its ranked choices without requesting that
+draft again. A new draft can start its own request. Undo cannot recall data
+already sent to a provider or reverse a charge.
+
+The independent panel requests its own suggestions. The platform's copy
+of the draft for marked text uses local conversion only. To stop automatic
+suggestions, turn **LLM** off in **Settings → Model** or use the tray.
+You can keep editing the draft while the panel discards any late reply.
+If you changed only the running IBus host from another client, choose
+**Reload model settings** in the tray to update an open panel.
+
+This shortcut reuses at most one list in memory, with a 64 KiB limit on its
+spelling and candidate buffers. Another edit, a field change or a provider
+change discards the saved list. Typing the same text again starts a fresh edit.
+An empty answer can restore a local-only list. A pending request, timeout
+or service failure supplies no reusable page.
+
+### Choose how long to wait
+
+Local choices are available while you type. With automatic timing, the input
+method waits for a pause before sending the draft. It shows an accepted
+suggestion as soon as it arrives. The budget is an upper limit after the pause.
+
+| Direct model configuration | Pause before sending | Budget after the pause |
+| --- | ---: | ---: |
+| Standard, local | 120 ms | 1200 ms |
+| Standard, cloud | 280 ms initially, then 200–320 ms while typing | 4000 ms |
+| Deep, local or cloud | 400 ms | 5000 ms |
+
+For standard cloud completion, an edit that replaces a queued draft sets the
+next pause to 1.5 times the last gap, bounded as above. After dispatch the next
+edit starts at 280 ms again. Suzaku keeps no typing history for this calculation.
+
+Run `suzaku-tool model check` to see the current budget without connecting.
+An existing numeric `llm_timeout_ms`, including 1200, stays fixed in both modes.
+To enable automatic timing for your current mode, run
+`suzaku-tool model configure --timeout-ms auto`. To switch to deep completion
+at the same time, preview and then save both changes.
 
 ```bash
-suzaku-tool model check --completion-mode deep --timeout-ms 2500
-suzaku-tool model configure --completion-mode deep --timeout-ms 2500
+suzaku-tool model check --completion-mode deep --timeout-ms auto
+suzaku-tool model configure --completion-mode deep --timeout-ms auto
 ```
 
 Choose **Reload model settings** in the tray. Enable **LLM suggestions** if desired. The mode alone keeps the selected provider, HTTP protocol, reasoning options, prediction switch and cloud authorization unchanged. The terminal wizard displays and preserves it. Translation and the assistant have separate tasks.
 
-Deep mode waits for a 400 ms pause, then schedules one generation for the settled draft. The example gives the HTTP adapter 2.5 seconds after that pause. A faster reply can appear earlier. Continuing to type retires the old result. The model may return up to two longer suggestions or abstain. Timeout, empty replies and rejected suggestions leave local input available. Review the suggestion before adopting it, especially quotations, names and instructions. The model supplies the wording. Suzaku cannot verify a source or guarantee the intended meaning.
+For a fixed budget, use `--timeout-ms 2500` or another integer from 20 to 5000.
+Fixed timing keeps the original 120 ms standard and 400 ms deep pauses. The
+setup wizard accepts `auto` or a number. Automatic timing omits `llm_timeout_ms`
+from the file and backups. The CLI probe skips the pause.
 
-To return to standard completion, use the command below and reload. Omit `--timeout-ms 1200` to keep your current timeout. Older builds may reject a backup containing the optional `llm_completion_mode` field. Saving standard mode omits that field.
+Deep mode can suggest up to two sentences or abstain. Editing again retires
+the previous result. A timeout or empty reply leaves local choices available.
+Check quotations, names and instructions before adopting them.
+
+To return to standard completion with the same timing policy, use the command below and reload. Older builds may reject a backup containing the optional `llm_completion_mode` field. Saving standard mode omits that field.
 
 ```bash
-suzaku-tool model configure --completion-mode standard --timeout-ms 1200
+suzaku-tool model configure --completion-mode standard
 ```
 
 ## Choose an HTTP protocol
@@ -163,6 +224,11 @@ This may incur service charges. Overrides remain in this process; they do not sa
 
 The probe validates model candidates through the prediction v1 path; offline fallback does not count as model success. HTTP errors expose only a safe summary and status code, not the response body. Success checks the interface and candidate structure, not overall language quality, UI behavior, or the installed host. Add `--protocol chat-completions` if the target requires the modern token field with reasoning disabled, or `--protocol chat-completions-low` if it requires low reasoning. Do not add temperature for the low-reasoning profile.
 
+For a separate end-to-end check of deep completion in the candidate engine,
+see [cloud completion with fixed drafts](history/2026-12/cloud-completion-0.11.8.md).
+The opt-in test checks exact prefixes and selectable sentences. Its
+`SUZAKU_MODEL_CLOUD_QA_MODE` setting applies only to that test.
+
 ### Save and authorize
 
 Save the same protocol, endpoint, and model that passed the probe. Add `--dry-run` to preview without writing or networking. This example uses `openai-compatible`; retain `chat-completions` or `chat-completions-low` instead if that was the tested profile.
@@ -214,13 +280,13 @@ Reloading preserves the current IBus draft. Changing model, endpoint, protocol, 
 
 Candidate requests include the exact current composition, local conversion, and at most the latest 160 Unicode characters committed during the current focus session. They do not collect surrounding desktop text or save input history. A provider's own retention and processing depend on that provider. See [Privacy](privacy.md) and [known limitations](known-limitations.md).
 
-HTTPS uses Rustls certificate validation. Requests do not follow redirects, use system proxies, or retry automatically. Response bodies are limited to 128 KiB. Candidate generation starts after a 120 ms pause in standard mode or 400 ms in deep mode. Both use the configured `llm_timeout_ms` (20 to 5,000 ms, default 1,200 ms). Discovery, cloud client preparation and sending share that deadline. The adapter checks cancellation and remaining time again immediately before sending.
+HTTPS uses Rustls certificate validation. Requests never follow redirects or retry automatically. Response bodies are limited to 128 KiB. The [prediction budget](#choose-how-long-to-wait) covers time waiting behind an older job after the typing pause, discovery, client preparation and the HTTP exchange. An expired queued draft is discarded without sending. The adapter checks cancellation and remaining time again immediately before sending.
 
 Compatible responses accept `stop`, or a missing/`null` finish status for older services. Tool handoffs, unknown statuses, invalid field types, truncation, and filtered replies cannot become candidates or translations. Model tool calls are never executed. Missing consent, network/credential/certificate failures, and invalid or empty results retain local candidates.
 
 Editing, committing, changing fields, disabling predictions, or reloading invalidates old results and requests cancellation. The connected local HTTP path checks approximately every 50 ms, including model-list reads; cancellation closes the old connection without recording a discovery failure. Cloud HTTPS checks approximately every 25 ms while awaiting headers and reading the body, using the same worker rather than a detached request thread per edit.
 
-These intervals are not end-to-end latency guarantees. Client construction, scheduling, local connection, a shared discovery lock, and already started OS DNS resolution can still wait. A custom provider without cooperative cancellation finishes or times out before its stale result is discarded. Cancellation cannot retract text already received by a service or guarantee that computation or billing stops. Translation uses its own async deadline. See the [cancellation audit](bug-audit-model-cancellation-2026-09-24.md).
+The next input host poll reports a timeout even if a provider has yet to return. A slow provider still occupies its worker slot until it exits. No second worker or retry starts to compensate. Cancellation cannot retract text already received by a service or guarantee that computation or billing stops. Translation uses its own deadline. See the [cancellation audit](bug-audit-model-cancellation-2026-09-24.md).
 
 To return to local discovery, or revoke cloud consent:
 
@@ -231,9 +297,35 @@ suzaku-tool model configure --cloud-consent false
 
 Use the command matching your intent, then reload from the tray. CLI changes to endpoint, model, protocol, scope, or credential reference revoke previous consent; authorize the new target explicitly. When editing JSON directly, also review `llm_cloud_consent`.
 
+### Using a VPN or TUN
+
+Keep the provider's HTTPS address. When your VPN or proxy app routes traffic
+through a TUN interface, the operating system chooses the route. Suzaku does
+not add an HTTP proxy hop, read proxy environment variables or change system
+routes. A listening proxy port alone does not route requests. If traffic must
+stop when the tunnel drops, enforce that rule in the VPN. Local model calls
+stay on loopback.
+
+For direct cloud candidates, translation and the assistant, each worker can
+reuse one idle HTTPS connection per host for up to 15 seconds. After a longer
+pause the next request opens a fresh connection. A route can change sooner.
+If a request stalls, its original deadline still applies. Cancelling an
+incomplete exchange or hitting a transport error retires that connection,
+even if you stop typing. The next edit or explicit action can connect again.
+Suzaku never resends the previous draft to test a route.
+
+If name resolution slows down during a route change, each Suzaku process
+allows up to four concurrent system lookups for direct cloud models. Waiting
+for a slot uses the same request deadline. A lookup already running in the OS
+can finish after cancellation. An expired draft waiting for a slot is dropped.
+
 ## Read prediction status
 
 **Deep completion · Keep typing** means you can keep editing or choose a local candidate while the model works. The title shortens in a narrow window. A timeout changes the title even if every candidate stays the same. It does not move the list or interrupt a click.
+
+The title favors a visible model sentence over a suggested word. It omits the
+number while the independent panel is editing text or showing tools. If the
+response only confirms a local choice, that choice keeps its local label.
 
 The independent panel reads its own engine. Suzaku's IBus candidate window reads the current input host, which reports only a short status for a visible public draft. An older host can still display candidates without this hint. Neither window saves the notice. Private fields, settings, reports and the floating ball omit it.
 
@@ -259,6 +351,13 @@ Public types are defined in [src/prediction/mod.rs](../src/prediction/mod.rs):
 `PredictionRequest::new(id, input)` allows at most six candidates, 256 Unicode scalars of raw draft, 160 of committed context, and 416 of local conversion. A candidate can retain the task's exact prefix of at most 256 scalars and add at most 160, for a maximum total of 416. Without an eligible exact prefix, the entire replacement is limited to 160. Callers may reduce the candidate count or added-text budget. Oversized items are filtered, never truncated.
 
 Standard mode budgets against the local conversion. For deep mode, install a provider with `configure_prediction_provider_with_output` and `PredictionOutput::SentenceContinuation`. English keeps the exact typed prefix, so `hel` can become `help` even if the first local suggestion is `hello`. Written Chinese and Japanese can continue literal text. A phonetic tail can continue its local conversion. For a plain reading with no conversion, the provider can supply the target script while retaining indentation. Check the local reading first for ambiguous names. The HTTP adapter asks for zero to two continuations and omits the short English word hint. The legacy input-only adapter returns `UnsupportedProtocol` for this opt-in task.
+
+Hosts can use `configure_input_prediction_with_wait` with `config.prediction_wait()`
+to share one deadline between queue and provider. Resolve the effective budget
+with `config.prediction_wait().timeout_ms(output)`. In Rust only,
+`ModelProviderConfig::AUTO_TIMEOUT_MS` (0) selects automatic timing. A numeric
+zero in the settings file is invalid. Bindings without scheduling metadata keep
+the original pauses and a 5000 ms worker ceiling. The provider can end earlier.
 
 Serde JSON round trips preserve Unicode, indentation, and repeated spaces. The worker validates requests and response version, ID, count, character/control limits, and finite weights, while independently enforcing its local revision barrier. Structural validity is not language-quality certification.
 

@@ -113,6 +113,7 @@ fn fetch_with_output(
     if continuation {
         let system = sent["messages"][0]["content"].as_str().unwrap();
         assert!(system.contains("sentence continuation"));
+        assert!(system.contains("Skip punctuation-only endings"));
         assert!(!system.contains("one short continuation"));
         if input.seed_text == "qzx" {
             assert_ne!(fields["suggestion_mode"], "complete_word");
@@ -198,6 +199,21 @@ fn sentence_continuation_keeps_english_draft_and_allows_longer_and_uncommon_text
 #[test]
 fn continuation_filters_rewrites_and_echoes_before_selecting_siblings_and_choices() {
     for (draft, bad, good) in [
+        (
+            input("zh-Hans", "mingtiankaihui", "明天开会"),
+            "明天开会。",
+            "明天开会前再确认一下。",
+        ),
+        (
+            input("ja", "ashitanokaigi", "明日の会議"),
+            "明日の会議…",
+            "明日の会議について。",
+        ),
+        (
+            input("en", "Version ", "Version "),
+            "Version …",
+            "Version ２",
+        ),
         (
             input("en", "  hel", "  hel"),
             "  hel there.",

@@ -38,7 +38,7 @@ The prompt asks the model to preserve questions, negation, numbers, and paragrap
 | Source at most 512 UTF-8 bytes, with system and user messages totaling at most 1,280 bytes | 512 | 2,048 |
 | Larger request within the source limit | 4,096 | 8,192 |
 
-Translation uses temperature `0` where the chosen protocol supports sampling; the explicit `chat-completions-low` profile omits temperature. The shorter Ollama context matches candidate requests to avoid repeated context-size changes and model reloads. These settings do not change candidate temperature or its default 1,200 ms deadline. The translation deadline remains 30 seconds.
+Translation uses temperature `0` where the chosen protocol supports sampling. The explicit `chat-completions-low` profile omits temperature. The shorter Ollama context matches candidate requests to avoid repeated context-size changes and model reloads. The translation deadline remains 30 seconds, independent of candidate temperature and [prediction timing](model-providers.md#choose-how-long-to-wait).
 
 The current composition editor is single-line. Result paging preserves paragraphs for preview; replacing the draft converts newlines and tabs to spaces. Eight translation targets are request capabilities, not eight Pinyin/romaji engines: input remains English, Chinese, and Japanese.
 

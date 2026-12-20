@@ -168,7 +168,15 @@ static gboolean suzaku_ibus_engine_is_composing(SuzakuIBusEngine *self) { return
 static void G_GNUC_UNUSED suzaku_ibus_engine_render(SuzakuIBusEngine *self) { (void)self; full_renders++; }
 static void suzaku_ibus_engine_render_presentation(SuzakuIBusEngine *self) { (void)self; presentation_renders++; }
 static void suzaku_ibus_engine_cancel_compose(SuzakuIBusEngine *self) { self->composing = FALSE; }
-static void suzaku_ibus_engine_sync_input(SuzakuIBusEngine *self) { g_clear_pointer(&self->completion_undo, g_free); }
+static guint undo_edits, adoptions, plain_edits, cleared_edits;
+static void suzaku_ibus_engine_reset_compose(SuzakuIBusEngine *self) { self->composing = FALSE; }
+static void suzaku_host_ime_clear_marked_text(void) { cleared_edits++; }
+static bool suzaku_host_ime_replace_marked_text_utf8(const char *text) { plain_edits++; return *text != 0; }
+static bool suzaku_host_ime_completion_edit_utf8(const char *text, bool undo) {
+ if (undo) { undo_edits++; } else { adoptions++; }
+ return *text != 0;
+}
+static void suzaku_ibus_schedule_prediction(void) {}
 static void suzaku_ibus_engine_delete_word(SuzakuIBusEngine *self) { g_string_truncate(self->input, 0); }
 static void suzaku_ibus_engine_move_selection(SuzakuIBusEngine *self, ptrdiff_t delta) {
  (void)self; last_action = delta < 0 ? 1 : 2; actions++;
@@ -208,6 +216,7 @@ static void reset_fixture(SuzakuIBusEngine *self) {
  configured_key = 'q'; configured_modifiers = 1; configured_action = 2;
  ffi_calls = last_key = last_modifiers = last_action = actions = commits = 0;
  full_renders = presentation_renders = 0;
+ undo_edits = adoptions = plain_edits = cleared_edits = 0;
  count = 12; selected = 2; language = 2; home_row = FALSE;
 }
 static gboolean event(SuzakuIBusEngine *self, guint key, guint code, guint state) {
@@ -320,6 +329,19 @@ int main(int argc, char **argv) {
    CHECK(self->language_feedback == NULL && strcmp(self->input->str, "hel") == 0);
    CHECK(actions == 0 && commits == 0);
    CHECK(full_renders == 0 && presentation_renders == 1);
+ } else if (strcmp(argv[1], "completion-undo") == 0) {
+   reset_fixture(self);
+   suzaku_ibus_engine_sync_edit(self, SUZAKU_ADOPT);
+   CHECK(adoptions == 1 && !undo_edits && !plain_edits);
+   self->completion_undo = g_strdup("h字");
+   CHECK(event(self, IBUS_KEY_BackSpace, 22, 0));
+   CHECK(!self->completion_undo && strcmp(self->input->str, "h字") == 0);
+   CHECK(undo_edits == 1 && !plain_edits && !cleared_edits);
+   CHECK(event(self, IBUS_KEY_BackSpace, 22, 0));
+   CHECK(strcmp(self->input->str, "h") == 0 && plain_edits == 1);
+   CHECK(event(self, IBUS_KEY_BackSpace, 22, 0));
+   CHECK(!self->input->len && cleared_edits == 1 && undo_edits == 1);
+   CHECK(adoptions == 1 && plain_edits == 1 && full_renders == 4 && !commits);
  } else if (strcmp(argv[1], "control-bounds") == 0) {
    gchar payload[1026]; memset(payload, ' ', sizeof(payload)); payload[0] = 'U';
    CHECK(suzaku_ibus_is_control_request(payload, 127));
@@ -351,6 +373,10 @@ class NativeShortcutAdapterTests(unittest.TestCase):
     def setUpClass(cls):
         source = SOURCE.read_text()
         functions = "\n".join(function(source, signature) for signature in [
+            # Include the edit enum and its sync function as one C definition.
+            "typedef enum {\n    SUZAKU_INPUT, SUZAKU_ADOPT, SUZAKU_UNDO_ADOPTION",
+            "static void suzaku_ibus_engine_sync_input(",
+            "static void suzaku_ibus_engine_undo_adoption(",
             "static void suzaku_ibus_engine_hold_adoption(",
             "static guint suzaku_ibus_shortcut_action(",
             "static gboolean suzaku_ibus_engine_process_key_event(",
@@ -370,7 +396,8 @@ class NativeShortcutAdapterTests(unittest.TestCase):
                         "-Wl,-l:libibus-1.0.so.5"], check=True, timeout=15)
 
     def test_actions_modifiers_contexts_held_compose_and_legacy(self):
-        for name in ["actions", "modifiers", "guards", "held", "compose-modifiers", "legacy", "control-bounds"]:
+        for name in ["actions", "modifiers", "guards", "held", "compose-modifiers", "legacy",
+                     "control-bounds", "completion-undo"]:
             with self.subTest(name=name):
                 result = subprocess.run([str(self.binary), name], capture_output=True, text=True, timeout=2)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

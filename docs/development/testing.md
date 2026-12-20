@@ -148,6 +148,8 @@ the record; software results do not establish hardware acceptance.
 bash scripts/test-linux-apps.sh gtk3
 bash scripts/test-linux-apps.sh candidates
 bash scripts/test-linux-apps.sh latency
+bash scripts/test-linux-apps.sh cloud-wait
+bash scripts/test-linux-apps.sh panel-wait
 bash scripts/test-linux-apps.sh bottom-layout
 bash scripts/test-linux-apps.sh auto-layout
 bash scripts/test-linux-apps.sh vocabulary
@@ -157,20 +159,18 @@ bash scripts/test-linux-apps.sh qt5
 bash scripts/test-linux-apps.sh qt6
 ```
 
-These scripts own their application windows and private displays/sessions. The
-workflow's `linux-apps` job also specifies editor, browser, recovery, settings and data
-checks. GTK3, candidate positioning and layout run with both default and synchronous
-IBus transport. One mode does not replace the other.
+Use only the scripts’ private windows and displays. The `linux-apps` job also covers editor, browser, recovery, settings and data checks.
+Run GTK3, candidate positioning and layout in both default and synchronous IBus modes.
 
-The [latency fixture](../history/2026-12/candidate-latency-0.11.7.md) measures local edits through a settled candidate frame.
-Use `SUZAKU_CANDIDATE_QA_BURST=1` for sequences of five letters or five backspaces.
+- [Latency](../history/2026-12/candidate-latency-0.11.7.md) measures edits through a settled frame. Set `SUZAKU_CANDIDATE_QA_BURST=1` for five letters or backspaces.
+- [Cloud wait](../../scripts/fixtures/candidate_wait.py) checks consent, typing, deadlines, cancellation, local fallback and proxy use with a stalled loopback TLS handshake. Repeat with `SUZAKU_GTK3_QA_SYNC_MODE=1`.
+  GTK3 [replays fixed responses](../history/2026-12/cloud-adoption-0.11.8.md), a Japanese follow-up and a late Chinese response after retyping the same pinyin. Check page order, number choice, undo and exact Enter text.
+- [Panel wait](../../scripts/test-linux-panel-wait.py) counts loopback requests through adoption and undo, holds replies during edits and checks keyboard, mouse and Settings behavior. [Both workflows](../history/2026-12/panel-prediction-ownership-0.11.8.md) run without credentials.
+- `vocabulary` runs all six language partitions in separate 240-second sessions. The two `packs` partitions cover 14 of 25 catalog packs.
+  Focused runs establish only the selected scope.
 
-The full `vocabulary` entry runs all six mixed-language parts with separate private
-sessions and unchanged 240-second session limits. Its `packs` scope runs two parts
-covering the historical 14-pack subset, not all 25 catalog packs. Focused scopes do not
-establish a complete-gate pass. Inject input only into owned test windows. Personal
-desktop, physical-keyboard and daily-installation trials require separate acceptance;
-a user returning to chat does not by itself establish an input-method fault.
+Personal desktops, physical keyboards and daily installations require separate acceptance.
+Returning to chat alone cannot establish an input-method fault.
 
 ## Build and validate distribution packages
 

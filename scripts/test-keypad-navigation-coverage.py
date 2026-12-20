@@ -196,15 +196,19 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
 
     def test_digit_selection_preserves_literal_undo_and_the_historical_keypad_path(self):
         body = c_process_body(BRIDGE)
-        start = body.index("    if (self->input->len > 0 && suzaku_host_ime_candidate_count() > 0 &&\n")
+        digit_start = "    if (self->input->len > 0 && suzaku_host_ime_candidate_count() > 0 &&\n"
+        start = body.index(digit_start)
         end = body.index("\n    gunichar character", start)
         region = body[start:end]
         self.assertNotIn("g_clear_pointer(&self->completion_undo", region)
         self.assertEqual(hashlib.sha256(region.encode()).hexdigest(), DIGIT_WITH_LITERAL_UNDO_HASH)
         # Only the exact removal of the premature undo reset may differ.
         historical = c_process_body(project_bridge(BRIDGE))
-        old_end = historical.index("\n    gunichar character", start)
-        self.assertEqual(hashlib.sha256(historical[start:old_end].encode()).hexdigest(), DIGIT_REGION_HASH)
+        # Projecting the preceding BackSpace call restores two lines, so the
+        # same historical block now starts at a different byte offset.
+        old_start = historical.index(digit_start)
+        old_end = historical.index("\n    gunichar character", old_start)
+        self.assertEqual(hashlib.sha256(historical[old_start:old_end].encode()).hexdigest(), DIGIT_REGION_HASH)
         self.assertIn("gunichar character = ibus_keyval_to_unicode(keyval);", body)
         self.assertIn("if (self->input->len == 0 && g_unichar_isdigit(character)) { return FALSE; }", body)
 
@@ -288,7 +292,7 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
                 ('gboolean undo = strcmp(action, "U") == 0;', 'gboolean undo = TRUE;'),
                 ("suzaku_companion_owned_text(engine->completion_undo);", "TRUE;"),
                 ("!suzaku_ibus_engine_is_composing(engine) &&", "TRUE &&"),
-                ("g_string_assign(engine->input, engine->completion_undo);", "g_string_truncate(engine->input, 0);"),
+                ("suzaku_ibus_engine_undo_adoption(engine);", "suzaku_ibus_engine_sync_input(engine);"),
                 ("#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1105", "#define SUZAKU_COMPANION_OWNED_MAX_REQUEST 1106"),
                 ("#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 1024", "#define SUZAKU_COMPANION_OWNED_MAX_TEXT_BYTES 2048"),
                 ("#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 256", "#define SUZAKU_COMPANION_OWNED_MAX_TEXT_SCALARS 257"),
@@ -317,6 +321,18 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
             self.assertNotEqual((bridge, helper), (BRIDGE, companion))
             with self.assertRaises(AssertionError):
                 checked_projection(bridge, helper)
+
+    def test_adoption_and_undo_must_be_distinct_from_ordinary_typing(self):
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        for current, weakened in (
+                ("g_string_assign(self->input, self->completion_undo);", "g_string_truncate(self->input, 0);"),
+                ("edit == SUZAKU_UNDO_ADOPTION", "TRUE"),
+                ("changed ? SUZAKU_ADOPT : SUZAKU_INPUT", "SUZAKU_ADOPT"),
+                ("suzaku_ibus_engine_sync_edit(self, SUZAKU_INPUT);", "suzaku_ibus_engine_sync_edit(self, SUZAKU_ADOPT);"),
+                ("suzaku_ibus_engine_undo_adoption(self);", "suzaku_ibus_engine_sync_input(self);")):
+            self.assertEqual(BRIDGE.count(current), 1)
+            with self.subTest(current=current), self.assertRaises(AssertionError):
+                checked_projection(BRIDGE.replace(current, weakened), companion)
 
     def test_native_matrix_is_six_fixed_keyvals_two_profiles_and_two_languages(self):
         node = definition(NATIVE, "check_keypad_navigation")

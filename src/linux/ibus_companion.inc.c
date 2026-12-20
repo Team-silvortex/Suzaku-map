@@ -248,8 +248,7 @@ static gboolean suzaku_companion_owned_action(const char *request) {
         }
         if (allowed) {
             if (undo) {
-                g_string_assign(engine->input, engine->completion_undo);
-                suzaku_ibus_engine_sync_input(engine);
+                suzaku_ibus_engine_undo_adoption(engine);
                 applied = TRUE;
             } else {
                 gchar *legacy = g_strdup_printf("%s %s %s", parts[0], parts[2], action);

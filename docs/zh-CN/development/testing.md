@@ -123,6 +123,8 @@ SUZAKU_PANEL_SURFACE_DIAGNOSTICS=1 bash scripts/test-settings-chain-audit.sh
 bash scripts/test-linux-apps.sh gtk3
 bash scripts/test-linux-apps.sh candidates
 bash scripts/test-linux-apps.sh latency
+bash scripts/test-linux-apps.sh cloud-wait
+bash scripts/test-linux-apps.sh panel-wait
 bash scripts/test-linux-apps.sh bottom-layout
 bash scripts/test-linux-apps.sh auto-layout
 bash scripts/test-linux-apps.sh vocabulary
@@ -134,6 +136,17 @@ bash scripts/test-linux-apps.sh qt6
 
 [候选延迟测试](../../history/2026-12/candidate-latency-0.11.7.md)对英、中、日三语各测 100 次本地编辑，记录从注入合成按键到面板按目标尺寸提交候选帧的用时。
 设置 `SUZAKU_CANDIDATE_QA_BURST=1` 可分别测量连打五个字母和连续退格五次后，最后一次按键到候选稳定显示的延迟。
+
+可选的 [cloud-wait 测试](../../../scripts/fixtures/candidate_wait.py)在隔离桌面运行 GTK3 和原生候选面板。
+一个回环端口模拟 TLS 握手停滞，另一个检测是否意外使用了代理环境变量。
+它检查云端授权、连续输入、取消、自动与固定时限，以及超时后本地候选是否保留。
+本地 HTTP 测试服务还会在 GTK3 中[回放五份模型回答](../../history/2026-12/cloud-adoption-0.11.8.md)，另测日语采纳后等到下一条联想再撤销。
+核对候选排序、数字采纳、退格撤销、回车实际插入的文字，以及退格后重新输回相同拼音时是否丢弃旧回复。
+无需账号、VPN 或密钥。设置 `SUZAKU_GTK3_QA_SYNC_MODE=1` 可复测同步 IBus。
+
+[panel-wait](../../../scripts/test-linux-panel-wait.py) 统计独立面板采纳、撤销期间的回环请求，
+检查长按方向键、鼠标收起键盘、等待时继续编辑和从设置关闭联想。
+两项脚本都能离线运行，详见[输入入口对照记录](../../history/2026-12/panel-prediction-ownership-0.11.8.md)。
 
 另有编辑器、浏览器、恢复、设置和数据等专项；准确组合见工作流的 `linux-apps` job。
 GTK3、候选定位和布局还分别验证默认及同步 IBus 传输，不用其中一种替代另一种。

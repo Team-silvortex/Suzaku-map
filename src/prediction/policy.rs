@@ -92,7 +92,10 @@ pub(crate) fn accepts_replacement(text: &str, request: &PredictionRequest) -> bo
     let Some(tail) = text.strip_prefix(anchor.prefix()) else {
         return false;
     };
-    if tail.trim().is_empty() {
+    // A complete local conversion plus a full stop is still the same
+    // thought. Only deep mode promises new wording. Check the added part
+    // alone, including Han, kana and numbers, before a row takes a slot.
+    if !tail.chars().any(char::is_alphanumeric) {
         return false;
     }
     if !matches!(anchor, ContinuationAnchor::Reading(_)) {

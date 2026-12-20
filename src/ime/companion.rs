@@ -107,6 +107,7 @@ pub enum NativePrediction {
     Pending,
     DeepPending,
     Received,
+    NoCandidates,
     Timeout,
     Unavailable,
 }
@@ -126,6 +127,7 @@ impl NativePrediction {
             ),
             PredictionStatus::Ready => Some(Self::Received),
             PredictionStatus::Unavailable => Some(match engine.prediction_error() {
+                Some(PredictionError::NoCandidates) => Self::NoCandidates,
                 Some(PredictionError::Timeout) => Self::Timeout,
                 _ => Self::Unavailable,
             }),
@@ -360,6 +362,11 @@ mod tests {
             NativeComposition::parse(bytes.as_bytes()).unwrap(),
             composition
         );
+        value["prediction"] = json!("no_candidates");
+        let empty = NativeDisplayFrame::parse(value.to_string().as_bytes()).unwrap();
+        assert_eq!(empty.prediction, Some(NativePrediction::NoCandidates));
+        assert_eq!(empty.composition, composition);
+        assert_eq!(empty.to_json()["prediction"], "no_candidates");
         for unknown in [json!("new_status"), json!({"received":null}), json!(42)] {
             value["prediction"] = unknown;
             let parsed = NativeDisplayFrame::parse(value.to_string().as_bytes()).unwrap();

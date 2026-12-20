@@ -71,13 +71,13 @@ fn run_with(
     destination(output, path)?;
     writeln!(
         output,
-        "scope: {}\nprotocol: {}\nendpoint: {}\nmodel: {}\ncredential environment name: {}\ntimeout: {} ms\ncloud consent in saved file: false\nLLM enabled (preserved): {}\ntemperature tenths (preserved): {}",
+        "scope: {}\nprotocol: {}\nendpoint: {}\nmodel: {}\ncredential environment name: {}\ntimeout: {}\ncloud consent in saved file: false\nLLM enabled (preserved): {}\ntemperature tenths (preserved): {}",
         next.provider.scope.id(),
         next.provider.protocol.id(),
         next.provider.endpoint.escape_debug(),
         next.provider.model.escape_debug(),
         next.provider.api_key_env.as_deref().unwrap_or("none").escape_debug(),
-        next.provider.timeout_ms,
+        super::timeout_label(&next),
         next.llm_enabled,
         next.provider.temperature_tenths,
     )
@@ -329,15 +329,22 @@ fn collect_settings(
     checked
         .validate()
         .map_err(|_| "Invalid credential environment name; no settings changed.")?;
-    let timeout = current.provider.timeout_ms.to_string();
+    writeln!(output, "Enter auto for standard (1200 ms locally, 4000 ms in the cloud) and deep (5000 ms), or a fixed 20..5000 ms for both.")
+        .map_err(terminal_error)?;
+    let timeout = match current.provider.timeout_ms {
+        ModelProviderConfig::AUTO_TIMEOUT_MS => "auto".to_owned(),
+        fixed => fixed.to_string(),
+    };
     let Some(timeout) = field(input, output, "Timeout ms", Some(&timeout))? else {
         return Ok(None);
     };
-    let timeout = timeout
-        .parse::<u64>()
-        .ok()
-        .filter(|value| (20..=5000).contains(value))
-        .ok_or("Invalid timeout; use 20..5000 ms. No settings changed.")?;
+    if timeout != "auto"
+        && !timeout
+            .parse::<u64>()
+            .is_ok_and(|n| (20..=5000).contains(&n))
+    {
+        return Err("Invalid timeout. Use auto or 20..5000 ms. No settings changed.".into());
+    }
     let options = [
         "--scope".into(),
         scope.id().into(),
@@ -350,7 +357,7 @@ fn collect_settings(
         "--api-key-env".into(),
         checked.api_key_env.unwrap_or_else(|| "none".into()),
         "--timeout-ms".into(),
-        timeout.to_string(),
+        timeout,
         "--cloud-consent".into(),
         "false".into(),
     ];

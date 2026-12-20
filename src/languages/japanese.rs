@@ -58,29 +58,45 @@ impl LanguagePlugin for JapaneseLanguagePlugin {
         vec![token.into()]
     }
     fn build_candidates(&self, _parts: &[String], seed: &str, confidence: f32) -> Vec<Candidate> {
-        if seed.trim().is_empty() {
-            return Vec::new();
-        }
-        let kana = composition_kana(seed);
-        let mut values: Vec<String> = kanji(kana.chars().next())
-            .filter(|(reading, _)| *reading == kana)
-            .map(|(_, text)| text.to_string())
-            .collect();
-        if values.is_empty() {
-            let converted = convert_segments(&kana);
-            if converted != kana {
-                values.push(converted);
-            }
-        }
-        values.extend([kana.clone(), hiragana_to_katakana(&kana), seed.to_string()]);
-        ranked_candidates(values, confidence)
+        reading_candidates("", seed, confidence)
     }
     fn direct_candidates(&self, seed: &str, confidence: f32) -> Option<Vec<Candidate>> {
-        Some(self.build_candidates(&[], seed, confidence))
+        Some(reading_candidates("", seed, confidence))
+    }
+    fn direct_candidates_after_choice(
+        &self,
+        chosen: &str,
+        reading: &str,
+        confidence: f32,
+    ) -> Option<Vec<Candidate>> {
+        Some(reading_candidates(chosen, reading, confidence))
     }
     fn commit_separator(&self) -> &str {
         ""
     }
+}
+
+fn reading_candidates(chosen: &str, seed: &str, confidence: f32) -> Vec<Candidate> {
+    if seed.trim().is_empty() {
+        return Vec::new();
+    }
+    let kana = composition_kana(seed);
+    let mut values: Vec<String> = kanji(kana.chars().next())
+        .filter(|(reading, _)| *reading == kana)
+        .map(|(_, text)| text.to_string())
+        .collect();
+    if values.is_empty() {
+        let converted = convert_after_choice(chosen, &kana);
+        if converted != kana {
+            values.push(converted);
+        }
+    } else if is_authored_tail(chosen, &kana) {
+        // A complete noun reading can also be a grammatical fragment, e.g.
+        // した in 完了した. Keep the noun available as an explicit alternative.
+        values.insert(0, kana.clone());
+    }
+    values.extend([kana.clone(), hiragana_to_katakana(&kana), seed.to_string()]);
+    ranked_candidates(values, confidence)
 }
 
 pub(crate) fn is_dictionary_word(text: &str) -> bool {
@@ -252,8 +268,14 @@ mod dictionary_word_cache_tests {
 /// Greedy dictionary segments plus untouched particles. This is a bounded
 /// bootstrap conversion, not a morphological analyzer or a full Japanese IME.
 fn convert_segments(kana: &str) -> String {
+    convert_after_choice("", kana)
+}
+
+fn convert_after_choice(chosen: &str, kana: &str) -> String {
     let mut rest = kana;
-    let mut output = String::new();
+    // The written context can disambiguate a particle midway through the
+    // new reading, but it never passes through kana or kanji conversion.
+    let mut output = chosen.to_owned();
     while !rest.is_empty() {
         if is_authored_tail(&output, rest) {
             output.push_str(rest);
@@ -267,6 +289,9 @@ fn convert_segments(kana: &str) -> String {
             output.push(ch);
             rest = &rest[ch.len_utf8()..];
         }
+    }
+    if !chosen.is_empty() {
+        output.drain(..chosen.len());
     }
     output
 }

@@ -228,6 +228,43 @@ fn backup_roundtrips_opted_in_completion_and_preserves_legacy_standard_shape() {
 }
 
 #[test]
+fn restoring_automatic_timing_does_not_turn_it_into_a_fixed_timeout() {
+    let fixture = Fixture::new();
+    fixture.write_settings();
+    let mut backup = Backup::collect(&fixture.paths).unwrap().to_json();
+    backup["ime"]["llm_completion_mode"] = json!("deep");
+    for limit in [Some(1200), None, Some(20), Some(5000)] {
+        if let Some(ms) = limit {
+            backup["ime"]["llm_timeout_ms"] = json!(ms);
+        } else {
+            backup["ime"]
+                .as_object_mut()
+                .unwrap()
+                .remove("llm_timeout_ms");
+        }
+        let checked = Backup::parse(&backup.to_string()).unwrap();
+        restore_locked(&fixture.paths, &checked).unwrap();
+        let restored = Backup::collect(&fixture.paths).unwrap().ime.unwrap();
+        assert_eq!(
+            restored.get("llm_timeout_ms").map(|v| v.as_u64().unwrap()),
+            limit
+        );
+        let settings = ImeSettings::from_json(&restored.to_string()).unwrap();
+        assert_eq!(
+            settings
+                .provider
+                .prediction_wait()
+                .timeout_ms(settings.completion_mode),
+            limit.unwrap_or(5000)
+        );
+    }
+    for invalid in [json!(0), json!(5001), json!("auto"), json!(null)] {
+        backup["ime"]["llm_timeout_ms"] = invalid;
+        assert!(Backup::parse(&backup.to_string()).is_err());
+    }
+}
+
+#[test]
 fn cloud_backup_preserves_configuration_but_restore_revokes_input_consent() {
     let fixture = Fixture::new();
     let settings = ImeSettings::from_json(r#"{"llm_scope":"cloud","llm_endpoint":"https://models.example/v1/chat/completions","llm_model":"any-model","llm_api_key_env":"SUZAKU_TEST_KEY","llm_enabled":true,"llm_cloud_consent":true}"#).unwrap();

@@ -71,8 +71,8 @@ def pump():
         watch.drain()
 
 
-def companion_frame():
-    """Read the latest rendered frame from the live, owned companion's opt-in log."""
+def companion_frames(window="Main"):
+    """Yield a live, owned surface's complete frames, newest first."""
     for index in range(len(processes) - 1, -1, -1):
         process = processes[index]
         if process.args == [str(bins / "panel")] and process.poll() is None:
@@ -83,9 +83,13 @@ def companion_frame():
                         frame = json.loads(line.removeprefix("Suzaku frame: "))
                     except json.JSONDecodeError:
                         continue  # A concurrent write may not have finished yet.
-                    if frame["window"] == "Main":
-                        return frame
-    return {}
+                    if frame["window"] == window:
+                        yield frame
+            return
+
+
+def companion_frame(window="Main"):
+    return next(companion_frames(window), {})
 
 
 def wait(check, label, timeout=8):

@@ -425,6 +425,11 @@ suzaku_ci_run_native_partitions
                 (call, ""), (call, call + call),
                 ('if composition == "preview only ":', 'if False:'),
                 ('assert len(model_requests) == start + 1', 'assert True'),
+                ('assert len(model_requests[start:]) == 1', 'assert True'),
+                ('assert len(matching) == 1, (language, route', 'assert True, (language, route'),
+                ('assert restored["prediction"] == "received"', 'assert True'),
+                ('(f"D{index}", expected), ("U", seed)', '(f"D{index}", expected), ("B", seed)'),
+                ('quiet = time.monotonic() + 0.49', 'quiet = time.monotonic()'),
                 ('"restore exact draft after sentence adoption"', '"skipped"')):
             self.assertEqual(self.native.count(before), 1)
             with self.subTest(before=before), self.assertRaises(AssertionError):

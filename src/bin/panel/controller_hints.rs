@@ -494,6 +494,9 @@ impl PanelState {
             InteractionKind::SetUiLanguage(language) => {
                 Some(format!("Interface language: {}", language.native_name()))
             }
+            InteractionKind::SeedInput if self.can_enter_numbered_view() => {
+                Some("Press Down to choose by number.".into())
+            }
             InteractionKind::SeedInput => Some(if self.is_focused && self.chrome.input_focused {
                 "Type here in any input tab; Enter / Esc finishes editing.".into()
             } else {
@@ -620,7 +623,7 @@ impl PanelState {
                 } else {
                     match mode {
                         PredictionOutput::CompleteDraftReplacement => {
-                            "Suggest words and short phrases after a 120 ms pause."
+                            "Suggest words and short phrases. Automatic cloud timing adapts to your typing pace."
                         }
                         PredictionOutput::SentenceContinuation => {
                             "Suggest whole sentences after a 400 ms pause."
@@ -666,6 +669,14 @@ impl PanelState {
                 .next_token_completions
                 .get(index)
                 .map(|edit| format!("Complete word: {}", edit.seed_after)),
+            InteractionKind::RewindNextToken if self.completion_undo_key_available() => {
+                let shortcut = if cfg!(target_os = "macos") {
+                    "Cmd+Z"
+                } else {
+                    "Ctrl+Z"
+                };
+                Some(format!("{} · {shortcut}", ui.tr("Undo last completion")))
+            }
             InteractionKind::RewindNextToken => Some("Undo last completion".to_string()),
             InteractionKind::ToggleVoiceCapture => {
                 Some(if self.chrome.voice_state == VoiceCaptureState::Listening {

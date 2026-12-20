@@ -68,6 +68,15 @@ pub trait ImeHostSessionBridge {
 
 pub struct SharedHostSessionBridge;
 
+impl SharedHostSessionBridge {
+    /// Mirror the standalone editor without starting a second prediction.
+    /// A real native editor can also receive OnScreenPanel events, so the
+    /// input source alone cannot determine which engine owns generation.
+    pub fn mirror_panel_spelling(&self, text: &str) {
+        crate::ime_host::host_bridge_mirror_panel_spelling(text);
+    }
+}
+
 pub struct MacOsPlatformAdapter;
 pub struct WindowsPlatformAdapter;
 pub struct AndroidPlatformAdapter;

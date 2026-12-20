@@ -801,7 +801,7 @@ impl ApplicationHandler for KeyboardProbe {
             }
             14 if self.key_events == self.candidate_edit.as_ref().unwrap().expected_events => {
                 assert_eq!(self.focused(), panel);
-                let state = self.state.as_ref().unwrap();
+                let state = self.state.as_mut().unwrap();
                 assert!(state.is_focused);
                 assert!(!state.chrome.input_focused);
                 assert_eq!(
@@ -811,6 +811,42 @@ impl ApplicationHandler for KeyboardProbe {
                 assert_eq!(state.engine.snapshot().seed_text, "hel");
                 assert_eq!(state.chrome.caret_index, 3);
                 assert!(state.engine.snapshot().committed_text.is_empty());
+                native_sync::present_test_frame(state);
+                let slot = state
+                    .current_sentence_sources()
+                    .unwrap()
+                    .iter()
+                    .position(|&i| state.engine.candidates()[i].text == "hello")
+                    .expect("visible hello candidate");
+                self.candidate_edit.as_mut().unwrap().expected_events = self.key_events + 1;
+                self.send_keys(&[u32::from('1') + slot as u32]);
+                self.step = 26;
+            }
+            26 if self.key_events == self.candidate_edit.as_ref().unwrap().expected_events => {
+                let state = self.state.as_ref().unwrap();
+                assert_eq!(state.chrome.seed_text, "hello");
+                assert_eq!(state.engine.marked_text(), "hello");
+                assert_eq!(state.chrome.caret_index, 5);
+                assert_eq!(state.completion_history.labels().len(), 1);
+                assert!(state.engine.snapshot().committed_text.is_empty());
+                self.candidate_edit.as_mut().unwrap().expected_events = self.key_events + 2;
+                self.send_transition(0xffe3, KEY_PRESS_EVENT); // Control_L
+                self.send_keys_with_modifiers(&[u32::from('z')], KeyButMask::CONTROL);
+                self.send_transition(0xffe3, KEY_RELEASE_EVENT);
+                self.step = 27;
+            }
+            27 if self.key_events == self.candidate_edit.as_ref().unwrap().expected_events => {
+                assert_eq!(self.focused(), panel);
+                let state = self.state.as_ref().unwrap();
+                assert!(!state.chrome.input_focused);
+                assert_eq!(state.chrome.seed_text, "hel");
+                assert_eq!(state.engine.marked_text(), "hel");
+                assert_eq!(state.chrome.caret_index, 3);
+                assert!(state.completion_history.labels().is_empty());
+                assert!(state.engine.snapshot().committed_text.is_empty());
+                println!(
+                    "PASS: X11 digit and Ctrl+Z adopt and restore the spelling and caret without committing"
+                );
                 self.candidate_edit.as_mut().unwrap().expected_events = self.key_events + 1;
                 self.send_keys(&[0xff08]);
                 self.step = 15;

@@ -5,8 +5,8 @@ use suzaku_map::ime::{
 };
 use suzaku_map::languages::BuiltinLanguage;
 use suzaku_map::model::{
-    DEFAULT_LOCAL_ENDPOINT, DEFAULT_MODEL, HttpModelProvider, ModelScope, model_credential_status,
-    openai_compatible_endpoint_from_base_url, runtime,
+    DEFAULT_LOCAL_ENDPOINT, DEFAULT_MODEL, HttpModelProvider, ModelProviderConfig, ModelScope,
+    model_credential_status, openai_compatible_endpoint_from_base_url, runtime,
 };
 use suzaku_map::prediction::{
     PredictionCancellation, PredictionError, PredictionInput, PredictionProvider, PredictionRequest,
@@ -26,9 +26,12 @@ Configuration options (separate flag/value pairs; never pass a literal key):
   --model auto|NAME
   --completion-mode standard|deep
   --endpoint FULL_GENERATION_URL | --base-url OPENAI_COMPATIBLE_API_BASE
-  --timeout-ms 20..5000  --api-key-env NAME|none  --cloud-consent true|false
-For sentence continuation try model configure --completion-mode deep --timeout-ms 2500.
-Mode alone keeps the current timeout, wire protocol, prediction switch and cloud consent.
+  --timeout-ms auto|20..5000  --api-key-env NAME|none  --cloud-consent true|false
+After the typing pause, auto allows 1200 ms locally or 4000 ms in the cloud for standard
+completion and 5000 ms for deep completion.
+Use model configure --completion-mode deep --timeout-ms auto to restore automatic timing.
+For a fixed deadline try model configure --completion-mode deep --timeout-ms 2500.
+Mode alone keeps fixed deadlines, wire protocol, prediction switch and cloud consent.
 --base-url appends /chat/completions; it never guesses /v1.
 chat-completions opts into max_completion_tokens + reasoning_effort=none.
 chat-completions-low opts into reasoning_effort=low without sampling parameters.
@@ -108,6 +111,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
                 settings.provider.cloud_consent
             );
             println!("completion mode: {}", settings.completion_mode.mode_id());
+            println!("timeout: {}", timeout_label(&settings));
             if settings.provider.scope == ModelScope::Cloud {
                 println!(
                     "Cloud configuration only; no remote request was made. Use probe explicitly for synthetic examples."
@@ -173,6 +177,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
                 settings.completion_mode.mode_id(),
                 settings.llm_enabled
             );
+            println!("timeout: {}", timeout_label(&settings));
             if settings.provider.scope == ModelScope::Cloud {
                 println!(
                     "Cloud consent: {}. When enabled AND authorized, composition and recent in-session commits are sent to this endpoint. Credentials are read by the IME host from its environment, never saved here.",
@@ -284,6 +289,19 @@ fn prospective_settings(current: ImeSettings, args: &[String]) -> Result<ImeSett
     }
 }
 
+fn timeout_label(settings: &ImeSettings) -> String {
+    let policy = if settings.provider.timeout_ms == ModelProviderConfig::AUTO_TIMEOUT_MS {
+        "auto"
+    } else {
+        "fixed"
+    };
+    let budget = settings
+        .provider
+        .prediction_wait()
+        .timeout_ms(settings.completion_mode);
+    format!("{budget} ms ({policy})")
+}
+
 fn print_preflight(
     settings: &ImeSettings,
     credentials: Option<suzaku_map::model::ModelCredentialStatus>,
@@ -291,7 +309,7 @@ fn print_preflight(
     let provider = &settings.provider;
     println!("Configuration syntax valid; no network request, settings unchanged.");
     println!(
-        "scope: {}\nprotocol: {}\neffective protocol: {}\nendpoint: {}\nmodel: {}\ntimeout: {} ms\ncloud consent: {}\nLLM enabled: {}",
+        "scope: {}\nprotocol: {}\neffective protocol: {}\nendpoint: {}\nmodel: {}\ntimeout: {}\ncloud consent: {}\nLLM enabled: {}",
         provider.scope.id(),
         provider.protocol.id(),
         if provider.uses_ollama_api() {
@@ -303,7 +321,7 @@ fn print_preflight(
         },
         provider.endpoint,
         provider.model,
-        provider.timeout_ms,
+        timeout_label(settings),
         provider.cloud_consent,
         settings.llm_enabled
     );
@@ -333,6 +351,11 @@ fn probe(settings: ImeSettings, args: &[String]) -> Result<(), String> {
     let (once, options) = standalone_flag(options, "--once")?;
     let languages = probe_languages(language, once)?;
     let settings = prospective_settings(settings, &options)?;
+    println!(
+        "completion mode: {}\ntimeout: {}",
+        settings.completion_mode.mode_id(),
+        timeout_label(&settings)
+    );
     let provider = HttpModelProvider::new(settings.provider.clone());
     if !once
         && settings.provider.scope == ModelScope::Local
@@ -456,6 +479,7 @@ fn configured_settings(current: ImeSettings, args: &[String]) -> Result<ImeSetti
     let mut endpoint_supplied = false;
     let mut protocol = None;
     let mut completion_mode = None;
+    let mut timeout_supplied = false;
     for pair in args.chunks_exact(2) {
         match pair[0].as_str() {
             "--model" => json["llm_model"] = pair[1].clone().into(),
@@ -493,10 +517,18 @@ fn configured_settings(current: ImeSettings, args: &[String]) -> Result<ImeSetti
                 )
             }
             "--timeout-ms" => {
-                json["llm_timeout_ms"] = pair[1]
-                    .parse::<u64>()
-                    .map_err(|_| "超时必须为整数毫秒")?
-                    .into()
+                if timeout_supplied {
+                    return Err("--timeout-ms 不能重复".into());
+                }
+                timeout_supplied = true;
+                if pair[1] == "auto" {
+                    json.as_object_mut().unwrap().remove("llm_timeout_ms");
+                } else {
+                    json["llm_timeout_ms"] = pair[1]
+                        .parse::<u64>()
+                        .map_err(|_| "超时必须为 auto 或整数毫秒")?
+                        .into();
+                }
             }
             _ => {
                 return Err(

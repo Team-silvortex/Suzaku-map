@@ -250,9 +250,9 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F23 Local model discovery | [runtime](../src/model/runtime.rs); discovery does not prove timely generation |
 | | F24 Model status and explicit probes | [model CLI](../src/bin/suzaku_tool/model.rs); status differs from a real request |
 | | F25 Explicit local warmup | Same module; user-triggered |
-| | F26 Debounce and stale-task cancellation | [One replaceable request](../src/ime/prediction.rs) after 120 ms in standard mode or 400 ms for [sentence continuation](model-providers.md#continue-a-sentence-after-a-pause) |
-| | F27 Output validation and merge | The [protocol](../src/prediction/mod.rs) and [draft policy](../src/prediction/policy.rs) enforce the task prefix and length budget. Review meaning and quotations before adoption. |
-| | F28 Failure, disablement, privacy fallback | [transport](../src/model/transport.rs); local input continues |
+| | F26 Debounce and stale-task cancellation | [One replaceable request](../src/ime/prediction.rs) with [automatic or fixed timing](model-providers.md#choose-how-long-to-wait). The [standalone editor](history/2026-12/panel-prediction-ownership-0.11.8.md) owns generation. Immediate undo can [reuse a settled list](../src/ime/core_engine.rs). |
+| | F27 Output validation and merge | The [protocol](../src/prediction/mod.rs) and [draft policy](../src/prediction/policy.rs) bound the prefix and added text. [CJK adoption](../src/ime/adoption.rs) protects the chosen spelling. Review quotations before committing. |
+| | F28 Failure, disablement, privacy fallback | [Transport](../src/model/transport.rs) failures and [punctuation-only deep replies](history/2026-12/cloud-adoption-0.11.8.md) keep local input available. |
 | Panel and tools | F29 Native mirror and system fallback | [display lease](../src/bin/panel/native_presentation.rs); invalid leases restore system display |
 | | F30 On-screen typing and ACK barrier | [native_typing](../src/bin/panel/native_typing.rs); await the complete host result |
 | | F31 Standalone editing and confirmed send | [controller](../src/bin/panel/controller.rs); preserve draft on failure |
@@ -288,11 +288,11 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F61 Caret following and screen avoidance | [native_position](../src/bin/panel/native_position.rs) uses full monitor bounds. See [candidate resizing and latency](history/2026-12/candidate-latency-0.11.7.md). |
 | | F62 Bottom screen layout | [bottom_layout](../src/bin/panel/bottom_layout.rs); overlay without system-reserved space |
 | | F63 Platform detection and automatic layout | [panel_layout](../src/platform/panel_layout.rs); manual override wins |
-| | F64 Local EN/ZH long-draft continuation | [draft](../src/languages/draft.rs); preserve full prefix; excludes Japanese long drafts |
+| | F64 Local long-draft continuation | [Bounded conversion](../src/languages/draft.rs) preserves the original prefix. Japanese requires an explicit choice followed by a new reading of up to 256 characters. |
 | | F65 Candidate bytes and index consistency | [companion](../src/ime/companion.rs); trim actual lists, not labels alone |
 | | F66 Preference frequency, decay, clearing | [preferences](../src/preferences.rs); reweight existing candidates only |
 | | F67 Lexicon and algorithm separation | [lexicon](../src/lexicon.rs); finite fallback, not model-quality evidence |
-| | F68 Ergonomic shortcuts and chords | [shortcuts](shortcuts.md); focused context, not global monitoring |
+| | F68 Ergonomic shortcuts and chords | [Shortcuts](shortcuts.md) follow focus. In the [independent editor](shortcuts.md#independent-panel-candidates), press ↓ to reach numbered choices. |
 | | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
 | LeseLang | F70 Isolated drafts and settings | [Integration](development/leselang-integration.md) covers independent draft and settings previews. The assistant keeps settings confirmation separate from native input grants |
 | Assistant | F71 Model-neutral conversation and proposal tasks | [task boundary](development/architecture.md#assistant-conversation-and-model-configuration); historical `assistant_tasks`, separate `assistant_transport` and `assistant_storage`; RAM conversation and one-use proposals, with real-model and Silvortex assistant acceptance pending |

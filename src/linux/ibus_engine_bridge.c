@@ -21,6 +21,7 @@ static const gchar *const SUZAKU_LOOKUP_KEYS[SUZAKU_LOOKUP_PAGE_SIZE] = {
 extern bool suzaku_host_ime_activate(void);
 extern void suzaku_host_ime_deactivate(void);
 extern bool suzaku_host_ime_replace_marked_text_utf8(const char *text);
+extern bool suzaku_host_ime_completion_edit_utf8(const char *text, bool undo);
 extern void suzaku_host_ime_clear_marked_text(void);
 extern void suzaku_host_ime_move_selection(ptrdiff_t delta);
 extern void suzaku_host_ime_select_candidate(size_t index);
@@ -241,16 +242,31 @@ static void suzaku_ibus_engine_render(SuzakuIBusEngine *self) {
     suzaku_ibus_engine_render_presentation(self);
 }
 
-static void suzaku_ibus_engine_sync_input(SuzakuIBusEngine *self) {
+typedef enum {
+    SUZAKU_INPUT, SUZAKU_ADOPT, SUZAKU_UNDO_ADOPTION
+} SuzakuSpellingEdit;
+
+static void suzaku_ibus_engine_sync_edit(SuzakuIBusEngine *self, SuzakuSpellingEdit edit) {
     suzaku_ibus_engine_reset_compose(self);
     g_clear_pointer(&self->completion_undo, g_free);
     if (self->input->len == 0) {
         suzaku_host_ime_clear_marked_text();
+    } else if (edit != SUZAKU_INPUT) {
+        suzaku_host_ime_completion_edit_utf8(self->input->str, edit == SUZAKU_UNDO_ADOPTION);
     } else {
         suzaku_host_ime_replace_marked_text_utf8(self->input->str);
     }
     suzaku_ibus_engine_render(self);
     suzaku_ibus_schedule_prediction();
+}
+
+static void suzaku_ibus_engine_sync_input(SuzakuIBusEngine *self) {
+    suzaku_ibus_engine_sync_edit(self, SUZAKU_INPUT);
+}
+
+static void suzaku_ibus_engine_undo_adoption(SuzakuIBusEngine *self) {
+    g_string_assign(self->input, self->completion_undo);
+    suzaku_ibus_engine_sync_edit(self, SUZAKU_UNDO_ADOPTION);
 }
 
 static void suzaku_ibus_engine_append_character(SuzakuIBusEngine *self, gunichar character) {
@@ -326,7 +342,7 @@ static gboolean suzaku_ibus_engine_complete(SuzakuIBusEngine *self, gboolean app
     g_string_assign(self->input, replacement);
     g_free(replacement);
     suzaku_host_ime_free_utf8(candidate);
-    suzaku_ibus_engine_sync_input(self);
+    suzaku_ibus_engine_sync_edit(self, changed ? SUZAKU_ADOPT : SUZAKU_INPUT);
     self->completion_undo = previous;
     return TRUE;
 }
@@ -553,8 +569,7 @@ static gboolean suzaku_ibus_engine_process_key_event(
 
     if (keyval == IBUS_KEY_BackSpace && self->input->len > 0) {
         if (self->completion_undo != NULL) {
-            g_string_assign(self->input, self->completion_undo);
-            suzaku_ibus_engine_sync_input(self);
+            suzaku_ibus_engine_undo_adoption(self);
             return TRUE;
         }
         gchar *last = g_utf8_find_prev_char(

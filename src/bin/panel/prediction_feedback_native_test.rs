@@ -4,12 +4,13 @@ use std::sync::{Mutex, mpsc};
 use suzaku_map::{
     ime::{
         PredictionStatus,
+        candidate_mix::{CandidateKind, CandidateSource},
         companion::{NativeCandidate, NativeComposition, NativeDisplayFrame, NativePrediction},
         gpu::{PanelLayoutMode, RenderScene, TextLayout, TextRole, ThemePreset},
     },
     prediction::{
-        PredictionCancellation, PredictionError, PredictionProvider, PredictionRequest,
-        PredictionResponse,
+        PredictionCancellation, PredictionCandidate, PredictionError, PredictionOutput,
+        PredictionProvider, PredictionRequest, PredictionResponse,
     },
     ui::{PredictionNotice, UiLanguage},
 };
@@ -172,11 +173,224 @@ fn check_native_prediction(panel: &mut PanelState, brand: &str) {
     panel.receive_native_frame(Some(display.composition.clone()));
     assert_eq!(panel.native_prediction(), Some(NativePrediction::Timeout));
     display.prediction = None;
-    panel.receive_native_display(Some(display));
+    panel.receive_native_display(Some(display.clone()));
     assert_title(&frame(panel).0, brand);
+    display.prediction = Some(NativePrediction::NoCandidates);
+    panel.receive_native_display(Some(display.clone()));
+    assert_eq!(
+        panel.prediction_notice_for_frame(&panel.chrome),
+        Some(PredictionNotice::Error(PredictionError::NoCandidates))
+    );
+    check_page_numbers(panel, display);
     panel.receive_native_frame(None);
     assert!(panel.native_prediction().is_none());
     assert!(panel.interaction.pressed_interaction.is_none());
+}
+
+fn check_page_numbers(panel: &mut PanelState, mut display: NativeDisplayFrame) {
+    let ui = panel.chrome.ui_language;
+    display.prediction = Some(NativePrediction::Received);
+    display.composition.candidates = (0..11)
+        .map(|index| NativeCandidate {
+            text: format!("hello {index}"),
+            // Captions are untrusted. The first local caption even says AI.
+            label: format!("hello {index} · AI"),
+            source: match index {
+                1 | 5 | 9 => CandidateSource::Model,
+                _ => CandidateSource::Local,
+            },
+            kind: if index == 1 {
+                CandidateKind::Word
+            } else {
+                CandidateKind::Sentence
+            },
+            weight: 90 - index,
+        })
+        .collect();
+    for (selected, number) in [(0, 6), (6, 4), (0, 6)] {
+        display.composition.revision += 1;
+        display.composition.selected = selected;
+        panel.receive_native_display(Some(display.clone()));
+        let current = panel.engine.snapshot();
+        let (shown, _) = frame(panel);
+        assert_title(&shown, &format!("AI 续写 · 按 {number} 采纳"));
+        let index = selected + number - 1;
+        assert!(
+            shown
+                .interactive_targets
+                .iter()
+                .any(|t| t.kind == InteractionKind::Candidate(index))
+        );
+        assert_eq!(
+            panel.chrome.sentence_candidate_source_indices[number - 1],
+            index
+        );
+        assert_eq!(panel.engine.snapshot(), current);
+        let mut stale = panel.chrome.clone();
+        stale.sentence_candidate_source_indices.reverse();
+        assert_eq!(
+            panel.prediction_notice_for_frame(&stale),
+            Some(PredictionNotice::Received)
+        );
+        stale = panel.chrome.clone();
+        stale.native_candidate_page.as_mut().unwrap().busy = true;
+        assert_eq!(
+            panel.prediction_notice_for_frame(&stale),
+            Some(PredictionNotice::Received)
+        );
+        stale = panel.chrome.clone();
+        stale.input_modes_expanded = true;
+        stale.active_input_mode = suzaku_map::ime::gpu::InputMode::Translation;
+        assert_eq!(
+            panel.prediction_notice_for_frame(&stale),
+            Some(PredictionNotice::Received)
+        );
+    }
+    display.composition.revision += 1;
+    display.composition.candidates[5].source = CandidateSource::Local;
+    panel.receive_native_display(Some(display.clone()));
+    assert_title(&frame(panel).0, "AI 候选 · 按 2 采纳");
+    display.composition.revision += 1;
+    display.composition.candidates[1].source = CandidateSource::Local;
+    panel.receive_native_display(Some(display));
+    assert_eq!(
+        panel.prediction_notice_for_frame(&panel.chrome),
+        Some(PredictionNotice::Received)
+    );
+    assert!(
+        !input_layouts(&frame(panel).0)[0]
+            .lines
+            .join("")
+            .contains("AI")
+    );
+    assert_eq!(ui, UiLanguage::ChineseSimplified);
+}
+
+struct SyntheticContinuation(mpsc::Sender<()>);
+
+impl PredictionProvider for SyntheticContinuation {
+    fn predict(
+        &self,
+        request: &PredictionRequest,
+        _: &PredictionCancellation,
+    ) -> Result<PredictionResponse, PredictionError> {
+        self.0.send(()).unwrap();
+        Ok(PredictionResponse::new(
+            request,
+            vec![PredictionCandidate {
+                text: "Please don't publish this until I've approved it.".into(),
+                kind: None,
+                score_bias: 0.55,
+            }],
+        ))
+    }
+}
+
+fn check_standalone_undo(panel: &mut PanelState) {
+    use suzaku_map::ime::gpu::InputMode;
+    use winit::keyboard::{Key, ModifiersState, NamedKey};
+    // The end of the subscription alone never grants the panel ownership.
+    panel.leave_native_view();
+    assert!(!panel.native.showing && panel.native.frame.is_none());
+    let seed = "Please don't publish this until ";
+    let (requests, calls) = mpsc::channel();
+    panel.chrome.set_seed_text(seed.into());
+    panel.chrome.move_caret_to_end();
+    panel.chrome.input_modes_expanded = false;
+    panel.chrome.blur_input();
+    panel.is_focused = true;
+    panel.engine.configure_input_prediction(
+        None,
+        Some(seed),
+        Some(Arc::new(SyntheticContinuation(requests))),
+        PredictionOutput::SentenceContinuation,
+    );
+    panel.refresh_composition_candidates();
+    calls.recv_timeout(Duration::from_secs(2)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while panel.engine.prediction_pending() {
+        panel.engine.poll_prediction();
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let ranked = panel.engine.candidates().to_vec();
+    let index = ranked
+        .iter()
+        .position(|c| c.source == CandidateSource::Model)
+        .unwrap();
+    // A received reply is not an action until the new cards are projected.
+    assert_eq!(
+        panel.prediction_notice_for_frame(&panel.chrome),
+        Some(PredictionNotice::Received)
+    );
+    panel.refresh_composition_candidates();
+    let slot = panel
+        .current_sentence_sources()
+        .unwrap()
+        .iter()
+        .position(|&i| i == index)
+        .unwrap();
+    let title = format!("AI 续写 · 按 {} 采纳", slot + 1);
+    panel.chrome.focus_input();
+    assert_title(&frame(panel).0, "AI 续写已就绪");
+    panel.chrome.blur_input();
+    panel.chrome.input_modes_expanded = true;
+    assert_title(&frame(panel).0, "AI 续写已就绪");
+    let down = Key::Named(NamedKey::ArrowDown);
+    panel.chrome.focus_input();
+    panel.chrome.active_input_mode = InputMode::Translation;
+    assert!(!panel.can_enter_numbered_view());
+    panel.handle_editing_key(&down, None, false);
+    assert!(panel.chrome.input_modes_expanded);
+    panel.chrome.active_input_mode = InputMode::VirtualKeyboard;
+    panel.chrome.focus_input();
+    assert_eq!(
+        panel
+            .interaction_hint(InteractionKind::SeedInput)
+            .as_deref(),
+        Some("按向下键，再按数字选词。")
+    );
+    panel.handle_editing_key(&down, None, true);
+    assert!(panel.chrome.input_focused && panel.chrome.input_modes_expanded);
+    panel.handle_editing_key(&down, None, false);
+    assert!(!panel.chrome.input_focused && !panel.chrome.input_modes_expanded);
+    assert_eq!(panel.chrome.seed_text, seed);
+    assert!(!panel.local_keyboard_choice_presented(slot));
+    native_sync::present_test_frame(panel);
+    assert_title(panel.last_scene.as_ref().unwrap(), &title);
+    assert!(panel.try_numbered_candidate(slot));
+    assert_eq!(panel.chrome.seed_text, ranked[index].text);
+    let back = suzaku_map::ime::gpu::InteractionKind::RewindNextToken;
+    assert_eq!(
+        panel.interaction_hint(back).as_deref(),
+        Some("撤回上次补全 · Ctrl+Z")
+    );
+    let key = Key::Character("z".into());
+    panel.modifiers = ModifiersState::CONTROL | ModifiersState::SHIFT;
+    assert!(!panel.undo_numbered_completion(&key, false));
+    panel.modifiers = ModifiersState::CONTROL;
+    assert!(!panel.undo_numbered_completion(&key, true));
+    panel.chrome.focus_input();
+    assert_eq!(
+        panel.interaction_hint(back).as_deref(),
+        Some("撤回上次补全")
+    );
+    assert!(!panel.undo_numbered_completion(&key, false));
+    panel.chrome.blur_input();
+    panel.is_focused = false;
+    assert!(!panel.undo_numbered_completion(&key, false));
+    panel.is_focused = true;
+    assert!(panel.undo_numbered_completion(&key, false));
+    assert!(!panel.undo_numbered_completion(&key, false));
+    assert_eq!(panel.engine.candidates(), ranked);
+    assert_eq!(panel.engine.prediction_status(), PredictionStatus::Ready);
+    assert_eq!(panel.chrome.seed_text, seed);
+    assert_eq!(panel.chrome.caret_index, seed.chars().count());
+    assert!(panel.engine.snapshot().committed_text.is_empty());
+    assert_title(&frame(panel).0, &title);
+    assert!(calls.try_recv().is_err());
+    panel.engine.configure_prediction(None);
+    panel.modifiers = ModifiersState::empty();
 }
 
 fn assert_render_only_state(state: &PanelState, feedback: &str, ticks: u8) {
@@ -411,6 +625,7 @@ impl ApplicationHandler<PanelUserEvent> for PredictionFeedbackProbe {
         );
         assert_notice_ignored_in_surface(&mut settings);
         assert_render_only_state(app.panel.as_ref().unwrap(), feedback, ticks);
+        check_standalone_undo(app.panel.as_mut().unwrap());
         println!(
             "PASS: private GPU Pending/error titles stay render-local, retain input/candidates/delivery overlays and respect native/private/settings/report/orb boundaries"
         );

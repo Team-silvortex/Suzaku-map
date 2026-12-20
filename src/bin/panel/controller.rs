@@ -621,26 +621,12 @@ impl PanelState {
                 let mut chrome = self.chrome.clone();
                 // Local render-only state: never mirror it into Settings or
                 // mistake the independent engine for the focused IBus host.
-                chrome.prediction_notice = if self.native.showing {
-                    self.native_prediction()
-                        .map(super::prediction_feedback::native_notice)
-                } else {
-                    super::prediction_feedback::notice(
-                        self.kind,
-                        self.native
-                            .frame
-                            .as_ref()
-                            .is_some_and(|frame| frame.focused),
-                        false,
-                        chrome.compact_mode,
-                        &self.engine,
-                    )
-                };
                 if self.native.showing {
                     chrome.input_focused = false;
                 }
                 self.project_intro(&mut chrome, &snapshot.active_language);
                 self.text_input.preview(&mut chrome, false);
+                chrome.prediction_notice = self.prediction_notice_for_frame(&chrome);
                 chrome.settings_open = false;
                 chrome.hovered_interaction = self.interaction.hovered_interaction;
                 chrome.pressed_interaction = self.interaction.pressed_interaction;
@@ -1413,7 +1399,11 @@ impl PanelState {
                 self.last_scene = None;
                 if self.chrome.input_modes_expanded {
                     self.chrome.input_modes_expanded = false;
-                    if self.chrome.active_input_mode == InputMode::VirtualKeyboard {
+                    // Folding must not reclaim digits after Esc or Down put
+                    // the user in candidate view. Preserve an active editor.
+                    if self.chrome.active_input_mode == InputMode::VirtualKeyboard
+                        && (self.chrome.seed_text.is_empty() || self.native.showing)
+                    {
                         self.chrome.focus_input();
                     }
                 } else {
@@ -1998,7 +1988,9 @@ impl PanelState {
                 // debounce by slot: its next word can change after this edit.
                 self.select_next_token(index);
             }
-            InteractionKind::RewindNextToken => self.rewind_next_token(),
+            InteractionKind::RewindNextToken => {
+                self.rewind_next_token();
+            }
             InteractionKind::ToggleVoiceCapture => {
                 if matches!(
                     self.chrome.voice_permission,

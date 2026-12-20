@@ -219,7 +219,7 @@ impl ImeSettings {
         if let Some(timeout) = value.get("llm_timeout_ms") {
             settings.provider.timeout_ms = timeout
                 .as_u64()
-                .filter(|value| (20..=5000).contains(value))
+                .filter(|value| (20..=crate::prediction::MAX_PREDICTION_WAIT_MS).contains(value))
                 .ok_or("模型超时必须为 20–5000 毫秒")?;
         }
         if let Some(temperature) = value.get("llm_temperature_tenths") {
@@ -243,7 +243,11 @@ impl ImeSettings {
             "llm_scope": self.provider.scope.id(), "llm_protocol": self.provider.protocol.id(),
             "llm_cloud_consent": self.provider.cloud_consent, "llm_api_key_env": self.provider.api_key_env,
             "llm_endpoint": self.provider.endpoint, "llm_model": self.provider.model,
-            "llm_timeout_ms": self.provider.timeout_ms, "llm_temperature_tenths": self.provider.temperature_tenths});
+            "llm_temperature_tenths": self.provider.temperature_tenths});
+        // Preserve the distinction across a mode switch, host snapshot or backup.
+        if self.provider.timeout_ms != ModelProviderConfig::AUTO_TIMEOUT_MS {
+            value["llm_timeout_ms"] = self.provider.timeout_ms.into();
+        }
         // Older backup readers reject unknown keys. Keep standard exports compatible.
         if self.completion_mode != PredictionOutput::default() {
             value["llm_completion_mode"] = self.completion_mode.mode_id().into();

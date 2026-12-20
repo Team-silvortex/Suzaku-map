@@ -110,6 +110,23 @@ def replace_once(source, before, after):
     return source.replace(before, after, 1)
 
 
+def project_adoption_restore(source):
+    """Require the keyboard and owned undo checks on top of all original assertions."""
+    source = replace_once(source, '                completed = watch.latest["candidates"]\n', '')
+    source = replace_once(source,
+                          '            assert len(matching) == 1, (language, route, "restored prefix was sent twice")\n',
+                          '')
+    begin = '                restored = watch.latest\n'
+    if source.count(begin) != 1:
+        raise AssertionError("Expected one restored continuation observation")
+    first = source.index(begin)
+    end = source.find('        assert context.process_key_event(IBus.KEY_Return, 0, 0)\n', first)
+    block = source[first:end]
+    if end < first or hashlib.sha256(block.encode()).hexdigest() != "d2f24752c423a5a517ca5572587cb35109e193ebba3b60cbdbec3b766b62d9e7":
+        raise AssertionError("Deep continuation undo and request count checks changed")
+    return replace_once(source, block, "")
+
+
 def project_prediction_notices(source):
     """Verify each display assertion at its call site before comparing older fixtures."""
     additions = (
@@ -210,6 +227,7 @@ def project_native(source):
     if "native_core_partition" not in source:
         return source
     source = project_settings_drain(source)
+    source = project_adoption_restore(source)
     source = project_prediction_notices(source)
     source = project_reviewed_language(source)
     source = project_sentence_continuation(source)

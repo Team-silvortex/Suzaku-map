@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "snapshot": {
-    "date": "2026-12-13",
-    "head": "bcb45141dc116af20589a9fc6adfda5ee29feafc",
+    "date": "2026-12-20",
+    "head": "68b3acdbab427e5078bfb70cf8855889e8650f36",
     "dirty": true,
-    "source_sha256": "307274ef0ccc3b8932fab2da4a5e66c650c451f8a94c284c8bc740e71f3afb36",
-    "note": "Source preparation for 0.11.8/build 67 on the 0.11.7 baseline. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance."
+    "source_sha256": "3b4e3033f610f0c5ba62172aeaeb85e6068436fd8508ee1c088b5d31e949e5c4",
+    "note": "Source preparation for 0.11.9/build 68 on the 0.11.8 baseline. Four additional synthetic requests through IBus and the panel yielded three usable replies and one timeout. Offline replay checked single ownership, focus and late replies. An adoption follow-up used five new synthetic requests. It found a punctuation-only continuation and a Japanese delivery mismatch. Private GTK3 replay verified both fixes with no further provider calls. Earlier sample follows. Eight of nine synthetic OpenAI requests yielded model candidates. Five of six deep continuations reached slot 2 and were replayed separately through private IBus. The Sol English deep case timed out. An offline follow-up replayed the same nine timings under automatic deadlines and coalesced five synthetic typing sequences from 35 dispatches to five. Earlier local measurements follow. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance."
   },
   "architectures": [
     {
@@ -2197,10 +2197,11 @@
     },
     {
       "id": "F64",
-      "title": "中英长草稿局部续写",
+      "title": "长草稿局部续写",
       "parents": [
         "F17",
-        "F18"
+        "F18",
+        "F19"
       ]
     },
     {
@@ -4739,6 +4740,84 @@
       "note": "model setup要求stdin/stdout均为终端，先于读取设置检查；逐项显式选择部署/协议/地址类型/模型/凭据变量名/期限，仅配置凭据引用，不索取密钥值或猜测模型能力。预览后只有完整确认save才经原save_if_unchanged发布，取消/EOF/校验失败不写，并发有效修改不覆盖。始终撤销云端授权，输入语言/联想开关/温度/快捷键保留；不自动探针、读取keyring或key值、重载宿主、安装或修改个人配置。八语原生只读指南仅增加向导入口。最终独立指定范围1011通过/0失败/27原有显式忽略，七组零筛除；含新7unit及真实私有PTY10，2秒期限与64KiB上限保持，passive loopback验证零连接。独立UI21全过，严格all-feature/all-target Clippy实际exit0/17.61秒，格式/张量/文档/打包链接通过。首轮模块路径解析失败及Clippy新EOF索引循环告警保留，修复不削弱断言或加lint豁免；跨平台fixture路径写法改正不等于跨平台运行验收。不与旧运行/预检加总，不代表全仓集成/Doc-tests/日常宿主/实模验收；原协议v1、请求报文/默认预算、所有旧评分/限制与证据不变。"
     },
     {
+      "id": "E-panel-prediction-ownership-0118",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/panel-prediction-ownership-0.11.8.md",
+        "src/ime/core_engine.rs",
+        "src/ime_host.rs",
+        "src/ime_host/lifecycle_tests.rs",
+        "src/platform/ime_host_adapter.rs",
+        "src/bin/panel/composition.rs",
+        "src/bin/panel/keyboard.rs",
+        "src/bin/panel/input.rs",
+        "src/bin/panel/controller.rs",
+        "src/bin/panel/controller_hints.rs",
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "scripts/fixtures/candidate_wait.py",
+        "scripts/test-linux-panel-wait.py",
+        "scripts/test-linux-apps.py",
+        "scripts/test-linux-apps.sh"
+      ],
+      "scope": "Four separate OpenAI calls with synthetic drafts from a private GTK3/IBus window and the independent editor. Loopback replays in two IBus modes checked request counts, undo, cancellation, held keys and disabling suggestions. No personal sessions or installed system changes.",
+      "note": "One timeout left the original Chinese conversion available. Both English replies kept the negation. Passive marked text no longer schedules a second prediction. Loopback counted three requests before and one after a quick adoption and undo. Re-entering the same pinyin retired the earlier reply. Down reaches visible choices and a held press keeps the current draft. Timings describe local samples only. Maturity unchanged."
+    },
+    {
+      "id": "E-cloud-adoption-0118",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/cloud-adoption-0.11.8.md",
+        "src/ime/adoption.rs",
+        "src/ime/core_engine.rs",
+        "src/languages/draft.rs",
+        "src/languages/japanese.rs",
+        "src/prediction/policy.rs",
+        "src/bin/panel/prediction_feedback.rs",
+        "src/bin/panel/composition.rs",
+        "src/bin/panel/keyboard.rs",
+        "src/bin/panel/keyboard_native_test.rs",
+        "src/bin/panel/controller_hints.rs",
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "src/linux/ibus_engine_bridge.c",
+        "scripts/fixtures/candidate_wait.py",
+        "scripts/fixtures/candidate_latency.py",
+        "tests/prediction_protocol.rs",
+        "tests/model_cloud_quality_live.rs"
+      ],
+      "scope": "Five separate synthetic OpenAI calls on the 0.11.8 development tree, offline replay in private GTK3 sessions with default and synchronous IBus, and a focused X11 panel shortcut check. No personal drafts or system installation.",
+      "note": "One deep reply added only punctuation. A Japanese choice changed on Enter after a second conversion. Local replay after fixes preserved the original page on immediate undo, delivered four chosen sentences exactly once and kept local candidates on the rejected case. A separate Japanese review exercise kept one request per distinct draft after a second suggestion arrived. A three-case loopback comparison measured the avoided repeat request. No pricing, provider latency distribution, quotation accuracy or hardware claim."
+    },
+    {
+      "id": "E-prediction-wait-0118",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/cloud-completion-0.11.8.md",
+        "src/ime/prediction.rs",
+        "src/prediction/mod.rs",
+        "src/prediction/prompt.rs",
+        "src/model.rs",
+        "src/model/transport.rs",
+        "src/model/transport/tests/routes.rs",
+        "scripts/fixtures/candidate_wait.py",
+        "tests/prediction_protocol.rs",
+        "tests/model_provider_cli.rs"
+      ],
+      "scope": "Offline replay of nine recorded provider delays, five synthetic typing sequences, trusted loopback TLS, private IBus and a GTK3 candidate window. No new cloud requests or changes to operating system routes.",
+      "note": "Auto uses 1200 ms for standard local, 4000 ms for standard direct cloud and 5000 ms for deep completion after the typing pause. Numeric overrides remain fixed. Replay retained 3/3 standard and 5/6 deep results, with the original timeout preserved. Five typing traces went from 35 to five dispatches. A blocked worker consumed the same deadline as transport. A stalled socket used to remain open after cancellation without further input. Route tests cover retirement, idle reuse limits and stalled handshakes. In a 12-request simulation, four blocking lookups started and eight expired in the queue without replay. The GTK3 fixture preserved local choices and accepted reordered English and Japanese replies on the current draft only. These observations do not estimate billable calls or model quality."
+    },
+    {
+      "id": "E-cloud-continuation-0118",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/cloud-completion-0.11.8.md",
+        "tests/model_cloud_quality_live.rs",
+        "src/ime/prediction.rs",
+        "src/model.rs"
+      ],
+      "scope": "One synthetic draft per tested model, mode and language at a 5000 ms provider deadline. Separate private Linux IBus replay used a local HTTP fixture.",
+      "note": "Sol standard 3/3, Sol deep 2/3 and Astra deep 3/3. All five deep successes preserved the exact prefix and remained selectable in slot 2. Sol English deep timed out with an unchanged local list and draft. All successful calls exceeded 1200 ms. No default-budget, general language quality or display latency claim."
+    },
+    {
       "id": "E-cloud-quality-sol-astra",
       "kind": "historical_run",
       "paths": [
@@ -6022,6 +6101,7 @@
         2
       ],
       "evidence": [
+        "E-panel-prediction-ownership-0118",
         "E-custom-language-continuation",
         "E-custom-language-boundaries",
         "E-custom-language-long",
@@ -6046,6 +6126,8 @@
         2
       ],
       "evidence": [
+        "E-panel-prediction-ownership-0118",
+        "E-cloud-adoption-0118",
         "E-custom-language-continuation",
         "E-custom-language-boundaries",
         "E-custom-language-long",
@@ -6059,7 +6141,7 @@
         "E-screen-keys-history",
         "E-linux-delivery"
       ],
-      "limit": "仅最近一次采用撤回；不修改已提交给外部应用的历史。"
+      "limit": "IBus 仅撤销最近一次采纳。上一份已完成列表可在当前输入框内复用，不修改应用已接收的文字。"
     },
     {
       "a": "A01",
@@ -6072,6 +6154,8 @@
         2
       ],
       "evidence": [
+        "E-panel-prediction-ownership-0118",
+        "E-cloud-adoption-0118",
         "E-current",
         "E-screen-keys-history",
         "E-linux-delivery"
@@ -6416,6 +6500,7 @@
         2
       ],
       "evidence": [
+        "E-cloud-adoption-0118",
         "E-daily-entryway",
         "E-daily-accessories",
         "E-daily-recycling",
@@ -6505,7 +6590,7 @@
         "E-release-0.10.0-preparation",
         "E-release-0.10.0-published"
       ],
-      "limit": "基础促音/拨音、日常词句及已知表记续写；没有完整形态分析器、任意片假名反查或日语长稿窗口。"
+      "limit": "支持基础促音、拨音、日常词句和已知表记续写。长稿仅在明确采纳后转换有界的新读音。尚无完整形态分析器或任意片假名反查。"
     },
     {
       "a": "A02",
@@ -6561,6 +6646,7 @@
         2
       ],
       "evidence": [
+        "E-prediction-wait-0118",
         "E-silvortex-service-preparation",
         "E-source-0.10.6",
         "E-candidate-kind-origin",
@@ -6645,6 +6731,9 @@
         2
       ],
       "evidence": [
+        "E-panel-prediction-ownership-0118",
+        "E-cloud-adoption-0118",
+        "E-prediction-wait-0118",
         "E-signal-candidate-sync",
         "E-prediction-status-feedback",
         "E-cloud-cancellation-ja-classification",
@@ -6658,7 +6747,7 @@
         "E-model",
         "E-linux-delivery"
       ],
-      "limit": "120ms防抖、单worker；本地连接后协作取消不代表云端/服务器计算可撤销。"
+      "limit": "标准本地或固定时限停顿 120 ms，自动直连云端 200–320 ms，深度续写 400 ms。单工作线程，取消不保证停止服务端计算或计费。"
     },
     {
       "a": "A04",
@@ -6671,6 +6760,10 @@
         2
       ],
       "evidence": [
+        "E-panel-prediction-ownership-0118",
+        "E-cloud-adoption-0118",
+        "E-prediction-wait-0118",
+        "E-cloud-continuation-0118",
         "E-model-legacy",
         "E-prediction-edit-conflicts",
         "E-prediction-preservation",
@@ -6691,6 +6784,10 @@
         2
       ],
       "evidence": [
+        "E-panel-prediction-ownership-0118",
+        "E-cloud-adoption-0118",
+        "E-prediction-wait-0118",
+        "E-cloud-continuation-0118",
         "E-cloud-setup-guidance",
         "E-shared-noop-controls",
         "E-prediction-error-boundaries",
@@ -7307,6 +7404,7 @@
         2
       ],
       "evidence": [
+        "E-cloud-adoption-0118",
         "E-source-0.10.3",
         "E-panel-input-handoff",
         "E-current",
@@ -7382,13 +7480,14 @@
         2
       ],
       "evidence": [
+        "E-cloud-adoption-0118",
         "E-long",
         "E-window-boundary",
         "E-native-budget",
         "E-prose-paging",
         "E-linux-delivery"
       ],
-      "limit": "只对安全尾部生成，字面前缀精确保留；边界符留在前文，尾部可恰好256码点，257不可强行截词或恢复冻结语境；不扩大模型/字节预算，不覆盖日文长稿。"
+      "limit": "保留原文字面前缀。日文长稿需明确采纳后接新读音。只转换安全尾部，最多 256 个码点，不强行截词，不扩大模型或原生字节预算。"
     },
     {
       "a": "A02",
@@ -7514,7 +7613,9 @@
         2
       ],
       "evidence": [
+        "E-panel-prediction-ownership-0118",
         "E-panel-exact-identity-feedback",
+        "E-cloud-adoption-0118",
         "E-prose-paging",
         "E-linux-delivery",
         "E-custom-shortcuts",
@@ -7589,6 +7690,7 @@
         2
       ],
       "evidence": [
+        "E-cloud-adoption-0118",
         "E-cloud-cancellation-ja-classification",
         "E-current",
         "E-preference",

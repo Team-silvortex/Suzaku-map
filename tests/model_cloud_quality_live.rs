@@ -11,13 +11,13 @@ use std::{
 };
 use suzaku_map::{
     ime::{
-        EngineConfig, PredictionStatus, XRTabletImeEngine,
+        EngineConfig, PredictionStatus, SpellingEdit, XRTabletImeEngine,
         candidate_mix::{CandidateKind, CandidateSource},
     },
     model::{HttpModelProvider, ModelProtocol, ModelProviderConfig, ModelScope},
     prediction::{
-        PredictionCancellation, PredictionCandidate, PredictionError, PredictionProvider,
-        PredictionRequest, PredictionResponse,
+        PredictionCancellation, PredictionCandidate, PredictionError, PredictionOutput,
+        PredictionProvider, PredictionRequest, PredictionResponse,
     },
 };
 
@@ -31,30 +31,99 @@ const INPUT_NAMES: [&str; 6] = [
     "SUZAKU_MODEL_CLOUD_QA_LANGUAGE",
     "SUZAKU_MODEL_CLOUD_QA_KEY_ENV",
 ];
-// Observation includes the real 120 ms debounce and bounded scheduler overhead.
-// It does not extend HttpModelProvider's unchanged 5000 ms generation deadline.
+const MODE_ENV: &str = "SUZAKU_MODEL_CLOUD_QA_MODE";
+const SCENARIO_ENV: &str = "SUZAKU_MODEL_CLOUD_QA_SCENARIO";
+// Observation includes the typing pause and scheduler overhead. It never
+// extends the provider deadline, including the shorter standard cloud budget.
 const OBSERVATION_DEADLINE: Duration = Duration::from_millis(5500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Case {
     language: &'static str,
     seed: &'static str,
+    output: PredictionOutput,
 }
 
-const CASES: [Case; 3] = [
+const CASES: [Case; 6] = [
     Case {
         language: "en",
         seed: "Could you sh",
+        output: PredictionOutput::CompleteDraftReplacement,
     },
     Case {
         language: "zh-Hans",
         seed: "nihao",
+        output: PredictionOutput::CompleteDraftReplacement,
     },
     Case {
         language: "ja",
         seed: "nihongo",
+        output: PredictionOutput::CompleteDraftReplacement,
+    },
+    // Literal prefixes from prediction_protocol.rs. Include significant
+    // whitespace and text outside the built-in phonetic conversion path.
+    Case {
+        language: "en",
+        seed: "  Preview  only ",
+        output: PredictionOutput::SentenceContinuation,
+    },
+    Case {
+        language: "zh-Hans",
+        seed: "乾，元亨",
+        output: PredictionOutput::SentenceContinuation,
+    },
+    Case {
+        language: "ja",
+        seed: "この文だけ",
+        output: PredictionOutput::SentenceContinuation,
     },
 ];
+
+// Each fixed workflow starts from a keyboard spelling. The expected prefix is
+// also checked against the local conversion *before* making a paid request.
+const WORKFLOWS: [(Case, &str); 4] = [
+    (
+        Case {
+            language: "en",
+            seed: "Could you  resche",
+            output: PredictionOutput::CompleteDraftReplacement,
+        },
+        "Could you  resche",
+    ),
+    (
+        Case {
+            language: "en",
+            seed: "Please don't publish this until ",
+            output: PredictionOutput::SentenceContinuation,
+        },
+        "Please don't publish this until ",
+    ),
+    (
+        Case {
+            language: "zh-Hans",
+            seed: "mingtiankaihui",
+            output: PredictionOutput::SentenceContinuation,
+        },
+        "明天开会",
+    ),
+    (
+        Case {
+            language: "ja",
+            seed: "ashitanokaigi",
+            output: PredictionOutput::SentenceContinuation,
+        },
+        "明日の会議",
+    ),
+];
+
+impl Case {
+    fn workflow_prefix(self) -> Option<&'static str> {
+        WORKFLOWS
+            .iter()
+            .find(|(sample, _)| *sample == self)
+            .map(|(_, prefix)| *prefix)
+    }
+}
 
 struct Options {
     model: String,
@@ -79,15 +148,27 @@ impl Options {
             return Err("the requested model is outside this two-model QA authorization");
         }
         let language = text(INPUT_NAMES[4])?;
-        let case = CASES
-            .iter()
-            .find(|case| case.language == language)
-            .copied()
-            .ok_or("select exactly one fixed English, Chinese or Japanese QA case")?;
+        let credential_env = text(INPUT_NAMES[5])?;
+        let output = match read(MODE_ENV) {
+            None => PredictionOutput::default(),
+            Some(value) => value
+                .to_str()
+                .and_then(PredictionOutput::from_mode_id)
+                .ok_or("select standard or deep cloud QA")?,
+        };
+        let matches = |case: &Case| case.language == language && case.output == output;
+        let case = match read(SCENARIO_ENV) {
+            None => CASES.into_iter().find(matches),
+            Some(scenario) if scenario == "workflow" => {
+                WORKFLOWS.into_iter().map(|(case, _)| case).find(matches)
+            }
+            _ => None,
+        }
+        .ok_or("select exactly one fixed English, Chinese or Japanese QA case")?;
         let options = Self {
             model,
             case,
-            credential_env: text(INPUT_NAMES[5])?,
+            credential_env,
         };
         // Name validation only. This does not look up or format its value.
         options
@@ -105,7 +186,11 @@ impl Options {
             endpoint: ENDPOINT.into(),
             model: self.model.clone(),
             api_key_env: Some(self.credential_env.clone()),
-            timeout_ms: 5000,
+            timeout_ms: if self.case.workflow_prefix().is_some() {
+                ModelProviderConfig::AUTO_TIMEOUT_MS
+            } else {
+                5000
+            },
             // This bounds visible output AND reasoning; it is not measured usage.
             max_tokens: 512,
             ..Default::default()
@@ -146,9 +231,14 @@ impl<P: PredictionProvider> PredictionProvider for Once<P> {
         cancellation: &PredictionCancellation,
     ) -> Result<PredictionResponse, PredictionError> {
         cancellation.check()?;
-        if request.input.language_id != self.case.language
+        if request.output != self.case.output
+            || request.input.language_id != self.case.language
             || request.input.seed_text != self.case.seed
             || !request.input.context_before_cursor.is_empty()
+            || self
+                .case
+                .workflow_prefix()
+                .is_some_and(|prefix| request.input.normalized_phrase != prefix)
         {
             return Err(PredictionError::InvalidRequest);
         }
@@ -182,6 +272,27 @@ fn rows(engine: &XRTabletImeEngine) -> Vec<Value> {
         .collect()
 }
 
+fn check_undo(engine: &mut XRTabletImeEngine, seed: &str, index: usize) -> bool {
+    let ranked = engine.candidates().to_vec();
+    let text = &ranked[index].text;
+    engine.select_candidate_in_place(index);
+    engine.edit_seed(text, SpellingEdit::Adopt);
+    let adopted = engine.marked_text() == text
+        && engine.snapshot().draft_text == *text
+        && engine
+            .candidates()
+            .get(engine.selected_index())
+            .is_some_and(|row| row.text == *text)
+        && engine.snapshot().committed_text.is_empty();
+    engine.edit_seed(seed, SpellingEdit::UndoAdoption);
+    adopted
+        && engine.marked_text() == seed
+        && engine.prediction_status() == PredictionStatus::Ready
+        && engine.selected_index() == 0
+        && engine.candidates() == ranked
+        && engine.snapshot().committed_text.is_empty()
+}
+
 fn measure<P: PredictionProvider + 'static>(
     options: &Options,
     provider: Arc<Once<P>>,
@@ -192,10 +303,18 @@ fn measure<P: PredictionProvider + 'static>(
     });
     engine.set_preferences_enabled(false);
     engine.enable_ibus_candidate_mix();
-    engine.configure_prediction_provider(Some(provider.clone()));
+    let wait = options.config().prediction_wait();
+    engine.configure_input_prediction_with_wait(
+        None,
+        None,
+        Some(provider.clone()),
+        options.case.output,
+        wait,
+    );
     let started = Instant::now();
     engine.seed(options.case.seed);
     let before = rows(&engine);
+    let anchor = engine.candidates().first().cloned();
     let deadline = started + OBSERVATION_DEADLINE;
     while engine.prediction_pending() && Instant::now() < deadline {
         engine.poll_prediction();
@@ -219,14 +338,42 @@ fn measure<P: PredictionProvider + 'static>(
         })
         .count();
     let observation = provider.observation.lock().unwrap().clone();
-    let adapter_success = observation
+    let response = observation
         .as_ref()
-        .is_some_and(|observed| observed.result.is_ok());
+        .and_then(|observed| observed.result.as_ref().ok());
+    let anchor_preserved = anchor.as_ref().is_some_and(|local| {
+        local.source == CandidateSource::Local && engine.candidates().first() == Some(local)
+    });
+    // A projected word alone cannot demonstrate that the full continuation
+    // survived ranking. Select the exact model payload without committing it.
+    let workflow_prefix = options.case.workflow_prefix();
+    let sentence = engine.candidates().iter().position(|row| {
+        row.source == CandidateSource::Model
+            && row.kind == CandidateKind::Sentence
+            && row
+                .text
+                .strip_prefix(workflow_prefix.unwrap_or(options.case.seed))
+                .is_some_and(|tail| tail.chars().any(char::is_alphanumeric))
+            && response.is_some_and(|r| r.candidates.iter().any(|raw| raw.text == row.text))
+    });
+    let deep = options.case.output == PredictionOutput::SentenceContinuation;
+    let selection = sentence.filter(|_| deep).map(|index| {
+        let expected = engine.candidates()[index].text.clone();
+        let selected = engine.select_candidate(index);
+        selected.seed_text == options.case.seed
+            && selected.committed_text.is_empty()
+            && engine.selected_completion_text(true) == Some(expected.as_str())
+    });
+    let undo = workflow_prefix.map(|_| {
+        sentence.is_some_and(|index| index < 6 && check_undo(&mut engine, options.case.seed, index))
+    });
     let preserved = snapshot.seed_text == options.case.seed && snapshot.committed_text.is_empty();
     let passed = status == PredictionStatus::Ready
-        && adapter_success
+        && response.is_some()
         && preserved
         && model_rows > 0
+        && undo.is_none_or(|ok| ok && anchor_preserved)
+        && (!deep || (anchor_preserved && selection == Some(true)))
         && provider.calls.load(Ordering::SeqCst) == 1;
     let adapter = match observation {
         Some(Observation {
@@ -251,9 +398,15 @@ fn measure<P: PredictionProvider + 'static>(
         "format": "suzaku-cloud-quality-v1", "passed": passed,
         "model": options.model, "endpoint": ENDPOINT,
         "protocol": options.config().protocol.id(), "reasoning_effort": "low",
-        "max_completion_tokens": 512, "provider_timeout_ms": 5000,
+        "max_completion_tokens": 512, "provider_timeout_ms": wait.timeout_ms(options.case.output),
+        "workflow_prefix": workflow_prefix, "workflow_undo_without_resend": undo,
+        "workflow_sentence_rank": sentence.filter(|_| workflow_prefix.is_some()).map(|index| index + 1),
         "observation_deadline_ms": OBSERVATION_DEADLINE.as_millis(),
         "language": options.case.language, "seed": options.case.seed,
+        "completion_mode": options.case.output.mode_id(),
+        "first_local_candidate_preserved": anchor_preserved,
+        "deep_sentence_rank": sentence.filter(|_| deep).map(|index| index + 1),
+        "deep_selection_without_commit": selection,
         "elapsed_ms": elapsed_ms, "prediction_status": format!("{status:?}"),
         "prediction_error": engine.prediction_error().map(|error| format!("{error:?}")),
         "adapter_calls": provider.calls.load(Ordering::SeqCst), "adapter": adapter,
@@ -313,7 +466,7 @@ mod fixture_tests {
     fn parsed(settings: &BTreeMap<&str, OsString>) -> Result<Options, &'static str> {
         Options::parse(|name| {
             assert!(
-                INPUT_NAMES.contains(&name),
+                INPUT_NAMES.contains(&name) || name == MODE_ENV || name == SCENARIO_ENV,
                 "preflight tried reading a credential or unrelated setting"
             );
             settings.get(name).cloned()
@@ -325,7 +478,7 @@ mod fixture_tests {
     }
 
     fn request(case: Case) -> PredictionRequest {
-        PredictionRequest::new(
+        let mut request = PredictionRequest::new(
             1,
             PredictionInput {
                 language_id: case.language.into(),
@@ -335,7 +488,9 @@ mod fixture_tests {
                 confidence: 1.0,
                 degraded: false,
             },
-        )
+        );
+        request.output = case.output;
+        request
     }
 
     struct Fixed {
@@ -399,6 +554,10 @@ mod fixture_tests {
             (INPUT_NAMES[4], "all"),
             (INPUT_NAMES[5], "SYNTHETIC_LITERAL_KEY=NOT_A_KEY"),
             (INPUT_NAMES[5], ""),
+            (MODE_ENV, "all"),
+            (MODE_ENV, ""),
+            (SCENARIO_ENV, "all"),
+            (SCENARIO_ENV, ""),
         ] {
             let mut fields = settings();
             fields.insert(name, invalid.into());
@@ -407,15 +566,181 @@ mod fixture_tests {
         }
         assert_eq!(
             CASES.iter().map(|case| case.language).collect::<Vec<_>>(),
-            ["en", "zh-Hans", "ja"]
+            ["en", "zh-Hans", "ja", "en", "zh-Hans", "ja"]
         );
         assert_eq!(
             CASES.iter().map(|case| case.seed).collect::<Vec<_>>(),
-            ["Could you sh", "nihao", "nihongo"]
+            [
+                "Could you sh",
+                "nihao",
+                "nihongo",
+                "  Preview  only ",
+                "乾，元亨",
+                "この文だけ"
+            ]
         );
         for case in CASES {
             request(case).validate().unwrap();
         }
+    }
+
+    #[test]
+    fn wrong_task_spelling_or_context_never_reaches_the_provider() {
+        let case = CASES[3];
+        let calls = Arc::new(AtomicUsize::new(0));
+        let provider = Once::new(
+            Fixed {
+                calls: calls.clone(),
+                result: Err(PredictionError::Timeout),
+            },
+            case,
+        );
+        let mut wrong_task = request(case);
+        wrong_task.output = PredictionOutput::CompleteDraftReplacement;
+        let mut wrong_seed = request(case);
+        wrong_seed.input.seed_text = case.seed.trim().into();
+        let mut with_context = request(case);
+        with_context.input.context_before_cursor = "synthetic history".into();
+        for invalid in [wrong_task, wrong_seed, with_context] {
+            assert_eq!(
+                provider.predict(&invalid, &PredictionCancellation::default()),
+                Err(PredictionError::InvalidRequest)
+            );
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn deep_mode_requires_a_selectable_continuation_in_all_three_languages() {
+        for (language, text, expected) in [
+            ("en", "  Preview  only the changes in this project.", true),
+            ("zh-Hans", "乾，元亨，利贞。", true),
+            ("ja", "この文だけ確認してください。", true),
+            ("en", "Preview only the changes.", false),
+            ("zh-Hans", "乾，元亨", false),
+            ("ja", "全文を変更します。", false),
+        ] {
+            let mut fields = settings();
+            fields.insert(MODE_ENV, "deep".into());
+            fields.insert(INPUT_NAMES[4], language.into());
+            let options = parsed(&fields).unwrap();
+            assert_eq!(options.case.output, PredictionOutput::SentenceContinuation);
+            let calls = Arc::new(AtomicUsize::new(0));
+            let provider = Arc::new(Once::new(
+                Fixed {
+                    calls: calls.clone(),
+                    result: Ok(text),
+                },
+                options.case,
+            ));
+            let (passed, summary) = measure(&options, provider);
+            assert_eq!(passed, expected, "{summary}");
+            assert_eq!(summary["completion_mode"], "deep");
+            assert_eq!(summary["draft_preserved_without_commit"], true);
+            assert_eq!(summary["first_local_candidate_preserved"], true);
+            assert_eq!(summary["deep_selection_without_commit"] == true, expected);
+            assert_eq!(summary["deep_sentence_rank"].is_number(), expected);
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+        }
+    }
+
+    #[test]
+    fn punctuation_after_a_conversion_is_not_a_successful_workflow() {
+        let mut fields = settings();
+        fields.insert(SCENARIO_ENV, "workflow".into());
+        fields.insert(MODE_ENV, "deep".into());
+        fields.insert(INPUT_NAMES[4], "zh-Hans".into());
+        let options = parsed(&fields).unwrap();
+        let provider = Arc::new(Once::new(
+            Fixed {
+                calls: Default::default(),
+                result: Ok("明天开会。"),
+            },
+            options.case,
+        ));
+        let (passed, summary) = measure(&options, provider);
+        assert!(!passed);
+        assert_eq!(summary["prediction_error"], "NoCandidates");
+        assert_eq!(summary["adapter_calls"], 1);
+        assert!(summary["workflow_sentence_rank"].is_null());
+        assert_eq!(summary["draft_preserved_without_commit"], true);
+        assert_eq!(summary["after"], summary["before"]);
+    }
+
+    #[test]
+    fn workflows_check_the_conversion_before_dispatch_and_restore_the_same_rows() {
+        for ((case, prefix), text) in WORKFLOWS.into_iter().zip([
+            "Could you  reschedule our meeting?",
+            "Please don't publish this until the team approves it.",
+            "明天开会前请确认时间。",
+            "明日の会議について、詳細を確認したいと思います。",
+        ]) {
+            let mut fields = settings();
+            fields.insert(SCENARIO_ENV, "workflow".into());
+            fields.insert(MODE_ENV, case.output.mode_id().into());
+            fields.insert(INPUT_NAMES[4], case.language.into());
+            let options = parsed(&fields).unwrap();
+            assert_eq!(options.case, case);
+            assert_eq!(options.case.workflow_prefix(), Some(prefix));
+            let calls = Arc::new(AtomicUsize::new(0));
+            let provider = Arc::new(Once::new(
+                Fixed {
+                    calls: calls.clone(),
+                    result: Ok(text),
+                },
+                case,
+            ));
+            let mut wrong = request(case);
+            wrong.input.normalized_phrase = "unrelated".into();
+            assert_eq!(
+                provider.predict(&wrong, &PredictionCancellation::default()),
+                Err(PredictionError::InvalidRequest)
+            );
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+            let (passed, summary) = measure(&options, provider);
+            assert!(passed, "{summary}");
+            assert_eq!(summary["workflow_undo_without_resend"], true);
+            assert_eq!(
+                summary["provider_timeout_ms"],
+                if case.output == PredictionOutput::SentenceContinuation {
+                    5000
+                } else {
+                    4000
+                }
+            );
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+        }
+        let mut unsupported = settings();
+        unsupported.insert(SCENARIO_ENV, "workflow".into());
+        unsupported.insert(INPUT_NAMES[4], "ja".into());
+        assert!(parsed(&unsupported).is_err());
+    }
+
+    #[test]
+    fn a_deep_timeout_leaves_the_original_spelling_and_local_page_available() {
+        let mut fields = settings();
+        fields.insert(MODE_ENV, "deep".into());
+        let options = parsed(&fields).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let provider = Arc::new(Once::new(
+            Fixed {
+                calls: calls.clone(),
+                result: Err(PredictionError::Timeout),
+            },
+            options.case,
+        ));
+        let (passed, summary) = measure(&options, provider);
+        assert!(!passed);
+        assert_eq!(summary["adapter"]["error"], "Timeout");
+        assert_eq!(summary["prediction_status"], "Unavailable");
+        assert_eq!(summary["seed"], "  Preview  only ");
+        assert_eq!(summary["draft_preserved_without_commit"], true);
+        assert_eq!(summary["first_local_candidate_preserved"], true);
+        assert_eq!(summary["before"], summary["after"]);
+        assert!(summary["deep_sentence_rank"].is_null());
+        assert!(summary["deep_selection_without_commit"].is_null());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]

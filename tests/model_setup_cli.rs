@@ -466,6 +466,34 @@ fn confirmed_setup_preserves_protocol_and_other_settings_but_revokes_cloud_conse
 }
 
 #[test]
+fn wizard_can_restore_automatic_timing_without_requesting_or_authorizing_cloud_input() {
+    let fixture = Fixture::new();
+    let no_requests = NoRequests::new();
+    let mut before = baseline(&fixture, &no_requests.endpoint(), "chat-completions-low");
+    for answer in ["auto", ""] {
+        let mut terminal = Terminal::start(&fixture, true, true);
+        fill(
+            &mut terminal,
+            &fixture,
+            Some(&before),
+            &["", "", "", "", "", "", answer],
+        );
+        terminal.expect(PROMPTS[7]);
+        fixture.assert_bytes(&before);
+        terminal.line("save");
+        let (status, output) = terminal.finish();
+        assert!(status.success(), "{output}");
+        assert!(output.contains("timeout: 4000 ms (auto)"), "{output}");
+        before = fs::read(fixture.settings()).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&before).unwrap();
+        assert!(saved.get("llm_timeout_ms").is_none());
+        assert_eq!(saved["llm_cloud_consent"], false);
+        assert_eq!(saved["llm_protocol"], "chat-completions-low");
+    }
+    no_requests.assert_idle();
+}
+
+#[test]
 fn confirmed_base_setup_creates_only_the_explicit_offline_configuration() {
     let fixture = Fixture::new();
     let no_requests = NoRequests::new();

@@ -79,6 +79,7 @@ The offline `suzaku_tool assistant template` and `assistant check FILE` commands
 describe and validate configuration syntax; they do not apply a file to the GUI.
 
 Use the endpoint/protocol conventions in [model configuration](model-providers.md).
+Cloud requests follow the same [VPN and connection rules](model-providers.md#using-a-vpn-or-tun).
 The assistant requires an explicit model ID: it does not discover a model or
 fall back to a different recipient. Silvortex candidate/translation permissions
 do not authorize assistant requests; its assistant gateway is not integrated.
@@ -169,9 +170,9 @@ completion**, before confirming. A change shows
 **Saving completion mode** until the host responds. A later status check
 can update the displayed mode without confirming that your request saved it.
 If the change remains unconfirmed, check the current setting before trying
-again. Suzaku does not automatically resend it. No proposal turns
-on model suggestions, changes cloud consent or extends the timeout.
-See [completion modes](model-providers.md) for the separate time budget.
+again. Suzaku does not automatically resend it. The proposal preserves the
+prediction switch, cloud consent and [timing policy](model-providers.md#choose-how-long-to-wait).
+Automatic timing gives deep completion more time. A fixed deadline stays fixed.
 
 ### Switch windows and resume a draft
 

@@ -34,7 +34,11 @@ Historical sources retain their original language; new records are written in En
 | [Local input and window measurements](2026-12/input-performance-0.11.6.md) | Seven rounds of measurements and regression checks on the 0.11.6-based tree |
 | [0.11.7 source preparation](2026-12/release-0.11.7.md) | Provider handoff, native input, rendering and source checks |
 | [Candidate window latency](2026-12/candidate-latency-0.11.7.md) | Paired GTK3 and IBus measurements for single edits, typing bursts and rapid deletion |
+| [0.11.9 source preparation](2026-12/release-0.11.9.md) | Automatic timing, model suggestions, undo and Linux input verification |
 | [0.11.8 source preparation](2026-12/release-0.11.8.md) | Candidate actions, Android keyboard, Linux input and version checks |
+| [Model suggestions in IBus and the independent panel](2026-12/panel-prediction-ownership-0.11.8.md) | Four OpenAI requests, duplicate dispatch, keyboard focus and editing during slow replies |
+| [From cloud reply to committed text](2026-12/cloud-adoption-0.11.8.md) | Five separate OpenAI calls, two false positives and an offline GTK3 replay across English, Chinese and Japanese |
+| [Cloud completion with fixed drafts](2026-12/cloud-completion-0.11.8.md) | Nine OpenAI calls on 0.11.8 and an offline comparison of typing pauses, deadlines and late replies |
 | [LeseLang revision-fenced reads](2026-12/leselang-revision-fenced-reads.md) | Candidate text/metadata revision checks, preserved declarations and scoped regressions |
 | [Lese admission and local disk cleanup](2026-12/architecture-and-disk.md) | Shared admission policy, package-scoped cache cleanup and retained artifacts |
 | [Assistant task contract](2026-12/assistant-task-contract.md) | Independent model configuration, bounded RAM sessions and untrusted operation proposals |

@@ -138,8 +138,7 @@ static gboolean suzaku_companion_owned_action(const char *request) {
         }
         if (allowed) {
             if (undo) {
-                g_string_assign(engine->input, engine->completion_undo);
-                suzaku_ibus_engine_sync_input(engine);
+                suzaku_ibus_engine_undo_adoption(engine);
                 applied = TRUE;
             } else {
                 gchar *legacy = g_strdup_printf("%s %s %s", parts[0], parts[2], action);
@@ -232,8 +231,45 @@ def project_registration_icon(source):
     return source
 
 
+def project_completion_edits(source):
+    """Verify the shared sync path and its only two callers before recovering plain input."""
+    edits = (
+        ("extern bool suzaku_host_ime_completion_edit_utf8(const char *text, bool undo);\n", ""),
+        ("""typedef enum {
+    SUZAKU_INPUT, SUZAKU_ADOPT, SUZAKU_UNDO_ADOPTION
+} SuzakuSpellingEdit;
+
+static void suzaku_ibus_engine_sync_edit(SuzakuIBusEngine *self, SuzakuSpellingEdit edit) {
+""", "static void suzaku_ibus_engine_sync_input(SuzakuIBusEngine *self) {\n"),
+        ("""    } else if (edit != SUZAKU_INPUT) {
+        suzaku_host_ime_completion_edit_utf8(self->input->str, edit == SUZAKU_UNDO_ADOPTION);
+""", ""),
+        ("""static void suzaku_ibus_engine_sync_input(SuzakuIBusEngine *self) {
+    suzaku_ibus_engine_sync_edit(self, SUZAKU_INPUT);
+}
+
+static void suzaku_ibus_engine_undo_adoption(SuzakuIBusEngine *self) {
+    g_string_assign(self->input, self->completion_undo);
+    suzaku_ibus_engine_sync_edit(self, SUZAKU_UNDO_ADOPTION);
+}
+
+""", ""),
+        ("    suzaku_ibus_engine_sync_edit(self, changed ? SUZAKU_ADOPT : SUZAKU_INPUT);\n",
+         "    suzaku_ibus_engine_sync_input(self);\n"),
+        ("            suzaku_ibus_engine_undo_adoption(self);\n",
+         "            g_string_assign(self->input, self->completion_undo);\n"
+         "            suzaku_ibus_engine_sync_input(self);\n"),
+    )
+    for current, previous in edits:
+        if source.count(current) != 1:
+            raise AssertionError("Expected each exact candidate adoption and undo edit once")
+        source = source.replace(current, previous, 1)
+    return source
+
+
 def project_bridge(source):
     """Restore literal-number handling and remove the verified K/J additions."""
+    source = project_completion_edits(source)
     source = project_registration_icon(source)
     source = project_prediction_tick(source)
     number = """                /* complete() replaces the undo only when the spelling changes.

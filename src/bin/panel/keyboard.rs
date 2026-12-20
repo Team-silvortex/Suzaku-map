@@ -1,7 +1,7 @@
 //! Text-field input is separate from panel commands and input-mode tabs.
 use super::{PanelState, PanelWindowKind};
 use std::collections::BTreeSet;
-use suzaku_map::ime::gpu::{InteractionKind, PanelChromeState};
+use suzaku_map::ime::gpu::{InputMode, InteractionKind, PanelChromeState};
 use winit::{
     dpi::{PhysicalPosition, PhysicalSize},
     event::Ime,
@@ -243,6 +243,53 @@ fn edit_action<'a>(
 }
 
 impl PanelState {
+    /// Undo one standalone adoption only in the same mode that shows numbered
+    /// choices. Text editing, native fields and auxiliary windows own their keys.
+    pub(super) fn undo_numbered_completion(&mut self, key: &Key, repeat: bool) -> bool {
+        let modifier = if cfg!(target_os = "macos") {
+            ModifiersState::SUPER
+        } else {
+            ModifiersState::CONTROL
+        };
+        self.modifiers == modifier
+            && !repeat
+            && matches!(key, Key::Character(value) if value.eq_ignore_ascii_case("z"))
+            && self.completion_undo_key_available()
+            && self.rewind_next_token()
+    }
+
+    /// The hover hint and the keyboard must agree about who owns undo.
+    pub(super) fn completion_undo_key_available(&self) -> bool {
+        self.is_focused
+            && self.kind == PanelWindowKind::Main
+            && self.report_view.is_none()
+            && !self.chrome.settings_open
+            && !self.chrome.compact_mode
+            && !self.chrome.input_focused
+            && !self.chrome.input_modes_expanded
+            && !self.text_input.composing()
+            && !self.native.showing
+            && !self.assistant_edit_pending()
+            && !self.chrome.composed_tokens.is_empty()
+    }
+
+    pub(super) fn can_enter_numbered_view(&self) -> bool {
+        self.kind == PanelWindowKind::Main
+            && self.is_focused
+            && self.chrome.input_focused
+            && !self.chrome.compact_mode
+            && !self.chrome.settings_open
+            && self.report_view.is_none()
+            && !self.native.showing
+            && !self.text_input.composing()
+            && !self.assistant_edit_pending()
+            && (!self.chrome.input_modes_expanded
+                || self.chrome.active_input_mode == InputMode::VirtualKeyboard)
+            && self
+                .current_sentence_sources()
+                .is_some_and(|rows| !rows.is_empty())
+    }
+
     // Restore only after leaving the native view. Both an explicit click and a
     // preceding Focused event use this handoff, without another focus request.
     pub(super) fn restore_local_recovery(&mut self, recovery: Option<String>) {
@@ -412,7 +459,17 @@ impl PanelState {
             EditAction::Home => self.chrome.caret_index = 0,
             EditAction::End => self.chrome.move_caret_to_end(),
             EditAction::Finish => self.finish_text_editing(),
-            EditAction::Candidates => self.chrome.blur_input(),
+            EditAction::Candidates => {
+                // Let a single Down reach the numbered cards. The ordinary
+                // presentation check still guards the subsequent digit.
+                if self.modifiers.is_empty()
+                    && self.chrome.input_modes_expanded
+                    && self.can_enter_numbered_view()
+                {
+                    self.toggle_tools_from_keyboard();
+                }
+                self.chrome.blur_input();
+            }
             EditAction::Fold => self.toggle_tools_from_keyboard(),
             EditAction::Ignore => {}
         }
@@ -813,6 +870,7 @@ mod tests {
             NamedKey::Space,
             NamedKey::Backspace,
             NamedKey::ArrowLeft,
+            NamedKey::ArrowDown,
         ] {
             assert_eq!(
                 edit_action(

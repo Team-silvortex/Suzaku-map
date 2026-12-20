@@ -5,12 +5,12 @@ suzaku_apps_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd -- "$suzaku_apps_root"
 suzaku_apps_suite=${1:-gtk}
 case "$suzaku_apps_suite" in
-  gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor) ;;
-  *) printf 'Usage: bash scripts/test-linux-apps.sh [gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor]\n' >&2; exit 2 ;;
+  gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|cloud-wait|panel-wait|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor) ;;
+  *) printf 'Usage: bash scripts/test-linux-apps.sh [gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|cloud-wait|panel-wait|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor]\n' >&2; exit 2 ;;
 esac
 suzaku_apps_native=0
 case "$suzaku_apps_suite" in
-  candidates|latency|bottom-layout|auto-layout) suzaku_apps_native=1 ;;
+  candidates|latency|cloud-wait|panel-wait|bottom-layout|auto-layout) suzaku_apps_native=1 ;;
 esac
 # Reject a misspelled vocabulary scope before any dependency/build/session work.
 # Complete builtin and all-pack gates have distinct, sequential private parts;
@@ -108,6 +108,7 @@ suzaku_apps_script=scripts/test-linux-cross-apps.py
 [[ $suzaku_apps_suite != vocabulary ]] || suzaku_apps_script=scripts/test-linux-vocabulary.py
 [[ $suzaku_apps_suite != popup ]] || suzaku_apps_script=scripts/test-linux-candidate-window.py
 [[ $suzaku_apps_native != 1 ]] || suzaku_apps_script=scripts/test-linux-native-candidates.py
+[[ $suzaku_apps_suite != panel-wait ]] || suzaku_apps_script=scripts/test-linux-panel-wait.py
 [[ $suzaku_apps_suite != lifecycle ]] || suzaku_apps_script=scripts/test-linux-input-lifecycle.py
 [[ $suzaku_apps_suite != bus-restart ]] || suzaku_apps_script=scripts/test-linux-bus-restart.py
 [[ $suzaku_apps_suite != keyboard ]] || suzaku_apps_script=scripts/test-linux-keyboard.py
@@ -115,7 +116,7 @@ suzaku_apps_script=scripts/test-linux-cross-apps.py
 [[ $suzaku_apps_suite != vscode ]] || suzaku_apps_script=scripts/test-linux-vscode.py
 [[ $suzaku_apps_suite != model ]] || suzaku_apps_script=scripts/test-linux-model-live.py
 suzaku_apps_binaries=(panel linux_ime_host)
-if [[ $suzaku_apps_native == 1 && $suzaku_apps_suite != latency ]]; then
+if [[ $suzaku_apps_native == 1 && $suzaku_apps_suite != latency && $suzaku_apps_suite != cloud-wait && $suzaku_apps_suite != panel-wait ]]; then
   suzaku_apps_binaries+=(suzaku_tool)
 fi
 if [[ $suzaku_apps_suite == vocabulary ]]; then

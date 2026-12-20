@@ -1,9 +1,14 @@
 //! Render-only notices. The independent engine and native host never supply
 //! status for one another's drafts.
-use super::PanelWindowKind;
+use super::{PanelState, PanelWindowKind};
 use suzaku_map::{
-    ime::{XRTabletImeEngine, companion::NativePrediction},
-    prediction::PredictionOutput,
+    ime::{
+        XRTabletImeEngine,
+        candidate_mix::{CandidateKind, CandidateSource},
+        companion::NativePrediction,
+        gpu::{InputMode, NativeCandidatePage, PanelChromeState},
+    },
+    prediction::{PredictionError, PredictionOutput},
     ui::PredictionNotice,
 };
 
@@ -53,16 +58,111 @@ pub(super) fn notice(
     PredictionNotice::from_state(engine.prediction_status(), engine.prediction_error())
 }
 
-pub(super) fn native_notice(status: NativePrediction) -> PredictionNotice {
+fn native_notice(status: NativePrediction) -> PredictionNotice {
     match status {
         NativePrediction::Pending => PredictionNotice::Waiting,
         NativePrediction::DeepPending => PredictionNotice::DeepWaiting,
         NativePrediction::Received => PredictionNotice::Received,
-        NativePrediction::Timeout => {
-            PredictionNotice::Error(suzaku_map::prediction::PredictionError::Timeout)
-        }
+        NativePrediction::NoCandidates => PredictionNotice::Error(PredictionError::NoCandidates),
+        NativePrediction::Timeout => PredictionNotice::Error(PredictionError::Timeout),
         NativePrediction::Unavailable => PredictionNotice::Unavailable,
     }
+}
+
+impl PanelState {
+    pub(super) fn prediction_notice_for_frame(
+        &self,
+        chrome: &PanelChromeState,
+    ) -> Option<PredictionNotice> {
+        let state = if self.native.showing {
+            native_notice(self.native_prediction()?)
+        } else {
+            notice(
+                self.kind,
+                self.native
+                    .frame
+                    .as_ref()
+                    .is_some_and(|frame| frame.focused),
+                self.report_view.is_some(),
+                chrome.compact_mode,
+                &self.engine,
+            )?
+        };
+        if state != PredictionNotice::Received {
+            return Some(state);
+        }
+        self.suggestion_for_frame(chrome).or(Some(state))
+    }
+
+    fn suggestion_for_frame(&self, chrome: &PanelChromeState) -> Option<PredictionNotice> {
+        if chrome.compact_mode
+            || chrome.seed_text != self.chrome.seed_text
+            || self.text_input.composing()
+            || (chrome.input_modes_expanded && chrome.active_input_mode == InputMode::Translation)
+        {
+            return None;
+        }
+        let numbered = !chrome.input_focused && !chrome.input_modes_expanded;
+        if self.native.showing {
+            let frame = self.native.frame.as_ref()?;
+            let page = chrome.native_candidate_page?;
+            if page != NativeCandidatePage::new(frame.selected, frame.candidates.len(), false)
+                || !page.matches_rows(
+                    &chrome.sentence_candidate_source_indices,
+                    chrome.sentence_candidates.len(),
+                )
+            {
+                return None;
+            }
+            return suggestion(
+                page.indices().map(|index| {
+                    let row = &frame.candidates[index];
+                    (row.source, row.kind)
+                }),
+                numbered,
+            );
+        }
+        let rows = self.engine.candidates();
+        // Plain HTTP replies are strings. The standalone editor preserves
+        // their unspecified kind, whereas native ranking classifies them.
+        let deep = self.engine.prediction_output() == Some(PredictionOutput::SentenceContinuation);
+        suggestion(
+            self.current_sentence_sources()?.iter().map(|&index| {
+                let row = &rows[index];
+                let kind = if deep && row.kind == CandidateKind::Unspecified {
+                    CandidateKind::Sentence
+                } else {
+                    row.kind
+                };
+                (row.source, kind)
+            }),
+            numbered,
+        )
+    }
+}
+
+// A model may confirm a local word without adding a row. Prefer a full
+// continuation over its derived first word, without changing either rank.
+fn suggestion(
+    rows: impl Iterator<Item = (CandidateSource, CandidateKind)>,
+    numbered: bool,
+) -> Option<PredictionNotice> {
+    let mut fallback = None;
+    for (slot, (source, kind)) in rows.enumerate() {
+        if source != CandidateSource::Model || kind == CandidateKind::Literal {
+            continue;
+        }
+        let sentence = kind == CandidateKind::Sentence;
+        let hint = PredictionNotice::Suggestion {
+            number: numbered.then_some(slot + 1),
+            sentence,
+        };
+        if sentence {
+            return Some(hint);
+        }
+        fallback.get_or_insert(hint);
+    }
+    fallback
 }
 
 #[cfg(test)]
@@ -102,6 +202,33 @@ mod tests {
     }
 
     #[test]
+    fn suggested_number_is_a_visible_slot_and_requires_a_model_row() {
+        use CandidateKind::*;
+        use CandidateSource::*;
+        let local = (Local, Sentence);
+        let word = (Model, Word);
+        let sentence = (Model, Sentence);
+        assert_eq!(suggestion([local, local].into_iter(), true), None);
+        assert_eq!(suggestion([(Model, Literal)].into_iter(), true), None);
+        for numbered in [false, true] {
+            for (rows, number, full) in [
+                (vec![word, word, sentence, sentence], 3, true),
+                (vec![local, word, word], 2, false),
+                (vec![local, (Model, Unspecified)], 2, false),
+                (vec![local, local, local, local, local, sentence], 6, true),
+            ] {
+                assert_eq!(
+                    suggestion(rows.into_iter(), numbered),
+                    Some(PredictionNotice::Suggestion {
+                        number: numbered.then_some(number),
+                        sentence: full,
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
     fn render_local_notices_do_not_persist_or_create_settings_mirror_churn() {
         use suzaku_map::ime::gpu::PanelChromeState;
         let main = PanelChromeState::default();
@@ -110,6 +237,10 @@ mod tests {
         for notice in [
             PredictionNotice::Waiting,
             PredictionNotice::Received,
+            PredictionNotice::Suggestion {
+                number: Some(4),
+                sentence: true,
+            },
             PredictionNotice::Error(PredictionError::Timeout),
         ] {
             let mut render_chrome = main.clone();

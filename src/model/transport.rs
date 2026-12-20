@@ -7,16 +7,55 @@ use super::{
 use crate::prediction::{PredictionCancellation, PredictionError};
 use reqwest::{
     Client, ClientBuilder,
+    dns::{Addrs, Name, Resolve, Resolving},
     header::{AUTHORIZATION, HeaderValue},
 };
 use std::{
     cell::RefCell,
     future::Future,
+    net::{SocketAddr, ToSocketAddrs},
+    sync::Arc,
     task::Poll,
     time::{Duration, Instant},
 };
+use tokio::sync::Semaphore;
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
+// A system VPN can change routes while the user is away. Keep the fast path
+// for adjacent drafts, but stop reusing an old tunnel after a typing break.
+const CLOUD_POOL_IDLE: Duration = Duration::from_secs(15);
+// A blocked system lookup can outlive its transport. Share the limit across
+// replacement clients so repeated edits cannot start unbounded DNS work.
+static CLOUD_LOOKUPS: Semaphore = Semaphore::const_new(4);
+
+struct SystemResolver;
+
+impl Resolve for SystemResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        // Keep the OS resolver, address order and port handling used by reqwest.
+        bounded_lookup(&CLOUD_LOOKUPS, move || (name.as_str(), 0).to_socket_addrs())
+    }
+}
+
+fn bounded_lookup<I>(
+    slots: &'static Semaphore,
+    lookup: impl FnOnce() -> std::io::Result<I> + Send + 'static,
+) -> Resolving
+where
+    I: Iterator<Item = SocketAddr> + Send + 'static,
+{
+    Box::pin(async move {
+        // Admission is part of the cancellable request. Once started, the
+        // blocking call itself owns the slot until the OS actually returns.
+        let slot = slots.acquire().await?;
+        let addresses = tokio::task::spawn_blocking(move || {
+            let _slot = slot;
+            lookup()
+        })
+        .await??;
+        Ok(Box::new(addresses) as Addrs)
+    })
+}
 
 pub(super) fn valid_env_name(name: &str) -> bool {
     !name.is_empty()
@@ -50,9 +89,17 @@ pub(super) fn is_cloud_endpoint(endpoint: &str) -> bool {
 }
 
 fn client_builder() -> ClientBuilder {
+    client_builder_with_idle(CLOUD_POOL_IDLE)
+}
+
+fn client_builder_with_idle(idle: Duration) -> ClientBuilder {
     Client::builder()
         .https_only(true)
+        // OS routing (including TUN) still applies. Avoid a second proxy hop.
         .no_proxy()
+        .dns_resolver(Arc::new(SystemResolver))
+        .pool_max_idle_per_host(1)
+        .pool_idle_timeout(idle)
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
         .referer(false)
@@ -83,6 +130,14 @@ impl CloudTransport {
             builder.build().map_err(map_error)?
         };
         Ok(Self { client, runtime })
+    }
+
+    fn retire(self) {
+        // A dropped request future can leave the connection driver parked
+        // until the next block_on. Drop the drivers even if typing stops.
+        // A blocking OS name lookup must not delay the next draft.
+        drop(self.client);
+        self.runtime.shutdown_background();
     }
 }
 
@@ -149,7 +204,7 @@ pub(super) fn request_with_cancel(
             *slot = Some(CloudTransport::new(client_builder())?);
         }
         let transport = slot.as_ref().unwrap();
-        https_request_with_deadline(
+        let result = https_request_with_deadline(
             transport,
             &config.endpoint,
             method,
@@ -157,7 +212,15 @@ pub(super) fn request_with_cancel(
             authorization,
             deadline,
             cancellation,
-        )
+        );
+        // Cache only completed exchanges. The next independent operation
+        // opens a fresh connection, never an automatic replay of this one.
+        if result.is_err()
+            && let Some(stale) = slot.take()
+        {
+            stale.retire();
+        }
+        result
     });
     check_cancellation(cancellation)?;
     result
@@ -356,6 +419,8 @@ mod tests {
     use crate::languages::llm::LlmProviderError;
     use std::{net::TcpListener, sync::Arc, thread, time::Instant};
 
+    mod routes;
+
     #[test]
     fn a_single_future_poll_cannot_complete_or_stall_past_the_original_deadline() {
         use std::cell::Cell;
@@ -541,11 +606,12 @@ mod tests {
         assert_eq!(sent.get(), 0);
     }
 
-    fn tls_server(
-        handler: impl FnOnce(rustls::StreamOwned<rustls::ServerConnection, std::net::TcpStream>)
-        + Send
-        + 'static,
-    ) -> (String, reqwest::Certificate, thread::JoinHandle<()>) {
+    fn tls_listener() -> (
+        String,
+        reqwest::Certificate,
+        TcpListener,
+        Arc<rustls::ServerConfig>,
+    ) {
         let key = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
         let certificate = reqwest::Certificate::from_der(key.cert.der()).unwrap();
         let config = rustls::ServerConfig::builder()
@@ -560,14 +626,42 @@ mod tests {
             "https://{}/v1/chat/completions",
             listener.local_addr().unwrap()
         );
+        (url, certificate, listener, Arc::new(config))
+    }
+
+    fn tls_server(
+        handler: impl FnOnce(rustls::StreamOwned<rustls::ServerConnection, std::net::TcpStream>)
+        + Send
+        + 'static,
+    ) -> (String, reqwest::Certificate, thread::JoinHandle<()>) {
+        let (url, certificate, listener, config) = tls_listener();
         let server = thread::spawn(move || {
             let (stream, _) = test_server::accept(&listener);
             handler(rustls::StreamOwned::new(
-                rustls::ServerConnection::new(Arc::new(config)).unwrap(),
+                rustls::ServerConnection::new(config).unwrap(),
                 stream,
             ));
         });
         (url, certificate, server)
+    }
+
+    fn assert_tls_peer_closed(stream: &mut impl std::io::Read) {
+        use std::io::ErrorKind;
+        // An elapsed socket timeout is NOT evidence of cancellation. TLS
+        // without close_notify legitimately reports UnexpectedEof instead
+        // of read(0); both mean the cancelled future released this socket.
+        match stream.read(&mut [0u8; 1]) {
+            Ok(0) => {}
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::UnexpectedEof
+                        | ErrorKind::ConnectionReset
+                        | ErrorKind::ConnectionAborted
+                        | ErrorKind::BrokenPipe
+                ) => {}
+            other => panic!("retired TLS peer did not close: {other:?}"),
+        }
     }
 
     fn latest_draft_replaces_a_sent_stalled_cloud_request(stall_body: bool) {
@@ -579,27 +673,11 @@ mod tests {
             prediction::{PredictionProvider, PredictionRequest, PredictionResponse},
         };
         use std::{
-            io::{ErrorKind, Read, Write},
+            io::{ErrorKind, Write},
             sync::{Mutex, mpsc},
         };
 
-        let key = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
-        let certificate = reqwest::Certificate::from_der(key.cert.der()).unwrap();
-        let config = Arc::new(
-            rustls::ServerConfig::builder()
-                .with_no_client_auth()
-                .with_single_cert(
-                    vec![key.cert.der().clone()],
-                    rustls::pki_types::PrivatePkcs8KeyDer::from(key.key_pair.serialize_der())
-                        .into(),
-                )
-                .unwrap(),
-        );
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!(
-            "https://{}/v1/chat/completions",
-            listener.local_addr().unwrap()
-        );
+        let (url, certificate, listener, config) = tls_listener();
         let (sent, received) = mpsc::channel();
         let (body_seen, body_received) = mpsc::channel();
         let server = thread::spawn(move || {
@@ -618,23 +696,7 @@ mod tests {
                 .sock
                 .set_read_timeout(Some(Duration::from_secs(1)))
                 .unwrap();
-            // An elapsed socket timeout is NOT evidence of cancellation. TLS
-            // without close_notify legitimately reports UnexpectedEof instead
-            // of read(0); both mean the cancelled future released this socket.
-            match first.read(&mut [0u8; 1]) {
-                Ok(0) => {}
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        ErrorKind::UnexpectedEof
-                            | ErrorKind::ConnectionReset
-                            | ErrorKind::ConnectionAborted
-                            | ErrorKind::BrokenPipe
-                    ) => {}
-                other => panic!(
-                    "cancelled TLS peer did not close before the old five-second budget: {other:?}"
-                ),
-            }
+            assert_tls_peer_closed(&mut first);
             drop(first);
             let (stream, _) = test_server::accept(&listener);
             let mut latest =

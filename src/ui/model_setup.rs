@@ -71,7 +71,7 @@ const GUIDANCE: &[&str] = &[
     "5. model probe en --once explicitly sends one synthetic example and may incur cloud charges. It does not read live input or save overrides.",
     "6. After saving, supply credentials to the actual host and panel processes, reload model settings in the tray, then enable LLM. Reload does not transfer environment variables.",
     "Cloud consent is separate from enabling LLM. Changing the endpoint, model, protocol, scope, or credential reference revokes old consent.",
-    "Candidate deadlines stay within 20-5000 ms and offline input remains available. Passing a 5-second test does not prove the default 1200 ms experience.",
+    "Use --timeout-ms auto for standard completion (1200 ms locally, 4000 ms in the cloud) and deep completion (5000 ms). A fixed 20-5000 ms applies to both. Local input stays available.",
     "Full instructions: docs/model-providers.md; Linux packages: share/doc/suzaku/model-providers.md. The tray can open the input-method configuration folder.",
 ];
 
@@ -94,6 +94,10 @@ mod tests {
                 "model check",
                 "--credentials",
                 "--api-key-env",
+                "--timeout-ms auto",
+                "1200 ms",
+                "4000 ms",
+                "5000 ms",
                 "model probe en --once",
                 "docs/model-providers.md",
             ] {

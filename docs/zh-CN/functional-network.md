@@ -142,7 +142,7 @@ flowchart TB
     PACKSDK["25 个可选语言/主题包 + 纯数据制包 SDK"]
     PACKSTORE["离线包 CLI：校验、启停、原子注册表"]
     PACKSNAP["启动冻结词表：内置 + 有界扩展；坏包隔离"]
-    LONG["F64 中英局部长稿：精确保留字面前缀"]
+    LONG["F64 局部长稿续写，精确保留字面前缀"]
     BUDGET["F65 候选真实列表：单项 / 整帧字节预算"]
     LEASE["F29 已绘制版本租约；失效恢复系统候选"]
     PAGING["F60 自绘六槽分页与完整候选操作"]
@@ -243,9 +243,9 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F23 本机模型自动发现 | [runtime](../../src/model/runtime.rs)；发现不等于可按期生成 |
 | | F24 模型状态与显式探针 | [模型 CLI](../../src/bin/suzaku_tool/model.rs)；区分状态和实际请求 |
 | | F25 显式本地模型预热 | 同上；用户显式触发 |
-| | F26 异步防抖与过期任务取消 | [prediction](../../src/ime/prediction.rs)；过期结果不覆盖新稿 |
-| | F27 模型结果验证与候选合并 | [协议](../../src/prediction/mod.rs)；结构通过不是语义质量保证 |
-| | F28 模型失败、关闭与隐私回退 | [transport](../../src/model/transport.rs)；本地输入继续 |
+| | F26 异步防抖与过期任务取消 | [预测线程](../../src/ime/prediction.rs)采用[自动或固定等待](model-providers.md#调整等待时间)，排队过期的草稿不再发送。[独立面板](../history/2026-12/panel-prediction-ownership-0.11.8.md)自行请求联想，立即撤销可[复用已完成的候选](../../src/ime/core_engine.rs)。 |
+| | F27 模型结果验证与候选合并 | [协议](../../src/prediction/mod.rs)和[草稿规则](../../src/prediction/policy.rs)约束前缀和新增文字。[中日文采纳](../../src/ime/adoption.rs)保留已选文字。引用内容仍需核对。 |
+| | F28 模型失败、关闭与隐私回退 | [传输](../../src/model/transport.rs)失败、[深度续写只补标点](../history/2026-12/cloud-adoption-0.11.8.md)时仍可使用本地候选。 |
 | 面板与工具 | F29 原生镜像与系统候选回退 | [显示租约](../../src/bin/panel/native_presentation.rs)；失效恢复系统显示 |
 | | F30 屏幕键盘续写与ACK屏障 | [native_typing](../../src/bin/panel/native_typing.rs)；等完整宿主结果再续写 |
 | | F31 独立编辑与确认发送 | [controller](../../src/bin/panel/controller.rs)；失败保留草稿 |
@@ -281,11 +281,11 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F61 光标跟随与屏幕避让 | [native_position](../../src/bin/panel/native_position.rs) 按整块显示器的边界定位。参见[候选区高度变化与延迟实测](../history/2026-12/candidate-latency-0.11.7.md)。 |
 | | F62 底部屏幕布局 | [bottom_layout](../../src/bin/panel/bottom_layout.rs)；覆盖窗口，不保留系统区域 |
 | | F63 平台探测与自动布局 | [panel_layout](../../src/platform/panel_layout.rs)；手动覆盖优先 |
-| | F64 中英长草稿局部续写 | [draft](../../src/languages/draft.rs)；保留完整前缀，不含日文长稿 |
+| | F64 长草稿局部续写 | [有界转换](../../src/languages/draft.rs)保留完整前缀。日文长稿仅在明确采纳后转换新输入的读音，最多 256 个字符。 |
 | | F65 候选字节预算与索引一致 | [companion](../../src/ime/companion.rs)；裁真实列表，不只裁标签 |
 | | F66 偏好频率学习、衰减与清除 | [preferences](../../src/preferences.rs)；只给已有候选加权 |
 | | F67 词库数据与算法解耦 | [lexicon](../../src/lexicon.rs)；有限 fallback，不是模型质量证明 |
-| | F68 人机工程学快捷键方案与组合配置 | [shortcuts](shortcuts.md)；聚焦上下文，不是全局监听 |
+| | F68 人机工程学快捷键方案与组合配置 | [快捷键](shortcuts.md)跟随焦点，在[独立面板](shortcuts.md#独立面板候选键盘操作)按 ↓ 可进入数字选词。 |
 | | F69 输入偏好文件存储与恢复 | [persistence](../../src/ime_host/persistence.rs)；Linux 默认持久化，其他宿主仍内存 |
 
 ## 交汇风险与验证边界

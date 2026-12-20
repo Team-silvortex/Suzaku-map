@@ -19,7 +19,7 @@ spec = importlib.util.spec_from_file_location(
 qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)  # Validate the private display, bus and config first.
 suite = qa.os.environ["SUZAKU_APP_QA_SUITE"]
-assert suite in ("candidates", "latency", "bottom-layout", "auto-layout")
+assert suite in ("candidates", "latency", "cloud-wait", "bottom-layout", "auto-layout")
 auto_layout = suite == "auto-layout"
 bottom_layout = suite in ("bottom-layout", "auto-layout")
 if auto_layout:
@@ -1314,10 +1314,15 @@ def stale_press_check():
     passed_case("geometry-only redraw cannot revive a press from an obsolete candidate revision")
 
 
+proxy_marker = None
 try:
-    if suite != "latency":
-        prepare_candidate_budget_pack()
-    bus, x = qa.start()
+    if suite == "cloud-wait":
+        from fixtures import candidate_wait
+        proxy_marker, bus, x = candidate_wait.start(qa)
+    else:
+        if suite != "latency":
+            prepare_candidate_budget_pack()
+        bus, x = qa.start()
     fake_context = bus.current_input_context()
     x.x.XQueryKeymap.argtypes = [C.c_void_p, C.c_void_p]
     x.x.XQueryKeymap.restype = C.c_int
@@ -1370,6 +1375,10 @@ try:
     if suite == "latency":
         from fixtures.candidate_latency import run
         run(sys.modules[__name__])
+        raise SystemExit(0)
+
+    if suite == "cloud-wait":
+        candidate_wait.run(sys.modules[__name__], proxy_marker)
         raise SystemExit(0)
 
     drag_only = qa.os.environ.get("SUZAKU_APP_QA_QUEUED_DRAG_ONLY") == "1"
@@ -1467,8 +1476,8 @@ try:
     print(f"RESULT: {passed} native candidate {suite if bottom_layout else 'paging/caret'} workflows passed; "
           f"every {total} English card clicked, real GTK/IBus/XTest only", flush=True)
 except Exception:
-    if suite == "latency":
-        # Performance logs need no candidate text, keystrokes or screenshots.
+    if suite in ("latency", "cloud-wait"):
+        # Timing logs need no candidate text, keystrokes or screenshots.
         raise
     print("NATIVE CANDIDATE DIAGNOSTIC:", json.dumps({
         "last_action": last_action,
@@ -1485,6 +1494,8 @@ except Exception:
     qa.diagnose()
     raise
 finally:
+    if proxy_marker is not None:
+        proxy_marker.close()
     if window is not None:
         window.destroy()
     qa.close()

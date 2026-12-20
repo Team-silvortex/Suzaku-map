@@ -1,5 +1,6 @@
 //! Shared IME engine and GPU debug-companion entry points.
 
+mod adoption;
 pub mod candidate_mix;
 pub mod candidates;
 pub mod companion;

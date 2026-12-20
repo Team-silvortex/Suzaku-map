@@ -14,7 +14,8 @@ use super::{build_combinations, clamp01};
 use crate::languages::llm::{LegacyPredictionAdapter, LlmCompletionProvider};
 use crate::prediction::{
     MAX_CONTEXT_CHARS, MAX_PREDICTION_SEED_CHARS, PredictionError, PredictionInput,
-    PredictionOutput, PredictionProvider, completion_fits_budget, normalize_completion_text,
+    PredictionOutput, PredictionProvider, PredictionWait, completion_fits_budget,
+    normalize_completion_text,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +48,23 @@ pub enum InputSource {
     HardwareKeyboard,
     OnScreenPanel,
     Custom(String),
+}
+
+/// The caller owns the edit history. Retyping a previous spelling is ordinary
+/// input, even when it happens to match the last candidate undo exactly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpellingEdit {
+    Input,
+    Adopt,
+    UndoAdoption,
+}
+
+/// At most one already displayed list, owned by the current field. This holds
+/// no provider, outstanding request, committed history or user configuration.
+struct AdoptionRows {
+    spelling: String,
+    rows: Vec<Candidate>,
+    no_suggestions: bool,
 }
 
 pub(crate) enum OfflineEdit<'a> {
@@ -152,6 +170,17 @@ pub trait LanguagePlugin: Send + Sync {
         self.direct_candidates(seed, confidence)
     }
 
+    /// Return replacements for the new reading only. The engine attaches
+    /// the chosen text verbatim. It is still editable, outside commit history.
+    fn direct_candidates_after_choice(
+        &self,
+        _chosen: &str,
+        reading: &str,
+        confidence: f32,
+    ) -> Option<Vec<Candidate>> {
+        self.direct_candidates_with_context(reading, "", confidence)
+    }
+
     fn commit_separator(&self) -> &str {
         " "
     }
@@ -243,10 +272,15 @@ pub struct XRTabletImeEngine {
     prediction: Option<PredictionBinding>,
     prediction_status: PredictionStatus,
     prediction_error: Option<PredictionError>,
+    // The standalone panel owns its predictions. Its marked-text mirror
+    // can be rebuilt (e.g. after calibration) but must never submit the draft.
+    mirrored_draft: bool,
     selection_locked: bool,
     candidate_mix_enabled: bool,
     preferences: super::preferences::SelectionPreferences,
     candidate_baseline: Vec<Candidate>,
+    adopted: super::adoption::AdoptedPrefix,
+    adoption_rows: Option<Box<AdoptionRows>>,
 }
 
 impl XRTabletImeEngine {
@@ -266,10 +300,13 @@ impl XRTabletImeEngine {
             prediction: None,
             prediction_status: PredictionStatus::Disabled,
             prediction_error: None,
+            mirrored_draft: false,
             selection_locked: false,
             candidate_mix_enabled: false,
             preferences: Default::default(),
             candidate_baseline: Vec::new(),
+            adopted: Default::default(),
+            adoption_rows: None,
             state: CompositionState {
                 mode: Mode::Idle,
                 seed_text: String::new(),
@@ -324,6 +361,10 @@ impl XRTabletImeEngine {
         P: LanguagePlugin + 'static,
     {
         self.active_plugin_dirty |= plugin.id() == self.state.active_language;
+        if self.active_plugin_dirty {
+            self.adoption_rows = None;
+            self.adopted.clear();
+        }
         self.registry.register(plugin);
     }
 
@@ -346,6 +387,7 @@ impl XRTabletImeEngine {
             return self.active_plugin_dirty;
         }
         self.preferences.clear_pending();
+        self.adopted.clear();
         self.state.active_language = plugin.id().to_owned();
         self.state.selected_index = 0;
         true
@@ -401,9 +443,23 @@ impl XRTabletImeEngine {
 
     // The native bridge needs the edit, not a full copy of the session for
     // each intermediate source, spelling and selection change.
-    pub(crate) fn replace_marked_text(&mut self, input: &str, source: InputSource) {
+    pub(crate) fn replace_marked_text(
+        &mut self,
+        input: &str,
+        source: InputSource,
+        edit: SpellingEdit,
+    ) {
         self.state.active_source = source;
-        self.replace_seed(input);
+        self.edit_seed(input, edit);
+    }
+
+    /// A passive copy keeps local conversion and navigation available to the
+    /// platform adapter. Only a new owner edit can resume provider dispatch.
+    pub(crate) fn mirror_panel_spelling(&mut self, input: &str) {
+        self.state.active_source = InputSource::OnScreenPanel;
+        self.mirrored_draft = true;
+        self.adopted.clear();
+        self.rebuild(Some(input));
     }
 
     /// Refine the offline list in place so the labels, selection and
@@ -439,7 +495,69 @@ impl XRTabletImeEngine {
     /// Apply the same edit as [`Self::seed`] without copying the session into
     /// a snapshot. The panel reads the resulting candidates by reference.
     pub fn replace_seed(&mut self, input: &str) {
-        self.rebuild(Some(input));
+        self.edit_seed(input, SpellingEdit::Input);
+    }
+
+    /// Apply an edit validated by the host. Only an explicit, one-step undo
+    /// can reuse the displayed predictions. Never look up a draft by text.
+    pub fn edit_seed(&mut self, input: &str, edit: SpellingEdit) {
+        self.mirrored_draft = false;
+        if matches!(self.state.active_language.as_str(), "ja" | "zh-Hans") {
+            self.adopted.edit(
+                &self.state.seed_text,
+                input,
+                edit,
+                self.state
+                    .candidates
+                    .get(self.state.selected_index)
+                    .map(|row| row.text.as_str()),
+            );
+        }
+        let restore = self
+            .adoption_rows
+            .take()
+            .filter(|old| edit == SpellingEdit::UndoAdoption && old.spelling == input);
+        let saved = if edit == SpellingEdit::Adopt {
+            self.take_completed_rows(input)
+        } else {
+            None
+        };
+        self.rebuild_edit(Some(input), restore);
+        self.adoption_rows = saved;
+    }
+
+    fn take_completed_rows(&mut self, input: &str) -> Option<Box<AdoptionRows>> {
+        // A reply may confirm a local word or have no useful alternatives.
+        // Both are settled. Never replay a timeout or a service error.
+        let no_suggestions = match (self.prediction_status, self.prediction_error.as_ref()) {
+            (PredictionStatus::Ready, None) => false,
+            (PredictionStatus::Unavailable, Some(PredictionError::NoCandidates)) => true,
+            _ => return None,
+        };
+        let state = &mut self.state;
+        if self.active_plugin_dirty
+            || input.is_empty()
+            || input == state.seed_text
+            || state.candidates.is_empty()
+            || state.candidates.len() > super::companion::MAX_CANDIDATES
+        {
+            return None;
+        }
+        // Transfer the actual buffers instead of copying text. Unusual plugin
+        // allocations must not retain more than one native frame's budget.
+        let mut remaining = super::companion::MAX_FRAME_BYTES
+            .checked_sub(state.seed_text.capacity())?
+            .checked_sub(state.candidates.capacity() * std::mem::size_of::<Candidate>())?;
+        for row in &state.candidates {
+            remaining = remaining
+                .checked_sub(row.text.capacity())?
+                .checked_sub(row.label.capacity())?;
+        }
+        Some(Box::new(AdoptionRows {
+            spelling: std::mem::take(&mut state.seed_text),
+            rows: std::mem::take(&mut state.candidates),
+            no_suggestions,
+        }))
     }
 
     pub fn append_seed(&mut self, fragment: impl AsRef<str>) -> Snapshot {
@@ -448,7 +566,11 @@ impl XRTabletImeEngine {
         if self.state.seed_text.is_empty() {
             self.replace_seed(fragment);
         } else {
-            let mut seed = std::mem::take(&mut self.state.seed_text);
+            let mut seed = if self.adopted.text(&self.state.seed_text).is_empty() {
+                std::mem::take(&mut self.state.seed_text)
+            } else {
+                self.state.seed_text.clone()
+            };
             if !fragment.is_empty() {
                 seed.push(' ');
                 seed.push_str(fragment);
@@ -561,12 +683,14 @@ impl XRTabletImeEngine {
 
     /// Hosts must disable both learning and ranking in private fields.
     pub fn set_preferences_enabled(&mut self, enabled: bool) {
+        self.adoption_rows = None;
         self.preferences.set_enabled(enabled);
     }
 
     /// Forget confirmed and pending feedback without reordering a live draft or
     /// destroying its selection/adoption undo. The next rebuild uses defaults.
     pub fn clear_preferences(&mut self) {
+        self.adoption_rows = None;
         self.preferences.clear();
     }
 
@@ -586,6 +710,7 @@ impl XRTabletImeEngine {
         crate::preferences::persistence::PreferenceSnapshot,
         crate::preferences::persistence::PreferenceError,
     > {
+        self.adoption_rows = None;
         self.preferences.clear_snapshot()
     }
 
@@ -679,6 +804,7 @@ impl XRTabletImeEngine {
 
         self.state.mode = Mode::Idle;
         self.cancel_prediction();
+        self.adopted.clear();
         self.state.seed_text.clear();
         self.state.candidates.clear();
         self.state.selected_index = 0;
@@ -698,9 +824,19 @@ impl XRTabletImeEngine {
     }
 
     fn rebuild(&mut self, edit: Option<&str>) {
+        if let Some(input) = edit
+            && input != self.state.seed_text
+        {
+            self.adopted
+                .edit(&self.state.seed_text, input, SpellingEdit::Input, None);
+        }
+        self.rebuild_edit(edit, None);
+    }
+
+    fn rebuild_edit(&mut self, edit: Option<&str>, restore: Option<Box<AdoptionRows>>) {
         // An old debounce must not expire while the new language loads its
         // dictionary. A slow provider can finish later on its own thread.
-        self.cancel_prediction();
+        let previous_gap = self.discard_prediction();
         self.active_plugin_dirty = false;
         self.selection_locked = false;
         let plugin = self.active_plugin();
@@ -710,7 +846,28 @@ impl XRTabletImeEngine {
             self.state.mode = Mode::Composing;
             self.preferences.retain_draft(&self.state.seed_text);
         }
+        if let Some(saved) = restore
+            && saved.spelling == self.state.seed_text
+        {
+            // The original list is already ranked and bounded. The adopted
+            // draft's in-flight reply has been retired by discard_prediction.
+            self.state.candidates = saved.rows;
+            if saved.no_suggestions {
+                self.prediction_error = Some(PredictionError::NoCandidates);
+                self.prediction_status = PredictionStatus::Unavailable;
+            } else {
+                self.prediction_status = PredictionStatus::Ready;
+            }
+            self.render_draft();
+            return;
+        }
         self.state.candidates = self.compose_candidates_with_plugin(plugin.as_ref());
+        let prefix = self.adopted.text(&self.state.seed_text);
+        if !prefix.is_empty() {
+            self.state
+                .candidates
+                .retain(|row| row.text.starts_with(prefix));
+        }
         let predict = self.will_predict();
         // Only a pending native merge with learned scores needs an unranked copy.
         // Still apply the native count and byte limits when ranking is inactive.
@@ -720,7 +877,7 @@ impl XRTabletImeEngine {
         self.apply_preferences(false);
         self.render_draft();
         if predict {
-            self.request_prediction();
+            self.request_prediction(edit.and(previous_gap));
         }
     }
 
@@ -770,11 +927,36 @@ impl XRTabletImeEngine {
         provider: Option<Arc<dyn PredictionProvider>>,
         output: PredictionOutput,
     ) {
+        // Legacy callers supply no timing metadata. Leave room for their
+        // provider's own deadline, up to the interactive ceiling.
+        self.configure_input_prediction_with_wait(
+            language,
+            draft,
+            provider,
+            output,
+            PredictionWait::Fixed(crate::prediction::MAX_PREDICTION_WAIT_MS),
+        );
+    }
+
+    /// Bind timing as data. No provider code runs on the input thread, even
+    /// when the user changes tasks while a previous generation is still busy.
+    pub fn configure_input_prediction_with_wait(
+        &mut self,
+        language: Option<BuiltinLanguage>,
+        draft: Option<&str>,
+        provider: Option<Arc<dyn PredictionProvider>>,
+        output: PredictionOutput,
+        wait: PredictionWait,
+    ) {
         self.prediction_worker.retire();
         if let Some(language) = language {
             self.activate_language(language.id());
         }
-        self.prediction = provider.map(|provider| PredictionBinding { provider, output });
+        self.prediction = provider.map(|provider| PredictionBinding {
+            provider,
+            output,
+            wait,
+        });
         self.rebuild(draft);
     }
 
@@ -813,16 +995,20 @@ impl XRTabletImeEngine {
     }
 
     pub fn cancel_prediction(&mut self) {
+        self.discard_prediction();
+    }
+
+    fn discard_prediction(&mut self) -> Option<std::time::Duration> {
+        self.adoption_rows = None;
         self.prediction_error = None;
         self.candidate_baseline.clear();
         if self.prediction.is_some() {
-            self.prediction_worker.cancel();
-        }
-        self.prediction_status = if self.prediction.is_some() {
-            PredictionStatus::Idle
+            self.prediction_status = PredictionStatus::Idle;
+            self.prediction_worker.cancel()
         } else {
-            PredictionStatus::Disabled
-        };
+            self.prediction_status = PredictionStatus::Disabled;
+            None
+        }
     }
 
     /// A host calls this nonblocking method only while a prediction is pending.
@@ -835,7 +1021,7 @@ impl XRTabletImeEngine {
             return false;
         }
         let super::prediction::PredictionBatch {
-            candidates: completions,
+            candidates: mut completions,
             continuation_prefix,
         } = match completions {
             Ok(completions) => completions,
@@ -860,6 +1046,16 @@ impl XRTabletImeEngine {
                     .clone()
             })
             .collect();
+        let adopted = self.adopted.text(&self.state.seed_text);
+        if !adopted.is_empty() {
+            // Standard-mode CJK can offer alternate readings. Already chosen
+            // text is no longer a reading, including any literal whitespace.
+            let anchor = continuation_prefix
+                .as_deref()
+                .or_else(|| local.first().map(|row| row.text.as_str()));
+            completions
+                .retain(|row| normalize_completion_text(&row.text, anchor).starts_with(adopted));
+        }
         if self.candidate_mix_enabled {
             let (merged, accepted) = super::candidate_mix::merge_predictions_with_prefix(
                 &self.state.active_language,
@@ -1004,6 +1200,7 @@ impl XRTabletImeEngine {
 
     fn will_predict(&self) -> bool {
         self.prediction.is_some()
+            && !self.mirrored_draft
             && !self.state.degraded
             && !self.state.seed_text.trim().is_empty()
             && self
@@ -1014,7 +1211,7 @@ impl XRTabletImeEngine {
                 .is_none()
     }
 
-    fn request_prediction(&mut self) {
+    fn request_prediction(&mut self, edit_gap: Option<std::time::Duration>) {
         let Some(binding) = &self.prediction else {
             return;
         };
@@ -1043,6 +1240,7 @@ impl XRTabletImeEngine {
                 confidence: self.state.confidence,
                 degraded: self.state.degraded,
             },
+            edit_gap,
         );
         self.prediction_status = if requested {
             PredictionStatus::Pending
@@ -1062,14 +1260,15 @@ impl XRTabletImeEngine {
     }
 
     fn compose_candidates_with_plugin(&self, plugin: &dyn LanguagePlugin) -> Vec<Candidate> {
-        // Long English / adopted Chinese drafts only need bounded local tail
+        // Long English / adopted CJK drafts only need bounded local tail
         // work. Do not truncate the actual seed, re-normalize the preserved
         // prefix, carry unrelated committed context into this window, or relax
         // request_prediction's independent whole-draft model budget.
         if self.state.seed_text.len() <= super::companion::MAX_TEXT_BYTES
-            && let Some((prefix, tail)) = crate::languages::draft::long_local_tail(
+            && let Some((prefix, tail)) = crate::languages::draft::long_edit_tail(
                 &self.state.active_language,
                 &self.state.seed_text,
+                self.adopted.text(&self.state.seed_text).len(),
             )
             && let Some(base) =
                 plugin.direct_candidates_with_context(tail, "", self.state.confidence)
@@ -1129,8 +1328,10 @@ impl XRTabletImeEngine {
             );
         }
 
-        let mut candidates: Vec<Candidate> = plugin
-            .direct_candidates_with_context(
+        let mut candidates: Vec<Candidate> = self
+            .adopted
+            .direct(
+                plugin,
                 &self.state.seed_text,
                 &self.state.committed_text,
                 self.state.confidence,
@@ -1270,6 +1471,35 @@ impl XRTabletImeEngine {
 #[cfg(test)]
 mod tests {
     use super::{Candidate, CommitOptions, EngineConfig, LanguagePlugin, XRTabletImeEngine};
+
+    #[test]
+    fn single_undo_transfers_bounded_buffers_and_skips_transient_failures() {
+        use super::{PredictionError, PredictionStatus};
+        let mut engine = XRTabletImeEngine::new(EngineConfig::default());
+        engine.seed("hel");
+        let original = engine.state.candidates.as_ptr();
+        engine.prediction_status = PredictionStatus::Unavailable;
+        for error in [
+            PredictionError::Timeout,
+            PredictionError::Unavailable,
+            PredictionError::HttpStatus(429),
+        ] {
+            engine.prediction_error = Some(error);
+            assert!(engine.take_completed_rows("hello").is_none());
+        }
+        engine.prediction_error = None;
+        engine.prediction_status = PredictionStatus::Ready;
+        assert!(engine.take_completed_rows("hel").is_none());
+        assert!(engine.take_completed_rows("").is_none());
+        let row = &mut engine.state.candidates[0];
+        row.label.reserve(crate::ime::companion::MAX_FRAME_BYTES);
+        assert!(engine.take_completed_rows("hello").is_none());
+        engine.state.candidates[0].label.shrink_to_fit();
+        let retained = engine.take_completed_rows("hello").unwrap();
+        assert_eq!(retained.rows.as_ptr(), original);
+        assert_eq!(retained.spelling, "hel");
+        assert!(!retained.no_suggestions);
+    }
 
     #[test]
     fn shared_and_ibus_mix_entry_points_preserve_the_same_explicit_choice() {

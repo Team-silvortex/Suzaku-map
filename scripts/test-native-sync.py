@@ -7112,6 +7112,7 @@ def check_sentence_continuation(context, watch, commits, lookup):
                 assert request["model"] == saved["llm_model"]
                 assert "sentence continuation" in request["messages"][0]["content"]
                 assert json.loads(request["messages"][1]["content"])["raw_composition"] == seed
+                completed = watch.latest["candidates"]
             index = next(i for i, row in enumerate(watch.latest["candidates"]) if row["text"] == expected)
             assert context.process_key_event(IBus.KEY_1 + index, 0, 0)
             wait(lambda: watch.latest["seed"] == expected, "adopt full sentence, not its preview")
@@ -7119,6 +7120,27 @@ def check_sentence_continuation(context, watch, commits, lookup):
             if attempt == 0:
                 assert context.process_key_event(IBus.KEY_BackSpace, 0, 0)
                 wait(lambda: watch.latest["seed"] == seed, "restore exact draft after sentence adoption")
+                restored = watch.latest
+                assert restored["candidates"] == completed and restored["selected"] == 0
+                assert restored["prediction"] == "received"
+                # Both keyboard and application-owned undo must restore the
+                # choices in the edit itself, before any new prediction tick.
+                for edit, spelling in [(f"D{index}", expected), ("U", seed)]:
+                    prior = watch.latest
+                    receipt = command(f'J{prior["host"]} {prior["context"]} {prior["revision"]} {edit}')
+                    assert receipt[:1] == b"1" and receipt.endswith(b"\n")
+                    current = json.loads(receipt[1:])
+                    assert current["host"] == prior["host"] and current["context"] == prior["context"]
+                    assert current["revision"] > prior["revision"] and current["seed"] == spelling
+                    wait(lambda: watch.latest["revision"] == current["revision"], "owned completion receipt")
+                    assert watch.latest["candidates"] == current["candidates"]
+                assert current["candidates"] == completed and current["selected"] == 0
+                # Observe beyond the 400 ms deep pause, draining notifications.
+                quiet = time.monotonic() + 0.49
+                wait(lambda: time.monotonic() >= quiet, "observe restored continuation")
+                assert len(model_requests[start:]) == 1, "undo requested the same continuation twice"
+                assert watch.latest["candidates"] == completed and watch.latest["prediction"] == "received"
+                assert len(commits) == before
         assert context.process_key_event(IBus.KEY_Return, 0, 0)
         wait(lambda: commits[before:] == [expected] and not watch.latest["seed"], "commit the full sentence once")
     finally:
@@ -7183,6 +7205,7 @@ def check_model_literal_prefixes(context, watch, commits, lookup):
             matching = [json.loads(req["messages"][1]["content"]) for req in model_requests[requests_before:]
                         if json.loads(req["messages"][1]["content"])["raw_composition"] == seed]
             assert matching and all(req["local_conversion"] == local for req in matching)
+            assert len(matching) == 1, (language, route, "restored prefix was sent twice")
             type_seed(context, " !")
             continued = expected + " !"
             wait(lambda: watch.latest["seed"] == continued, "Space continues padded model draft")

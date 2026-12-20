@@ -2,11 +2,10 @@ use super::{CommitAttempt, PanelState, PanelWindowKind};
 use std::time::{Duration, Instant};
 use suzaku_map::ime::gpu::InteractionKind;
 pub(super) use suzaku_map::ime::presentation::standalone::LocalSentenceFrame;
-use suzaku_map::ime::{InputSource, SignalState, XRTabletImeEngine};
+use suzaku_map::ime::{SignalState, SpellingEdit, XRTabletImeEngine};
 use suzaku_map::languages::llm::LlmProviderError;
 use suzaku_map::model::{HttpModelProvider, ModelProviderConfig};
 use suzaku_map::panel_support::{CompositionCandidatePreviews, composition_candidate_previews};
-use suzaku_map::platform::ime_host_adapter::ImeHostSessionBridge;
 use suzaku_map::platform::ime_host_adapter::shared_session_bridge;
 use suzaku_map::platform::ime_host_dispatch::current_ime_host_dispatch;
 
@@ -138,11 +137,15 @@ impl PanelState {
         let provider = self.standalone_provider();
         let draft = self.chrome.seed_text.clone();
         self.retain_native_recovery_for_seed(&draft);
-        self.engine.configure_input_prediction(
+        self.engine.configure_input_prediction_with_wait(
             language,
             Some(&draft),
             provider,
             self.confirmed_completion_mode,
+            self.confirmed_model_config
+                .as_ref()
+                .map(ModelProviderConfig::prediction_wait)
+                .unwrap_or_default(),
         );
         self.refresh_composition_candidates();
         self.sync_marked_text_with_host(&draft);
@@ -188,17 +191,11 @@ impl PanelState {
             return;
         }
 
-        let normalized = text;
-        let bridge = shared_session_bridge();
-        let _ = bridge.activate_session();
-        if normalized.trim().is_empty() {
-            bridge.clear_marked_text();
-            return;
-        }
-        let _ = bridge.replace_marked_text(normalized, InputSource::OnScreenPanel);
+        let spelling = if text.trim().is_empty() { "" } else { text };
+        shared_session_bridge().mirror_panel_spelling(spelling);
     }
 
-    fn refresh_seed_with_text(&mut self, text: &str) {
+    fn refresh_seed_with_text(&mut self, text: &str, edit: SpellingEdit) {
         self.cancel_translation();
         if self.native.showing
             && self.native_action(suzaku_map::ime::companion::NativeOperation::Replace(
@@ -209,7 +206,7 @@ impl PanelState {
             return;
         }
         self.retain_native_recovery_for_seed(text);
-        self.engine.replace_seed(text);
+        self.engine.edit_seed(text, edit);
         self.refresh_composition_candidates();
         self.sync_marked_text_with_host(text);
     }
@@ -366,12 +363,9 @@ impl PanelState {
         }
         // A new gesture may choose a different word in the same slot immediately.
         // Release consumes the press once; history validates the exact source draft.
-        let Some(full_seed) = self.completion_history.apply(&self.chrome.seed_text, &edit) else {
+        if !self.adopt_local_completion(&edit) {
             return;
-        };
-        self.chrome.set_seed_text(full_seed.clone());
-        self.chrome.move_caret_to_end();
-        self.refresh_seed_with_text(&full_seed);
+        }
         if self.show_quick_start()
             && let Some(frame) = &self.local_sentence_frame
             && self.intro.finish(&self.chrome, frame.language())
@@ -421,17 +415,24 @@ impl PanelState {
         // Number choices are the same reversible draft edits as word chips.
         // Bind the edit to the engine's source draft, never a newer UI draft
         // that has not yet rebuilt its candidates. No-op choices keep history.
-        let edit = suzaku_map::panel_support::NextTokenCompletion {
+        self.adopt_local_completion(&suzaku_map::panel_support::NextTokenCompletion {
             label: candidate.text.clone(),
             seed_before: self.engine.marked_text().to_owned(),
             seed_after: candidate.text.clone(),
-        };
-        let Some(text) = self.completion_history.apply(&self.chrome.seed_text, &edit) else {
-            return;
+        });
+    }
+
+    fn adopt_local_completion(
+        &mut self,
+        edit: &suzaku_map::panel_support::NextTokenCompletion,
+    ) -> bool {
+        let Some(text) = self.completion_history.apply(&self.chrome.seed_text, edit) else {
+            return false;
         };
         self.chrome.set_seed_text(text.clone());
         self.chrome.move_caret_to_end();
-        self.refresh_seed_with_text(&text);
+        self.refresh_seed_with_text(&text, SpellingEdit::Adopt);
+        true
     }
 
     pub(super) fn continue_composition_with_space(&mut self) {
@@ -441,41 +442,42 @@ impl PanelState {
         if self.chrome.seed_text.is_empty() {
             return;
         }
-        let text = if let Some(choice) = self.engine.selected_completion_text(true) {
+        if let Some(choice) = self.engine.selected_completion_text(true) {
             // Arrow navigation can expose a new candidate before its first
             // frame. Wait for that exact card, just as Enter and digits do.
             if !self.local_keyboard_choice_presented(self.engine.selected_index()) {
                 self.window.request_redraw();
                 return;
             }
-            choice
-        } else {
-            // An ordinary separator needs no candidate, even between redraws.
-            &self.chrome.seed_text
-        };
-        self.replace_continuing_draft(format!("{text} "));
-    }
-
-    fn replace_continuing_draft(&mut self, text: String) {
-        if !self.native.showing {
-            self.sync_manual_seed_base();
-            self.chrome.set_seed_text(text.clone());
-            self.chrome.move_caret_to_end();
+            if choice != self.engine.marked_text() {
+                self.adopt_local_completion(&suzaku_map::panel_support::NextTokenCompletion {
+                    label: choice.to_owned(),
+                    seed_before: self.engine.marked_text().to_owned(),
+                    seed_after: format!("{choice} "),
+                });
+                return;
+            }
         }
-        self.refresh_seed_with_text(&text);
+        // An ordinary separator needs no candidate, even between redraws.
+        let text = format!("{} ", self.chrome.seed_text);
+        self.sync_manual_seed_base();
+        self.chrome.set_seed_text(text.clone());
+        self.chrome.move_caret_to_end();
+        self.refresh_seed_with_text(&text, SpellingEdit::Input);
     }
 
-    pub(super) fn rewind_next_token(&mut self) {
+    pub(super) fn rewind_next_token(&mut self) -> bool {
         if self.native.showing {
-            return;
+            return false;
         }
         // Separate presses can undo separate edits without a fixed waiting window.
         let Some(full_seed) = self.completion_history.undo(&self.chrome.seed_text) else {
-            return;
+            return false;
         };
         self.chrome.set_seed_text(full_seed.clone());
         self.chrome.move_caret_to_end();
-        self.refresh_seed_with_text(&full_seed);
+        self.refresh_seed_with_text(&full_seed, SpellingEdit::UndoAdoption);
+        true
     }
 
     pub(super) fn rebuild_font_atlas(&mut self) {
@@ -544,7 +546,7 @@ impl PanelState {
     }
 
     pub(super) fn refresh_seed(&mut self) {
-        self.refresh_seed_with_text(&self.chrome.seed_text.clone());
+        self.refresh_seed_with_text(&self.chrome.seed_text.clone(), SpellingEdit::Input);
     }
 }
 

@@ -25,6 +25,15 @@ fn assert_title(title: &TextLayout, notice: &PredictionNotice, ui: UiLanguage, w
         PredictionNotice::Waiting => &["Model pending · Keep typing", "Model pending", "Pending"],
         PredictionNotice::DeepWaiting => &["Deep completion…", "Deep…"],
         PredictionNotice::Received => &["Model reply received", "Reply received", "Replied"],
+        PredictionNotice::Suggestion {
+            number: Some(_),
+            sentence: true,
+        } => &["AI sentence · {}", "AI · {}"],
+        PredictionNotice::Suggestion {
+            number: Some(_),
+            sentence: false,
+        } => &["AI · {}"],
+        PredictionNotice::Suggestion { number: None, .. } => &["AI ready", "AI"],
         PredictionNotice::Unavailable | PredictionNotice::Error(PredictionError::Unavailable) => {
             &["Model unavailable", "Local input", "Local"]
         }
@@ -42,11 +51,16 @@ fn assert_title(title: &TextLayout, notice: &PredictionNotice, ui: UiLanguage, w
     // Independently lay out each copy variant in the original title slot.
     // A shorter label is only valid if the longer ones would have clipped.
     let scale = (width / 1000.0 * 1.12).clamp(0.9, 2.4);
-    let expected = std::iter::once(full.as_str())
-        .chain(compact.iter().map(|key| ui.tr(key)))
+    let expected = std::iter::once(full)
+        .chain(compact.iter().map(|key| match notice {
+            PredictionNotice::Suggestion {
+                number: Some(n), ..
+            } => ui.tr(key).replace("{}", &n.to_string()),
+            _ => ui.tr(key).to_owned(),
+        }))
         .find(|text| {
             let block = TextBlock {
-                text: (*text).to_owned(),
+                text: text.clone(),
                 origin: [0.0; 2],
                 max_width: width - (24.0 + 244.0) * scale,
                 pixel_size: title.bounds[3] / 7.0,
@@ -88,6 +102,22 @@ fn notices_replace_only_the_existing_single_line_header_without_reflow_or_new_ta
                     PredictionNotice::Waiting,
                     PredictionNotice::DeepWaiting,
                     PredictionNotice::Received,
+                    PredictionNotice::Suggestion {
+                        number: Some(6),
+                        sentence: true,
+                    },
+                    PredictionNotice::Suggestion {
+                        number: Some(1),
+                        sentence: false,
+                    },
+                    PredictionNotice::Suggestion {
+                        number: None,
+                        sentence: true,
+                    },
+                    PredictionNotice::Suggestion {
+                        number: None,
+                        sentence: false,
+                    },
                     PredictionNotice::Unavailable,
                     PredictionNotice::Error(PredictionError::Unavailable),
                     PredictionNotice::Error(PredictionError::NoCandidates),

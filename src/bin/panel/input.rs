@@ -337,6 +337,13 @@ pub(super) fn handle_panel_window_event(
                         event.text.as_deref(),
                         event.repeat,
                     );
+                    // A held editor-to-candidates gesture must not start
+                    // navigating the list as soon as editing ends.
+                    if event.physical_key == PhysicalKey::Code(KeyCode::ArrowDown)
+                        && !state.chrome.input_focused
+                    {
+                        state.text_input.hold_panel_command_key(event.physical_key);
+                    }
                     state.window.request_redraw();
                     return;
                 }
@@ -357,6 +364,11 @@ pub(super) fn handle_panel_window_event(
                         event.repeat,
                     );
                     state.last_scene = None;
+                    state.window.request_redraw();
+                    return;
+                }
+                if state.undo_numbered_completion(&event.logical_key, event.repeat) {
+                    state.text_input.hold_panel_command_key(event.physical_key);
                     state.window.request_redraw();
                     return;
                 }

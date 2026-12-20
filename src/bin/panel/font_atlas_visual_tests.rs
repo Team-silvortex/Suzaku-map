@@ -696,6 +696,36 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
         // title and the page hints together with the installed font metrics.
         let native_cases = [
             (
+                "en",
+                "hel",
+                0.32,
+                UiLanguage::English,
+                PredictionNotice::Suggestion {
+                    number: Some(2),
+                    sentence: true,
+                },
+            ),
+            (
+                "zh-Hans",
+                "nihao",
+                0.72,
+                UiLanguage::ChineseSimplified,
+                PredictionNotice::Suggestion {
+                    number: Some(3),
+                    sentence: true,
+                },
+            ),
+            (
+                "ja",
+                "nihongo",
+                0.42,
+                UiLanguage::Japanese,
+                PredictionNotice::Suggestion {
+                    number: Some(2),
+                    sentence: false,
+                },
+            ),
+            (
                 "zh-Hans",
                 "nihao",
                 0.72,
@@ -988,6 +1018,13 @@ fn multilingual_candidates_render_through_the_gpu_without_question_mark_fallback
                 );
                 if width == 320 && matches!(notice, PredictionNotice::DeepWaiting) {
                     assert_eq!(title.lines, [ui_language.tr("Deep…")]);
+                }
+                if let PredictionNotice::Suggestion {
+                    number: Some(n), ..
+                } = notice
+                {
+                    assert!(title.lines[0].contains(&n.to_string()));
+                    assert!(*n <= chrome.sentence_candidates.len());
                 }
                 if width >= 720 {
                     // At this width the English timeout diagnostic can be

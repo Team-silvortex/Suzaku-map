@@ -15,12 +15,37 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::{Duration, Instant};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_PREDICTION_SEED_CHARS: usize = 256;
 pub const MAX_GENERATED_CHARS: usize = 160;
 pub const MAX_CONTEXT_CHARS: usize = 160;
 pub const MAX_CANDIDATES: usize = 6;
+/// Maximum age of an interactive prediction after the typing pause.
+/// Local scheduling policy only. No timing information goes on the wire.
+pub(crate) const MAX_PREDICTION_WAIT_MS: u64 = 5000;
+
+/// Client-side timing policy, independent of model, transport and language.
+/// The settling pause precedes this budget and consumes none of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PredictionWait {
+    #[default]
+    AutoLocal,
+    AutoRemote,
+    Fixed(u64),
+}
+
+impl PredictionWait {
+    pub fn timeout_ms(self, output: PredictionOutput) -> u64 {
+        match (self, output) {
+            (Self::Fixed(ms), _) => ms.clamp(20, MAX_PREDICTION_WAIT_MS),
+            (_, PredictionOutput::SentenceContinuation) => MAX_PREDICTION_WAIT_MS,
+            (Self::AutoLocal, PredictionOutput::CompleteDraftReplacement) => 1200,
+            (Self::AutoRemote, PredictionOutput::CompleteDraftReplacement) => 4000,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PredictionInput {
@@ -245,20 +270,41 @@ impl std::error::Error for PredictionError {}
 
 /// One-way cancellation; signalling never waits for a provider on the input thread.
 #[derive(Clone, Debug, Default)]
-pub struct PredictionCancellation(Arc<AtomicBool>);
+pub struct PredictionCancellation {
+    cancelled: Arc<AtomicBool>,
+    deadline: Option<Instant>,
+}
 
 impl PredictionCancellation {
+    pub(crate) fn until(deadline: Instant) -> Self {
+        Self {
+            deadline: Some(deadline),
+            ..Self::default()
+        }
+    }
+
+    /// A queued request never starts a second full interval on dispatch.
+    pub(crate) fn bounded_deadline(&self, budget: Duration) -> Instant {
+        let end = Instant::now() + budget;
+        self.deadline.map_or(end, |deadline| deadline.min(end))
+    }
+
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Release);
+        self.cancelled.store(true, Ordering::Release);
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.cancelled.load(Ordering::Acquire)
     }
 
     pub fn check(&self) -> Result<(), PredictionError> {
         if self.is_cancelled() {
             Err(PredictionError::Cancelled)
+        } else if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            Err(PredictionError::Timeout)
         } else {
             Ok(())
         }

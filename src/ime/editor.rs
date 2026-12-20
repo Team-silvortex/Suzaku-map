@@ -3,7 +3,7 @@
 //! dispatch. Each host keeps this state beside its composition under one lock.
 
 use super::{
-    CommitOptions, InputSource, XRTabletImeEngine,
+    CommitOptions, InputSource, SpellingEdit, XRTabletImeEngine,
     candidates::CandidateChoice,
     offline::{CorrectionMode, OfflineSession},
 };
@@ -140,6 +140,23 @@ impl EditorLifecycle {
         self.pending = None;
     }
 
+    /// Rich desktop edits share the same field and one-shot delivery boundary
+    /// as ordinary replacements. Staging clients can only seed plain text.
+    pub(crate) fn replace(
+        &mut self,
+        target: &mut impl EditorTarget,
+        text: &str,
+        source: InputSource,
+        edit: SpellingEdit,
+    ) -> bool {
+        if self.phase == Phase::Detached || (edit != SpellingEdit::Input && !self.is_active()) {
+            return false;
+        }
+        self.discard_commit();
+        target.set_spelling(text, source, edit);
+        true
+    }
+
     /// Activation is idempotent for a view rebuild. A different field must
     /// detach first, even if its language and spelling happen to be identical.
     pub(crate) fn dispatch(
@@ -156,12 +173,10 @@ impl EditorLifecycle {
             }
             _ if self.phase == Phase::Detached => return false,
             EditorEvent::Replace(text, source) => {
-                self.discard_commit();
-                target.set_spelling(text, source);
+                return self.replace(target, text, source, SpellingEdit::Input);
             }
             EditorEvent::Clear => {
-                self.discard_commit();
-                target.set_spelling("", InputSource::OnScreenPanel);
+                return self.replace(target, "", InputSource::OnScreenPanel, SpellingEdit::Input);
             }
             EditorEvent::Move(delta) => target.move_highlight(delta),
             EditorEvent::Select(index) => return target.choose(index),
@@ -180,7 +195,7 @@ impl EditorLifecycle {
 /// No editor calls, platform handles or rendered snapshots on the edit path.
 pub(crate) trait EditorTarget {
     fn end_field(&mut self);
-    fn set_spelling(&mut self, text: &str, source: InputSource);
+    fn set_spelling(&mut self, text: &str, source: InputSource, edit: SpellingEdit);
     fn move_highlight(&mut self, delta: isize);
     fn choose(&mut self, index: usize) -> bool;
     fn browse(&mut self, delta: isize) -> bool;
@@ -192,8 +207,8 @@ impl EditorTarget for XRTabletImeEngine {
         self.clear_session_context();
     }
 
-    fn set_spelling(&mut self, text: &str, source: InputSource) {
-        self.replace_marked_text(text, source);
+    fn set_spelling(&mut self, text: &str, source: InputSource, edit: SpellingEdit) {
+        self.replace_marked_text(text, source, edit);
     }
 
     fn move_highlight(&mut self, delta: isize) {
@@ -225,7 +240,7 @@ impl EditorTarget for OfflineSession {
         self.clear();
     }
 
-    fn set_spelling(&mut self, text: &str, _: InputSource) {
+    fn set_spelling(&mut self, text: &str, _: InputSource, _: SpellingEdit) {
         self.replace(text);
     }
 

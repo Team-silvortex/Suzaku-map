@@ -44,6 +44,10 @@ The native input service must be running and support the setting. The page can b
 
 For example, type `hel`, select `hello`, and press Alt+semicolon, then Space. The draft becomes `hello ` and remains editable. Chinese `nihao → 你好` works the same way. An immediate Backspace restores the spelling before adoption. Further text, another selection, or the end of input retires that undo step.
 
+When the title suggests an AI choice, its number refers to the visible page.
+Undo can restore the [settled candidate list](model-providers.md#try-a-suggestion-and-go-back)
+in its original order. Enter or a candidate click commits to the application.
+
 ### Navigate without changing the draft
 
 Paging selects the first item on the adjacent page. At the first or last page, an outward page key leaves selection, undo, and pending predictions untouched. Likewise, an outward arrow, Tab, Shift+Tab, or home-row navigation key at the first or last candidate does not make the default candidate explicitly selected, freeze the list, clear adoption undo, or cancel prediction. A one-item list has a boundary in both directions. These keys are still consumed while a draft exists so that they do not scroll the application or move its cursor. Actual movement and explicit adoption retain their normal effects.
@@ -109,7 +113,23 @@ Read-only shortcut descriptions, collapsed items, and filtered options are skipp
 
 <a id="独立面板候选键盘操作"></a>
 
-After leaving text editing and collapsing tools, `1`–`4` adopt the corresponding visible panel candidate into the editable draft. If a model update has not been painted yet, or window geometry is stale, the key requests a redraw only. It does not adopt an unseen result, switch tools, or replay later. Choose again after the new frame appears.
+While typing in the independent panel, press **↓** when candidates are available.
+This leaves the editor and folds the on-screen keyboard in one step. Release
+the arrow, then press **1–4** for a visible choice. For example, **↓**, **2**
+puts the second suggestion in the draft. It stays editable. While editing,
+digits type normally. Folding the keyboard with the mouse keeps the current
+editing or selection mode for a nonempty draft.
+
+In this editor, **Esc** finishes editing and keeps the draft. Suggestions
+for that draft can still arrive. In an IBus field, **Esc** cancels the draft.
+
+If a model update has not been painted yet, or window geometry is stale, the key requests a redraw only. It does not adopt an unseen result, switch tools, or replay later. Choose again after the new frame appears.
+
+Press **Ctrl+Z** (**Command+Z** on macOS) once per choice to undo a number,
+word chip or an explicit arrow selection adopted with Space. The shortcut
+requires focus in this candidate view. It leaves text editors and other apps
+alone. Hover over **Back** to see the shortcut when available. A plain Space
+continues typing and ends the previous undo sequence.
 
 If arrow keys explicitly selected a candidate, Enter sends that item; otherwise it retains the panel's primary-candidate behavior. A stale frame cannot send. Rejection or missing acknowledgment preserves the draft without choosing the first item instead or retrying. The panel's protection against submitting to itself remains active. While editing text, digits remain characters and Enter first exits editing. Native mirrored input retains its own acknowledgment rules.
 

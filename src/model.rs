@@ -14,7 +14,7 @@ use crate::prediction::prompt::{
 };
 use crate::prediction::{
     PredictionCancellation, PredictionCandidate, PredictionError, PredictionOutput,
-    PredictionProvider, PredictionRequest, PredictionResponse,
+    PredictionProvider, PredictionRequest, PredictionResponse, PredictionWait,
     policy::accepts_replacement,
     prompt::{
         ParsedCandidate, completion_prefix, completion_prompt, completion_schema,
@@ -117,6 +117,8 @@ pub struct ModelProviderConfig {
     pub system_prompt: String,
     pub max_tokens: u32,
     pub temperature_tenths: u32,
+    /// Fixed prediction timeout or `AUTO_TIMEOUT_MS`. Resolve `prediction_wait()`
+    /// against the request's task before scheduling it.
     pub timeout_ms: u64,
     pub handwriting_hint: Option<String>,
 }
@@ -132,13 +134,25 @@ impl Default for ModelProviderConfig {
             system_prompt: DEFAULT_IME_SYSTEM_PROMPT.into(),
             max_tokens: 256,
             temperature_tenths: 4,
-            timeout_ms: 1200,
+            timeout_ms: Self::AUTO_TIMEOUT_MS,
             handwriting_hint: None,
         }
     }
 }
 
 impl ModelProviderConfig {
+    /// In memory only. On disk an absent timeout selects automatic timing.
+    /// A saved number, including the old default of 1200, is always explicit.
+    pub const AUTO_TIMEOUT_MS: u64 = 0;
+
+    pub fn prediction_wait(&self) -> PredictionWait {
+        match (self.timeout_ms, self.scope) {
+            (Self::AUTO_TIMEOUT_MS, ModelScope::Local) => PredictionWait::AutoLocal,
+            (Self::AUTO_TIMEOUT_MS, ModelScope::Cloud) => PredictionWait::AutoRemote,
+            (fixed, _) => PredictionWait::Fixed(fixed),
+        }
+    }
+
     /// Context can only be reused for the same deployment, model and credential reference.
     /// Sampling, deadlines and hints do not change the recipient of input text.
     pub fn same_identity(&self, other: &Self) -> bool {
@@ -258,8 +272,8 @@ impl HttpModelProvider {
         if self.config.scope == ModelScope::Cloud && !self.config.cloud_consent {
             return Err(PredictionError::CloudConsentRequired);
         }
-        let deadline =
-            Instant::now() + Duration::from_millis(self.config.timeout_ms.clamp(20, 5000));
+        let budget = self.config.prediction_wait().timeout_ms(request.output);
+        let deadline = cancellation.bounded_deadline(Duration::from_millis(budget));
         cancellation.check()?;
         let config = runtime::resolve_cached_with_cancel(
             &self.config,
@@ -1367,6 +1381,39 @@ mod tests {
             .provider_id(),
             "openai-compatible"
         );
+    }
+
+    #[test]
+    fn local_word_completion_can_already_supply_the_missing_letters() {
+        let mut input = LlmCompletionRequest {
+            language_id: "en".into(),
+            seed_text: "  hel".into(),
+            normalized_phrase: "  hello".into(),
+            context_before_cursor: String::new(),
+            confidence: 1.0,
+            degraded: false,
+        };
+        for accepted in [
+            "  hello there",
+            "  hello, world!",
+            "  hello from a delayed reply.",
+        ] {
+            assert!(useful_candidate(accepted, &input), "{accepted:?}");
+        }
+        for rejected in [
+            "  hello",
+            "hello there",
+            "  help me",
+            "  hel there",
+            "  hello one two three four five six seven",
+        ] {
+            assert!(!useful_candidate(rejected, &input), "{rejected:?}");
+        }
+        input.normalized_phrase.clone_from(&input.seed_text);
+        assert!(!useful_candidate("  hel there", &input));
+        assert!(useful_candidate("  hello there", &input));
+        input.normalized_phrase = "  hel there".into();
+        assert!(!useful_candidate("  hel there again", &input));
     }
 
     #[test]

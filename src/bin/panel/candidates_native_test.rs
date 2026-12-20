@@ -632,6 +632,7 @@ fn check_number_choice_history(state: &mut PanelState) {
         reset_number_choice_fixture(state, language, reading, false);
         adopt_number_choice(state, word, None);
         assert_number_choice_draft(state, word, &committed);
+        assert_eq!(state.engine.snapshot().draft_text, word);
         assert_eq!(state.completion_history.labels().len(), 1);
         assert_eq!(state.chrome.composed_tokens.len(), 1);
         if language != "en" {
@@ -641,6 +642,26 @@ fn check_number_choice_history(state: &mut PanelState) {
         assert!(state.completion_history.labels().is_empty());
         assert!(state.chrome.composed_tokens.is_empty());
     }
+
+    // Navigation + Space adopts the chosen script and the separator in one
+    // gesture. An ordinary Space above still has no completion to rewind.
+    reset_number_choice_fixture(state, "ja", "ashitanokaigi", false);
+    let kana = "あしたのかいぎ";
+    let row = state
+        .engine
+        .candidates()
+        .iter()
+        .position(|c| c.text == kana)
+        .unwrap();
+    state.engine.select_candidate(row);
+    crate::native_sync::present_test_frame(state);
+    state.continue_composition_with_space();
+    let spaced = format!("{kana} ");
+    assert_number_choice_draft(state, &spaced, &committed);
+    assert_eq!(state.engine.snapshot().draft_text, spaced);
+    assert!(state.rewind_next_token());
+    assert_number_choice_draft(state, "ashitanokaigi", &committed);
+    assert_eq!(state.engine.snapshot().draft_text, "明日の会議");
 
     // A temporary real mixed engine supplies typed builtin Word/Sentence
     // payloads to the same panel adoption path. This is a fixture, not a change

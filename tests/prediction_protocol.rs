@@ -4,11 +4,13 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use suzaku_map::ime::candidate_mix::{CandidateKind, CandidateSource};
-use suzaku_map::ime::{CommitOptions, EngineConfig, PredictionStatus, XRTabletImeEngine};
+use suzaku_map::ime::{
+    CommitOptions, EngineConfig, PredictionStatus, SpellingEdit, XRTabletImeEngine,
+};
 use suzaku_map::prediction::{
     PROTOCOL_VERSION, PredictionCancellation, PredictionCandidate, PredictionError,
     PredictionInput, PredictionKind, PredictionOutput, PredictionProvider, PredictionRequest,
-    PredictionResponse,
+    PredictionResponse, PredictionWait,
 };
 
 fn input(language: &str, seed: &str, conversion: &str, context: &str) -> PredictionInput {
@@ -337,6 +339,362 @@ fn settle(engine: &mut XRTabletImeEngine) {
     assert!(!engine.prediction_pending(), "prediction did not settle");
 }
 
+fn answer_sentence(
+    engine: &mut XRTabletImeEngine,
+    requests: &mpsc::Receiver<ObservedRequest>,
+    replies: &mpsc::Sender<Reply>,
+    seed: &str,
+    sentence: &str,
+) -> usize {
+    engine.seed(seed);
+    let (request, _) = receive(requests);
+    assert_eq!(request.input.seed_text, seed);
+    replies
+        .send(Ok(PredictionResponse::new(
+            &request,
+            vec![candidate(sentence, Some(PredictionKind::Sentence))],
+        )))
+        .unwrap();
+    settle(engine);
+    engine
+        .candidates()
+        .iter()
+        .position(|row| row.source == CandidateSource::Model && row.text == sentence)
+        .expect("the fixture needs a distinct model sentence")
+}
+
+#[test]
+fn a_chosen_sentence_is_the_exact_next_request_and_enter_payload() {
+    for (language, seed, chosen, continuation) in [
+        (
+            "ja",
+            "ashitanokaigi",
+            "明日の会議について、詳細を確認したいと思います。",
+            "よろしくお願いします。",
+        ),
+        (
+            "zh-Hans",
+            "mingtiankaihui",
+            "明天开会先确认 API",
+            " 的调用方式。",
+        ),
+    ] {
+        for mixed in [false, true] {
+            let (mut engine, requests, replies) =
+                controlled_output(language, mixed, PredictionOutput::SentenceContinuation);
+            let index = answer_sentence(&mut engine, &requests, &replies, seed, chosen);
+            engine.select_candidate_in_place(index);
+            engine.edit_seed(chosen, SpellingEdit::Adopt);
+            let (next, _) = receive(&requests);
+            assert_eq!(next.input.seed_text, chosen);
+            assert_eq!(next.input.normalized_phrase, chosen);
+            assert!(next.input.context_before_cursor.is_empty());
+            assert_eq!(engine.snapshot().draft_text, chosen);
+            let longer = format!("{chosen}{continuation}");
+            replies
+                .send(Ok(PredictionResponse::new(
+                    &next,
+                    vec![candidate(&longer, Some(PredictionKind::Sentence))],
+                )))
+                .unwrap();
+            settle(&mut engine);
+            assert!(engine.candidates().iter().any(|row| row.text == longer));
+            assert_eq!(engine.snapshot().draft_text, chosen);
+            assert!(engine.snapshot().committed_text.is_empty());
+            let committed = engine.commit(CommitOptions { force: true });
+            assert_eq!(committed.text.as_deref(), Some(chosen));
+            assert_eq!(committed.snapshot.committed_text, chosen);
+            assert!(!engine.commit(CommitOptions { force: true }).ok);
+        }
+    }
+}
+
+#[test]
+fn standard_predictions_can_convert_only_the_unadopted_reading() {
+    for mixed in [false, true] {
+        let (mut engine, requests, replies) = controlled_with_mix("ja", mixed);
+        engine.edit_seed("確認したい", SpellingEdit::Adopt);
+        engine.replace_seed("確認したいkanji");
+        let (request, _) = receive(&requests);
+        assert_eq!(request.input.normalized_phrase, "確認したい漢字");
+        replies
+            .send(Ok(PredictionResponse::new(
+                &request,
+                vec![
+                    candidate("確認下い漢字です。", None),
+                    candidate("確認したい漢字を選びます。", None),
+                ],
+            )))
+            .unwrap();
+        settle(&mut engine);
+        assert!(
+            engine
+                .candidates()
+                .iter()
+                .all(|row| row.text.starts_with("確認したい"))
+        );
+        assert!(
+            engine
+                .candidates()
+                .iter()
+                .any(|row| row.text == "確認したい漢字を選びます。")
+        );
+        assert_eq!(engine.snapshot().draft_text, "確認したい漢字");
+    }
+}
+
+#[test]
+fn undo_restores_the_already_ranked_page_and_retires_the_next_drafts_reply() {
+    for (language, seed, sentence) in [
+        (
+            "en",
+            "  Preview  only ",
+            "  Preview  only the final paragraph.",
+        ),
+        ("zh-Hans", "乾，元亨", "乾，元亨，利贞。"),
+        ("ja", "この文だけ", "この文だけ確認してください。"),
+    ] {
+        for mixed in [false, true] {
+            let (mut engine, requests, replies) =
+                controlled_output(language, mixed, PredictionOutput::SentenceContinuation);
+            let index = answer_sentence(&mut engine, &requests, &replies, seed, sentence);
+            let first_page = engine.candidates().to_vec();
+            engine.select_candidate(index);
+            engine.stage_selected_preference();
+            engine.edit_seed(sentence, SpellingEdit::Adopt);
+            let (adopted, flag) = receive(&requests);
+            assert_eq!(adopted.input.seed_text, sentence);
+            engine.edit_seed(seed, SpellingEdit::UndoAdoption);
+            assert!(flag.is_cancelled());
+            assert_eq!(engine.prediction_status(), PredictionStatus::Ready);
+            assert_eq!(engine.candidates(), first_page);
+            assert_eq!(engine.selected_index(), 0);
+            assert_eq!(engine.selected_completion_text(true), None);
+            assert_eq!(engine.marked_text(), seed);
+            assert_eq!(engine.preference_count(), 0);
+            assert!(engine.snapshot().committed_text.is_empty());
+            replies
+                .send(Ok(PredictionResponse::new(
+                    &adopted,
+                    vec![candidate(
+                        &format!("{sentence} More."),
+                        Some(PredictionKind::Sentence),
+                    )],
+                )))
+                .unwrap();
+            // The same worker must drain that stale reply before it could
+            // dispatch another request. Keep the old page ready past debounce.
+            assert_eq!(
+                requests
+                    .recv_timeout(Duration::from_millis(490))
+                    .unwrap_err(),
+                mpsc::RecvTimeoutError::Timeout
+            );
+            assert!(!engine.poll_prediction());
+            assert_eq!(engine.candidates(), first_page);
+            assert_eq!(engine.prediction_status(), PredictionStatus::Ready);
+            engine.select_candidate(index);
+            assert_eq!(
+                engine.commit(CommitOptions { force: true }).text.as_deref(),
+                Some(sentence)
+            );
+        }
+    }
+}
+
+#[test]
+fn undo_also_reuses_a_settled_local_only_page_without_labeling_it_as_ai() {
+    for corroborated in [true, false] {
+        let (mut engine, requests, replies) = controlled("en");
+        engine.seed("hel");
+        let (request, _) = receive(&requests);
+        let reply = if corroborated {
+            Ok(PredictionResponse::new(
+                &request,
+                vec![candidate("hello", Some(PredictionKind::Word))],
+            ))
+        } else {
+            Err(PredictionError::NoCandidates)
+        };
+        replies.send(reply).unwrap();
+        settle(&mut engine);
+        let ranked = engine.candidates().to_vec();
+        let status = engine.prediction_status();
+        let error = engine.prediction_error().cloned();
+        assert_eq!(
+            status,
+            if corroborated {
+                PredictionStatus::Ready
+            } else {
+                PredictionStatus::Unavailable
+            }
+        );
+        assert!(
+            ranked
+                .iter()
+                .all(|row| row.source == CandidateSource::Local)
+        );
+        let index = ranked.iter().position(|row| row.text == "hello").unwrap();
+        engine.select_candidate(index);
+        engine.edit_seed("hello", SpellingEdit::Adopt);
+        engine.edit_seed("hel", SpellingEdit::UndoAdoption);
+        assert_eq!(engine.prediction_status(), status);
+        assert_eq!(engine.prediction_error(), error.as_ref());
+        assert_eq!(engine.candidates(), ranked);
+        assert_eq!(engine.selected_index(), 0);
+        assert!(requests.try_recv().is_err());
+    }
+}
+
+#[test]
+fn retyping_or_crossing_an_input_boundary_cannot_recover_a_retired_model_page() {
+    const SEED: &str = "hello ";
+    const ROW: &str = "hello from this draft.";
+    for boundary in [
+        "typing",
+        "new field",
+        "edit",
+        "mode",
+        "provider",
+        "clear",
+        "language",
+        "disable",
+        "commit",
+        "cancel",
+        "wrong text",
+        "second undo",
+    ] {
+        let (mut engine, requests, replies) = controlled_with_mix("en", true);
+        let index = answer_sentence(&mut engine, &requests, &replies, SEED, ROW);
+        engine.select_candidate(index);
+        engine.edit_seed(ROW, SpellingEdit::Adopt);
+        match boundary {
+            "new field" => engine.clear_session_context(),
+            "edit" => {
+                engine.replace_seed("hello from this draf");
+                engine.replace_seed(ROW);
+            }
+            "mode" => engine.set_prediction_output(PredictionOutput::SentenceContinuation),
+            "provider" => engine.configure_prediction_provider(None),
+            "clear" => engine.clear_preferences(),
+            "language" => {
+                engine.set_language("zh-Hans");
+                engine.set_language("en");
+            }
+            "disable" => engine.set_preferences_enabled(false),
+            "commit" => assert!(engine.commit(CommitOptions { force: true }).ok),
+            "cancel" => engine.cancel_prediction(),
+            "second undo" => {
+                engine.edit_seed(SEED, SpellingEdit::UndoAdoption);
+                assert_eq!(engine.prediction_status(), PredictionStatus::Ready);
+            }
+            _ => {}
+        }
+        let old = if boundary == "wrong text" {
+            "hello"
+        } else {
+            SEED
+        };
+        if boundary == "typing" {
+            engine.replace_seed(old);
+        } else {
+            engine.edit_seed(old, SpellingEdit::UndoAdoption);
+        }
+        assert_eq!(engine.marked_text(), old);
+        assert_ne!(
+            engine.prediction_status(),
+            PredictionStatus::Ready,
+            "{boundary}"
+        );
+        assert!(
+            engine
+                .candidates()
+                .iter()
+                .all(|row| row.source == CandidateSource::Local),
+            "{boundary}"
+        );
+        engine.cancel_prediction();
+    }
+}
+
+#[test]
+fn timed_out_provider_keeps_its_slot_but_loses_the_draft_and_queue() {
+    let (entered, requests) = mpsc::channel();
+    let (replies, rx) = mpsc::channel();
+    let mut engine = XRTabletImeEngine::new(EngineConfig::default());
+    engine.enable_candidate_mix();
+    engine.configure_input_prediction_with_wait(
+        None,
+        None,
+        Some(Arc::new(ControlledProvider {
+            requests: entered,
+            replies: Mutex::new(rx),
+        })),
+        PredictionOutput::SentenceContinuation,
+        PredictionWait::Fixed(250),
+    );
+    // The 400 ms settling pause must not consume the 250 ms wait.
+    let seed = "please preview ";
+    engine.seed(seed);
+    let local = engine.candidates().to_vec();
+    let (old, cancelled) = receive(&requests);
+    assert_eq!(old.input.seed_text, seed);
+    // No reply. Polling must still end this wait without joining the worker.
+    settle(&mut engine);
+    assert!(cancelled.is_cancelled());
+    assert_eq!(engine.prediction_error(), Some(&PredictionError::Timeout));
+    assert_eq!(engine.candidates(), local);
+    assert_eq!(engine.snapshot().seed_text, seed);
+    assert!(engine.snapshot().committed_text.is_empty());
+    assert!(!engine.poll_prediction());
+
+    // The first provider intentionally ignores cancellation. One subsequent
+    // draft ages out in the queue without a second worker or a new API call.
+    engine.set_prediction_output(PredictionOutput::CompleteDraftReplacement);
+    engine.seed("superseded");
+    let queued = engine.candidates().to_vec();
+    settle(&mut engine);
+    assert_eq!(engine.prediction_error(), Some(&PredictionError::Timeout));
+    assert_eq!(engine.candidates(), queued);
+    assert!(requests.try_recv().is_err());
+    engine.seed("hel");
+    replies
+        .send(Ok(PredictionResponse::new(
+            &old,
+            vec![candidate("please preview the obsolete file.", None)],
+        )))
+        .unwrap();
+    let (fresh, live) = receive(&requests);
+    assert_eq!(fresh.input.seed_text, "hel");
+    assert!(!live.is_cancelled());
+    assert!(engine.prediction_error().is_none());
+    replies
+        .send(Ok(PredictionResponse::new(
+            &fresh,
+            vec![candidate(
+                "hello from the current draft.",
+                Some(PredictionKind::Sentence),
+            )],
+        )))
+        .unwrap();
+    settle(&mut engine);
+    assert_eq!(engine.prediction_status(), PredictionStatus::Ready);
+    assert!(
+        engine
+            .candidates()
+            .iter()
+            .any(|row| row.text == "hello from the current draft.")
+    );
+    assert!(
+        !engine
+            .candidates()
+            .iter()
+            .any(|row| row.text.contains("obsolete"))
+    );
+    assert!(engine.snapshot().committed_text.is_empty());
+    assert!(requests.try_recv().is_err());
+}
+
 #[test]
 fn rebinding_never_accepts_a_previous_providers_response_for_the_same_draft() {
     for disable_first in [false, true] {
@@ -455,6 +813,52 @@ fn rebinding_waits_for_an_uncancellable_call_and_keeps_only_the_latest_draft() {
 }
 
 #[test]
+fn a_stop_mark_alone_does_not_complete_a_sentence_or_replace_local_choices() {
+    for (language, seed, prefix, tail) in [
+        (
+            "en",
+            "Please don't publish this until ",
+            "Please don't publish this until ",
+            "…",
+        ),
+        ("zh-Hans", "mingtiankaihui", "明天开会", "。"),
+        ("ja", "ashitanokaigi", "明日の会議", "　？！"),
+    ] {
+        for mixed in [false, true] {
+            let (mut engine, requests, replies) =
+                controlled_output(language, mixed, PredictionOutput::SentenceContinuation);
+            engine.seed(seed);
+            let local = engine.candidates().to_vec();
+            let (request, _) = receive(&requests);
+            assert_eq!(request.input.normalized_phrase, prefix);
+            replies
+                .send(Ok(PredictionResponse::new(
+                    &request,
+                    vec![candidate(
+                        &format!("{prefix}{tail}"),
+                        Some(PredictionKind::Sentence),
+                    )],
+                )))
+                .unwrap();
+            settle(&mut engine);
+            assert_eq!(
+                engine.prediction_status(),
+                PredictionStatus::Unavailable,
+                "{language} mixed={mixed}"
+            );
+            assert_eq!(
+                engine.prediction_error(),
+                Some(&PredictionError::NoCandidates)
+            );
+            assert_eq!(engine.candidates(), local);
+            assert_eq!(engine.snapshot().seed_text, seed);
+            assert!(engine.snapshot().committed_text.is_empty());
+            assert!(requests.try_recv().is_err());
+        }
+    }
+}
+
+#[test]
 fn continuation_reaches_both_candidate_lists_as_an_editable_full_draft() {
     for (language, seed, rejected, sentence) in [
         (
@@ -496,6 +900,7 @@ fn continuation_reaches_both_candidate_lists_as_an_editable_full_draft() {
                         candidate(rejected, kind),
                         candidate(seed, kind),
                         candidate(&format!("{seed}  "), kind),
+                        candidate(&format!("{seed}…"), kind),
                         candidate(sentence, kind),
                     ],
                 )))
@@ -506,6 +911,12 @@ fn continuation_reaches_both_candidate_lists_as_an_editable_full_draft() {
             assert!(engine.snapshot().committed_text.is_empty());
             assert_eq!(engine.candidates()[0], local[0]);
             assert!(!engine.candidates().iter().any(|row| row.text == rejected));
+            assert!(
+                !engine
+                    .candidates()
+                    .iter()
+                    .any(|row| row.text == format!("{seed}…"))
+            );
             let index = engine
                 .candidates()
                 .iter()

@@ -48,7 +48,7 @@ Only the full candidate text can be committed. Two different edits may share a c
 
 ## Prediction and models
 
-Each engine's [PredictionWorker](../../src/ime/prediction.rs) starts on the first eligible draft. It permits one active provider call, one replaceable pending draft and one result. Request numbers continue across provider changes and disable/enable cycles. The engine also checks its own revision before accepting a result.
+Each [PredictionWorker](../../src/ime/prediction.rs) starts on the first eligible draft. It permits one active call, one replaceable pending draft and one result. Request numbers continue across provider changes and disable/enable cycles. The engine checks its revision before accepting a result. [Adoption](../../src/ime/adoption.rs) tracks CJK spelling boundaries separately from the [one settled list](../model-providers.md#try-a-suggestion-and-go-back) the engine may restore on explicit undo.
 
 Changing providers cancels the old request immediately. If a provider ignores cancellation, the latest eligible draft waits for that call to return. Providers must bound their own I/O. Local input and selection remain available because the engine holds no session lock during prediction and never waits for the worker to exit. Version 1 of `PredictionProvider` returns complete draft replacement candidates.
 

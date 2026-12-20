@@ -113,7 +113,8 @@ fn completion_mode_is_an_offline_opt_in_with_an_independent_timeout() {
         "deep",
     ]));
     assert!(preview.contains("completion mode: deep"));
-    assert!(preview.contains("timeout: 1200 ms"));
+    assert!(preview.contains("timeout: 5000 ms (auto)"));
+    assert!(success(fixture.run(&["model", "check"])).contains("timeout: 1200 ms (auto)"));
     assert!(!path.exists());
     success(fixture.run(&[
         "model",
@@ -170,6 +171,73 @@ fn completion_mode_is_an_offline_opt_in_with_an_independent_timeout() {
     assert_eq!(saved["llm_enabled"], false);
     assert_eq!(saved["llm_cloud_consent"], false);
     assert!(success(fixture.run(&["model", "check"])).contains("completion mode: standard"));
+}
+
+#[test]
+fn automatic_wait_follows_the_task_and_explicit_deadlines_stay_fixed() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("settings.json");
+    success(fixture.run(&[
+        "model",
+        "configure",
+        "--scope",
+        "cloud",
+        "--model",
+        "fixture",
+        "--base-url",
+        "https://unreachable.invalid/v1",
+        "--cloud-consent",
+        "true",
+    ]));
+    assert!(fixture.saved().get("llm_timeout_ms").is_none());
+    for (mode, budget) in [("deep", 5000), ("standard", 4000), ("deep", 5000)] {
+        success(fixture.run(&["model", "configure", "--completion-mode", mode]));
+        let status = success(fixture.run(&["model", "status"]));
+        assert!(
+            status.contains(&format!("timeout: {budget} ms (auto)")),
+            "{status}"
+        );
+        assert!(status.contains("no remote request"));
+        let saved = fixture.saved();
+        assert!(saved.get("llm_timeout_ms").is_none());
+        assert_eq!(saved["llm_cloud_consent"], true);
+        assert_eq!(saved["llm_enabled"], false);
+    }
+    for value in ["20", "1200", "2500", "5000"] {
+        success(fixture.run(&["model", "configure", "--timeout-ms", value]));
+        let saved = fs::read(&path).unwrap();
+        for mode in ["standard", "deep"] {
+            let check = success(fixture.run(&["model", "check", "--completion-mode", mode]));
+            assert!(
+                check.contains(&format!("timeout: {value} ms (fixed)")),
+                "{check}"
+            );
+        }
+        let preview =
+            success(fixture.run(&["model", "configure", "--dry-run", "--timeout-ms", "auto"]));
+        assert!(preview.contains("timeout: 5000 ms (auto)"));
+        assert_eq!(fs::read(&path).unwrap(), saved);
+        assert_eq!(
+            fixture.saved()["llm_timeout_ms"],
+            value.parse::<u64>().unwrap()
+        );
+    }
+    let saved = fs::read(&path).unwrap();
+    for options in [
+        vec!["--timeout-ms", "0"],
+        vec!["--timeout-ms", "5001"],
+        vec!["--timeout-ms", "automatic"],
+        vec!["--timeout-ms", "auto", "--timeout-ms", "20"],
+        vec!["--timeout-ms", "1200", "--timeout-ms", "auto"],
+    ] {
+        let mut args = vec!["model", "configure"];
+        args.extend(options);
+        assert!(!fixture.run(&args).status.success());
+        assert_eq!(fs::read(&path).unwrap(), saved);
+    }
+    success(fixture.run(&["model", "configure", "--timeout-ms", "auto"]));
+    assert!(fixture.saved().get("llm_timeout_ms").is_none());
+    assert_eq!(fixture.saved()["llm_cloud_consent"], true);
 }
 
 #[test]
