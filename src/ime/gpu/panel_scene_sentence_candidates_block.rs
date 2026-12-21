@@ -29,7 +29,11 @@
         let words = visible_sentence_candidates
             .iter()
             .all(|(_, label)| label.split_whitespace().count() == 1 && label.chars().count() <= 24);
-        if trailing == 0.0 || wide_text || words {
+        // Long drafts already have an editor above the cards. Reserve the
+        // same room for alternatives before and after predictions arrive.
+        let long_draft = snapshot.seed_text.chars()
+            .nth(crate::ime::presentation::PREVIEW_CHARS).is_some();
+        if trailing == 0.0 || wide_text || words || long_draft {
             (equal, equal)
         } else {
             let minimum = 38.0 * responsive_scale + chip_px * 4.65 * 6.0;

@@ -125,6 +125,7 @@ pub(super) fn handle_panel_window_event(
                 }
             }
             WindowEvent::Focused(focused) => {
+                let gained = focused && !state.is_focused;
                 state.set_window_focus(focused);
                 if focused {
                     if state.kind == PanelWindowKind::Main
@@ -132,8 +133,10 @@ pub(super) fn handle_panel_window_event(
                     {
                         state.refresh_voice_permission_state();
                     }
-                    if state.kind == PanelWindowKind::Main && !state.chrome.compact_mode {
-                        state.chrome.focus_input();
+                    // Duplicate FocusIn must not turn a numbered choice into
+                    // a literal digit after the handoff has been consumed.
+                    if gained && state.kind == PanelWindowKind::Main && !state.chrome.compact_mode {
+                        state.resume_standalone_focus();
                     }
                 }
                 state.window.request_redraw();

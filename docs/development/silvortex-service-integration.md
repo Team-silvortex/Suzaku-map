@@ -14,7 +14,7 @@ The requirements baseline is 2026-12-02. P0 describes acceptance targets, not fe
 | Purpose | Local-first continuous writing with English completion, Chinese pinyin, basic Japanese romaji candidates, and explicit text translation |
 | Repository | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
 | Requirements baseline | 0.10.6, build 56, Linux Alpha; later source versions appear in the [release index](../releases/README.md) and do not replace published artifacts |
-| Current source | 0.11.9, build 68, source only. The published Linux Alpha remains 0.11.0. Platform login, inference acceptance and production input wiring require separate verification. |
+| Current source | [0.12.0, build 69](../releases/0.12.0.md). See the [release index](../releases/README.md) for accepted Linux downloads. Platform login, inference acceptance and production input wiring require separate verification. |
 | Initial integration baseline | `5b5d292`; preparation interfaces were added after it |
 | Owner | Team Silvortex / chiharu-kiryu, application and platform maintainer; coordination channel pending |
 
@@ -155,7 +155,7 @@ Login does not assign local data to a platform account. Account deletion and loc
 
 ## 10 Integration acceptance
 
-The published 0.11.0 Linux Alpha provides the current local-input baseline. Source builds provide synthetic interface tests and public samples `hel`, `nihao`, `nihongo`, and eight-language translation. The platform preview remains unselected by production panel and IBus providers; package publication does not establish real account/login/inference acceptance. Those checks require separately scoped integration work and synthetic text.
+The [Linux Alpha](../releases/README.md#downloads) provides the local-input baseline. Source builds provide synthetic interface tests and public samples `hel`, `nihao`, `nihongo`, and eight-language translation. The platform preview remains unselected by production panel and IBus providers; package publication does not establish real account/login/inference acceptance. Those checks require separately scoped integration work and synthetic text.
 
 The platform must supply cases for successful, denied, and cancelled login; expiry/revocation; account changes; wrong audience or permissions; disabled accounts; and gateway success, timeout, disconnect, unauthenticated, forbidden, quota, rate limit, unavailable, oversized/malformed responses, late results, and duplicate requests. Refresh failure is tested when P1 refresh is enabled. Test credentials belong in controlled channels; documentation records purpose and role only.
 

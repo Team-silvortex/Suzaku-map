@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "snapshot": {
-    "date": "2026-12-20",
-    "head": "68b3acdbab427e5078bfb70cf8855889e8650f36",
+    "date": "2026-12-21",
+    "head": "e010a78a0c5e6b840fe8142beaf10e5de6fdf1af",
     "dirty": true,
-    "source_sha256": "3b4e3033f610f0c5ba62172aeaeb85e6068436fd8508ee1c088b5d31e949e5c4",
-    "note": "Source preparation for 0.11.9/build 68 on the 0.11.8 baseline. Four additional synthetic requests through IBus and the panel yielded three usable replies and one timeout. Offline replay checked single ownership, focus and late replies. An adoption follow-up used five new synthetic requests. It found a punctuation-only continuation and a Japanese delivery mismatch. Private GTK3 replay verified both fixes with no further provider calls. Earlier sample follows. Eight of nine synthetic OpenAI requests yielded model candidates. Five of six deep continuations reached slot 2 and were replayed separately through private IBus. The Sol English deep case timed out. An offline follow-up replayed the same nine timings under automatic deadlines and coalesced five synthetic typing sequences from 35 dispatches to five. Earlier local measurements follow. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance."
+    "source_sha256": "76dcebdf66b23ad00c1d19c47a0af5038af02015ae85ac3c4f68afd9bb030b75",
+    "note": "Preparing 0.12.0 / build 69 on e010a78. E-assistant-window-handoff-2026-12-21 covers the Linux focus and presentation changes before the version step. LeseLang 0.5.0 on the 0.11.9 working tree. R10 and R11 now use the registered source, portable read tasks and explicit worker extensions. See E-leselang-050-2026-12-21. Long completion on the 0.11.9 baseline. Six synthetic OpenAI calls compared one draft per language before and after. Offline replays covered selection, undo and editing during a delayed reply. See E-long-completion-0119. Earlier work follows. Source preparation for 0.11.9/build 68 on the 0.11.8 baseline. Four additional synthetic requests through IBus and the panel yielded three usable replies and one timeout. Offline replay checked single ownership, focus and late replies. An adoption follow-up used five new synthetic requests. It found a punctuation-only continuation and a Japanese delivery mismatch. Private GTK3 replay verified both fixes with no further provider calls. Earlier sample follows. Eight of nine synthetic OpenAI requests yielded model candidates. Five of six deep continuations reached slot 2 and were replayed separately through private IBus. The Sol English deep case timed out. An offline follow-up replayed the same nine timings under automatic deadlines and coalesced five synthetic typing sequences from 35 dispatches to five. Earlier local measurements follow. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance."
   },
   "architectures": [
     {
@@ -966,6 +966,8 @@
         "tests/model_provider_cli.rs",
         "tests/model_setup_cli.rs",
         "tests/model_cloud_quality_live.rs",
+        "scripts/fixtures/candidate_wait.py",
+        "scripts/test-linux-panel-wait.py",
         "tests/model_japanese_classification.rs",
         "tests/prediction_protocol.rs",
         "tests/prediction_preservation.rs",
@@ -1052,7 +1054,8 @@
         "src/bin/panel/native_sync.rs",
         "src/bin/panel/prediction_feedback.rs",
         "src/bin/panel/native_keyboard.rs",
-        "src/bin/panel/native_typing.rs"
+        "src/bin/panel/native_typing.rs",
+        "src/platform/panel_text_focus.rs"
       ],
       "tests": [
         "src/ime/companion.rs",
@@ -1065,7 +1068,9 @@
         "src/bin/panel/native_action_audit_test.rs",
         "scripts/test-native-sync.py",
         "scripts/fixtures/candidate_latency.py",
-        "scripts/test-linux-native-candidates.py"
+        "scripts/test-linux-native-candidates.py",
+        "scripts/test-linux-assistant.py",
+        "scripts/test-linux-apps.sh"
       ]
     },
     {
@@ -1091,6 +1096,8 @@
       "paths": [
         "src/ime/presentation/standalone.rs",
         "src/bin/panel/assistant_focus.rs",
+        "src/bin/panel/gpu_resources.rs",
+        "src/bin/panel/x11_surface.rs",
         "src/bin/panel.rs",
         "src/bin/panel/keyboard.rs",
         "src/bin/panel/input.rs",
@@ -1100,7 +1107,8 @@
         "src/bin/panel/controller.rs",
         "src/bin/panel/translation.rs",
         "src/bin/panel/prediction_feedback.rs",
-        "src/platform/text_output_host.rs"
+        "src/platform/text_output_host.rs",
+        "src/platform/panel_text_focus.rs"
       ],
       "tests": [
         "src/ime/presentation/standalone.rs",
@@ -1114,7 +1122,9 @@
         "src/bin/panel/functional_network_audit_test.rs",
         "src/bin/panel/prediction_feedback.rs",
         "src/bin/panel/prediction_feedback_native_test.rs",
-        "tests/prediction_feedback_ui.rs"
+        "tests/prediction_feedback_ui.rs",
+        "scripts/test-linux-assistant.py",
+        "scripts/test-linux-apps.sh"
       ]
     },
     {
@@ -1242,6 +1252,7 @@
         "src/bin/panel.rs",
         "src/bin/panel/gpu_init.rs",
         "src/bin/panel/gpu_resources.rs",
+        "src/bin/panel/x11_surface.rs",
         "src/ui/model_setup.rs",
         "src/ime/gpu/settings_scene.rs",
         "src/bin/panel/settings_keyboard.rs",
@@ -1624,7 +1635,7 @@
       "id": "leselang",
       "a": "A06",
       "title": "LeseLang离线标量宿主",
-      "scope": "LeseLang 0.3.7 worker v4 supports 27 isolated draft operations and five settings previews. The 29 native operations share 24 with the draft catalog, giving 37 distinct operations. The assistant can propose 33. Native page navigation, adoption and one-step undo each require a single-use edit grant and a matching receipt. Reviewed language changes require a draft-preserving host response. Translation preparation only opens the tool. CLI previews have independent state.",
+      "scope": "LeseLang 0.5.0 scalar worker v4 supports 27 isolated draft operations and five settings previews. The 29 native operations share 24 with the draft catalog, giving 37 distinct operations. The assistant can propose 33. Native page navigation, adoption and one-step undo each require a single-use edit grant and a matching receipt. Reviewed language changes require a draft-preserving host response. Translation preparation only opens the tool. CLI previews have independent state. The 10 local and two settings tasks verify each read and the final value. Eight native tasks are available for discovery only.",
       "paths": [
         "src/ime.rs",
         "src/platform/mod.rs",
@@ -1669,7 +1680,11 @@
         "examples/leselang/undo-adoption.lese",
         "src/ime/companion.rs",
         "src/bin/panel/translation.rs",
-        "src/platform/linux_ime_control.rs"
+        "src/platform/linux_ime_control.rs",
+        "src/leselang/interface.rs",
+        "src/leselang/worker_options.rs",
+        "scripts/leselang-worker.json",
+        "scripts/prepare-leselang.py"
       ],
       "tests": [
         "src/leselang/tests.rs",
@@ -1689,7 +1704,10 @@
         "src/bin/suzaku_tool/leselang.rs",
         "tests/leselang_worker.rs",
         "scripts/test-leselang-integration.py",
-        "scripts/test-leselang-native.py"
+        "scripts/test-leselang-native.py",
+        "src/leselang/interface.rs",
+        "src/leselang/worker_options.rs",
+        "scripts/fixtures/suzaku_catalog.rs"
       ]
     },
     {
@@ -1707,6 +1725,8 @@
         "src/model/connection.rs",
         "src/model.rs",
         "src/bin/panel/assistant_focus.rs",
+        "src/bin/panel/gpu_resources.rs",
+        "src/bin/panel/x11_surface.rs",
         "src/bin/panel.rs",
         "src/bin/panel/assistant.rs",
         "src/bin/panel/assistant_plan.rs",
@@ -1719,7 +1739,8 @@
         "src/ui/catalog.tsv",
         "src/bin/suzaku_tool/assistant.rs",
         "src/bin/suzaku_tool.rs",
-        "src/lib.rs"
+        "src/lib.rs",
+        "src/platform/panel_text_focus.rs"
       ],
       "tests": [
         "src/assistant/tests.rs",
@@ -1738,7 +1759,9 @@
         "src/bin/panel/assistant_native_test.rs",
         "src/bin/panel/assistant_completion_native_test.rs",
         "src/bin/panel/native_sync.rs",
-        "src/bin/suzaku_tool/assistant.rs"
+        "src/bin/suzaku_tool/assistant.rs",
+        "scripts/test-linux-assistant.py",
+        "scripts/test-linux-apps.sh"
       ]
     },
     {
@@ -1811,17 +1834,23 @@
       "id": "leselang_discovery",
       "a": "A06",
       "title": "Explicit worker compatibility discovery",
-      "scope": "Bounded worker-check of an explicitly selected trusted executable. Compatibility inspection requires exactly one accepted record, pipe EOF and successful exit; it neither executes a task nor proves provenance, grants authority or attaches a native target.",
+      "scope": "Explicit worker-check validates scalar v4 capacity, compiler diagnostics v1/v2 and execution profile v1. The descriptor, both output EOFs and a successful exit establish compatibility only. Optional execution features require a compatible reply before task input.",
       "paths": [
         "src/leselang/discovery.rs",
         "src/leselang/transport.rs",
-        "src/bin/suzaku_tool/leselang.rs"
+        "src/bin/suzaku_tool/leselang.rs",
+        "src/leselang/worker_options.rs",
+        "scripts/leselang-worker.json",
+        "scripts/prepare-leselang.py"
       ],
       "tests": [
         "src/leselang/discovery.rs",
         "src/leselang/transport.rs",
         "src/bin/suzaku_tool/leselang.rs",
-        "scripts/test-leselang-integration.py"
+        "scripts/test-leselang-integration.py",
+        "src/leselang/worker_options.rs",
+        "scripts/fixtures/suzaku_catalog.rs",
+        "tests/leselang_worker.rs"
       ]
     },
     {
@@ -4740,6 +4769,29 @@
       "note": "model setup要求stdin/stdout均为终端，先于读取设置检查；逐项显式选择部署/协议/地址类型/模型/凭据变量名/期限，仅配置凭据引用，不索取密钥值或猜测模型能力。预览后只有完整确认save才经原save_if_unchanged发布，取消/EOF/校验失败不写，并发有效修改不覆盖。始终撤销云端授权，输入语言/联想开关/温度/快捷键保留；不自动探针、读取keyring或key值、重载宿主、安装或修改个人配置。八语原生只读指南仅增加向导入口。最终独立指定范围1011通过/0失败/27原有显式忽略，七组零筛除；含新7unit及真实私有PTY10，2秒期限与64KiB上限保持，passive loopback验证零连接。独立UI21全过，严格all-feature/all-target Clippy实际exit0/17.61秒，格式/张量/文档/打包链接通过。首轮模块路径解析失败及Clippy新EOF索引循环告警保留，修复不削弱断言或加lint豁免；跨平台fixture路径写法改正不等于跨平台运行验收。不与旧运行/预检加总，不代表全仓集成/Doc-tests/日常宿主/实模验收；原协议v1、请求报文/默认预算、所有旧评分/限制与证据不变。"
     },
     {
+      "id": "E-long-completion-0119",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/long-completion-0.11.9.md",
+        "tests/model_cloud_quality_live.rs",
+        "tests/prediction_protocol.rs",
+        "scripts/fixtures/candidate_wait.py",
+        "scripts/test-linux-panel-wait.py",
+        "src/bin/panel/controller.rs",
+        "src/model.rs",
+        "src/prediction/prompt.rs",
+        "src/languages/chinese.rs",
+        "src/languages/japanese.rs",
+        "src/ime/prediction.rs",
+        "src/ime/candidate_mix.rs",
+        "src/ime/presentation/labels.rs",
+        "src/ime/presentation/standalone.rs",
+        "src/ime/gpu/text_helpers.rs"
+      ],
+      "scope": "Three synthetic long drafts, each tested before and after with gpt-6-astra in deep mode through the engine. Separate private Linux IBus and panel replays used local responses.",
+      "note": "All three revised replies provided two endings. The engine retained the draft and first local choice. Offline checks covered distinct previews, exact adoption, undo and stale replies. A separate Japanese lookup comparison used six prefixes in two ranking modes. No general accuracy or latency claim."
+    },
+    {
       "id": "E-panel-prediction-ownership-0118",
       "kind": "historical_run",
       "paths": [
@@ -5925,6 +5977,43 @@
       ],
       "scope": "R08–R11 numbered candidate review, bounded list pagination and one-step adoption undo.",
       "note": "Real worker on isolated drafts. Separate private IBus, shortcut and panel checks. No personal desktop, live model or release acceptance."
+    },
+    {
+      "id": "E-leselang-050-source",
+      "kind": "source",
+      "paths": [
+        "src/leselang/interface.rs",
+        "src/leselang/worker_options.rs",
+        "scripts/leselang-worker.json",
+        "scripts/prepare-leselang.py",
+        "scripts/fixtures/suzaku_catalog.rs",
+        "src/leselang.rs",
+        "src/leselang/transport.rs",
+        "src/leselang/discovery.rs",
+        "src/bin/suzaku_tool/leselang.rs",
+        "tests/leselang_worker.rs",
+        "scripts/test-leselang-integration.py"
+      ],
+      "scope": "Typed interface v1 and task catalogs, per-step verification and worker v4 opt-ins with an absolute deadline.",
+      "note": "Per-call read tasks preserve target and grant boundaries. Diagnostics expose fixed reasons. Timing samples cannot attest to completed actions. The builder checks the later upstream registration separately from the source it exports."
+    },
+    {
+      "id": "E-leselang-050-2026-12-21",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/leselang-050.md"
+      ],
+      "scope": "Linux 0.5.0 worker and independent upstream interface validation on the 0.11.9 development tree.",
+      "note": "61 real worker checks, 20 task descriptions, 12 generated program comparisons and 10 upstream nesting cases. The 0.3.7 comparison, output-pressure trials and private IBus host tests have separate scopes. No native CLI execution, personal input, model calls or published binaries."
+    },
+    {
+      "id": "E-assistant-window-handoff-2026-12-21",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/assistant-window-handoff.md"
+      ],
+      "scope": "Ubuntu 26.04.1, private JWM/Xvfb and headless Mutter/Xwayland sessions with default and synchronous IBus, GNOME Text Editor and synthetic input on the 0.11.9 development tree.",
+      "note": "Real window stacking, pointer targets and the first key after F6 were checked separately. A dedicated XCB connection for presentation kept the Tab and number presses responsive. An explicit local read left the application focused. No new text reached the saved document until Enter. Returning to the separate draft restored the caret. No personal desktop, physical keyboard, native Wayland or live model acceptance."
     }
   ],
   "cells": [
@@ -6126,6 +6215,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-panel-prediction-ownership-0118",
         "E-cloud-adoption-0118",
         "E-custom-language-continuation",
@@ -6154,6 +6244,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-panel-prediction-ownership-0118",
         "E-cloud-adoption-0118",
         "E-current",
@@ -6395,6 +6486,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-daily-entryway",
         "E-daily-accessories",
         "E-daily-recycling",
@@ -6500,6 +6592,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-cloud-adoption-0118",
         "E-daily-entryway",
         "E-daily-accessories",
@@ -6603,6 +6696,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-cloud-cancellation-ja-classification",
         "E-daily-plants",
         "E-daily-room-comfort",
@@ -6731,6 +6825,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-panel-prediction-ownership-0118",
         "E-cloud-adoption-0118",
         "E-prediction-wait-0118",
@@ -6760,6 +6855,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-panel-prediction-ownership-0118",
         "E-cloud-adoption-0118",
         "E-prediction-wait-0118",
@@ -6784,6 +6880,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-panel-prediction-ownership-0118",
         "E-cloud-adoption-0118",
         "E-prediction-wait-0118",
@@ -6811,7 +6908,8 @@
       ],
       "evidence": [
         "E-native",
-        "E-linux-delivery"
+        "E-linux-delivery",
+        "E-assistant-window-handoff-2026-12-21"
       ],
       "limit": "同一宿主候选的镜像，不是第二引擎；只保留最新公开状态。"
     },
@@ -6868,7 +6966,8 @@
         "E-panel-suspended-adoption-history",
         "E-panel-number-adoption-history",
         "E-input-boundaries",
-        "E-linux-delivery"
+        "E-linux-delivery",
+        "E-assistant-window-handoff-2026-12-21"
       ],
       "limit": "面板独立引擎；发送失败保稿；起点/空稿退格不清撤回或取消派生结果；不能把本地成功当作外部交付。"
     },
@@ -7404,6 +7503,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-cloud-adoption-0118",
         "E-source-0.10.3",
         "E-panel-input-handoff",
@@ -7480,6 +7580,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-cloud-adoption-0118",
         "E-long",
         "E-window-boundary",
@@ -7639,6 +7740,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-current",
         "E-linux-delivery"
       ],
@@ -7690,6 +7792,7 @@
         2
       ],
       "evidence": [
+        "E-long-completion-0119",
         "E-cloud-adoption-0118",
         "E-cloud-cancellation-ja-classification",
         "E-current",
@@ -7804,9 +7907,11 @@
         "E-leselang-revision-fenced-reads",
         "E-architecture-disk-2026-12-07",
         "E-leselang-037-highlight-2026-12-12",
-        "E-leselang-undo-adoption-2026-12-12"
+        "E-leselang-undo-adoption-2026-12-12",
+        "E-leselang-050-source",
+        "E-leselang-050-2026-12-21"
       ],
-      "limit": "仅显式可信Linux evaluator与独立草稿，依赖外部固定版本worker；不接真实面板/IBus/账号/模型，不开放系统提交，Fuel不抢占原生回调。"
+      "limit": "Explicit trusted Linux worker for isolated draft and settings scripts or verified read tasks. Native tasks are discovery-only. No system commits, model access or desktop attachment. Fuel cannot preempt host callbacks."
     },
     {
       "a": "A06",
@@ -7826,7 +7931,8 @@
         "E-assistant-persistence-2026-12-07",
         "E-assistant-editing-receipts-2026-12-12",
         "E-leselang-037-highlight-2026-12-12",
-        "E-leselang-undo-adoption-2026-12-12"
+        "E-leselang-undo-adoption-2026-12-12",
+        "E-assistant-window-handoff-2026-12-21"
       ],
       "limit": "Independent private assistant settings with background load/save/confirmed-clear, observed-byte conflict checks and bounded normal-exit completion; conversation and native grants remain RAM-only. Existing IME/panel backups exclude this file. Linux synthetic HTTP/GPU and filesystem checks do not qualify power loss, forced exit, Windows ACLs, real-model output, personal IBus or installed packages. No streaming, persistent conversation, automatic scripts/commits or Silvortex assistant permission/gateway. CLI scripts remain isolated."
     },
@@ -7892,9 +7998,11 @@
       "evidence": [
         "E-leselang-discovery-source",
         "E-leselang-refresh-2026-12-07",
-        "E-release-0.11.1-source"
+        "E-release-0.11.1-source",
+        "E-leselang-050-source",
+        "E-leselang-050-2026-12-21"
       ],
-      "limit": "Explicit bounded inspection of a caller-selected trusted worker; compatibility is not provenance, authorization or execution. No automatic fallback, native target attachment, published-worker or personal-desktop acceptance is implied."
+      "limit": "Compatibility discovery never authorizes a task or authenticates a binary. Worker selection remains explicit. Optional execution features require a fresh check without a retry."
     },
     {
       "a": "A04",
@@ -8260,6 +8368,11 @@
           "ref": "E-native",
           "category": "R",
           "scope": "Historical private X11/native-layout checks with the original limitations."
+        },
+        {
+          "ref": "E-assistant-window-handoff-2026-12-21",
+          "category": "R",
+          "scope": "A public composition brought the panel above the focused GTK editor without moving the keyboard. JWM exposed real stacking order. Mutter exposed Xwayland hit regions before and after a move, resize and close."
         }
       ],
       "gaps": [
@@ -8529,6 +8642,11 @@
           "ref": "E-leselang-undo-adoption-2026-12-12",
           "category": "R",
           "scope": "One-based review and missing-row handling preserve the proposal. The local transcript reaches row 32 without changing model limits."
+        },
+        {
+          "ref": "E-assistant-window-handoff-2026-12-21",
+          "category": "R",
+          "scope": "The /draft proposal survived repeated F6 handoffs in both window managers. A separate one-shot grant in the public field confirmed the local read."
         }
       ],
       "gaps": [
@@ -8639,14 +8757,14 @@
     {
       "id": "R10",
       "kind": "soft",
-      "scope": "Explicit Lese scripts operate on either an isolated draft or temporary settings with a separate revision. Neither attaches to native input, saves settings or sends a translation.",
+      "scope": "Explicit Lese scripts and fixed read tasks use a fresh process with an isolated draft or temporary settings. They cannot attach to native input, save settings or send a translation.",
       "functions": [
         "F70"
       ],
       "producer": {
         "project": "LeseLang",
         "component": "Trusted scalar worker",
-        "revision": "14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d"
+        "revision": "dea5b4e52addb7aa17a43eb6b439f91d85c13aae"
       },
       "consumer": {
         "project": "Suzaku-map",
@@ -8661,13 +8779,17 @@
           "src/leselang.rs",
           "src/leselang/transport.rs",
           "src/leselang/registry.rs",
-          "src/leselang/settings.rs"
+          "src/leselang/settings.rs",
+          "src/leselang/interface.rs",
+          "src/leselang/worker_options.rs",
+          "scripts/leselang-worker.json",
+          "scripts/prepare-leselang.py"
         ]
       },
       "authority": {
         "state_owner": "Each invocation owns an isolated engine or settings preview, scope and revision.",
         "grant_owner": "Suzaku creates explicit per-invocation grants; script source and named string task inputs are not grants.",
-        "completion": "Success requires the exact terminal report, both pipe EOFs and actual zero exit within bounds. An executable is trusted native code, not an OS sandbox; no desktop target or external commit is attached."
+        "completion": "Validate the terminal report, both output EOFs and successful process exit under one deadline. Fixed tasks must also match each expected read and the final observed value."
       },
       "prerequisites": [],
       "state": "implemented",
@@ -8706,12 +8828,22 @@
           "ref": "E-leselang-undo-adoption-2026-12-12",
           "category": "R",
           "scope": "The worker restores an adopted seed in three languages, rejects repeated undo and discards the spelling between runs."
+        },
+        {
+          "ref": "E-leselang-050-source",
+          "category": "I",
+          "scope": "Typed read plans validate every request and result without opening a native target."
+        },
+        {
+          "ref": "E-leselang-050-2026-12-21",
+          "category": "R",
+          "scope": "Real 0.5.0 task, compiler-limit, pressure and deadline checks on Linux."
         }
       ],
       "gaps": [
         "Pinned CLI interoperability is not a native GUI joint acceptance or worker provenance verification."
       ],
-      "next_gate": "Against the explicitly pinned trusted worker, run a named-input task and negative grant/revision cases; require bounded outputs, exact EOF/exit completion and zero native target attachment.",
+      "next_gate": "Rebuild the registered source and compare all typed catalogs and executable read tasks with the upstream SDK. Retain failed-grant, late-result and pressure checks.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -8720,7 +8852,7 @@
     {
       "id": "R11",
       "kind": "soft",
-      "scope": "Explicit worker-check inspects compatibility only and does not automatically run a task or bestow capabilities.",
+      "scope": "Worker-check only inspects scalar compatibility. A run that requests compiler diagnostics or profiling shares one deadline across discovery and execution.",
       "functions": [
         "F75",
         "F70"
@@ -8728,7 +8860,7 @@
       "producer": {
         "project": "LeseLang",
         "component": "Explicitly selected discovery executable",
-        "revision": "14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d"
+        "revision": "dea5b4e52addb7aa17a43eb6b439f91d85c13aae"
       },
       "consumer": {
         "project": "Suzaku-map",
@@ -8741,13 +8873,16 @@
         "paths": [
           "src/leselang/discovery.rs",
           "src/leselang/transport.rs",
-          "src/bin/suzaku_tool/leselang.rs"
+          "src/bin/suzaku_tool/leselang.rs",
+          "src/leselang/worker_options.rs",
+          "scripts/leselang-worker.json",
+          "scripts/prepare-leselang.py"
         ]
       },
       "authority": {
         "state_owner": "The caller owns trusted executable selection; the inspector owns bounded process lifetime.",
         "grant_owner": "No grant is created, no source/input text is sent and no native target is attached.",
-        "completion": "Exactly one validated LF-framed descriptor, EOF on both pipes and successful exit establish compatibility only; self-description does not establish provenance or authorization."
+        "completion": "Require exactly one validated descriptor, EOF on both outputs and a successful exit. Profiled execution also requires the exact ready frame before start."
       },
       "prerequisites": [],
       "state": "implemented",
@@ -8786,10 +8921,20 @@
           "ref": "E-leselang-undo-adoption-2026-12-12",
           "category": "R",
           "scope": "The 0.3.7 compatibility check and fixtures cover 27 local, 29 native and five settings operations with unchanged per-target limits."
+        },
+        {
+          "ref": "E-leselang-050-source",
+          "category": "I",
+          "scope": "Feature selection requires the advertised version and any profile handshake before task input."
+        },
+        {
+          "ref": "E-leselang-050-2026-12-21",
+          "category": "R",
+          "scope": "An independent 0.3.7 build refused v2. Both versions ran ordinary tasks and v1 profiling. The 0.5.0 discovery digest matched the pin."
         }
       ],
       "gaps": [
-        "Compatibility can become stale when the selected executable changes; no automatic discovery or provenance chain exists."
+        "Self-description alone does not establish the identity of a caller-selected executable. A separately built binary may change after discovery."
       ],
       "next_gate": "Test a compatible descriptor, an old worker, duplicate/trailing frames and a process that never reaches EOF; require explicit failure and zero fallback task execution.",
       "owner": null,
@@ -9150,6 +9295,11 @@
           "ref": "E-input",
           "category": "R",
           "scope": "Historical private target/commit regression only."
+        },
+        {
+          "ref": "E-assistant-window-handoff-2026-12-21",
+          "category": "R",
+          "scope": "After F6, Tab and numbered adoption took effect before key release. Undo survived a round trip. With both IBus transports the GTK document stayed empty until Enter, and the separate draft accepted a literal digit at its prior caret."
         }
       ],
       "gaps": [

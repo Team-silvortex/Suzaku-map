@@ -6,7 +6,7 @@ Turn `hel` into `hello`, undo the completion, then finish `hello world` in a tex
 editor. You can do this with the built-in vocabulary, without an account, a model
 or an API key. Already using Suzaku? [Try the exercise](#write-a-first-draft).
 
-This guide uses the **0.11.0 Linux Alpha** package on Ubuntu 24.04 amd64
+This guide covers **Linux Alpha** packages on Ubuntu 24.04 amd64
 (glibc 2.39), IBus and X11 or GNOME/XWayland. Keep a working input method
 available to switch back to. Native Wayland and other platforms have less
 [test coverage](../known-limitations.md).
@@ -16,8 +16,10 @@ Building from source? [Try the standalone panel](#try-the-standalone-panel) with
 ## Install or upgrade
 
 **Already installed the .deb?** [Register and activate](#register-and-activate).
-Older packages keep the guides from their build date. If the guide inside
-0.11.0 suggests 0.10.6, skip that download. It would downgrade your installation.
+**Using the copy inside the 0.12.0 package?** Follow the
+[0.12.0 installation steps](../releases/0.12.0.md#install-or-upgrade) for
+the exact filenames. Packaged guides can point to the previous download.
+Check the version on the release page before installing an older build.
 
 Save both [0.11.0 release assets](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) in the same directory.
 
@@ -111,7 +113,7 @@ candidates](../ibus-candidates.md) for the full rules.
 
 ## Try the standalone panel
 
-**Current source builds** add guided practice for new configurations. The
+**0.12.0** includes guided practice for new configurations. The
 0.11.0 package predates these hints. Use English input with **LLM suggestions**
 off. You can practice without registering Suzaku with IBus or setting up a model.
 

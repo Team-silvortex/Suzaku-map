@@ -8,7 +8,10 @@ use std::{
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
-use suzaku_map::leselang::{RunOptions, preview_settings, run, run_with_arguments, worker_check};
+use suzaku_map::leselang::{
+    CompileDiagnostics, RunOptions, WorkerOptions, preview_settings, preview_settings_configured,
+    run, run_configured, run_with_arguments, worker_check,
+};
 
 struct WorkerFixture(PathBuf);
 impl WorkerFixture {
@@ -36,6 +39,10 @@ impl WorkerFixture {
     }
 
     fn new(body: &str) -> Self {
+        Self::scripted("", body)
+    }
+
+    fn scripted(before_start: &str, body: &str) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
             "suzaku-leselang-wire-{}-{}",
@@ -45,7 +52,7 @@ impl WorkerFixture {
         fs::create_dir(&dir).unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
         let source = format!(
-            "#!/usr/bin/python3\nimport json,sys\nstart=json.loads(sys.stdin.readline())\n\ndef emit(frame):\n print(json.dumps(frame),flush=True)\n\ndef req(n,op,args,letter='a'):\n request=dict(transport_version=1,**start['scope'],request_id=n,budget_ms=1000,operation=op,arguments=args)\n emit(dict(agent_worker_version=4,kind='request',challenge=letter*64,request=request))\n return json.loads(sys.stdin.readline())\n\ndef report(effects=0,result=None):\n if result is None: result=dict(type='integer',value='42')\n inner=dict(schema_version=1,kind='operation_task_run',profile='lese.operations',result=result,effects=effects,fuel_remaining=9990)\n emit(dict(agent_worker_version=4,kind='report',report_json=json.dumps(inner)))\n\n{body}\n"
+            "#!/usr/bin/python3\nimport json,sys\n{before_start}\nstart=json.loads(sys.stdin.readline())\n\ndef emit(frame):\n print(json.dumps(frame),flush=True)\n\ndef req(n,op,args,letter='a'):\n request=dict(transport_version=1,**start['scope'],request_id=n,budget_ms=1000,operation=op,arguments=args)\n emit(dict(agent_worker_version=4,kind='request',challenge=letter*64,request=request))\n return json.loads(sys.stdin.readline())\n\ndef report(effects=0,result=None):\n if result is None: result=dict(type='integer',value='42')\n inner=dict(schema_version=1,kind='operation_task_run',profile='lese.operations',result=result,effects=effects,fuel_remaining=9990)\n emit(dict(agent_worker_version=4,kind='report',report_json=json.dumps(inner)))\n\n{body}\n"
         );
         fs::write(dir.join("worker"), source).unwrap();
         fs::set_permissions(dir.join("worker"), fs::Permissions::from_mode(0o700)).unwrap();
@@ -89,7 +96,7 @@ fn worker_discovery_reports_separate_target_capacity_without_input_or_authority(
         json!({
             "ok":true,"mode":"worker_capabilities_only","schema_version":1,"agent_worker_version":4,
             "profile":"lese.operations","entry":{"name":"main","arguments":"named_strings"},
-            "worker_features":{"compile_diagnostics_v1":false,"execution_profile_v1":false},
+            "worker_features":{"compile_diagnostics_v1":false,"compile_diagnostics_v2":false,"execution_profile_v1":false},
             "targets":{"local":{"operations":27,"worker_capacity":32,"remaining":5},"native":{"operations":29,"worker_capacity":32,"remaining":3},
                        "settings":{"operations":5,"worker_capacity":32,"remaining":27}},
             "host_max_requests":64,"authorization_granted":false,"worker_origin_verified":false,"native_attached":false
@@ -124,6 +131,18 @@ fn worker_discovery_reports_optional_features_independently_without_echoing_meta
     description["execution_profile"] = json!(["v1"]);
     expected["worker_features"]["execution_profile_v1"] = json!(true);
     assert_eq!(check_capabilities(&description).unwrap(), expected);
+
+    description["compile_diagnostics"] = json!(["v2", "v1"]);
+    expected["worker_features"]["compile_diagnostics_v2"] = json!(true);
+    assert_eq!(check_capabilities(&description).unwrap(), expected);
+    expected["worker_features"]["compile_diagnostics_v1"] = json!(false);
+    description["compile_diagnostics"] = json!(["v2"]);
+    assert_eq!(check_capabilities(&description).unwrap(), expected);
+    expected["worker_features"]["compile_diagnostics_v2"] = json!(false);
+    for malformed in [json!(["v2", "v2"]), json!(["v2", 1]), json!(["v20", "V2"])] {
+        description["compile_diagnostics"] = malformed;
+        assert_eq!(check_capabilities(&description).unwrap(), expected);
+    }
 }
 
 #[test]
@@ -515,5 +534,321 @@ fn named_task_arguments_are_per_run_and_empty_arguments_keep_legacy_behavior() {
         )
         .unwrap()["evaluator"],
         legacy.execute(&[]).unwrap()["evaluator"]
+    );
+}
+
+const EXTENSIONS: WorkerOptions = WorkerOptions {
+    compile_diagnostics: Some(CompileDiagnostics::V2),
+    execution_profile: true,
+};
+const READY: &str =
+    r#"print('{"agent_worker_version":4,"kind":"profile_ready","profile_version":1}', flush=True)"#;
+
+fn negotiated(description: Value, handshake: &str, body: &str) -> WorkerFixture {
+    WorkerFixture::scripted(
+        &format!(
+            r#"
+import os, time
+assert set(os.environ) <= {{'LC_CTYPE'}}
+with open(__file__ + '.calls','a') as log:
+ print(' '.join(sys.argv[1:]),file=log)
+if sys.argv[1:]==['--describe-operations']:
+ os.set_blocking(0,False)
+ try:
+  assert os.read(0,1)==b''
+ except BlockingIOError:
+  pass
+ print({description:?}, flush=True)
+ sys.exit(0)
+assert sys.argv[1:]==['--profile-operations=v1', '--serve']
+{handshake}
+"#,
+            description = description.to_string()
+        ),
+        body,
+    )
+}
+
+fn extended_capabilities() -> Value {
+    let mut caps = capabilities();
+    caps["compile_diagnostics"] = json!(["v1", "v2"]);
+    caps["execution_profile"] = json!(["v1"]);
+    caps
+}
+
+impl WorkerFixture {
+    fn measured(&self) -> Result<Value, String> {
+        run_configured(
+            &self.0.join("worker"),
+            "fn main() = 42",
+            RunOptions {
+                grants: vec!["suzaku.read".into()],
+                ..RunOptions::default()
+            },
+            vec![],
+            EXTENSIONS,
+        )
+    }
+
+    fn calls(&self) -> String {
+        fs::read_to_string(self.0.join("worker.calls")).unwrap()
+    }
+}
+
+#[test]
+fn opt_ins_stop_before_execution_on_missing_capability_or_wrong_target_capacity() {
+    for (key, values, code) in [
+        (
+            "compile_diagnostics",
+            json!(["v1"]),
+            "unsupported_compile_diagnostics",
+        ),
+        (
+            "compile_diagnostics",
+            json!(["v2", "v2"]),
+            "unsupported_compile_diagnostics",
+        ),
+        (
+            "execution_profile",
+            json!([]),
+            "unsupported_execution_profile",
+        ),
+    ] {
+        let mut caps = extended_capabilities();
+        caps[key] = values;
+        let fixture = negotiated(caps, READY, "report()");
+        assert_eq!(fixture.measured().unwrap_err(), code);
+        assert_eq!(fixture.calls(), "--describe-operations\n");
+    }
+    let mut caps = extended_capabilities();
+    caps["catalog"]["min_operations"] = json!(6);
+    let fixture = negotiated(caps, READY, "report()");
+    let result = preview_settings_configured(
+        &fixture.0.join("worker"),
+        "fn main() = 42",
+        &[],
+        std::time::Duration::from_secs(3),
+        vec![],
+        EXTENSIONS,
+    );
+    assert_eq!(result.unwrap_err(), "insufficient_worker_catalog_capacity");
+    assert_eq!(fixture.calls(), "--describe-operations\n");
+}
+
+#[test]
+fn only_a_single_exact_ready_can_release_a_profiled_start_without_replay() {
+    for message in [
+        r#"{"agent_worker_version":4,"kind":"profile_ready","profile_version":2}"#,
+        r#"{"agent_worker_version":3,"kind":"profile_ready","profile_version":1}"#,
+        r#"{"agent_worker_version":4,"kind":"profile_ready","profile_version":1,"private":0}"#,
+        r#"{"agent_worker_version":4,"kind":"profile_ready","profile_version":1,"profile_version":1}"#,
+        r#"{"agent_worker_version":4,"kind":"profile_ready","profile_version":1}\nextra"#,
+    ] {
+        let fixture = negotiated(
+            extended_capabilities(),
+            &format!(
+                "import select\nassert not select.select([0],[],[],0.01)[0]\nprint('{message}', flush=True)"
+            ),
+            "report()",
+        );
+        let error = fixture.measured().unwrap_err();
+        assert!(!error.contains("private"));
+        assert_eq!(
+            fixture.calls(),
+            "--describe-operations\n--profile-operations=v1 --serve\n"
+        );
+    }
+}
+
+#[test]
+fn profile_metadata_cannot_replace_the_report_or_leak_unusable_counters() {
+    for profile in [
+        "None",
+        "{'private':'private'}",
+        "dict(compile_ns=7,vm_local_ns=1,exchange_ns=0,exchange_count=0,effects_accepted=1)",
+        "dict(compile_ns=7,vm_local_ns=-1,exchange_ns=0,exchange_count=0,effects_accepted=0)",
+        "dict(compile_ns=7,vm_local_ns=1,exchange_ns=0,exchange_count=0,effects_accepted=0,private=5)",
+    ] {
+        let fixture = negotiated(
+            extended_capabilities(),
+            READY,
+            &format!(
+                r#"
+assert start['compile_diagnostics']=='v2'
+original=emit
+def emit(frame):
+ frame['worker_profile']={profile}
+ original(frame)
+report()
+"#
+            ),
+        );
+        let report = fixture.measured().unwrap();
+        assert_eq!(report.get("worker_profile"), Some(&Value::Null));
+        assert!(!report.to_string().contains("private"));
+        assert_eq!(report["evaluator"]["result"]["value"], "42");
+    }
+    for body in [
+        "report(1)",
+        "report()\nsys.exit(4)",
+        "report()\nreport()",
+        "report()\nprint('extra',end='')",
+    ] {
+        assert!(
+            negotiated(extended_capabilities(), READY, body)
+                .measured()
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn compile_reasons_are_redacted_and_only_allowed_before_the_first_exchange() {
+    let terminal = r#"
+emit(dict(agent_worker_version=4,kind='error',error='private',
+          diagnostic=dict(phase='compile',code='control_source_rejected',reason='node_limit')))
+"#;
+    let fixture = negotiated(extended_capabilities(), READY, terminal);
+    assert_eq!(
+        fixture.measured().unwrap_err(),
+        "leselang_control_node_limit"
+    );
+    let late = format!("req(1,'suzaku.revision',{{}})\n{terminal}");
+    let fixture = negotiated(extended_capabilities(), READY, &late);
+    assert_eq!(
+        fixture.measured().unwrap_err(),
+        "invalid_compile_diagnostic"
+    );
+    let unknown = terminal.replace("node_limit", "private");
+    let fixture = negotiated(extended_capabilities(), READY, &unknown);
+    assert_eq!(
+        fixture.measured().unwrap_err(),
+        "invalid_compile_diagnostic"
+    );
+    assert_eq!(
+        WorkerFixture::new(terminal).execute(&[]).unwrap_err(),
+        "invalid_fields"
+    );
+}
+
+#[test]
+fn task_invocation_checks_each_read_order_revision_and_final_value() {
+    use suzaku_map::leselang::{interface, registry::Target};
+    let revision = "req(1,'suzaku.revision',{})";
+    let candidates = "req(2,'suzaku.candidates.list_at',dict(revision='0'),'b')";
+    for (body, expected) in [
+        (
+            "req(1,'suzaku.draft.read',{})".into(),
+            "unexpected_task_step",
+        ),
+        (
+            "req(1,'suzaku.candidates.list_at',dict(revision='0'))".into(),
+            "unexpected_task_step",
+        ),
+        (
+            format!("{revision}\nreq(2,'suzaku.candidates.list_at',dict(revision='1'),'b')"),
+            "unexpected_task_step",
+        ),
+        (
+            format!("{revision}\n{candidates}\nreq(3,'suzaku.seed.read',{{}},'c')"),
+            "unexpected_task_step",
+        ),
+        (format!("{revision}\nreport(1)"), "unverified_task_result"),
+        (
+            format!(
+                "{revision}\n{candidates}\nreport(2,dict(type='string_list',value=['forged']))"
+            ),
+            "unverified_task_result",
+        ),
+    ] {
+        let fixture = WorkerFixture::new(&body);
+        let err = interface::invoke(
+            &fixture.0.join("worker"),
+            Target::Local,
+            "preview_candidates",
+            RunOptions {
+                grants: vec!["suzaku.read".into()],
+                ..RunOptions::default()
+            },
+            WorkerOptions::default(),
+        )
+        .unwrap_err();
+        assert_eq!(err, expected, "{body}");
+    }
+}
+
+#[test]
+fn native_invocation_unknown_tasks_and_extra_grants_are_rejected_before_discovery() {
+    use suzaku_map::leselang::{interface, registry::Target};
+    let fixture = negotiated(extended_capabilities(), READY, "report()");
+    for (target, task, grants, error) in [
+        (
+            Target::Native,
+            "read_draft",
+            vec!["suzaku.read"],
+            "operation_unavailable_for_target",
+        ),
+        (
+            Target::Local,
+            "read_draft",
+            vec![],
+            "task_requires_read_only_grant",
+        ),
+        (
+            Target::Local,
+            "read_draft",
+            vec!["suzaku.edit", "suzaku.read"],
+            "task_requires_read_only_grant",
+        ),
+        (
+            Target::Settings,
+            "read_seed",
+            vec!["suzaku.read"],
+            "unknown_task",
+        ),
+        (
+            Target::Local,
+            "suzaku.draft.read()",
+            vec!["suzaku.read"],
+            "unknown_task",
+        ),
+    ] {
+        let err = interface::invoke(
+            &fixture.0.join("worker"),
+            target,
+            task,
+            RunOptions {
+                grants: grants.into_iter().map(String::from).collect(),
+                ..RunOptions::default()
+            },
+            EXTENSIONS,
+        )
+        .unwrap_err();
+        assert_eq!(err, error);
+    }
+    assert!(!fixture.0.join("worker.calls").exists());
+}
+
+#[test]
+fn a_late_profile_handshake_cannot_start_or_retry_a_task() {
+    let fixture = negotiated(
+        extended_capabilities(),
+        &format!("time.sleep(5)\n{READY}"),
+        "report()",
+    );
+    let result = run_configured(
+        &fixture.0.join("worker"),
+        "fn main() = 42",
+        RunOptions {
+            timeout: std::time::Duration::from_millis(450),
+            ..RunOptions::default()
+        },
+        vec![],
+        EXTENSIONS,
+    );
+    assert!(result.unwrap_err().contains("deadline"));
+    assert_eq!(
+        fixture.calls(),
+        "--describe-operations\n--profile-operations=v1 --serve\n"
     );
 }

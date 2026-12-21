@@ -1887,7 +1887,9 @@ impl AssistantView {
             text.push_str(ui.tr(message.role));
             text.push('\n');
             append_visible_history(&mut text, &message.text);
-            text.push_str("\n\n");
+            // A synthetic spacer could occupy the only row on a short page.
+            // Keep the message's own line breaks, including blank lines.
+            text.push('\n');
         }
         let proposal = self.plan.as_ref().map(|plan| {
             let start = text.len();
@@ -2005,12 +2007,28 @@ impl AssistantView {
                 .copied()
                 .unwrap_or(0);
             let (text, newest, proposal) = self.history_text(ui);
+            // Follow the first visible text in this section. A label or a
+            // leading blank line can fill a short page on its own.
+            let content = |offset| {
+                let end = proposal
+                    .filter(|&start| start > offset)
+                    .unwrap_or(text.len());
+                let Some((_, body)) = text[offset..end].split_once('\n') else {
+                    return offset;
+                };
+                let visible = body.trim_start();
+                if visible.is_empty() {
+                    offset
+                } else {
+                    end - visible.len()
+                }
+            };
             let anchor = match self.history_focus.take() {
-                Some(HistoryFocus::Message) => newest,
-                Some(HistoryFocus::Proposal) => proposal.unwrap_or(newest),
+                Some(HistoryFocus::Message) => content(newest),
+                Some(HistoryFocus::Proposal) => content(proposal.unwrap_or(newest)),
                 None => old_anchor,
             };
-            let starts = history_page_starts(&text, columns, rows);
+            let starts = history_page_starts(&text, columns, rows, newest, proposal);
             self.history_page = starts
                 .partition_point(|start| *start <= anchor)
                 .saturating_sub(1);
@@ -2149,7 +2167,13 @@ fn history_rows(mut text: &str, columns: usize) -> impl Iterator<Item = &str> {
     })
 }
 
-fn history_page_starts(text: &str, columns: usize, rows: usize) -> Vec<usize> {
+fn history_page_starts(
+    text: &str,
+    columns: usize,
+    rows: usize,
+    newest: usize,
+    proposal: Option<usize>,
+) -> Vec<usize> {
     let mut starts = vec![0];
     if columns == 0 || rows == 0 {
         return starts;
@@ -2157,7 +2181,12 @@ fn history_page_starts(text: &str, columns: usize, rows: usize) -> Vec<usize> {
     let (mut offset, mut row, mut count) = (0, 0, 0);
     for line in history_rows(text, columns) {
         let scalars = line.chars().count();
-        if row == rows || count + scalars > MAX_HISTORY_PAGE_SCALARS {
+        // Reserve one body row after the new message or operation heading.
+        let heading = offset == newest || Some(offset) == proposal;
+        if row == rows
+            || (row > 0 && row + 1 == rows && heading)
+            || count + scalars > MAX_HISTORY_PAGE_SCALARS
+        {
             starts.push(offset);
             row = 0;
             count = 0;
@@ -3722,6 +3751,43 @@ mod tests {
         assert_eq!(view.messages.len(), MAX_MESSAGES);
         assert_eq!(view.messages.last().unwrap().text, reply);
         assert_eq!(view.plan.as_deref(), Some(plan.as_str()));
+    }
+
+    #[test]
+    fn default_window_opens_a_proposal_on_the_action_and_a_reply_on_the_answer() {
+        for ui_language in UiLanguage::ALL {
+            let chrome = PanelChromeState {
+                ui_language,
+                ..history_chrome()
+            };
+            for (width, height) in [(620, 460), (480, 420), (640, 560)] {
+                let mut view = AssistantView::new();
+                view.add_message("user", "/draft");
+                view.set_plan(Some("suzaku.draft.read {}"));
+                view.scene([width, height], &chrome);
+                assert!(
+                    history_page_text(&view).contains("suzaku.draft.read {}"),
+                    "{ui_language:?} {width}x{height} opened the proposal on a page without its action"
+                );
+                view.set_plan(None);
+                view.add_message("assistant", "Here is the reply.");
+                view.scene([width, height], &chrome);
+                assert!(
+                    history_page_text(&view).contains("Here is the reply."),
+                    "{ui_language:?} {width}x{height} opened a reply on a page without its text"
+                );
+                view.add_message("assistant", "\n\n  返信です。\n\nSecond paragraph");
+                view.scene([width, height], &chrome);
+                assert!(history_page_text(&view).contains("返信です。"));
+                assert!(
+                    view.history_pages
+                        .as_ref()
+                        .unwrap()
+                        .text
+                        .contains("\n\n  返信です。\n\nSecond paragraph")
+                );
+            }
+        }
     }
 
     #[test]

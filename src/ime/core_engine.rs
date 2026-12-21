@@ -1116,7 +1116,11 @@ impl XRTabletImeEngine {
                 continue;
             }
             merged.push(Candidate {
-                label: format!("{text} · AI"),
+                label: super::presentation::model_label_for_seed(
+                    &self.state.active_language,
+                    &self.state.seed_text,
+                    &text,
+                ),
                 text,
                 score: self.state.confidence,
                 kind: completion.kind.map(Into::into).unwrap_or_default(),

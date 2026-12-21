@@ -934,6 +934,167 @@ fn continuation_reaches_both_candidate_lists_as_an_editable_full_draft() {
 }
 
 #[test]
+fn long_deep_english_keeps_both_full_replies_ahead_of_their_extracted_words() {
+    let seed = "The figures in the last two columns still disagree.  Please don't send the report to the client until we've had a chance to ";
+    let sentences = [
+        "reconcile the discrepancies.",
+        "check the figures and resolve the mismatch.",
+    ];
+    for mixed in [true, false] {
+        let (mut engine, requests, replies) =
+            controlled_output("en", mixed, PredictionOutput::SentenceContinuation);
+        engine.seed(seed);
+        let anchors = engine.candidates()[..2].to_vec();
+        let (request, _) = receive(&requests);
+        let choices = sentences.map(|ending| format!("{seed}{ending}"));
+        replies
+            .send(Ok(PredictionResponse::new(
+                &request,
+                choices.iter().map(|s| candidate(s, None)).collect(),
+            )))
+            .unwrap();
+        settle(&mut engine);
+        let ranked = engine.candidates();
+        assert_eq!(ranked[..2], anchors);
+        for (slot, text) in choices.iter().enumerate() {
+            let index = slot + 2;
+            let card = &ranked[index];
+            assert_eq!(&card.text, text);
+            assert_eq!(card.source, CandidateSource::Model);
+            assert_eq!(card.label, format!("…{} · AI", sentences[slot]));
+            assert!(
+                engine
+                    .ibus_candidate_label(index)
+                    .unwrap()
+                    .contains(sentences[slot].split_whitespace().next().unwrap())
+            );
+        }
+        if mixed {
+            for word in ["reconcile", "check"] {
+                assert!(
+                    ranked[4..6]
+                        .iter()
+                        .any(|row| row.text == format!("{seed}{word}")
+                            && row.kind == CandidateKind::Word)
+                );
+            }
+        }
+        engine.select_candidate_in_place(3);
+        assert_eq!(
+            engine.commit(CommitOptions { force: true }).text.as_ref(),
+            Some(&choices[1])
+        );
+        assert!(requests.try_recv().is_err());
+    }
+}
+
+#[test]
+fn deep_reading_boundary_does_not_change_standard_or_reuse_an_old_draft() {
+    let head = "请先不要把这份报告";
+    let seed = format!("{head}fagei");
+    let (mut engine, requests, replies) = controlled("zh-Hans");
+    engine.seed(&seed);
+    let local = engine.candidates().to_vec();
+    assert_eq!(local[0].text, format!("{head}发给你了"));
+    let (standard, _) = receive(&requests);
+    assert_eq!(standard.input.normalized_phrase, local[0].text);
+    replies.send(Err(PredictionError::NoCandidates)).unwrap();
+    settle(&mut engine);
+
+    let (mut deep, requests, replies) =
+        controlled_output("zh-Hans", true, PredictionOutput::SentenceContinuation);
+    deep.seed(&seed);
+    let (old, cancelled) = receive(&requests);
+    assert_eq!(old.input.normalized_phrase, format!("{head}发给"));
+    deep.seed(format!("{head}fage"));
+    deep.seed(&seed);
+    assert!(cancelled.is_cancelled());
+    replies
+        .send(Ok(PredictionResponse::new(
+            &old,
+            vec![candidate(&format!("{head}发给已失效的收件人。"), None)],
+        )))
+        .unwrap();
+    let (current, _) = receive(&requests);
+    assert_ne!(old.request_id, current.request_id);
+    assert_eq!(old.input, current.input);
+    assert!(!deep.poll_prediction());
+    assert_eq!(deep.candidates(), local);
+    replies.send(Err(PredictionError::Timeout)).unwrap();
+    settle(&mut deep);
+    assert_eq!(deep.marked_text(), seed);
+    assert_eq!(deep.candidates(), local);
+}
+
+#[test]
+fn long_deep_cjk_previews_distinguish_the_new_words_and_preserve_exact_delivery() {
+    for (lang, head, reading, conversion, endings) in [
+        (
+            "ja",
+            "資料の内容はまだ確認中ですので、関係者全員の確認が終わるまでは、このファイルを社外に",
+            "kyouyuu",
+            "共有",
+            ["しないでください。", "することはお控えください。"],
+        ),
+        (
+            "zh-Hans",
+            "为了防止大家用错版本，我们还在核对报告里最后两列的数据。在确认数字完全一致之前，请先不要把这份报告",
+            "fagei",
+            "发给",
+            ["其他人。", "客户，以免造成误解。"],
+        ),
+    ] {
+        for mixed in [true, false] {
+            let seed = format!("{head}{reading}");
+            let prefix = format!("{head}{conversion}");
+            let (mut engine, requests, replies) =
+                controlled_output(lang, mixed, PredictionOutput::SentenceContinuation);
+            engine.seed(&seed);
+            let anchor = engine.candidates()[0].clone();
+            let (request, _) = receive(&requests);
+            assert_eq!(request.input.normalized_phrase, prefix);
+            let choices = endings.map(|tail| format!("{prefix}{tail}"));
+            replies
+                .send(Ok(PredictionResponse::new(
+                    &request,
+                    choices.iter().map(|s| candidate(s, None)).collect(),
+                )))
+                .unwrap();
+            settle(&mut engine);
+            assert_eq!(engine.candidates()[0], anchor);
+            let ranked = engine.candidates().to_vec();
+            for (n, text) in choices.iter().enumerate() {
+                let index = ranked.iter().position(|row| &row.text == text).unwrap();
+                assert!(index < 4);
+                let label = engine.ibus_candidate_label(index).unwrap();
+                assert!(label.chars().count() <= suzaku_map::ime::presentation::PREVIEW_CHARS);
+                assert!(label.contains(endings[n]), "{label}");
+                assert!(
+                    ranked[index]
+                        .label
+                        .ends_with(&format!("{conversion}{} · AI", endings[n]))
+                );
+                assert!(ranked[index].label.starts_with('…'));
+                engine.select_candidate_in_place(index);
+                engine.edit_seed(text, SpellingEdit::Adopt);
+                assert_eq!(engine.marked_text(), text);
+                if n == 0 {
+                    engine.edit_seed(&seed, SpellingEdit::UndoAdoption);
+                    assert_eq!(engine.marked_text(), seed);
+                    assert_eq!(engine.candidates(), ranked);
+                } else {
+                    assert_eq!(
+                        engine.commit(CommitOptions { force: true }).text.as_ref(),
+                        Some(text)
+                    );
+                }
+            }
+            assert!(requests.try_recv().is_err());
+        }
+    }
+}
+
+#[test]
 fn continuation_charges_only_the_suffix_of_the_actual_anchor() {
     for (language, seed, local, accepted, over) in [
         ("en", "hel", "hello", "help", "hello!"),

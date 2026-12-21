@@ -34,6 +34,10 @@ Historical sources retain their original language; new records are written in En
 | [Local input and window measurements](2026-12/input-performance-0.11.6.md) | Seven rounds of measurements and regression checks on the 0.11.6-based tree |
 | [0.11.7 source preparation](2026-12/release-0.11.7.md) | Provider handoff, native input, rendering and source checks |
 | [Candidate window latency](2026-12/candidate-latency-0.11.7.md) | Paired GTK3 and IBus measurements for single edits, typing bursts and rapid deletion |
+| [Assistant and candidate windows](2026-12/assistant-window-handoff.md) | F6, visible proposals, IBus candidate stacking, one-shot reads and draft restoration |
+| [LeseLang 0.5.0](2026-12/leselang-050.md) | Worker build, upstream schema, read tasks, compiler diagnostics and Linux transport checks |
+| [Long sentence completion](2026-12/long-completion-0.11.9.md) | Six synthetic OpenAI requests on the 0.11.9 baseline and working tree, plus offline checks of the visible choices and exact text |
+| [0.12.0 preparation](2026-12/release-0.12.0.md) | Sentence choices, Assistant handoff, LeseLang 0.5.0 and Linux verification |
 | [0.11.9 source preparation](2026-12/release-0.11.9.md) | Automatic timing, model suggestions, undo and Linux input verification |
 | [0.11.8 source preparation](2026-12/release-0.11.8.md) | Candidate actions, Android keyboard, Linux input and version checks |
 | [Model suggestions in IBus and the independent panel](2026-12/panel-prediction-ownership-0.11.8.md) | Four OpenAI requests, duplicate dispatch, keyboard focus and editing during slow replies |

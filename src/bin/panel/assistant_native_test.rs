@@ -647,7 +647,7 @@ fn local_panel_and_assistant_keep_separate_carets(
     before: &MainEditing,
 ) {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use x11rb::protocol::xproto::{ConnectionExt, MapState};
+    use x11rb::protocol::xproto::{ConnectionExt, InputFocus, MapState};
 
     let panel = app.panel.as_mut().unwrap();
     let main = panel.window.id();
@@ -660,18 +660,21 @@ fn local_panel_and_assistant_keep_separate_carets(
     };
     let (connection, _) = x11rb::connect(None).unwrap();
     let xid = handle.window as u32;
-    let deadline = Instant::now() + Duration::from_secs(1);
-    while connection
-        .get_window_attributes(xid)
-        .unwrap()
-        .reply()
-        .unwrap()
-        .map_state
-        != MapState::VIEWABLE
-    {
-        assert!(Instant::now() < deadline, "panel did not map");
-        std::thread::sleep(Duration::from_millis(2));
-    }
+    let wait_mapped = |window| {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while connection
+            .get_window_attributes(window)
+            .unwrap()
+            .reply()
+            .unwrap()
+            .map_state
+            != MapState::VIEWABLE
+        {
+            assert!(Instant::now() < deadline, "window did not map");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    wait_mapped(xid);
     app.panel_visible = true;
     app.window_event(events, main, WindowEvent::Focused(true));
     let switch = |app: &mut PanelApp, id: WindowId| {
@@ -763,7 +766,46 @@ fn local_panel_and_assistant_keep_separate_carets(
         assert!(app.assistant_switch.is_none(), "{gate}");
     }
     app.native_auto_shown = false;
+    // A delayed Focused notification alone must not authorize taking the
+    // keyboard back. Xvfb has no WM, so give the source real server focus.
+    let source = &app.assistant.as_ref().unwrap().window;
+    let RawWindowHandle::Xlib(handle) = source.window_handle().unwrap().as_raw() else {
+        panic!("expected the private X11 assistant");
+    };
+    let aux = handle.window as u32;
+    wait_mapped(aux);
+    let focus = || connection.get_input_focus().unwrap().reply().unwrap().focus;
+    let original_focus = focus();
+    assert_ne!(original_focus, aux);
+    let panel = app.panel.as_mut().unwrap();
+    assert!(
+        panel
+            .text_focus
+            .request_from_auxiliary(&panel.window, source, true)
+            .is_err()
+    );
+    assert_eq!(focus(), original_focus);
+    let give_focus = |window| {
+        connection
+            .set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME)
+            .unwrap()
+            .check()
+            .unwrap();
+    };
+    give_focus(aux);
+    let panel_above = || {
+        let root = connection.query_tree(xid).unwrap().reply().unwrap().root;
+        let children = connection
+            .query_tree(root)
+            .unwrap()
+            .reply()
+            .unwrap()
+            .children;
+        let index = |id| children.iter().position(|window| *window == id).unwrap();
+        index(xid) > index(aux)
+    };
     switch(app, assistant);
+    assert!(panel_above(), "an overlapping assistant hid the panel");
     assert_eq!(
         connection.get_input_focus().unwrap().reply().unwrap().focus,
         xid
@@ -780,14 +822,55 @@ fn local_panel_and_assistant_keep_separate_carets(
     assert_eq!(app.panel.as_ref().unwrap().chrome.caret_index, 3);
     assert!(app.panel.as_ref().unwrap().text_input.ime_allowed());
     assert_main(app, before);
+    app.panel
+        .as_mut()
+        .unwrap()
+        .text_focus
+        .focus_auxiliary(&app.assistant.as_ref().unwrap().window);
+    assert_eq!(focus(), aux);
     app.switch_editor_key(events, main, ElementState::Pressed, false);
     app.window_event(events, assistant, WindowEvent::Focused(true));
+    assert!(!panel_above(), "a second handoff hid the assistant");
     app.window_event(events, main, WindowEvent::Focused(true));
     app.switch_editor_key(events, main, ElementState::Released, false);
     assert!(
         app.assistant_switch.is_none(),
         "old key release survived a round trip"
     );
+    for changed in [false, true] {
+        give_focus(xid);
+        let panel = app.panel.as_mut().unwrap();
+        panel.chrome.input_modes_expanded = false;
+        panel.chrome.blur_input();
+        panel.refresh_composition_candidates();
+        present(panel, PhysicalSize::new(900, 480));
+        assert!(panel.local_keyboard_choice_presented(0));
+        switch(app, main);
+        // A new surface may report initial inactivity before its first FocusIn.
+        app.window_event(events, assistant, WindowEvent::Focused(false));
+        give_focus(aux);
+        app.window_event(events, main, WindowEvent::Focused(false));
+        app.window_event(events, assistant, WindowEvent::Focused(true));
+        if changed {
+            // Even returning to identical labels must not revive a stale mode.
+            let panel = app.panel.as_mut().unwrap();
+            panel.chrome.seed_text.push('x');
+            panel.refresh_composition_candidates();
+            panel.chrome.seed_text.pop();
+            panel.refresh_composition_candidates();
+        }
+        switch(app, assistant);
+        assert_eq!(focus(), xid);
+        app.window_event(events, assistant, WindowEvent::Focused(false));
+        for _ in 0..2 {
+            app.window_event(events, main, WindowEvent::Focused(true));
+            let panel = app.panel.as_ref().unwrap();
+            assert_eq!(panel.chrome.input_focused, changed, "changed={changed}");
+            assert_eq!(panel.text_input.ime_allowed(), changed);
+            assert_eq!(panel.chrome.caret_index, 3);
+            assert_main(app, before);
+        }
+    }
     switch(app, main);
     assert_eq!(app.assistant.as_ref().unwrap().window.id(), assistant);
     assert_eq!(composer(app), "助手🙂");
@@ -805,10 +888,46 @@ fn local_panel_and_assistant_keep_separate_carets(
     frame.context += 1;
     frame.revision += 1;
     frame.seed = "external".into();
-    panel.receive_native_frame(Some(frame));
+    panel.receive_native_frame(Some(frame.clone()));
     assert!(
         panel.native.showing,
         "a fresh external context must still wake"
+    );
+    assert!(
+        !app.local_panel_available(),
+        "the external draft owns its keys"
+    );
+    frame.revision += 1;
+    frame.seed.clear();
+    app.panel
+        .as_mut()
+        .unwrap()
+        .receive_native_frame(Some(frame.clone()));
+    assert!(
+        app.local_panel_available(),
+        "Enter left a parked standalone draft"
+    );
+    app.native_auto_shown = true;
+    assert!(
+        !app.local_panel_available(),
+        "a popup is not a standalone window"
+    );
+    app.native_auto_shown = false;
+    frame.revision += 1;
+    frame.private = true;
+    app.panel
+        .as_mut()
+        .unwrap()
+        .receive_native_frame(Some(frame));
+    assert!(
+        !app.local_panel_available(),
+        "private context cannot resume a panel"
+    );
+    let panel = app.panel.as_mut().unwrap();
+    panel.receive_native_frame(None);
+    assert!(
+        !panel.native_panel_idle(),
+        "a disconnect is not a completed edit"
     );
     panel.leave_native_view();
     assert_eq!(panel.chrome.caret_index, 3);

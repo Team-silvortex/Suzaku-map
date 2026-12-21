@@ -1,6 +1,6 @@
 [package]
 name = "suzaku-map"
-version = "0.11.9"
+version = "0.12.0"
 edition = "2024"
 license = "MIT"
 description = "TDD-driven XR and tablet IME engine prototype in Rust"
@@ -40,7 +40,7 @@ jni = "0.21.1"
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.189"
 ksni = { version = "0.3.6", optional = true, features = ["blocking"] }
-x11rb = { version = "0.13.2", optional = true }
+x11rb = { version = "0.13.2", features = ["dl-libxcb", "shape"], optional = true }
 
 # Same-event X11 button coordinates; no pointer polling or extra input hook.
 # See the provenance, bounded patch and removal conditions in this notice.

@@ -6,6 +6,7 @@
 
 mod authority;
 mod discovery;
+pub mod interface;
 pub mod native;
 #[cfg(target_os = "linux")]
 pub mod native_session;
@@ -13,6 +14,7 @@ pub mod registry;
 pub mod settings;
 mod strict_json;
 mod transport;
+mod worker_options;
 
 use crate::ime::{EngineConfig, XRTabletImeEngine};
 use crate::languages::BuiltinLanguage;
@@ -24,6 +26,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 pub use discovery::worker_check;
+pub use worker_options::{CompileDiagnostics, WorkerOptions};
 
 pub const MAX_SOURCE_BYTES: usize = 16 * 1024;
 pub const MAX_DRAFT_BYTES: usize = 1024;
@@ -103,18 +106,27 @@ pub fn run_with_arguments(
     options: RunOptions,
     arguments: Vec<(String, String)>,
 ) -> Result<Value, String> {
-    let (deadline, arguments) = prepare_task(source, options.timeout, arguments)?;
+    run_configured(worker, source, options, arguments, WorkerOptions::default())
+}
+
+/// Opt into worker extensions for this draft only, without changing RunOptions.
+pub fn run_configured(
+    worker: &Path,
+    source: &str,
+    options: RunOptions,
+    arguments: Vec<(String, String)>,
+    features: WorkerOptions,
+) -> Result<Value, String> {
+    let task = prepare_task(source, options.timeout, arguments, features)?;
     let mut host = LocalHost::new(&options)?;
-    let report = evaluate(
-        worker,
-        source,
-        deadline,
-        arguments,
-        Target::Local,
-        &options.grants,
-        |request| host.dispatch(request),
-    )?;
-    host.report(report)
+    let (report, profile) = evaluate(worker, task, Target::Local, &options.grants, |request| {
+        host.dispatch(request)
+    })?;
+    let mut result = host.report(report)?;
+    if let Some(sample) = profile {
+        result["worker_profile"] = sample;
+    }
+    Ok(result)
 }
 
 /// Evaluate only the settings catalog in a fresh standard-mode preview.
@@ -126,36 +138,59 @@ pub fn preview_settings(
     timeout: Duration,
     arguments: Vec<(String, String)>,
 ) -> Result<Value, String> {
-    let (deadline, arguments) = prepare_task(source, timeout, arguments)?;
+    preview_settings_configured(
+        worker,
+        source,
+        grants,
+        timeout,
+        arguments,
+        WorkerOptions::default(),
+    )
+}
+
+/// Use the same opt-in worker features under the isolated settings policy.
+pub fn preview_settings_configured(
+    worker: &Path,
+    source: &str,
+    grants: &[String],
+    timeout: Duration,
+    arguments: Vec<(String, String)>,
+    features: WorkerOptions,
+) -> Result<Value, String> {
+    let task = prepare_task(source, timeout, arguments, features)?;
     authority::validate_grants_for(grants, &authority::SETTINGS_GRANTS)?;
     let mut state =
         settings::SettingsPreview::new(crate::prediction::PredictionOutput::default(), 0);
-    let report = evaluate(
-        worker,
-        source,
-        deadline,
-        arguments,
-        Target::Settings,
-        grants,
-        |request| {
-            let name = request["operation"].as_str().ok_or("unknown_operation")?;
-            state.dispatch(name, &request["arguments"], grants)
-        },
-    )?;
-    Ok(json!({
+    let (report, profile) = evaluate(worker, task, Target::Settings, grants, |request| {
+        let name = request["operation"].as_str().ok_or("unknown_operation")?;
+        state.dispatch(name, &request["arguments"], grants)
+    })?;
+    let mut result = json!({
         "schema_version":1, "kind":"suzaku_leselang_run", "mode":"isolated_settings_preview",
         "revision":state.revision().to_string(), "completion_mode":state.mode().mode_id(),
         "input_language":state.input_language().map(BuiltinLanguage::id),
         "translation_target":state.translation_target().map(|target| target.id()),
         "effects":report["effects"], "evaluator":report, "persisted":false,
-    }))
+    });
+    if let Some(sample) = profile {
+        result["worker_profile"] = sample;
+    }
+    Ok(result)
+}
+
+struct PreparedTask<'a> {
+    source: &'a str,
+    deadline: Instant,
+    arguments: Value,
+    features: WorkerOptions,
 }
 
 fn prepare_task(
     source: &str,
     timeout: Duration,
     arguments: Vec<(String, String)>,
-) -> Result<(Instant, Value), String> {
+    features: WorkerOptions,
+) -> Result<PreparedTask<'_>, String> {
     let deadline = Instant::now()
         .checked_add(timeout)
         .ok_or("invalid_timeout")?;
@@ -165,18 +200,27 @@ fn prepare_task(
     if source.len() > MAX_SOURCE_BYTES || source.contains('\0') {
         return Err("invalid_source".into());
     }
-    Ok((deadline, task_arguments(arguments)?))
+    Ok(PreparedTask {
+        source,
+        deadline,
+        arguments: task_arguments(arguments)?,
+        features,
+    })
 }
 
 fn evaluate(
     worker: &Path,
-    source: &str,
-    deadline: Instant,
-    arguments: Value,
+    task: PreparedTask<'_>,
     target: Target,
     grants: &[String],
     mut dispatch: impl FnMut(&Value) -> Result<Value, &'static str>,
-) -> Result<Value, String> {
+) -> Result<(Value, Option<Value>), String> {
+    let PreparedTask {
+        source,
+        deadline,
+        arguments,
+        features,
+    } = task;
     let window = match target {
         Target::Local => "suzaku_local",
         Target::Settings => "suzaku_settings_preview",
@@ -188,22 +232,20 @@ fn evaluate(
         .map_err(|_| "scope_randomness_unavailable")?;
     let scope_id: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
     let scope = json!({"window":window,"epoch":scope_id,"session":scope_id});
-    let start = json!({
+    let mut start = json!({
         "agent_worker_version":4,"kind":"start","profile":PROFILE,
         "scope":scope,"source":source,"arguments":arguments,
         "operations":registry::catalog_for(target)["operations"],"grants":grants
     });
-    let remaining = deadline
-        .checked_duration_since(Instant::now())
-        .ok_or("worker_deadline")?;
-    let mut worker = transport::Worker::spawn(worker, remaining)?;
+    let mut worker = features.open(worker, target, deadline, &mut start)?;
+    before_deadline(deadline)?;
     send(&mut worker, &start)?;
     let mut challenges = HashSet::new();
     let mut effects = 0;
     loop {
         before_deadline(deadline)?;
         let frame = worker.receive()?.ok_or("missing_worker_report")?;
-        let frame_value = strict_json::parse(&frame)?;
+        let mut frame_value = strict_json::parse(&frame)?;
         match frame_value.get("kind").and_then(Value::as_str) {
             Some("request") => {
                 if frame.len() >= 64 * 1024 {
@@ -252,6 +294,7 @@ fn evaluate(
                 effects += 1;
             }
             Some("report") => {
+                let profile = features.take_profile(&mut frame_value, effects);
                 exact(
                     &frame_value,
                     &["agent_worker_version", "kind", "report_json"],
@@ -267,19 +310,12 @@ fn evaluate(
                 validate_report(&report, effects)?;
                 worker.finish()?;
                 before_deadline(deadline)?;
-                return Ok(report);
+                return Ok((report, profile));
             }
             Some("error") => {
-                exact(&frame_value, &["agent_worker_version", "kind", "error"])?;
-                version(&frame_value)?;
-                if frame_value["error"]
-                    .as_str()
-                    .is_none_or(|text| text.len() > 1024)
-                {
-                    return Err("invalid_worker_error".into());
-                }
-                // Compiler diagnostics may contain source or input. Never echo them.
-                return Err("leselang_worker_rejected".into());
+                return Err(features
+                    .rejection(&mut frame_value, source, effects)?
+                    .into());
             }
             _ => return Err("unexpected_worker_frame".into()),
         }

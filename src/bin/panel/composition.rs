@@ -298,6 +298,7 @@ impl PanelState {
             self.interaction.touch_tap_pending = false;
         }
         if sentences_changed {
+            self.interaction.assistant_cards = None;
             // The first click only reviewed that exact candidate and draft.
             // A new card in the same slot needs its own scrolling preview.
             self.interaction.sentence_candidate_scroll_index = None;

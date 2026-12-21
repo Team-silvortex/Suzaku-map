@@ -2,7 +2,11 @@
 //!
 //! A worker's self-description is not origin verification or a sandbox. The
 //! caller still chooses a trusted executable; no user input or grant is sent.
-use std::{collections::HashSet, path::Path, time::Duration};
+use std::{
+    collections::HashSet,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use serde_json::{Value, json};
 
@@ -18,7 +22,13 @@ pub fn worker_check(path: &Path, timeout: Duration) -> Result<Value, String> {
     if !(Duration::from_millis(100)..=Duration::from_secs(10)).contains(&timeout) {
         return Err("invalid_timeout".into());
     }
-    let mut worker = transport::Worker::spawn_discovery(path, timeout)?;
+    inspect(path, Instant::now() + timeout)
+}
+
+// Also used inside an already validated task budget. It may have less than
+// 100 ms left and must never acquire a second, independent time allowance.
+pub(super) fn inspect(path: &Path, deadline: Instant) -> Result<Value, String> {
+    let mut worker = transport::Worker::start(path, deadline, transport::Mode::Discovery)?;
     let frame = worker.receive()?.ok_or("missing_worker_capabilities")?;
     let description = strict_json::parse(&frame)?;
     let summary = compatible_summary(&description)?;
@@ -112,8 +122,9 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
         "agent_worker_version": 4,
         "profile": PROFILE,
         "worker_features": {
-            "compile_diagnostics_v1": advertises_v1(&description["compile_diagnostics"]),
-            "execution_profile_v1": advertises_v1(&description["execution_profile"]),
+            "compile_diagnostics_v1": advertises(&description["compile_diagnostics"], "v1"),
+            "compile_diagnostics_v2": advertises(&description["compile_diagnostics"], "v2"),
+            "execution_profile_v1": advertises(&description["execution_profile"], "v1"),
         },
         "entry": {"name": "main", "arguments": "named_strings"},
         "targets": {"local": local, "native": native, "settings": settings},
@@ -137,8 +148,8 @@ fn unique_strings(value: &Value) -> Option<HashSet<&str>> {
 
 // These optional announcements never select a session feature. Older v4
 // workers omit both fields, and malformed metadata cannot establish support.
-fn advertises_v1(value: &Value) -> bool {
-    unique_strings(value).is_some_and(|versions| versions.contains("v1"))
+fn advertises(value: &Value, version: &str) -> bool {
+    unique_strings(value).is_some_and(|versions| versions.contains(version))
 }
 
 fn minimum(value: &Value, field: &str, required: u64) -> Result<u64, &'static str> {
@@ -189,8 +200,8 @@ mod tests {
 
     #[test]
     fn optional_v1_requires_an_exact_version_in_a_well_formed_list() {
-        assert!(advertises_v1(&json!(["v1"])));
-        assert!(advertises_v1(&json!(["v2", "v1"])));
+        assert!(advertises(&json!(["v1"]), "v1"));
+        assert!(advertises(&json!(["v2", "v1"]), "v1"));
         for invalid in [
             json!(null),
             json!("v1"),
@@ -200,7 +211,7 @@ mod tests {
             json!(["", "v1"]),
             json!(["v1", "v1"]),
         ] {
-            assert!(!advertises_v1(&invalid), "{invalid}");
+            assert!(!advertises(&invalid, "v1"), "{invalid}");
         }
     }
 }

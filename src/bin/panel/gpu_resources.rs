@@ -11,6 +11,10 @@ use std::{
 };
 use winit::{dpi::PhysicalSize, window::Window};
 
+#[cfg(target_os = "linux")]
+#[path = "x11_surface.rs"]
+mod x11_surface;
+
 pub(super) struct Resources {
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
@@ -26,6 +30,20 @@ pub(super) struct WindowGpu {
     pub(super) surface: wgpu::Surface<'static>,
     pub(super) config: wgpu::SurfaceConfiguration,
     pub(super) gpu: Arc<Resources>,
+}
+
+fn create_surface(
+    instance: &wgpu::Instance,
+    window: Arc<Window>,
+) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError> {
+    #[cfg(target_os = "linux")]
+    if let Some(surface) = x11_surface::create(instance, &window) {
+        if std::env::var_os("SUZAKU_PANEL_SURFACE_DIAGNOSTICS").is_some() {
+            eprintln!("Suzaku presentation: dedicated XCB connection");
+        }
+        return Ok(surface);
+    }
+    instance.create_surface(window)
 }
 
 fn preferred_format(caps: &wgpu::SurfaceCapabilities) -> Option<wgpu::TextureFormat> {
@@ -56,7 +74,7 @@ impl WindowGpu {
         let instance = parent.map(|gpu| gpu.instance.clone()).unwrap_or_default();
         let surface = gpu_init
             .stage("create-surface")
-            .finish(instance.create_surface(window))?;
+            .finish(create_surface(&instance, window))?;
 
         let shared = parent.and_then(|gpu| {
             let caps = gpu.shared_capabilities(&surface)?;

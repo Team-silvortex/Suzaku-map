@@ -125,6 +125,8 @@ bash scripts/test-linux-apps.sh candidates
 bash scripts/test-linux-apps.sh latency
 bash scripts/test-linux-apps.sh cloud-wait
 bash scripts/test-linux-apps.sh panel-wait
+bash scripts/test-linux-apps.sh assistant
+bash scripts/test-linux-apps.sh assistant-mutter
 bash scripts/test-linux-apps.sh bottom-layout
 bash scripts/test-linux-apps.sh auto-layout
 bash scripts/test-linux-apps.sh vocabulary
@@ -141,12 +143,20 @@ bash scripts/test-linux-apps.sh qt6
 一个回环端口模拟 TLS 握手停滞，另一个检测是否意外使用了代理环境变量。
 它检查云端授权、连续输入、取消、自动与固定时限，以及超时后本地候选是否保留。
 本地 HTTP 测试服务还会在 GTK3 中[回放五份模型回答](../../history/2026-12/cloud-adoption-0.11.8.md)，另测日语采纳后等到下一条联想再撤销。
-核对候选排序、数字采纳、退格撤销、回车实际插入的文字，以及退格后重新输回相同拼音时是否丢弃旧回复。
+三语[长句回放](../../history/2026-12/long-completion-0.11.9.md)检查新内容是否可辨，撤销后改选另一个句尾，并确认只插入一次完整原文。
+核对候选排序、数字采纳、退格撤销和回车实际插入的文字。中英日长句还会在等待时退格，再输回同一字符，检查旧回复会不会出现在新候选页里。
 无需账号、VPN 或密钥。设置 `SUZAKU_GTK3_QA_SYNC_MODE=1` 可复测同步 IBus。
 
 [panel-wait](../../../scripts/test-linux-panel-wait.py) 统计独立面板采纳、撤销期间的回环请求，
-检查长按方向键、鼠标收起键盘、等待时继续编辑和从设置关闭联想。
+检查长按方向键、鼠标收起键盘、等待时继续编辑和从设置关闭联想。重新开启联想后，
+按下方向键进入候选区，分别采纳和撤销折叠面板上的两条英文长句。
 两项脚本都能离线运行，详见[输入入口对照记录](../../history/2026-12/panel-prediction-ownership-0.11.8.md)。
+
+可选的[助手专项](../../../scripts/test-linux-assistant.py)需要 xprop、xwininfo 和 GNOME 文本编辑器。
+`assistant` 使用 Xvfb 和 JWM，`assistant-mutter` 使用无头 Mutter 和 Xwayland。
+两者都检查快速 F6 往返、数字选词、撤销、单次授权读取、独立草稿的光标和最终文件内容。
+后者还会移动和缩放助手窗口，检查重叠处的点击归属。两种环境均可用 `SUZAKU_GTK3_QA_SYNC_MODE=1`
+复测同步 IBus。详见[桌面测试记录](../../history/2026-12/assistant-window-handoff.md)。
 
 另有编辑器、浏览器、恢复、设置和数据等专项；准确组合见工作流的 `linux-apps` job。
 GTK3、候选定位和布局还分别验证默认及同步 IBus 传输，不用其中一种替代另一种。

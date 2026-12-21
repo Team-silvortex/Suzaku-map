@@ -33,7 +33,7 @@ Suzaku 用共享 Rust 引擎处理可编辑草稿、语言转换和候选，再�
 | 预测契约 | [prediction](../../../src/prediction/mod.rs) | 版本、请求编号、任务输入输出、预算、取消和类型化错误 |
 | 模型适配 | [model.rs](../../../src/model.rs)、[model/](../../../src/model) | 部署配置、发现、HTTP 协议和响应解析 |
 | 共享云接入准备 | [shared_services.rs](../../../src/shared_services.rs) | 独立会话门禁、候选/翻译授权与迟到结果隔离；[未接生产路径的应用侧接口](silvortex-service-interface.md)，不是已实现登录 |
-| LeseLang 应用操作 | [leselang.rs](../../../src/leselang.rs)、[registry](../../../src/leselang/registry.rs)、[native_session](../../../src/leselang/native_session.rs)、[assistant_window](../../../src/bin/panel/assistant_window.rs) | [统一类型目录](leselang-integration.md)、隔离草稿与原生后台队列；本地助手只准备提案，候选面板单次授权接 IBus 同连接回执，不开放模型规划、CLI 原生脚本或系统提交 |
+| LeseLang 应用操作 | [leselang.rs](../../../src/leselang.rs)、[registry](../../../src/leselang/registry.rs)、[native_session](../../../src/leselang/native_session.rs)、[assistant_window](../../../src/bin/panel/assistant_window.rs) | [统一类型目录](leselang-integration.md)、[只读任务](../../../src/leselang/interface.rs)、隔离草稿与原生后台队列；本地助手只准备提案，候选面板单次授权接 IBus 同连接回执，不开放模型规划、CLI 原生脚本或系统提交 |
 | 模型本地传输 | [local_http.rs](../../../src/model/local_http.rs) | loopback URL 校验、单次 socket 请求及有界 HTTP 解码；不依赖模型名称、部署配置或云凭据 |
 | 编辑器会话 | [输入事件](../../../src/ime/editor.rs)、[桌面宿主](../../../src/ime_host.rs) | 两端共用激活、编辑、选词与提交规则。桌面端按完整列表下标选词，允许首次激活前预填草稿。离线键盘先激活，再按当前页下标选词。 |
 | Linux 原生宿主 | [linux_ibus_host.rs](../../../src/platform/linux_ibus_host.rs)、[IBus C 桥](../../../src/linux/ibus_engine_bridge.c) | IBus 生命周期、按键与应用上下文、原生提交 |

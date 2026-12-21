@@ -8,7 +8,7 @@ Shortcuts act inside the active IBus context or Suzaku's own focused window. The
 
 ## Open Quick start
 
-In current source builds, press `Shift+F1` when the standalone main panel has
+In 0.12.0, press `Shift+F1` when the standalone main panel has
 keyboard focus and composition is finished. This shortcut is local to the panel.
 On XWayland, prefer **Quick start** (`?` in a narrow window) in the expanded
 keyboard tools. Use `PageUp` and `PageDown` to browse the

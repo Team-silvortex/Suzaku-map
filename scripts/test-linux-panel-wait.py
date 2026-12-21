@@ -16,6 +16,8 @@ spec = importlib.util.spec_from_file_location(
 qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)  # Enforce the private display, session, socket and config.
 assert os.environ["SUZAKU_APP_QA_SUITE"] == "panel-wait"
+from fixtures.candidate_wait import LONG_EN_ENDINGS, LONG_EN_SEED
+
 K = qa.IBus
 SEED = "Please don't publish this until "
 CHOICE = SEED + "I've reviewed and approved the final version."
@@ -43,13 +45,17 @@ class Reply(BaseHTTPRequestHandler):
         request = json.loads(body["messages"][1]["content"])
         seed = request["raw_composition"]
         self.server.requests.append(seed)
-        assert seed in (SEED, SEED + "i")
+        assert seed in (SEED, SEED + "i", LONG_EN_SEED)
         assert request["local_conversion"] == seed and not request["committed_context"]
         delayed = seed == self.server.held
         answer = seed + "stale answer" if delayed else CHOICE
         if delayed:
             assert self.server.release.wait(4), "fixture did not release the delayed response"
-        content = json.dumps({"candidates": [answer]})
+        if seed == LONG_EN_SEED:
+            assert '"continuations"' in body["messages"][0]["content"]
+            content = json.dumps({"continuations": LONG_EN_ENDINGS})
+        else:
+            content = json.dumps({"candidates": [answer]})
         payload = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
         try:
             self.send_response(200)
@@ -263,6 +269,47 @@ def check(model):
     assert all(f["seed"] == SEED and not second_card(f) for f in frames[:-frame_count])
     assert model.requests == [SEED, SEED + "i", SEED, SEED]
     print("PASS: no late card after disabling suggestions while waiting")
+
+    # Replace the draft while offline. Before a reply arrives the local
+    # page can already show four choices, so wait for an actual ready frame.
+    def long_page(*, editing=False):
+        f = frame()
+        return (f["seed"] == f["draft"] == LONG_EN_SEED and not f["input_expanded"] and
+                f["editor_focused"] == editing and
+                f["viewport_settled"] and f["panel_prediction"] == "Ready" and
+                any(t["kind"] == "Candidate(3)" for t in f["controls"]))
+
+    click("SeedInput")
+    key(K.KEY_End)
+    for remaining in reversed(range(len(SEED))):
+        key(K.KEY_BackSpace)
+        spelling(SEED[:remaining])
+    for index, char in enumerate(LONG_EN_SEED, 1):
+        owned()
+        x.type(char)
+        spelling(LONG_EN_SEED[:index])
+    key(K.KEY_Escape)
+    assert len(model.requests) == 4
+    settings = open_model_settings()
+    enable(settings, True)
+    owned(settings)
+    x.key(K.KEY_Escape)
+    x.focus(window)
+    qa.wait(lambda: long_page(editing=True), "received four cards and returned to editing")
+    # Returning from Settings focuses the editor, where a digit is literal.
+    # Down transfers keyboard control without adopting a suggestion.
+    key(K.KEY_Down)
+    qa.wait(long_page, "Down transfers focus to the choices without changing the draft")
+    widths = [t["rect"][2] for t in frame()["controls"] if t["kind"].startswith("Candidate(")]
+    assert len(widths) == 4 and min(widths) > 0 and max(widths) - min(widths) <= 2
+    for index, ending in enumerate(LONG_EN_ENDINGS):
+        key(K.KEY_3 + index)
+        spelling(LONG_EN_SEED + ending)
+        key(ord("z"), K.KEY_Control_L)
+        qa.wait(long_page, "undo restores both full sentences")
+    time.sleep(.6)
+    assert long_page() and model.requests == [SEED, SEED + "i", SEED, SEED, LONG_EN_SEED]
+    print("PASS: folded cards 3 and 4 adopt different full sentences and undo without resending")
 
 
 try:

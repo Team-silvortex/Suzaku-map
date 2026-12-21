@@ -70,7 +70,7 @@ The assistant accepts local deterministic slash commands and explicitly enabled 
 
 ### Lese operation admission and execution
 
-The [registry](../../src/leselang/registry.rs) defines names, types, grants and targets.
+The [registry](../../src/leselang/registry.rs) supplies typed operations to the CLI and [read tasks](../../src/leselang/interface.rs).
 For every target the [authority module](../../src/leselang/authority.rs) checks the operation,
 target, grant, exact argument names and types, then the revision in that order.
 The [settings target](../../src/leselang/settings.rs) previews mode, language and translation choices.

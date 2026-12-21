@@ -19,10 +19,10 @@ The [assistant editing and acknowledgement checks](history/2026-12/assistant-edi
 cover R06–R08 on the 0.11.3-based working tree. They distinguish a presented
 editor from a pending redraw and a settings readback from a write receipt.
 
-The [LeseLang 0.3.7 checks](history/2026-12/leselang-037-highlighted-candidate.md)
-cover R08–R11. Highlight adoption keeps an editable draft on both targets.
-The worker check reports optional diagnostics and profiling support without
-enabling either feature.
+The [LeseLang 0.5.0 checks](history/2026-12/leselang-050.md) cover R10–R11.
+A fixed read verifies its steps and returned value. Optional diagnosis and
+timing share the task deadline. [Earlier adoption checks](history/2026-12/leselang-037-highlighted-candidate.md)
+cover editable drafts and native ownership on R08–R11.
 
 The [adoption undo checks](history/2026-12/leselang-undo-adoption.md)
 cover independent one-step undo on isolated drafts and native IBus,
@@ -41,7 +41,7 @@ Test timeouts, late replies, focus changes and a mode switch after an explicit c
 
 ### Review an assistant action
 
-Test [F6 between editors](assistant.md#switch-windows-and-resume-a-draft) with the caret mid-word. Deliver focus to the destination first. Late commits and assistant preedit must leave the original draft and caret intact. A fresh external context must still display candidates.
+Test [F6 between editors](assistant.md#switch-windows-and-resume-a-draft) with the caret mid-word and from numbered cards. Deliver focus to the destination first. Late commits and assistant preedit must leave the original draft and caret intact. Check [overlapping windows](history/2026-12/assistant-window-handoff.md) under JWM and Mutter. Verify the click target after a move or resize and check the first key without sending a second event to wake the window. A new public draft must show candidates above its editor while the editor keeps keyboard focus.
 
 Follow [Assistant settings](assistant.md#configure-and-save) through R06–R08. Reload the configuration, prepare `/draft` during the read and check that the new proposal survives the receipt. Compare an unapplied edit with a successful save and a failed write. For [one-time authorization](assistant.md#converse-and-review-proposals), resize the candidate panel while pressing the button. Only the fully displayed action on the same target can execute.
 
@@ -107,7 +107,7 @@ The application is one Rust crate, with an explicit LeseLang entry point that ca
 | [panel](../src/bin/panel.rs) / [GPU](../src/ime/gpu/mod.rs) | Native mirror, standalone editing, tools, presentation | Panel and host have separate engine instances |
 | [preferences](../src/preferences.rs) / [data](../src/data.rs) | Frequency, file worker, configuration backup, safe file operations | Preferences, personal packs, and backups are distinct data sets |
 | [shared_services](../src/shared_services.rs) | In-memory cloud session gate and task wrappers | [Preparation](development/silvortex-service-interface.md), with no production login or task-provider wiring |
-| [leselang](../src/leselang.rs) | Official worker v4 scalar host, shared admission policy, isolated tasks, typed native bridge and revision-fenced candidate reads | [Explicit integration](development/leselang-integration.md); [admission and execution stay separate](development/architecture.md#lese-operation-admission-and-execution), CLI scripts stay isolated, and panel commands require a one-time native grant |
+| [leselang](../src/leselang.rs) | LeseLang 0.5.0 scalar v4, [portable task catalogs](../src/leselang/interface.rs), isolated scripts and a typed native bridge | [Explicit integration](development/leselang-integration.md); [admission and execution stay separate](development/architecture.md#lese-operation-admission-and-execution), CLI scripts stay isolated, and panel commands require a one-time native grant |
 
 `suzaku_map::model` is the canonical model API. `languages::model` is a compatibility re-export; private [model/legacy.rs](../src/model/legacy.rs) supports the old association interface and English factory. `model/translation.rs` implements HTTP translation. Shared deployment does not merge the prediction and translation task contracts.
 
@@ -150,10 +150,10 @@ flowchart TB
         NATIVE["Native owner: frame reads, edit queue and typed receipts"]
     end
     subgraph LESE["Explicit Linux Lese workflow"]
-        CLI["CLI: source, task inputs and explicit grants"]
-        CHECK["Selected worker discovery; compatibility only"]
-        WORKER["Trusted selected worker process: evaluate bounded script"]
-        ISOLATED["Isolated draft owner and shared operation admission"]
+        CLI["Scripts or fixed read tasks with explicit grants"]
+        CHECK["Worker features and catalog capacity"]
+        WORKER["Trusted scalar v4 worker, one task per process"]
+        ISOLATED["Isolated draft or settings preview with shared admission"]
     end
     subgraph PREVIEW["Silvortex preview: no application factory wiring or assistant permission"]
         IDENTITY["Registered LAN identity/login helpers"]
@@ -189,8 +189,8 @@ flowchart TB
     NATIVE -->|Typed non-Commit J edit| HOST
     HOST -->|Authoritative receipt on the same connection| NATIVE
     NATIVE -->|Drain completion and reconcile candidate busy state| PANEL
-    CLI -->|worker-check only; no script or grants| CHECK
-    CLI -->|run with explicit worker and deadline| WORKER
+    CLI -->|worker-check or requested extension, no task data| CHECK
+    CLI -->|run or invoke under one deadline| WORKER
     WORKER -->|Catalog requests checked against grants and revision| ISOLATED
     ISOLATED -->|Scalar operation result| WORKER
     WORKER -->|Final report, EOF and actual exit success| CLI
@@ -294,12 +294,12 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F67 Lexicon and algorithm separation | [lexicon](../src/lexicon.rs); finite fallback, not model-quality evidence |
 | | F68 Ergonomic shortcuts and chords | [Shortcuts](shortcuts.md) follow focus. In the [independent editor](shortcuts.md#independent-panel-candidates), press ↓ to reach numbered choices. |
 | | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
-| LeseLang | F70 Isolated drafts and settings | [Integration](development/leselang-integration.md) covers independent draft and settings previews. The assistant keeps settings confirmation separate from native input grants |
+| LeseLang | F70 Isolated drafts and settings | [Read tasks](development/leselang-integration.md#call-a-read-only-task-by-id) validate each step. Scripts use independent drafts or settings previews. Native input requires separate approval. |
 | Assistant | F71 Model-neutral conversation and proposal tasks | [task boundary](development/architecture.md#assistant-conversation-and-model-configuration); historical `assistant_tasks`, separate `assistant_transport` and `assistant_storage`; RAM conversation and one-use proposals, with real-model and Silvortex assistant acceptance pending |
 | Native operations | F72 Native Lese ownership and receipts | [native session](../src/leselang/native_session.rs); `leselang_native` owns one queued edit, an absolute deadline and receipt acceptance; cancellation leaves effects unconfirmed |
 | Platform preview | F73 Platform identity/login preview | [identity and login](development/silvortex-lan-handoff.md); `platform_identity_preview` has explicit registration and identity helpers; production login and host/panel wiring remain pending |
 | | F74 Platform task consent/gateway preview | [service boundary](development/silvortex-service-interface.md); `shared_gate` separates session, prediction/translation consent and task wire contracts; no assistant permission or installed provider selection |
-| Worker discovery | F75 Explicit worker compatibility discovery | [worker check](development/leselang-integration.md#check-an-explicitly-selected-worker); `leselang_discovery` validates an explicitly selected worker contract without running a script or proving provenance |
+| Worker discovery | F75 Explicit worker compatibility discovery | [Worker check](development/leselang-integration.md#check-an-explicitly-selected-worker) checks capabilities without a script or grant. [Optional features](development/leselang-integration.md#request-compiler-reasons-or-timing) require a compatible reply. |
 
 ## Shared risks and verification boundaries
 
@@ -328,7 +328,7 @@ The [testing guide](development/testing.md) specifies commands, dependencies, an
 | Packs and SDK | [offline_packs](../tests/offline_packs.rs), [shipping checks](../scripts/test-offline-pack-shipping.py) | Data, registry, frozen snapshots, package contents |
 | Configuration and preferences | [data CLI](../tests/data_management_cli.rs), [fork-lock regression](../tests/preference_lock_fork.rs) | Isolated files, restore, locks, fallback |
 | Linux distribution | [package checks](../scripts/test-linux-package.sh), [install checks](../scripts/test-linux-install.sh) | Archives, manifests, clean install/upgrade/removal |
-| Model quality | [explicit live-model tests](../scripts/test-linux-model-live.py) | Real requests and adoption; synthetic servers/offline fallback do not replace quality acceptance |
+| Model quality | [Live tests](../scripts/test-linux-model-live.py) and [long sentence comparison](history/2026-12/long-completion-0.11.9.md) | Check generation and adoption with provider calls. Replay delays and alternate selections offline. |
 
 ## Querying and maintenance
 

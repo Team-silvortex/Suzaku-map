@@ -1032,6 +1032,17 @@ impl PanelState {
             if synthetic_qa {
                 frame["draft"] = scene.draft_text.clone().into();
                 frame["seed"] = self.chrome.seed_text.clone().into();
+                // Four local cards can be visible before the model replies.
+                frame["panel_prediction"] = format!("{:?}", self.engine.prediction_status()).into();
+                frame["editor_focused"] = (self.is_focused && self.chrome.input_focused).into();
+                // Static UI status only. Never log assistant text, arguments or results.
+                if self.assistant_control.enabled {
+                    frame["assistant_status"] = self.assistant_control.status.into();
+                }
+                if self.assistant_view.is_some() {
+                    frame["assistant_editor"] =
+                        (self.is_focused && self.assistant_editor_focused()).into();
+                }
                 frame["layout_mode"] = self.chrome.effective_panel_layout().id().into();
                 frame["layout_preference"] = self.chrome.panel_layout_mode.id().into();
                 frame["detected_layout_mode"] = self.chrome.detected_panel_layout.id().into();

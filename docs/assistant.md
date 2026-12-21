@@ -91,9 +91,11 @@ explicit assistant messages and accepted assistant conversation history. It does
 not import the IME draft, candidates, surrounding application text or results of
 native operations. IME preedit confirmation does not also send the message.
 
-A reply can include one proposed Suzaku operation. Review its operation name and
-literal arguments. Use **Previous page / Next page** or PageUp/PageDown to read
-long replies and proposal arguments in full. It is not executed by the model.
+A reply can include one proposed Suzaku operation. Assistant opens the page with
+the first visible line of a new answer or operation, even in a short window.
+Review the operation name and literal arguments. Use **Previous page / Next page**
+or PageUp/PageDown to read long replies and proposal arguments in full.
+The model cannot execute its own proposal.
 Replies with unsupported operation shapes or candidate indices outside 0–31
 are rejected before entering accepted model history. A valid index still needs
 an available candidate in the current target; preparation is not authorization.
@@ -182,12 +184,32 @@ Press **F6** in Assistant to return to the panel and continue your original
 draft. The two editors keep separate text and carets. Switching windows
 does not send a message, accept a proposal or commit text.
 
+On Linux, when the two windows overlap, click the exposed part of the
+input field to resume typing. To keep your place in the numbered choices,
+return directly with **F6** instead.
+
+What a number key does after F6 depends on where you started.
+
+- With the caret in the draft, a digit inserts text at that caret.
+- Press **Down** to move to numbered candidates. If the draft and cards
+  stayed the same during a direct F6 round trip, a digit still adopts the
+  displayed choice. Use **Ctrl+Z** on Linux to undo it.
+- If suggestions changed while you were away, you return to editing.
+  **3** types a digit. To pick the new third card, press **Down**, check
+  the preview and press **3**. Changing the draft or visiting another
+  application also ends the previous selection mode.
+
 F6 works inside Suzaku while the independent panel is visible and expanded.
 Finish any IME composition first. F6 is unavailable during native candidate
 editing, pending native edits or a separate panel settings window. To go
 back to another application's field, switch to it yourself. To retrieve
 [retained keyboard text](ibus-candidates.md#candidate-display-and-focus),
 click the panel's input field explicitly.
+
+If the standalone panel was open before you typed in another application,
+finish the external draft first. With the keyboard folded, click **Assistant**
+on the empty panel to review the result, then press **F6** to resume the
+standalone draft. An automatically opened candidate popup has no such shortcut.
 
 | In Assistant | Result |
 | --- | --- |

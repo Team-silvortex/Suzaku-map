@@ -1,17 +1,28 @@
 //! A bounded, deadline-driven stdio transport for an explicitly selected worker.
 //!
 //! The worker is trusted native code, not a sandbox. It inherits no environment
-//! variables and receives only `--serve` or `--describe-operations`; payloads and stderr are never
-//! included in transport errors. Linux owns the pipes in nonblocking mode so a
+//! variables and receives only fixed mode selectors. Payloads and stderr are never
+//! included in transport errors. Linux owns nonblocking descriptors so a
 //! worker which stops reading or writing cannot bypass the shared deadline.
+
+pub(super) enum Mode {
+    Serve,
+    Profiled,
+    Discovery,
+}
 
 #[cfg(target_os = "linux")]
 mod linux {
+    use super::Mode;
     use std::{
+        fs::File,
         io::{self, Read, Write},
-        os::{fd::AsRawFd, unix::fs::PermissionsExt, unix::process::CommandExt},
+        os::{
+            fd::{AsRawFd, OwnedFd},
+            unix::{fs::PermissionsExt, net::UnixStream, process::CommandExt},
+        },
         path::Path,
-        process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio},
+        process::{Child, ChildStderr, ChildStdin, Command, ExitStatus, Stdio},
         time::{Duration, Instant},
     };
 
@@ -23,7 +34,7 @@ mod linux {
     pub(in crate::leselang) struct Worker {
         child: Child,
         stdin: Option<ChildStdin>,
-        stdout: Option<ChildStdout>,
+        stdout: Option<File>,
         stderr: Option<ChildStderr>,
         deadline: Instant,
         pending: Vec<u8>,
@@ -36,22 +47,25 @@ mod linux {
     }
 
     impl Worker {
-        pub(in crate::leselang) fn spawn(path: &Path, timeout: Duration) -> Result<Self, String> {
-            Self::spawn_mode(path, timeout, false)
-        }
-
-        pub(in crate::leselang) fn spawn_discovery(
-            path: &Path,
-            timeout: Duration,
-        ) -> Result<Self, String> {
-            Self::spawn_mode(path, timeout, true)
-        }
-
-        fn spawn_mode(path: &Path, timeout: Duration, discovery: bool) -> Result<Self, String> {
+        #[cfg(test)]
+        fn spawn(path: &Path, timeout: Duration) -> Result<Self, String> {
             let deadline = Instant::now()
                 .checked_add(timeout)
-                .filter(|_| !timeout.is_zero())
-                .ok_or_else(|| "invalid LeseLang worker deadline".to_owned())?;
+                .ok_or("invalid_timeout")?;
+            Self::start(path, deadline, Mode::Serve)
+        }
+
+        pub(in crate::leselang) fn start(
+            path: &Path,
+            deadline: Instant,
+            mode: Mode,
+        ) -> Result<Self, String> {
+            crate::leselang::before_deadline(deadline)?;
+            let args: &[&str] = match mode {
+                Mode::Serve => &["--serve"],
+                Mode::Profiled => &["--profile-operations=v1", "--serve"],
+                Mode::Discovery => &["--describe-operations"],
+            };
             if !path.is_absolute() {
                 return Err("LeseLang worker path must be absolute".into());
             }
@@ -61,22 +75,49 @@ mod linux {
             if !metadata.is_file() || metadata.permissions().mode() & 0o111 == 0 {
                 return Err("LeseLang worker path must identify an executable file".into());
             }
+            // Some restricted runtimes permit socketpair but deny shutdown.
+            // Treat either failure as unavailable before the only spawn.
+            let stream = UnixStream::pair().and_then(|(reader, writer)| {
+                reader.shutdown(std::net::Shutdown::Write)?;
+                Ok((reader, writer))
+            });
+            Self::launch(path, deadline, args, stream.ok())
+        }
+
+        fn launch(
+            path: &Path,
+            deadline: Instant,
+            args: &[&str],
+            stream: Option<(UnixStream, UnixStream)>,
+        ) -> Result<Self, String> {
+            // 0.5.0 can send complete frames directly on an exclusive local
+            // stream. Hand off its endpoint exactly once. If socket pairs are
+            // unavailable choose the bounded pipe path *before* launching.
+            let (output, stdout) = match stream {
+                Some((reader, writer)) => (
+                    Some(File::from(OwnedFd::from(reader))),
+                    Stdio::from(OwnedFd::from(writer)),
+                ),
+                None => (None, Stdio::piped()),
+            };
+            crate::leselang::before_deadline(deadline)?;
             let mut child = Command::new(path)
-                .arg(if discovery {
-                    "--describe-operations"
-                } else {
-                    "--serve"
-                })
+                .args(args)
                 .env_clear()
                 .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
+                .stdout(stdout)
                 .stderr(Stdio::piped())
                 .process_group(0)
                 .spawn()
                 .map_err(|_| "could not start LeseLang worker".to_owned())?;
             let mut worker = Self {
                 stdin: child.stdin.take(),
-                stdout: child.stdout.take(),
+                stdout: output.or_else(|| {
+                    child
+                        .stdout
+                        .take()
+                        .map(|pipe| File::from(OwnedFd::from(pipe)))
+                }),
                 stderr: child.stderr.take(),
                 child,
                 deadline,
@@ -111,6 +152,16 @@ mod linux {
         pub(in crate::leselang) fn send(&mut self, frame: &[u8]) -> Result<(), String> {
             let result = self.send_inner(frame);
             self.complete(result)
+        }
+
+        // A profile handshake is the only permitted frame before the start.
+        pub(in crate::leselang) fn ensure_idle(&mut self) -> Result<(), String> {
+            self.remaining()?;
+            self.drain_stdout()?;
+            if self.stdout_eof || !self.pending.is_empty() {
+                return Err("unexpected_worker_frame".into());
+            }
+            Ok(())
         }
 
         pub(in crate::leselang) fn send_before(
@@ -569,6 +620,34 @@ mod linux {
         }
 
         #[test]
+        fn stream_and_pipe_deliver_the_same_bounded_frames_under_pressure() {
+            use std::os::unix::fs::FileTypeExt;
+            let fixture = Fixture::new("/bin/head -c 524287 /dev/zero; printf '\\nnext\\n'");
+            for stream in [Some(UnixStream::pair().unwrap()), None] {
+                let direct = stream.is_some();
+                let mut worker = Worker::launch(
+                    &fixture.path,
+                    Instant::now() + Duration::from_secs(3),
+                    &["--serve"],
+                    stream,
+                )
+                .unwrap();
+                let kind = worker
+                    .stdout
+                    .as_ref()
+                    .unwrap()
+                    .metadata()
+                    .unwrap()
+                    .file_type();
+                assert_eq!(kind.is_socket(), direct);
+                assert_eq!(kind.is_fifo(), !direct);
+                assert_eq!(worker.receive().unwrap(), Some(vec![0; MAX_RECEIVE - 1]));
+                assert_eq!(worker.receive().unwrap(), Some(b"next".to_vec()));
+                worker.finish().unwrap();
+            }
+        }
+
+        #[test]
         fn exchanges_multiple_lf_records_and_confirms_zero_exit() {
             let fixture = Fixture::new("IFS= read -r line\nprintf '%s\\nsecond\\n' \"$line\"");
             let mut worker = fixture.spawn();
@@ -968,13 +1047,14 @@ pub(super) struct Worker;
 
 #[cfg(not(target_os = "linux"))]
 impl Worker {
-    pub(super) fn spawn(_: &std::path::Path, _: std::time::Duration) -> Result<Self, String> {
+    pub(super) fn start(
+        _: &std::path::Path,
+        _: std::time::Instant,
+        _: Mode,
+    ) -> Result<Self, String> {
         Err("LeseLang worker transport is unsupported on this platform".into())
     }
-    pub(super) fn spawn_discovery(
-        _: &std::path::Path,
-        _: std::time::Duration,
-    ) -> Result<Self, String> {
+    pub(super) fn ensure_idle(&mut self) -> Result<(), String> {
         Err("LeseLang worker transport is unsupported on this platform".into())
     }
     pub(super) fn send(&mut self, _: &[u8]) -> Result<(), String> {

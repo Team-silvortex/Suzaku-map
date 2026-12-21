@@ -17,9 +17,10 @@ use crate::prediction::{
     PredictionProvider, PredictionRequest, PredictionResponse, PredictionWait,
     policy::accepts_replacement,
     prompt::{
-        ParsedCandidate, completion_prefix, completion_prompt, completion_schema,
-        continuation_count, normalize_model_lines_with_filter, structured_candidates_with_filter,
-        structured_content, useful_candidate,
+        ParsedCandidate, ReplyFormat, can_request_endings, completion_prefix, completion_prompt,
+        completion_schema, continuation_count, echoes_draft, normalize_model_lines_with_filter,
+        structured_candidates_with_filter, structured_content, structured_endings_with_filter,
+        useful_candidate,
     },
 };
 #[cfg(test)]
@@ -208,14 +209,32 @@ impl HttpModelProvider {
 
     #[cfg(test)]
     fn request_body(&self, request: &PredictionInput) -> String {
-        self.prediction_body(&PredictionRequest::new(0, request.clone()))
+        self.prediction_body(
+            &PredictionRequest::new(0, request.clone()),
+            ReplyFormat::Drafts,
+        )
     }
 
-    fn prediction_body(&self, request: &PredictionRequest) -> String {
+    fn reply_format(&self, request: &PredictionRequest) -> ReplyFormat {
+        if matches!(
+            self.config.protocol,
+            ModelProtocol::ChatCompletions | ModelProtocol::ChatCompletionsReasoning
+        ) && self.config.system_prompt == DEFAULT_IME_SYSTEM_PROMPT
+            && self.config.handwriting_hint.is_none()
+            && can_request_endings(request)
+        {
+            ReplyFormat::Endings
+        } else {
+            ReplyFormat::Drafts
+        }
+    }
+
+    fn prediction_body(&self, request: &PredictionRequest, format: ReplyFormat) -> String {
         let (instruction, input) = completion_prompt(
             request,
             &self.config.system_prompt,
             self.config.handwriting_hint.as_deref(),
+            format,
         );
         let messages = json!([{"role": "system", "content": instruction},
             {"role": "user", "content": input}]);
@@ -282,7 +301,8 @@ impl HttpModelProvider {
             Some(cancellation),
         )?;
         let resolved = Self::new(config);
-        let request_body = resolved.prediction_body(request);
+        let format = resolved.reply_format(request);
+        let request_body = resolved.prediction_body(request, format);
         let timeout = deadline
             .checked_duration_since(Instant::now())
             .ok_or(PredictionError::Timeout)?;
@@ -309,14 +329,16 @@ impl HttpModelProvider {
         let accept = |text: &str| match request.output {
             PredictionOutput::CompleteDraftReplacement => useful_candidate(text, &request.input),
             PredictionOutput::SentenceContinuation => {
-                accepts_replacement(text, request) && request.fits_budget(text)
+                accepts_replacement(text, request)
+                    && request.fits_budget(text)
+                    && (format != ReplyFormat::Endings || !echoes_draft(request, text))
             }
         };
         let candidates = if resolved.uses_ollama_api() {
             parse_ollama_candidates_with_filter(&body, prefix, accept)?
         } else {
             serde_json::from_str::<Value>(&body).map_err(|_| PredictionError::InvalidResponse)?;
-            parse_chat_completion_candidates_with_filter(&body, prefix, accept)
+            parse_chat_completion_candidates_with_filter(&body, prefix, format, accept)
         };
         if candidates.is_empty() {
             return Err(PredictionError::NoCandidates);
@@ -415,7 +437,7 @@ fn response_candidate_kind(
     let candidates = if ollama {
         parse_ollama_candidates_with_filter(body, prefix, |_| true).ok()?
     } else {
-        parse_chat_completion_candidates_with_filter(body, prefix, |_| true)
+        parse_chat_completion_candidates_with_filter(body, prefix, ReplyFormat::Drafts, |_| true)
     };
     candidates
         .into_iter()
@@ -434,7 +456,7 @@ fn complete_chat_choice(choice: &Value) -> bool {
 
 #[cfg(test)]
 fn parse_chat_completion_candidates(body: &str, prefix: Option<&str>) -> Vec<String> {
-    parse_chat_completion_candidates_with_filter(body, prefix, |_| true)
+    parse_chat_completion_candidates_with_filter(body, prefix, ReplyFormat::Drafts, |_| true)
         .into_iter()
         .map(|candidate| candidate.text)
         .collect()
@@ -443,6 +465,7 @@ fn parse_chat_completion_candidates(body: &str, prefix: Option<&str>) -> Vec<Str
 fn parse_chat_completion_candidates_with_filter(
     body: &str,
     prefix: Option<&str>,
+    format: ReplyFormat,
     accept: impl Fn(&str) -> bool,
 ) -> Vec<ParsedCandidate> {
     let Ok(document) = serde_json::from_str::<Value>(body) else {
@@ -457,15 +480,31 @@ fn parse_chat_completion_candidates_with_filter(
             if let Some(content) = choice.pointer("/message/content").and_then(Value::as_str) {
                 let raw = structured_content(content);
                 if raw.starts_with('{') {
-                    if let Ok(structured) = serde_json::from_str::<Value>(raw)
-                        && let Some(values) = structured["candidates"].as_array()
-                    {
-                        let structured = structured_candidates_with_filter(values, prefix, &accept);
-                        // An unusable choice must not erase previous plain
-                        // alternatives or hide a later complete choice.
-                        if !structured.is_empty() {
-                            return structured;
+                    let Ok(Value::Object(fields)) = serde_json::from_str::<Value>(raw) else {
+                        continue;
+                    };
+                    // No guessing from unmarked text. Existing full-draft replies
+                    // keep their strict prefix checks even after a compact request.
+                    let rows = if let Some(value) = fields.get("continuations") {
+                        let (ReplyFormat::Endings, Some(anchor), Some(values)) =
+                            (format, prefix, value.as_array())
+                        else {
+                            continue;
+                        };
+                        if fields.len() != 1 {
+                            continue;
                         }
+                        structured_endings_with_filter(values, anchor, &accept)
+                    } else if let Some(values) = fields.get("candidates").and_then(Value::as_array)
+                    {
+                        structured_candidates_with_filter(values, prefix, &accept)
+                    } else {
+                        continue;
+                    };
+                    // An unusable choice must not erase previous plain
+                    // alternatives or hide a later complete choice.
+                    if !rows.is_empty() {
+                        return rows;
                     }
                     continue;
                 }

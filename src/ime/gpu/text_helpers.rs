@@ -1,6 +1,6 @@
 use super::{
-    AtlasGlyph, CandidateQuad, TextAlign, TextBlock, TextLayout, glyph_bitmap, text_char_width,
-    text_glyph_advance, text_space_advance,
+    AtlasGlyph, CandidateQuad, TextAlign, TextBlock, TextLayout, TextRole, glyph_bitmap,
+    text_char_width, text_glyph_advance, text_space_advance,
 };
 use std::time::Duration;
 
@@ -234,6 +234,7 @@ impl TextBlock {
             self.max_width,
             self.pixel_size,
             text_glyph_advance(self.pixel_size, self.letter_spacing),
+            self.role,
         )
     }
 
@@ -412,7 +413,13 @@ fn glyph_advance_width(ch: char, pixel_size: f32, glyph_advance: f32) -> f32 {
     }
 }
 
-fn wrap_text(text: &str, max_width: f32, pixel_size: f32, glyph_advance: f32) -> Vec<String> {
+fn wrap_text(
+    text: &str,
+    max_width: f32,
+    pixel_size: f32,
+    glyph_advance: f32,
+    role: TextRole,
+) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
     let mut current_width = 0.0_f32;
@@ -433,10 +440,19 @@ fn wrap_text(text: &str, max_width: f32, pixel_size: f32, glyph_advance: f32) ->
 
     for word in text.split_whitespace() {
         let word_width = estimate_line_width(word, pixel_size, glyph_advance);
+        // A numbered native card has only two lines. A long unspaced CJK
+        // phrase can start beside the shortcut instead of wasting line one.
+        let beside_number = role == TextRole::CandidatePrimary
+            && lines.is_empty()
+            && matches!(current.as_bytes(), [b'1'..=b'6'])
+            && current_width + space_width + word_width > max_width
+            && word
+                .chars()
+                .any(|ch| unicode_width::UnicodeWidthChar::width(ch) == Some(2));
 
         if current.is_empty() {
             push_word(word, &mut lines, &mut current, &mut current_width);
-        } else if current_width + space_width + word_width <= max_width {
+        } else if current_width + space_width + word_width <= max_width || beside_number {
             current.push(' ');
             current_width += space_width;
             push_word(word, &mut lines, &mut current, &mut current_width);
@@ -560,9 +576,44 @@ mod tests {
             .sum::<f32>();
 
         assert_eq!(
-            wrap_text(text, actual_width + 0.01, pixel_size, glyph_advance),
+            wrap_text(
+                text,
+                actual_width + 0.01,
+                pixel_size,
+                glyph_advance,
+                TextRole::CandidatePrimary
+            ),
             vec![text]
         );
+    }
+
+    #[test]
+    fn numbered_cjk_cards_use_both_lines_instead_of_orphaning_the_shortcut() {
+        for text in [
+            "3  …发给其他人，以免误用。 · AI",
+            "5  …を社外に共有しないでください。",
+        ] {
+            let block = TextBlock {
+                text: text.into(),
+                origin: [0.0, 0.0],
+                max_width: 135.0,
+                pixel_size: 1.5,
+                letter_spacing: 0.0,
+                line_gap: 1.0,
+                max_lines: 2,
+                color: [1.0; 4],
+                align: TextAlign::Left,
+                role: TextRole::CandidatePrimary,
+            };
+            let layout = block.layout();
+            assert_eq!(layout.lines.len(), 2);
+            assert!(layout.lines[0].chars().count() > 3, "{:?}", layout.lines);
+            assert!(!layout.truncated);
+            assert_eq!(
+                layout.lines.concat().replace(' ', ""),
+                text.replace(' ', "")
+            );
+        }
     }
 
     #[test]
@@ -603,7 +654,8 @@ mod tests {
                 "你好世界",
                 2.0 * text_char_advance('你', 3.0, 0.0) + 0.01,
                 3.0,
-                advance
+                advance,
+                TextRole::CandidatePrimary
             ),
             ["你好", "世界"]
         );

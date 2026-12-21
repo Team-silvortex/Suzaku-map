@@ -104,7 +104,7 @@ fn print_help() {
         "  suzaku_tool platform [callback-check|probe --ca PUBLIC_CA_PEM ...] (read-only commissioning; no login or generation)"
     );
     println!(
-        "  suzaku_tool leselang [describe|run FILE --worker ABSOLUTE_PATH ...] (isolated offline draft; see leselang --help)"
+        "  suzaku_tool leselang [describe|interface|tasks|coverage|worker-check|invoke TASK_ID|run FILE] (offline, see leselang --help)"
     );
     println!("  suzaku_tool preferences [status|clear] (running Linux host only)");
     println!(

@@ -356,41 +356,70 @@ fn matches_authored_tail(prefix: &str, rest: &str) -> bool {
     // Only the comparison may recognize a Word's existing Katakana alias.
     // Keep the adopted spelling in output and avoid choosing a canonical
     // homophone: compare each alias against the authored sentence itself.
-    prefix
-        .chars()
-        .any(|ch| matches!(ch, '\u{30a1}'..='\u{30f6}'))
-        && vocabulary().continuations().any(|(context, sentences)| {
-            sentences.iter().any(|text| {
-                strip_known_alias_prefix(text, prefix).is_some_and(|tail| {
+    if !prefix.chars().any(|ch| matches!(ch, 'ァ'..='ヶ')) {
+        return false;
+    }
+    let mut aliases = WrittenAliases::new(prefix);
+    vocabulary().continuations().any(|(context, sentences)| {
+        sentences.iter().any(|text| {
+            // The tail must occur verbatim after the matched prefix. Reject
+            // unrelated sentences before doing any alias resolution.
+            text.contains(rest)
+                && aliases.strip(text).is_some_and(|tail| {
                     text[..text.len() - tail.len()].starts_with(context) && tail.starts_with(rest)
                 })
-            })
         })
+    })
 }
 
-fn strip_known_alias_prefix<'a>(mut text: &'a str, mut prefix: &str) -> Option<&'a str> {
-    while !prefix.is_empty() {
-        let ch = text.chars().next()?;
-        if prefix.starts_with(ch) {
-            text = &text[ch.len_utf8()..];
-            prefix = &prefix[ch.len_utf8()..];
-            continue;
+/// All sentences in one comparison see the same prefix. Its remaining byte
+/// length identifies a position. Cache only the possible dictionary readings
+/// at that position, including misses, and discard them after this lookup.
+struct WrittenAliases<'a> {
+    prefix: &'a str,
+    by_position: HashMap<usize, Vec<&'static Reading>>,
+}
+
+impl<'a> WrittenAliases<'a> {
+    fn new(prefix: &'a str) -> Self {
+        Self {
+            prefix,
+            by_position: HashMap::new(),
         }
-        // Use the same longest recognized written segment as conversion.
-        // Unknown Katakana, shorter fragments and line boundaries cannot
-        // become aliases or disappear from the comparison.
-        let length = known_written_prefix_len(prefix)?;
-        let written = &prefix[..length];
-        let entry = vocabulary().readings().iter().find(|entry| {
-            entry.kind == EntryKind::Word
-                && entry.reading.len() == length
-                && written.chars().eq(entry.reading.chars().map(katakana_char))
-                && text.starts_with(&entry.text)
-        })?;
-        text = &text[entry.text.len()..];
-        prefix = &prefix[length..];
     }
-    Some(text)
+
+    fn strip<'t>(&mut self, mut text: &'t str) -> Option<&'t str> {
+        let mut prefix = self.prefix;
+        while !prefix.is_empty() {
+            let ch = text.chars().next()?;
+            if prefix.starts_with(ch) {
+                text = &text[ch.len_utf8()..];
+                prefix = &prefix[ch.len_utf8()..];
+                continue;
+            }
+            let choices = self.by_position.entry(prefix.len()).or_insert_with(|| {
+                // As in conversion, never split a longer recognized form to
+                // rescue a shorter alias. Keep homophones in catalog order.
+                let Some(length) = known_written_prefix_len(prefix) else {
+                    return Vec::new();
+                };
+                let written = &prefix[..length];
+                vocabulary()
+                    .readings()
+                    .iter()
+                    .filter(|entry| {
+                        entry.kind == EntryKind::Word
+                            && entry.reading.len() == length
+                            && written.chars().eq(entry.reading.chars().map(katakana_char))
+                    })
+                    .collect()
+            });
+            let entry = choices.iter().find(|entry| text.starts_with(&entry.text))?;
+            text = &text[entry.text.len()..];
+            prefix = &prefix[entry.reading.len()..];
+        }
+        Some(text)
+    }
 }
 
 fn is_line_boundary(ch: char) -> bool {
@@ -1357,6 +1386,85 @@ mod written_prefix_index_tests {
 #[cfg(test)]
 mod completion_tests {
     use super::*;
+
+    #[test]
+    fn written_aliases_reuse_lookups_but_choose_each_sentences_own_homophone() {
+        let mut aliases = WrittenAliases::new("カンジのカクニン");
+        assert_eq!(aliases.strip("完全に別の文章"), None);
+        assert_eq!(aliases.strip("漢字の確認です"), Some("です"));
+        assert_eq!(aliases.strip("感じの確認中です"), Some("中です"));
+        assert_eq!(aliases.strip("カンジの確認済み"), Some("済み"));
+        assert_eq!(aliases.strip("漢字の\n確認"), None);
+        assert_eq!(aliases.strip("感じの別の単語"), None);
+        assert_eq!(aliases.strip("漢字の確認です"), Some("です"));
+        assert_eq!(aliases.by_position.len(), 2);
+        assert_eq!(aliases.by_position[&aliases.prefix.len()].len(), 2);
+
+        let mut longest = WrittenAliases::new("ニホンゴ");
+        assert_eq!(longest.strip("日本ゴを"), None);
+        assert_eq!(longest.strip("日本語を"), Some("を"));
+        let mut unknown = WrittenAliases::new("未登録のヿカナ");
+        assert_eq!(unknown.strip("未登録の文字"), None);
+        assert_eq!(unknown.strip("未登録の別の文字"), None);
+        assert_eq!(unknown.by_position.len(), 1);
+        assert!(unknown.by_position.values().all(Vec::is_empty));
+    }
+
+    #[test]
+    fn written_alias_candidates_match_the_linear_lookup_for_each_dictionary_reading() {
+        // The previous matcher consumes identical characters before looking
+        // for an alias. A partially identical spelling such as ファイルメイ
+        // and ファイル名 is not automatically a whole-word substitution.
+        fn linear<'a>(mut text: &'a str, mut prefix: &str) -> Option<&'a str> {
+            while !prefix.is_empty() {
+                let ch = text.chars().next()?;
+                if let Some(suffix) = prefix.strip_prefix(ch) {
+                    prefix = suffix;
+                    text = &text[ch.len_utf8()..];
+                    continue;
+                }
+                let length = known_written_prefix_len_linear(vocabulary(), prefix)?;
+                let word = vocabulary().readings().iter().find(|entry| {
+                    entry.kind == EntryKind::Word
+                        && entry.reading.len() == length
+                        && hiragana_to_katakana(&entry.reading) == prefix[..length]
+                        && text.starts_with(&entry.text)
+                })?;
+                text = &text[word.text.len()..];
+                prefix = &prefix[length..];
+            }
+            Some(text)
+        }
+        let entries = vocabulary().readings();
+        for word in entries.iter().filter(|entry| entry.kind == EntryKind::Word) {
+            let alias = hiragana_to_katakana(&word.reading);
+            let mut lookup = WrittenAliases::new(&alias);
+            let sentence = format!("{}を", word.text);
+            // Nonmatching sentences must not disqualify a later matching one.
+            assert!(lookup.strip("\n").is_none());
+            assert_eq!(lookup.strip(&alias), Some(""));
+            assert_eq!(
+                lookup.strip(&sentence),
+                linear(&sentence, &alias),
+                "{alias}: {sentence}"
+            );
+            let expected: Vec<_> = entries
+                .iter()
+                .filter(|entry| {
+                    entry.kind == EntryKind::Word
+                        && entry.reading.len() == alias.len()
+                        && alias.chars().eq(entry.reading.chars().map(katakana_char))
+                })
+                .map(|entry| &entry.text)
+                .collect();
+            let actual: Vec<_> = lookup.by_position[&alias.len()]
+                .iter()
+                .map(|entry| &entry.text)
+                .collect();
+            assert_eq!(actual, expected, "{alias}");
+        }
+    }
+
     #[test]
     fn authored_tails_keep_their_spelling_before_closing_punctuation() {
         for (prefix, tail) in [

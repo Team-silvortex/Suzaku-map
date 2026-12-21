@@ -456,6 +456,7 @@ struct PanelApp {
     native_presentation: Option<native_presentation::NativePresentation>,
     native_auto_shown: bool,
     native_hidden_context: Option<(String, u64)>,
+    native_popup_context: Option<(String, u64)>,
 }
 
 impl PanelApp {
@@ -490,6 +491,7 @@ impl PanelApp {
             native_presentation: None,
             native_auto_shown: false,
             native_hidden_context: None,
+            native_popup_context: None,
         }
     }
 
@@ -526,6 +528,9 @@ impl PanelApp {
             self.native_hidden_context = None;
         }
         if !visible {
+            self.native_popup_context = None;
+            panel.interaction.assistant_cards = None;
+            panel.text_focus.sync_auxiliary(&panel.window, None, false);
             panel.cancel_translation();
             panel.finish_text_editing();
             panel.cancel_primary_interaction();
@@ -580,6 +585,49 @@ impl PanelApp {
         // another key; otherwise wait for input without suppressing its context.
         self.apply_panel_visibility(visible);
         self.native_auto_shown = visible;
+    }
+
+    // A queued keyboard edit can keep the popup alive across an empty host
+    // frame. Apply the same visibility and ownership rules for both producers.
+    fn sync_native_popup(&mut self) {
+        let Some(panel) = self.panel.as_mut() else {
+            return;
+        };
+        panel.update_native_position();
+        if !panel.native_composition_visible() {
+            self.native_popup_context = None;
+            if self.native_auto_shown {
+                self.apply_panel_visibility(false);
+            }
+            return;
+        }
+        let Some(frame) = panel.native.frame.as_ref() else {
+            return;
+        };
+        let same_field =
+            |(host, context): &(String, u64)| host == &frame.host && *context == frame.context;
+        if !panel.runs_without_window_focus
+            || panel.has_local_panel_interaction()
+            || self
+                .assistant
+                .as_ref()
+                .is_some_and(|state| state.is_focused || state.assistant_editor_focused())
+            || self.native_hidden_context.as_ref().is_some_and(same_field)
+        {
+            self.native_popup_context = None;
+            return;
+        }
+        // A mapped standalone panel can be underneath a newly focused app.
+        // Only restack on wake or a new field, never on each key or repaint.
+        // The mailbox may coalesce the empty frame between two fields.
+        if !self.native_popup_context.as_ref().is_some_and(same_field) {
+            self.native_popup_context = Some((frame.host.clone(), frame.context));
+            suzaku_map::platform::panel_text_focus::place_candidates(&panel.window);
+        }
+        if !self.panel_visible {
+            self.apply_panel_visibility(true);
+            self.native_auto_shown = true;
+        }
     }
 
     fn apply_native_settings(
@@ -936,6 +984,7 @@ impl PanelApp {
 
 #[derive(Default)]
 struct PanelInteractionState {
+    assistant_cards: Option<assistant_focus::CardReturn>,
     // Only suppress fallback shortcuts while a visible number is retiring.
     // This count never authorizes adopting a candidate.
     presented_numbered_slots: usize,
@@ -1299,10 +1348,6 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             }
             PanelUserEvent::NativeCompositionReady => {
                 self.refresh_assistant_input_owner();
-                let assistant_owns_input = self
-                    .assistant
-                    .as_ref()
-                    .is_some_and(|state| state.is_focused || state.assistant_editor_focused());
                 if let Some((disconnected, update)) = self
                     .native_sync
                     .as_ref()
@@ -1319,31 +1364,11 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                         // before this wake. Retire the old input authority first,
                         // even if host, context and revision are all unchanged.
                         // Only the final frame determines window visibility.
+                        self.native_popup_context = None;
                         panel.receive_native_display(None);
                     }
                     panel.receive_native_display(update);
-                    panel.update_native_position();
-                    // A public empty snapshot may only be the intermediate
-                    // deletion/commit: queued screen-keyboard input can already
-                    // have started a new draft. Keep that visible until settled.
-                    let visible = panel.native_composition_visible();
-                    let manually_hidden = panel.native.frame.as_ref().is_some_and(|frame| {
-                        self.native_hidden_context.as_ref()
-                            == Some(&(frame.host.clone(), frame.context))
-                    });
-                    let can_show = !manually_hidden
-                        && !assistant_owns_input
-                        && panel.runs_without_window_focus
-                        && !panel.has_local_panel_interaction();
-                    // The mailbox can coalesce an empty transition between two
-                    // fields. Wake from the current context, not an observed
-                    // invisible-to-visible edge; manual hiding is context-bound.
-                    if visible && !self.panel_visible && can_show {
-                        self.apply_panel_visibility(true);
-                        self.native_auto_shown = true;
-                    } else if !visible && self.native_auto_shown {
-                        self.apply_panel_visibility(false);
-                    }
+                    self.sync_native_popup();
                 }
             }
             PanelUserEvent::NativeActionFinished {
@@ -1360,28 +1385,9 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 revision,
                 result,
             } => {
-                let assistant_owns_input = self
-                    .assistant
-                    .as_ref()
-                    .is_some_and(|state| state.is_focused || state.assistant_editor_focused());
                 if let Some(panel) = self.panel.as_mut() {
                     panel.native_keyboard_finished(host, revision, result);
-                    panel.update_native_position();
-                    let visible = panel.native_composition_visible();
-                    let manually_hidden = panel.native.frame.as_ref().is_some_and(|frame| {
-                        self.native_hidden_context.as_ref()
-                            == Some(&(frame.host.clone(), frame.context))
-                    });
-                    let can_show = !manually_hidden
-                        && !assistant_owns_input
-                        && panel.runs_without_window_focus
-                        && !panel.has_local_panel_interaction();
-                    if visible && !self.panel_visible && can_show {
-                        self.apply_panel_visibility(true);
-                        self.native_auto_shown = true;
-                    } else if !visible && self.native_auto_shown {
-                        self.apply_panel_visibility(false);
-                    }
+                    self.sync_native_popup();
                 }
             }
             PanelUserEvent::Quit => event_loop.exit(),

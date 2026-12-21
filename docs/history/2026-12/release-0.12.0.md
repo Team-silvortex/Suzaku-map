@@ -1,0 +1,90 @@
+# Preparing Suzaku Map 0.12.0
+
+The [0.12.0 release notes](../../releases/0.12.0.md) describe build 69.
+The source baseline on 2026-12-21 was
+`e010a78a0c5e6b840fe8142beaf10e5de6fdf1af` (0.11.9, build 68).
+The last published Linux Alpha at preparation time was
+[0.11.0](../../releases/0.11.0.md).
+
+## Before the version change
+
+| Study | Scope |
+| --- | --- |
+| [Long sentences](long-completion-0.11.9.md) | Six synthetic live requests on two development builds. Offline replays checked both endings, undo and exact insertion in three languages. |
+| [LeseLang 0.5.0](leselang-050.md) | Registered worker source, scalar discovery, task projection and compiler diagnostics. |
+| [Assistant handoff](assistant-window-handoff.md) | Real applications with synthetic input. The study covers 144 field cases, 270 rapid round trips, six controlled model timings and the cost of separating presentation from input. |
+
+The timing measurements apply to those development builds. Five successive
+English backspaces took slightly longer with the separate XCB connection.
+The tests do not measure physical display latency or establish a general
+improvement in model speed or quality.
+
+## Checks on the versioned tree
+
+The Cargo manifest, root lockfile package, Android application and both
+macOS bundles agree on 0.12.0. The Android version code and both macOS
+bundle builds are 69. Only those eight values changed in the five files
+during the version step. The CLI printed `suzaku-map 0.12.0`.
+
+The locked all-feature Rust suite passed 3,888 tests in 200 result groups
+including doctests. There were 42 explicitly ignored tests, no failures
+and no filtered tests. A separate run with default features disabled
+covered the library, CLI, macOS host target and LeseLang worker integration
+on Linux. It passed 1,094 tests with two ignored. The suites overlap.
+After rebuilding with all features, the four development binaries matched
+the copies used for desktop checks byte for byte.
+
+The same registered LeseLang worker passed 61 integration checks. Nine
+private IBus protocol groups passed separately. These suites used synthetic
+input and did not call a cloud model.
+
+The two CLI discovery views agreed on IDs, summaries and steps for all
+20 read tasks. The task catalog also declares the read grant, effect and
+result type. Invoking `preview_candidates` with `nihao` returned `你好`
+first. Invoking `read_completion_mode` on a fresh settings preview returned
+`standard`. Neither operation needed a live desktop session.
+
+### Linux input
+
+The following checks used the build 69 development binaries on Ubuntu
+26.04.1. They ran in private sessions with synthetic documents. The Linux
+download has a separate Ubuntu 24.04 acceptance job.
+
+| Check | Result |
+| --- | --- |
+| Isolated UI | All 26 checks passed. The separate focused runs passed four settings, three tool and two data checks. |
+| IBus | Core, recovery, custom shortcuts, offline packs, inline preedit and slow settings I/O passed. Both the default and inline runs covered 53 simulated HTTP 503 responses and 53 timeouts each. |
+| GTK3 and candidates | In each IBus mode, 24 GTK3 workflows and 30 candidate paging and caret workflows passed. |
+| Independent panel and Assistant | JWM on Xvfb and headless Mutter with Xwayland both passed in the default and synchronous modes. These include the first Tab or number press after a rapid F6 return and the saved GTK text. |
+| Slow replies | Both modes passed the panel and GTK3 loopback tests. Each language selected a long sentence, undid it and committed the alternative once. The independent panel reused a single reply across repeated choices. |
+
+The desktop checks used temporary JWM and Mutter packages verified against
+the Ubuntu package index. A network-restricted first download could not
+resolve the mirror. The normal networked download succeeded. Neither
+window manager was installed into the personal desktop.
+
+### Build and documentation
+
+Strict all-target Clippy passed with all features and with default features
+disabled. The GPU build also passed a separate all-target compile check.
+The Android library passed strict Clippy in development and test profiles
+for ARM64, ARMv7, x86 and x86-64 with API 29 and NDK 28.0.13004108.
+
+The first Android Gradle attempts hit an unavailable cache lock and a
+Java runtime without a compiler. With the project's JDK 17, all 22 Gradle
+tasks ran offline with `--rerun-tasks`. All 68 JVM tests in 14 suites
+passed and the merged debug manifest contained 0.12.0 and version code 69.
+Gradle 9.5.1 reported Android build plugin deprecations for Gradle 10.
+Android device behavior and the Windows and macOS runtimes remain untested
+in this local pass.
+
+Formatting, ShellCheck, the functional tensor, 408 Python tests and 300
+audit links passed. An initial documentation command used `verify` in place
+of `check` and stopped at argument parsing. Repeating the full set with
+the supported command checked 264 static documents in the tar layout and
+259 in the Debian layout. The five extra tar files are top-level guides.
+
+The 372 locked dependencies and 370 registry checksums match 0.11.9.
+The three built-in lexicons, 25 optional JSON packs, pack guides and SDK
+are unchanged. Package verification must compare the shipped files with
+the exact release commit.

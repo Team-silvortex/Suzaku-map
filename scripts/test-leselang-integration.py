@@ -7,10 +7,12 @@ used. Each invocation receives synthetic files in a private temporary directory.
 The selected native executables are trusted code, not a security sandbox.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -23,9 +25,9 @@ READ = "suzaku.read"
 EDIT = "suzaku.edit"
 LANGUAGE = "suzaku.language"
 ALL_GRANTS = (READ, EDIT, LANGUAGE)
-# The official 0.3.7 registration pins 14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d.
-# This assertion belongs to the release trial only. Runtime compatibility uses v4.
-WORKER_VERSION = b"leselang-agent-worker 0.3.7\n"
+# Only this release trial pins a build. Runtime compatibility uses scalar v4.
+PIN = json.loads(Path(__file__).with_name("leselang-worker.json").read_bytes())
+WORKER_VERSION = f"leselang-agent-worker {PIN['project_version']}\n".encode("ascii")
 ADOPT_SELECTED = {
     "name": "suzaku.candidates.adopt_selected", "parameters": {"revision": "integer"},
     "result": "integer", "capability": EDIT,
@@ -289,6 +291,185 @@ class LeselangIntegrationTests(unittest.TestCase):
     def test_pure_integer_program_needs_no_capability(self):
         report = self.success(self.execute("fn main() = 42"), effects=0, revision=0)
         self.result(report, "integer", "42")
+        self.assertNotIn("worker_profile", report)
+
+    def test_portable_catalogs_match_the_three_distinct_bindings(self):
+        for target, expected in [("local", 10), ("native", 8), ("settings", 2)]:
+            with self.subTest(target=target):
+                def get(command):
+                    process = self.invoke([command, "--target", target])
+                    self.assertEqual((process.returncode, process.stderr), (0, b""))
+                    return self.object_json(process.stdout)
+
+                descriptor, catalog = get("interface"), get("tasks")
+                self.assertEqual(set(descriptor), {"schema_version", "profile", "operations", "tasks"})
+                self.assertEqual(descriptor["profile"], "lese.interface")
+                self.assertEqual(descriptor["schema_version"], 1)
+                operations = get("describe")["operations"]
+                self.assertEqual(descriptor["operations"], [
+                    {**op, "effect": "read" if op["capability"] == READ else "write"}
+                    for op in operations
+                ])
+                by_name = {op["name"]: op for op in operations}
+                self.assertEqual(len(descriptor["tasks"]), expected)
+                self.assertEqual(len({t["id"] for t in descriptor["tasks"]}), expected)
+                projected = []
+                for task in descriptor["tasks"]:
+                    self.assertEqual(set(task), {"id", "summary", "steps"})
+                    steps = [by_name[name] for name in task["steps"]]
+                    self.assertTrue(all(s["capability"] == READ for s in steps))
+                    self.assertEqual(steps[0]["parameters"], {})
+                    projected.append({**task, "parameters": {}, "effect": "read",
+                                      "result": steps[-1]["result"], "capabilities": [READ]})
+                self.assertEqual(catalog, {"profile": "lese.tasks", "schema_version": 1,
+                                           "tasks": projected})
+
+    def test_fixed_tasks_run_with_only_read_authority_and_report_only_the_result(self):
+        for target in ("local", "settings"):
+            catalog = self.object_json(self.invoke(["tasks", "--target", target]).stdout)
+            for task in catalog["tasks"]:
+                with self.subTest(task=task["id"]):
+                    base = ["invoke", task["id"], "--target", target, "--worker", str(WORKER)]
+                    if target == "local":
+                        base.extend(["--language", "zh-Hans", "--text", "nihao"])
+                    item = self.invoke([*base, "--allow", READ])
+                    self.assertEqual((item.returncode, item.stderr), (0, b""))
+                    report = self.object_json(item.stdout)
+                    self.assertEqual(report, {"schema_version": 1, "kind": "suzaku_leselang_task",
+                                              "task": task["id"], "target": target,
+                                              "effects": len(task["steps"]), "result": report["result"]})
+                    self.assertEqual(report["result"]["type"], task["result"])
+                    if task["id"] == "preview_candidates":
+                        self.assertIn("你好", report["result"]["value"])
+                        self.assertEqual(report["effects"], 2)
+                    if task["id"] == "read_completion_mode":
+                        self.assertEqual(report["result"]["value"], "standard")
+
+    def test_fixed_task_scope_and_grants_fail_closed(self):
+        for target, task, extra in [
+            ("native", "read_draft", ["--allow", READ]),
+            ("local", "read_draft", []),
+            ("local", "read_draft", ["--allow", READ, "--allow", EDIT]),
+            ("local", "read_draft", ["--allow", READ, "--arg", "text=unused"]),
+            ("local", "read_completion_mode", ["--allow", READ]),
+            ("settings", "read_draft", ["--allow", READ]),
+            ("settings", "read_completion_mode", ["--allow", READ, "--text", "unused"]),
+            ("local", "suzaku.draft.replace", ["--allow", READ]),
+            ("local", "SYNTHETIC_FILE.lese", ["--allow", READ]),
+        ]:
+            with self.subTest(target=target, task=task, extra=extra):
+                self.rejected(self.invoke(["invoke", task, "--target", target, "--worker",
+                                           str(WORKER), *extra]), markers=("SYNTHETIC_FILE",))
+
+    def test_diagnostics_are_explicit_content_free_and_versioned(self):
+        for problem, code, marker in [
+            ("suzaku.synthetic_private()", "unknown_operation", "synthetic_private"),
+            ('suzaku.candidates.kind(index: "合成サンプル")', "argument_type_mismatch", "合成サンプル"),
+        ]:
+            source = "// 位置確認\nfn main() = " + problem
+            self.rejected(self.execute(source, grants=(READ,)), code="leselang_worker_rejected",
+                          markers=(marker,))
+            for version in ("v1", "v2"):
+                with self.subTest(problem=code, version=version):
+                    self.rejected(self.execute(
+                        source, grants=(READ,), extra=("--compile-diagnostics", version),
+                    ), code="leselang_" + code, markers=(marker,))
+
+    def test_v2_distinguishes_call_depth_and_control_limits_before_dispatch(self):
+        def bind(count, expression, body):
+            for index in reversed(range(count)):
+                body = f"bind(x{index}: {expression}, body: {body})"
+            return body
+
+        read = "suzaku.revision()"
+        direct = "fn main() = " + bind(15, read, read)
+        options = ("--compile-diagnostics", "v2")
+        self.success(self.execute(direct, grants=(READ,), extra=options), effects=16, revision=0)
+        nested = "fn main() = " + bind(16, read, "x0")
+        self.rejected(self.execute(nested, grants=(READ,),
+                                   extra=("--compile-diagnostics", "v1")),
+                      code="leselang_worker_rejected")
+        self.rejected(self.execute(nested, grants=(READ,), extra=options),
+                      code="leselang_syntax_call_depth_exceeded")
+        grouped = (f"fn row() = {bind(2, read, read)}\n"
+                   f"fn five() = {bind(4, 'row()', 'row()')}\n"
+                   f"fn main() = {bind(3, 'five()', 'five()')}")
+        self.rejected(self.execute(grouped, grants=(READ,), extra=options),
+                      code="leselang_control_call_limit")
+
+    def test_profile_measures_local_and_settings_without_changing_results(self):
+        for target, operation, expected in [
+            ("local", "suzaku.draft.read", "中英日"),
+            ("settings", "suzaku.completion.read", "standard"),
+        ]:
+            with self.subTest(target=target):
+                source = self.root / "read.lese"
+                source.write_text(f"fn main() = {operation}()", encoding="utf-8")
+                base = ["run", str(source), "--worker", str(WORKER), "--target", target,
+                        "--allow", READ]
+                if target == "local":
+                    base.extend(("--text", expected))
+                ordinary = self.invoke(base)
+                measured = self.invoke([*base, "--execution-profile", "v1",
+                                        "--compile-diagnostics", "v2"])
+                for process in (ordinary, measured):
+                    self.assertEqual((process.returncode, process.stderr), (0, b""))
+                result = self.object_json(measured.stdout)
+                profile = result.pop("worker_profile")
+                self.assertEqual(result, self.object_json(ordinary.stdout))
+                self.result(result, "string", expected)
+                self.assertEqual(set(profile), {"compile_ns", "vm_local_ns", "exchange_ns",
+                                                "exchange_count", "effects_accepted"})
+                self.assertTrue(all(type(v) is int and v >= 0 for v in profile.values()))
+                self.assertEqual(profile["exchange_count"], 1)
+                self.assertEqual(profile["effects_accepted"], result["effects"])
+
+    def test_shipped_programs_preserve_results_and_grants_across_diagnostic_versions(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "leselang"
+        read = (READ,)
+        edit = (READ, EDIT)
+        settings = ("--target", "settings", "--arg")
+        cases = [
+            ("compose", (), ALL_GRANTS, 5),
+            ("controls", (), edit, 7),
+            ("completion-mode", (*settings, "choice=deep"), (READ, "suzaku.completion"), 3),
+            ("language-tools", (*settings, "inputId=ja", "--arg", "targetId=pt"),
+             (READ, LANGUAGE, "suzaku.translation"), 3),
+        ]
+        for language, seed, suffix in (("en", "hel", "lo"), ("zh-Hans", "nihao", "呀"),
+                                       ("ja", "nihongo", "です")):
+            draft = ("--language", language, "--text", seed)
+            cases.extend([
+                ("preview", draft, read, 1),
+                ("candidate-observation", draft, read, 5),
+                ("adopt-selected", draft, edit, 5),
+                ("undo-adoption", draft, edit, 5),
+                ("task-inputs", (*draft, "--arg", "fragment=" + suffix), edit, 3),
+            ])
+        self.assertEqual({case[0] for case in cases}, {f.stem for f in examples.glob("*.lese")})
+        for name, inputs, grants, effects in cases:
+            with self.subTest(example=name, inputs=inputs):
+                args = ["run", str(examples / (name + ".lese")), "--worker", str(WORKER), *inputs]
+                for grant in grants:
+                    args.extend(("--allow", grant))
+                ordinary = self.invoke(args)
+                self.assertEqual((ordinary.returncode, ordinary.stderr), (0, b""))
+                expected = self.object_json(ordinary.stdout)
+                self.assertNotIn("worker_profile", expected)
+                self.assertEqual(expected["effects"], effects)
+                for version in ("v1", "v2"):
+                    result = self.invoke([*args, "--compile-diagnostics", version,
+                                          "--execution-profile", "v1"])
+                    self.assertEqual((result.returncode, result.stderr), (0, b""))
+                    observed = self.object_json(result.stdout)
+                    sample = observed.pop("worker_profile")
+                    self.assertEqual(sample["exchange_count"], effects)
+                    self.assertEqual(sample["effects_accepted"], effects)
+                    self.assertEqual(observed, expected)
+                # Leave out the final required grant. No partial snapshot may escape.
+                self.rejected(self.invoke([*args[:-2], "--compile-diagnostics", "v2",
+                                           "--execution-profile", "v1"]),
+                              code="leselang_worker_rejected")
 
     def test_official_worker_reports_the_tested_release(self):
         process = subprocess.run(
@@ -297,7 +478,14 @@ class LeselangIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(process.returncode, 0)
         self.assertTrue(process.stdout == WORKER_VERSION and not process.stderr,
-                        "this trial requires the official LeseLang 0.3.7 worker")
+                        "this trial requires the pinned official LeseLang worker")
+        discovery = subprocess.run(
+            [str(WORKER), "--describe-operations"], timeout=PROCESS_TIMEOUT_SECONDS,
+            cwd=self.root, env=self.environment, stdin=subprocess.DEVNULL, capture_output=True,
+        )
+        self.assertEqual((discovery.returncode, discovery.stderr), (0, b""))
+        self.assertEqual(hashlib.sha256(discovery.stdout).hexdigest(),
+                         PIN["scalar_capabilities_sha256"])
 
     def test_worker_check_reports_compatible_capacity_without_opening_a_task(self):
         before = set(self.root.rglob("*"))
@@ -313,7 +501,8 @@ class LeselangIntegrationTests(unittest.TestCase):
             "agent_worker_version": 4,
             "profile": "lese.operations",
             "entry": {"name": "main", "arguments": "named_strings"},
-            "worker_features": {"compile_diagnostics_v1": True, "execution_profile_v1": True},
+            "worker_features": {"compile_diagnostics_v1": True, "compile_diagnostics_v2": True,
+                                "execution_profile_v1": True},
             "targets": {"local": target,
                         "native": {"operations": 29, "worker_capacity": 32, "remaining": 3},
                         "settings": {"operations": 5, "worker_capacity": 32, "remaining": 27}},
@@ -1256,7 +1445,12 @@ def main():
     TOOL, WORKER = arguments.tool, arguments.worker
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LeselangIntegrationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    return 0 if result.wasSuccessful() and result.testsRun == 54 else 1
+    expected = 61
+    if result.testsRun != expected or result.skipped:
+        print(f"Expected {expected} worker tests, ran {result.testsRun}, "
+              f"skipped {len(result.skipped)}", file=sys.stderr)
+        return 1
+    return 0 if result.wasSuccessful() else 1
 
 
 if __name__ == "__main__":

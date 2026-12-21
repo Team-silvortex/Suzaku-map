@@ -94,6 +94,12 @@ must include a Unicode letter or number, including Han or kana. If the only
 reply adds punctuation, spaces or emoji, the local list stays available.
 Check the wording yourself, especially when completing a quotation.
 
+For example, type `请先不要把这份报告` followed by `fagei`. The local list can
+still offer `发给你了`. When the dictionary confirms the two syllables, deep
+completion can continue from `发给`, leaving the recipient open. A longer
+spelling such as `fageini` keeps `你`. A partial syllable or an uncertain
+alignment leaves the original conversion alone.
+
 ### Try a suggestion and go back
 
 When a model sentence is visible, the title can show **AI sentence · Press 4
@@ -104,8 +110,10 @@ Press Enter to commit after reviewing it.
 
 In IBus, press **Backspace** immediately after adoption to return to the
 previous spelling. In the [independent panel](shortcuts.md#independent-panel-candidates),
-press **↓** to fold the on-screen keyboard, then choose a visible number.
-Press **Ctrl+Z** in that view to go back. If the previous prediction
+press **↓** in the editor to focus the choices and fold the on-screen keyboard.
+After returning from Settings, press **↓** even if the keyboard is already
+folded. Digits type into the draft while the editor has focus. Choose a
+visible number, then press **Ctrl+Z** in that view to undo. If the previous prediction
 had settled, Suzaku can restore its ranked choices without requesting that
 draft again. A new draft can start its own request. Undo cannot recall data
 already sent to a provider or reverse a charge.
@@ -227,7 +235,9 @@ The probe validates model candidates through the prediction v1 path; offline fal
 For a separate end-to-end check of deep completion in the candidate engine,
 see [cloud completion with fixed drafts](history/2026-12/cloud-completion-0.11.8.md).
 The opt-in test checks exact prefixes and selectable sentences. Its
-`SUZAKU_MODEL_CLOUD_QA_MODE` setting applies only to that test.
+`SUZAKU_MODEL_CLOUD_QA_MODE` setting applies only to that test. Select
+`deep` with `SUZAKU_MODEL_CLOUD_QA_SCENARIO=long` to exercise one
+[fixed long draft](history/2026-12/long-completion-0.11.9.md) per invocation.
 
 ### Save and authorize
 
@@ -351,6 +361,16 @@ Public types are defined in [src/prediction/mod.rs](../src/prediction/mod.rs):
 `PredictionRequest::new(id, input)` allows at most six candidates, 256 Unicode scalars of raw draft, 160 of committed context, and 416 of local conversion. A candidate can retain the task's exact prefix of at most 256 scalars and add at most 160, for a maximum total of 416. Without an eligible exact prefix, the entire replacement is limited to 160. Callers may reduce the candidate count or added-text budget. Oversized items are filtered, never truncated.
 
 Standard mode budgets against the local conversion. For deep mode, install a provider with `configure_prediction_provider_with_output` and `PredictionOutput::SentenceContinuation`. English keeps the exact typed prefix, so `hel` can become `help` even if the first local suggestion is `hello`. Written Chinese and Japanese can continue literal text. A phonetic tail can continue its local conversion. For a plain reading with no conversion, the provider can supply the target script while retaining indentation. Check the local reading first for ambiguous names. The HTTP adapter asks for zero to two continuations and omits the short English word hint. The legacy input-only adapter returns `UnsupportedProtocol` for this opt-in task.
+
+For deep completion, the direct `chat-completions` and `chat-completions-low`
+profiles can ask for just the ending in `{"continuations":["…"]}`. The default
+prompt, no handwriting hint and at least 40 Unicode scalars in the trimmed
+prefix are required. English needs a trailing space or other whitespace.
+Chinese and Japanese need a written ending. An unfinished reading keeps
+the full-draft format. The adapter joins each ending to the exact prefix,
+then checks the complete candidate. It can still accept a valid full
+`candidates` response. A bare fragment cannot trigger a join.
+The input fields, prediction v1 contract and gateway API stay the same.
 
 Hosts can use `configure_input_prediction_with_wait` with `config.prediction_wait()`
 to share one deadline between queue and provider. Resolve the effective budget

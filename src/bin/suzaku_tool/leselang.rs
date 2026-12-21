@@ -10,8 +10,8 @@ use std::{
 use serde_json::{Value, json};
 use suzaku_map::leselang::registry::Target;
 use suzaku_map::leselang::{
-    self, MAX_DRAFT_BYTES, MAX_SOURCE_BYTES, MAX_TASK_ARGUMENT_BYTES, MAX_TASK_ARGUMENTS,
-    RunOptions,
+    self, CompileDiagnostics, MAX_DRAFT_BYTES, MAX_SOURCE_BYTES, MAX_TASK_ARGUMENT_BYTES,
+    MAX_TASK_ARGUMENTS, RunOptions, WorkerOptions,
 };
 
 const MIN_TIMEOUT_MS: u64 = 100;
@@ -35,9 +35,16 @@ enum TaskArgumentInput {
     File(PathBuf),
 }
 
+enum Program {
+    File(PathBuf),
+    Task(String),
+}
+
 enum Command {
     Help,
     Describe(Target),
+    Interface(Target),
+    Tasks(Target),
     Coverage,
     WorkerCheck {
         worker: PathBuf,
@@ -45,13 +52,14 @@ enum Command {
     },
     Run {
         target: Target,
-        source: PathBuf,
+        source: Program,
         worker: PathBuf,
         language: String,
         draft: DraftInput,
         arguments: Vec<(String, TaskArgumentInput)>,
         grants: Vec<String>,
         timeout: Duration,
+        features: WorkerOptions,
     },
 }
 
@@ -75,12 +83,22 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                 "suzaku_tool leselang describe",
                 "suzaku_tool leselang describe --target native (owner-bridge declarations only)",
                 "suzaku_tool leselang describe --target settings",
+                "suzaku_tool leselang interface [--target local|native|settings]",
+                "suzaku_tool leselang tasks [--target local|native|settings]",
+                "suzaku_tool leselang invoke TASK_ID --worker ABSOLUTE_PATH --allow suzaku.read [--language ID] [--text TEXT | --text-file FILE] [--timeout-ms N]",
+                "suzaku_tool leselang invoke TASK_ID --target settings --worker ABSOLUTE_PATH --allow suzaku.read [--timeout-ms N]",
                 "suzaku_tool leselang coverage",
                 "suzaku_tool leselang worker-check --worker ABSOLUTE_PATH [--timeout-ms N]",
                 "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]",
                 "suzaku_tool leselang run FILE --target settings --worker ABSOLUTE_PATH [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]"
             ],
             "default_grants": [],
+            "run_options": {
+                "--compile-diagnostics": "v1 or v2, content-free compiler error codes",
+                "--execution-profile": "v1, optional timing and exchange counters",
+                "commands": ["run", "invoke"], "default": "off",
+                "policy": "One deadline includes discovery and execution. Unsupported options stop before start."
+            },
             "capabilities": CAPABILITIES,
             "settings_capabilities": SETTINGS_CAPABILITIES,
             "timeout_ms": {"default": 5000, "minimum": MIN_TIMEOUT_MS, "maximum": MAX_TIMEOUT_MS},
@@ -90,6 +108,8 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
             "scope": "Explicit offline worker and isolated in-memory draft or settings preview. The preview starts in standard mode at revision 0. Neither target connects to desktop input, model services or personal settings."
         })),
         Command::Describe(target) => Ok(leselang::registry::catalog_for(target)),
+        Command::Interface(target) => Ok(leselang::interface::descriptor(target)),
+        Command::Tasks(target) => Ok(leselang::interface::catalog(target)),
         Command::Coverage => Ok(leselang::coverage()),
         Command::WorkerCheck { worker, timeout } => leselang::worker_check(&worker, timeout),
         Command::Run {
@@ -101,13 +121,31 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
             arguments,
             grants,
             timeout,
+            features,
         } => {
-            let source = read_text(&source, MAX_SOURCE_BYTES, "source")?;
-            let draft = match draft {
-                DraftInput::Empty => String::new(),
-                DraftInput::Text(text) => text,
-                DraftInput::File(path) => read_text(&path, MAX_DRAFT_BYTES, "draft")?,
+            let load_draft = || match draft {
+                DraftInput::Empty => Ok(String::new()),
+                DraftInput::Text(text) => Ok(text),
+                DraftInput::File(path) => read_text(&path, MAX_DRAFT_BYTES, "draft"),
             };
+            let source = match source {
+                Program::Task(id) => {
+                    return leselang::interface::invoke(
+                        &worker,
+                        target,
+                        &id,
+                        RunOptions {
+                            language,
+                            draft: load_draft()?,
+                            grants,
+                            timeout,
+                        },
+                        features,
+                    );
+                }
+                Program::File(path) => read_text(&path, MAX_SOURCE_BYTES, "source")?,
+            };
+            let draft = load_draft()?;
             let arguments = arguments
                 .into_iter()
                 .map(|(name, input)| {
@@ -121,9 +159,11 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             if target == Target::Settings {
-                return leselang::preview_settings(&worker, &source, &grants, timeout, arguments);
+                return leselang::preview_settings_configured(
+                    &worker, &source, &grants, timeout, arguments, features,
+                );
             }
-            leselang::run_with_arguments(
+            leselang::run_configured(
                 &worker,
                 &source,
                 RunOptions {
@@ -133,6 +173,7 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                     timeout,
                 },
                 arguments,
+                features,
             )
         }
     }
@@ -142,21 +183,29 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     match args.first().map(String::as_str) {
         None => return Ok(Command::Help),
         Some("help" | "--help" | "-h") if args.len() == 1 => return Ok(Command::Help),
-        Some("describe") if args.len() == 1 => return Ok(Command::Describe(Target::Local)),
-        Some("describe") if args.len() == 3 && args[1] == "--target" => {
-            return match args[2].as_str() {
-                "local" => Ok(Command::Describe(Target::Local)),
-                "native" => Ok(Command::Describe(Target::Native)),
-                "settings" => Ok(Command::Describe(Target::Settings)),
-                _ => Err("Unsupported Lese operation target".into()),
+        Some(command @ ("describe" | "interface" | "tasks")) => {
+            let target = match &args[1..] {
+                [] => Target::Local,
+                [flag, value] if flag == "--target" => match value.as_str() {
+                    "local" => Target::Local,
+                    "native" => Target::Native,
+                    "settings" => Target::Settings,
+                    _ => return Err("Unsupported Lese operation target".into()),
+                },
+                _ => return Err("Expected only an optional --target".into()),
             };
+            return Ok(match command {
+                "interface" => Command::Interface(target),
+                "tasks" => Command::Tasks(target),
+                _ => Command::Describe(target),
+            });
         }
         Some("coverage") if args.len() == 1 => return Ok(Command::Coverage),
         Some("worker-check") => return parse_worker_check(&args[1..]),
-        Some("run") => {}
+        Some("run" | "invoke") => {}
         _ => {
             return Err(
-                "Expected leselang describe, coverage, worker-check or run; see leselang --help"
+                "Expected leselang describe, interface, tasks, coverage, worker-check, run or invoke. See leselang --help"
                     .into(),
             );
         }
@@ -164,12 +213,14 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     let source = args
         .get(1)
         .filter(|value| !value.is_empty() && !value.starts_with("--"))
-        .ok_or("run requires an explicit source file")?;
+        .ok_or("Expected a source file for run or a task ID for invoke")?;
+    let invoke = args[0] == "invoke";
     let mut worker = None;
     let mut target = None;
     let mut language = None;
     let mut draft = None;
     let mut timeout = None;
+    let mut features = WorkerOptions::default();
     let mut arguments: Vec<(String, TaskArgumentInput)> = Vec::new();
     let mut grants: Vec<String> = Vec::new();
     let mut remaining = &args[2..];
@@ -188,6 +239,16 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             (option.as_str(), value.as_str(), rest)
         };
         match option {
+            "--compile-diagnostics" if features.compile_diagnostics.is_none() => {
+                features.compile_diagnostics = Some(match value {
+                    "v1" => CompileDiagnostics::V1,
+                    "v2" => CompileDiagnostics::V2,
+                    _ => return Err("Unsupported compile diagnostics version".into()),
+                });
+            }
+            "--execution-profile" if !features.execution_profile && value == "v1" => {
+                features.execution_profile = true;
+            }
             "--target" if target.is_none() => {
                 target = Some(match value {
                     "local" => Target::Local,
@@ -220,7 +281,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 }
                 draft = Some(DraftInput::File(PathBuf::from(value)));
             }
-            "--arg" | "--arg-file" => {
+            "--arg" | "--arg-file" if !invoke => {
                 let (name, value) = value
                     .split_once('=')
                     .ok_or("Task arguments require NAME=VALUE or NAME=FILE")?;
@@ -279,14 +340,19 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     let defaults = RunOptions::default();
     Ok(Command::Run {
         target,
-        source: PathBuf::from(source),
-        worker: worker
-            .ok_or("run requires --worker ABSOLUTE_PATH; no worker is auto-discovered")?,
+        source: if invoke {
+            leselang::interface::validate_invocation(target, source, &grants)?;
+            Program::Task(source.clone())
+        } else {
+            Program::File(PathBuf::from(source))
+        },
+        worker: worker.ok_or("An explicit --worker ABSOLUTE_PATH is required")?,
         language: language.unwrap_or(defaults.language),
         draft: draft.unwrap_or(DraftInput::Empty),
         arguments,
         grants,
         timeout: timeout.unwrap_or(defaults.timeout),
+        features,
     })
 }
 
@@ -534,17 +600,19 @@ mod tests {
             arguments,
             grants,
             timeout,
+            features,
         } = parsed(&["run", "example.lese", "--worker", worker_path()])
         else {
             panic!("expected run command");
         };
-        assert_eq!(source, Path::new("example.lese"));
+        assert!(matches!(source, Program::File(path) if path == Path::new("example.lese")));
         assert_eq!(target, Target::Local);
         assert_eq!(worker, Path::new(worker_path()));
         assert_eq!(language, "en");
         assert!(matches!(draft, DraftInput::Empty));
         assert!(arguments.is_empty());
         assert!(grants.is_empty());
+        assert_eq!(features, WorkerOptions::default());
         assert_eq!(timeout, Duration::from_secs(5));
         for values in [
             vec!["run"],
@@ -554,6 +622,61 @@ mod tests {
             vec!["run", "example.lese", "--worker", ""],
         ] {
             assert!(parse_args(&args(&values)).is_err());
+        }
+    }
+
+    #[test]
+    fn fixed_task_rejection_precedes_draft_file_access() {
+        for (name, grant, expected) in [
+            ("read_draft", "suzaku.edit", "task_requires_read_only_grant"),
+            ("private.lese", "suzaku.read", "unknown_task"),
+            ("read_completion_mode", "suzaku.read", "unknown_task"),
+        ] {
+            let values = args(&[
+                "invoke",
+                name,
+                "--worker",
+                worker_path(),
+                "--allow",
+                grant,
+                "--text-file",
+                "missing-test-input.txt",
+            ]);
+            assert_eq!(dispatch(&values).unwrap_err(), expected);
+        }
+        for command in ["interface", "tasks"] {
+            for extra in [
+                "--text",
+                "--arg",
+                "--worker",
+                "--allow",
+                "--execution-profile",
+            ] {
+                assert!(parse_args(&args(&[command, extra, "unused"])).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn worker_extensions_are_explicit_versioned_and_only_for_runs() {
+        let base = ["run", "task.lese", "--worker", worker_path()];
+        let flags = ["--compile-diagnostics", "v2", "--execution-profile", "v1"];
+        let Command::Run { features, .. } = parsed(&[&base[..], &flags].concat()) else {
+            panic!("expected a run");
+        };
+        assert_eq!(features.compile_diagnostics, Some(CompileDiagnostics::V2));
+        assert!(features.execution_profile);
+        for extra in [
+            vec!["--execution-profile", "v2"],
+            vec!["--compile-diagnostics", "V2"],
+            vec!["--compile-diagnostics", "v1", "--compile-diagnostics", "v2"],
+            vec!["--execution-profile", "v1", "--execution-profile", "v1"],
+        ] {
+            assert!(parse_args(&args(&[&base[..], &extra].concat())).is_err());
+        }
+        for option in flags.chunks_exact(2) {
+            let check = ["worker-check", "--worker", worker_path()];
+            assert!(parse_args(&args(&[&check[..], option].concat())).is_err());
         }
     }
 

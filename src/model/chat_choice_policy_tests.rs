@@ -140,6 +140,152 @@ fn fetch_with_output(
 }
 
 #[test]
+fn only_explicit_chat_profiles_with_a_stable_long_boundary_request_endings() {
+    let en = "  Keep  these exact spaces while you check the figures for ";
+    let mut task = PredictionRequest::new(5, input("en", en, en));
+    let provider = |protocol| {
+        HttpModelProvider::new(ModelProviderConfig {
+            protocol,
+            model: "arbitrary-identity".into(),
+            ..Default::default()
+        })
+    };
+    let direct = provider(ModelProtocol::ChatCompletionsReasoning);
+    assert_eq!(direct.reply_format(&task), ReplyFormat::Drafts);
+    task.output = PredictionOutput::SentenceContinuation;
+    for profile in [
+        ModelProtocol::Auto,
+        ModelProtocol::Ollama,
+        ModelProtocol::OpenAiCompatible,
+    ] {
+        assert_eq!(provider(profile).reply_format(&task), ReplyFormat::Drafts);
+    }
+    for profile in [
+        ModelProtocol::ChatCompletions,
+        ModelProtocol::ChatCompletionsReasoning,
+    ] {
+        let mut p = provider(profile);
+        assert_eq!(p.reply_format(&task), ReplyFormat::Endings);
+        let sent: Value =
+            serde_json::from_str(&p.prediction_body(&task, p.reply_format(&task))).unwrap();
+        let instruction = sent["messages"][0]["content"].as_str().unwrap();
+        assert!(
+            instruction.contains("continuations") && instruction.contains("after raw_composition")
+        );
+        assert!(!instruction.contains("complete drafts"));
+        p.config.handwriting_hint = Some("pen".into());
+        assert_eq!(p.reply_format(&task), ReplyFormat::Drafts);
+        p.config.handwriting_hint = None;
+        p.config.system_prompt = "My own prompt".into();
+        assert_eq!(p.reply_format(&task), ReplyFormat::Drafts);
+    }
+    for draft in [
+        input("en", "hello ", "hello "),
+        input("en", en.trim_end(), en),
+        input("ja", &"q".repeat(45), ""),
+        input("zh-Hans", &format!("{}fag", "报告".repeat(21)), ""),
+        input("ja", &format!("{}kyo", "資料".repeat(21)), ""),
+        input("zh-Hans", &format!("path/{}", "报告".repeat(21)), ""),
+        input("ja", &"あ".repeat(39), ""),
+        input("unknown", en, en),
+    ] {
+        task.input = draft;
+        assert_eq!(direct.reply_format(&task), ReplyFormat::Drafts);
+    }
+    task.input = input("ja", &"あ".repeat(40), "");
+    assert_eq!(direct.reply_format(&task), ReplyFormat::Endings);
+    let head =
+        "資料の内容はまだ確認中ですので、関係者全員の確認が終わるまでは、このファイルを社外に";
+    task.input = input("ja", &format!("{head}kyouyuu"), &format!("{head}共有"));
+    assert_eq!(direct.reply_format(&task), ReplyFormat::Endings);
+    let sent: Value =
+        serde_json::from_str(&direct.prediction_body(&task, direct.reply_format(&task))).unwrap();
+    assert!(
+        sent["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("after local_conversion")
+    );
+}
+
+#[test]
+fn endings_reconstruct_only_the_requested_anchor_before_validation_and_selection() {
+    let en = "  Keep  these exact spaces while you check the figures for  ";
+    let zh = "我们还在核对报告最后两列的数字。在双方确认数据完全一致之前，请先不要把这份材料";
+    let ja = "資料の内容はまだ確認中ですので、関係者全員の確認が終わるまでは、このファイルを社外に";
+    let output = Some(PredictionOutput::SentenceContinuation);
+    for (draft, ending) in [
+        (input("en", en, "different local completion"), "next week."),
+        (
+            input("zh-Hans", &format!("{zh}fagei"), &format!("{zh}发给")),
+            "其他人。",
+        ),
+        (
+            input("ja", &format!("{ja}kyouyuu"), &format!("{ja}共有")),
+            "しないでください。",
+        ),
+    ] {
+        let prefix = if draft.language_id == "en" {
+            en
+        } else {
+            &draft.normalized_phrase
+        };
+        let expected = format!("{prefix}{ending}");
+        let invalid = json!({"continuations":[expected], "candidates":[expected]}).to_string();
+        let reply = json!({"continuations":[
+            null, {"text":ending,"kind":"sentence"}, "", "…", "line\nbreak", expected,
+            "長".repeat(161), r#"{"raw_composition":1,"local_conversion":2}"#,
+            format!("{}{}", draft.seed_text.split_whitespace().collect::<Vec<_>>().join(" "), ending),
+            ending, ending,
+        ]}).to_string();
+        let response = json!({"choices":[
+            choice(&invalid),
+            {"message":{"content":json!({"continuations":["incomplete"]}).to_string()},"finish_reason":"length"},
+            choice(&reply),
+        ]}).to_string();
+        let result = fetch_with_output(&draft, response, output, false, None).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].text, expected);
+        // The same suffix cannot be appended implicitly or via a full-draft
+        // envelope. Older providers can still return the exact full text.
+        let rows = json!({"candidates":[ending,expected]}).to_string();
+        let legacy = fetch_with_output(&draft, body(&rows, false), output, false, None).unwrap();
+        assert_eq!(legacy, result);
+        assert_eq!(
+            fetch_with_output(&draft, body(ending, false), output, false, None),
+            Err(PredictionError::NoCandidates)
+        );
+        assert_eq!(
+            fetch_with_output(&draft, body(&reply, false), None, false, None),
+            Err(PredictionError::NoCandidates)
+        );
+    }
+}
+
+#[test]
+fn compact_endings_keep_editor_spacing_and_honor_scalar_and_row_budgets() {
+    let prefix = "  We will review the figures together before sharing them with  ";
+    let draft = input("en", prefix, prefix);
+    let content = json!({"continuations":["例".repeat(5),"   Jo.","Jo.","B.","C."]}).to_string();
+    let limits = crate::prediction::PredictionLimits {
+        max_candidates: 2,
+        max_generated_chars: 3,
+    };
+    let rows = fetch_with_output(
+        &draft,
+        body(&content, false),
+        Some(PredictionOutput::SentenceContinuation),
+        false,
+        Some(limits),
+    )
+    .unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(),
+        [format!("{prefix}Jo."), format!("{prefix}B.")]
+    );
+}
+
+#[test]
 fn continuation_budgets_the_actual_prefix_before_selecting_and_capping_http_rows() {
     let draft = input("en", "hel", "hello");
     let output = Some(PredictionOutput::SentenceContinuation);

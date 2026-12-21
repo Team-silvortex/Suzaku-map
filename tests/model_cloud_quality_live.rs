@@ -116,10 +116,40 @@ const WORKFLOWS: [(Case, &str); 4] = [
     ),
 ];
 
+// Long literal text followed by a reading exercises the same conversion
+// boundary as continuing after adoption. The English spaces are intentional.
+const LONG_DRAFTS: [(Case, &str); 3] = [
+    (
+        Case {
+            language: "en",
+            seed: "The figures in the last two columns still disagree.  Please don't send the report to the client until we've had a chance to ",
+            output: PredictionOutput::SentenceContinuation,
+        },
+        "The figures in the last two columns still disagree.  Please don't send the report to the client until we've had a chance to ",
+    ),
+    (
+        Case {
+            language: "zh-Hans",
+            seed: "为了防止大家用错版本，我们还在核对报告里最后两列的数据。在确认数字完全一致之前，请先不要把这份报告fagei",
+            output: PredictionOutput::SentenceContinuation,
+        },
+        "为了防止大家用错版本，我们还在核对报告里最后两列的数据。在确认数字完全一致之前，请先不要把这份报告发给",
+    ),
+    (
+        Case {
+            language: "ja",
+            seed: "資料の内容はまだ確認中ですので、関係者全員の確認が終わるまでは、このファイルを社外にkyouyuu",
+            output: PredictionOutput::SentenceContinuation,
+        },
+        "資料の内容はまだ確認中ですので、関係者全員の確認が終わるまでは、このファイルを社外に共有",
+    ),
+];
+
 impl Case {
     fn workflow_prefix(self) -> Option<&'static str> {
         WORKFLOWS
             .iter()
+            .chain(&LONG_DRAFTS)
             .find(|(sample, _)| *sample == self)
             .map(|(_, prefix)| *prefix)
     }
@@ -161,6 +191,9 @@ impl Options {
             None => CASES.into_iter().find(matches),
             Some(scenario) if scenario == "workflow" => {
                 WORKFLOWS.into_iter().map(|(case, _)| case).find(matches)
+            }
+            Some(scenario) if scenario == "long" => {
+                LONG_DRAFTS.into_iter().map(|(case, _)| case).find(matches)
             }
             _ => None,
         }
@@ -495,7 +528,7 @@ mod fixture_tests {
 
     struct Fixed {
         calls: Arc<AtomicUsize>,
-        result: Result<&'static str, PredictionError>,
+        result: Result<String, PredictionError>,
     }
 
     impl PredictionProvider for Fixed {
@@ -509,7 +542,7 @@ mod fixture_tests {
                 PredictionResponse::new(
                     request,
                     vec![PredictionCandidate {
-                        text: text.into(),
+                        text,
                         score_bias: 0.6,
                         kind: Some(PredictionKind::Sentence),
                     }],
@@ -630,7 +663,7 @@ mod fixture_tests {
             let provider = Arc::new(Once::new(
                 Fixed {
                     calls: calls.clone(),
-                    result: Ok(text),
+                    result: Ok(text.into()),
                 },
                 options.case,
             ));
@@ -655,7 +688,7 @@ mod fixture_tests {
         let provider = Arc::new(Once::new(
             Fixed {
                 calls: Default::default(),
-                result: Ok("明天开会。"),
+                result: Ok("明天开会。".into()),
             },
             options.case,
         ));
@@ -668,6 +701,43 @@ mod fixture_tests {
         assert_eq!(summary["after"], summary["before"]);
     }
 
+    fn check_workflow(scenario: &str, case: Case, prefix: &str, text: String) {
+        let mut fields = settings();
+        fields.insert(SCENARIO_ENV, scenario.into());
+        fields.insert(MODE_ENV, case.output.mode_id().into());
+        fields.insert(INPUT_NAMES[4], case.language.into());
+        let options = parsed(&fields).unwrap();
+        assert_eq!(options.case, case);
+        assert_eq!(options.case.workflow_prefix(), Some(prefix));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let provider = Arc::new(Once::new(
+            Fixed {
+                calls: calls.clone(),
+                result: Ok(text),
+            },
+            case,
+        ));
+        let mut wrong = request(case);
+        wrong.input.normalized_phrase = "unrelated".into();
+        assert_eq!(
+            provider.predict(&wrong, &PredictionCancellation::default()),
+            Err(PredictionError::InvalidRequest)
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let (passed, summary) = measure(&options, provider);
+        assert!(passed, "{summary}");
+        assert_eq!(summary["workflow_undo_without_resend"], true);
+        assert_eq!(
+            summary["provider_timeout_ms"],
+            if case.output == PredictionOutput::SentenceContinuation {
+                5000
+            } else {
+                4000
+            }
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
     #[test]
     fn workflows_check_the_conversion_before_dispatch_and_restore_the_same_rows() {
         for ((case, prefix), text) in WORKFLOWS.into_iter().zip([
@@ -676,45 +746,27 @@ mod fixture_tests {
             "明天开会前请确认时间。",
             "明日の会議について、詳細を確認したいと思います。",
         ]) {
-            let mut fields = settings();
-            fields.insert(SCENARIO_ENV, "workflow".into());
-            fields.insert(MODE_ENV, case.output.mode_id().into());
-            fields.insert(INPUT_NAMES[4], case.language.into());
-            let options = parsed(&fields).unwrap();
-            assert_eq!(options.case, case);
-            assert_eq!(options.case.workflow_prefix(), Some(prefix));
-            let calls = Arc::new(AtomicUsize::new(0));
-            let provider = Arc::new(Once::new(
-                Fixed {
-                    calls: calls.clone(),
-                    result: Ok(text),
-                },
-                case,
-            ));
-            let mut wrong = request(case);
-            wrong.input.normalized_phrase = "unrelated".into();
-            assert_eq!(
-                provider.predict(&wrong, &PredictionCancellation::default()),
-                Err(PredictionError::InvalidRequest)
-            );
-            assert_eq!(calls.load(Ordering::SeqCst), 0);
-            let (passed, summary) = measure(&options, provider);
-            assert!(passed, "{summary}");
-            assert_eq!(summary["workflow_undo_without_resend"], true);
-            assert_eq!(
-                summary["provider_timeout_ms"],
-                if case.output == PredictionOutput::SentenceContinuation {
-                    5000
-                } else {
-                    4000
-                }
-            );
-            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            check_workflow("workflow", case, prefix, text.into());
         }
         let mut unsupported = settings();
         unsupported.insert(SCENARIO_ENV, "workflow".into());
         unsupported.insert(INPUT_NAMES[4], "ja".into());
         assert!(parsed(&unsupported).is_err());
+    }
+
+    #[test]
+    fn long_drafts_require_a_verified_prefix_and_a_single_undoable_sentence() {
+        for ((case, prefix), ending) in LONG_DRAFTS.into_iter().zip([
+            "reconcile the discrepancies.",
+            "其他人。",
+            "しないでください。",
+        ]) {
+            let mut fields = settings();
+            fields.insert(SCENARIO_ENV, "long".into());
+            fields.insert(INPUT_NAMES[4], case.language.into());
+            assert!(parsed(&fields).is_err());
+            check_workflow("long", case, prefix, format!("{prefix}{ending}"));
+        }
     }
 
     #[test]
@@ -778,7 +830,7 @@ mod fixture_tests {
             let provider = Arc::new(Once::new(
                 Fixed {
                     calls: calls.clone(),
-                    result,
+                    result: result.map(str::to_owned),
                 },
                 options.case,
             ));
@@ -800,7 +852,7 @@ mod fixture_tests {
         let provider = Arc::new(Once::new(
             Fixed {
                 calls: calls.clone(),
-                result: Ok("Could you share a synthetic constellation?"),
+                result: Ok("Could you share a synthetic constellation?".into()),
             },
             options.case,
         ));

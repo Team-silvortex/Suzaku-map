@@ -18,10 +18,10 @@ flowchart TB
         NATIVE["Native owner: frame reads, edit queue and typed receipts"]
     end
     subgraph LESE["Explicit Linux Lese workflow"]
-        CLI["CLI: source, task inputs and explicit grants"]
-        CHECK["Selected worker discovery; compatibility only"]
-        WORKER["Trusted selected worker process: evaluate bounded script"]
-        ISOLATED["Isolated draft owner and shared operation admission"]
+        CLI["Scripts or fixed read tasks with explicit grants"]
+        CHECK["Worker features and catalog capacity"]
+        WORKER["Trusted scalar v4 worker, one task per process"]
+        ISOLATED["Isolated draft or settings preview with shared admission"]
     end
     subgraph PREVIEW["Silvortex preview: no application factory wiring or assistant permission"]
         IDENTITY["Registered LAN identity/login helpers"]
@@ -57,8 +57,8 @@ flowchart TB
     NATIVE -->|Typed non-Commit J edit| HOST
     HOST -->|Authoritative receipt on the same connection| NATIVE
     NATIVE -->|Drain completion and reconcile candidate busy state| PANEL
-    CLI -->|worker-check only; no script or grants| CHECK
-    CLI -->|run with explicit worker and deadline| WORKER
+    CLI -->|worker-check or requested extension, no task data| CHECK
+    CLI -->|run or invoke under one deadline| WORKER
     WORKER -->|Catalog requests checked against grants and revision| ISOLATED
     ISOLATED -->|Scalar operation result| WORKER
     WORKER -->|Final report, EOF and actual exit success| CLI

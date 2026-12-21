@@ -458,6 +458,45 @@ fn aligned_word_syllable_prefix(
     None
 }
 
+/// A word suggestion can contain more syllables than the writer supplied.
+/// Keep it on the local page, but only fix the verified part of the reading
+/// for sentence prediction. For example, 报告 + fa'gei can offer 发给你了
+/// locally without asking the model to assume both the recipient and tense.
+pub(crate) fn sentence_conversion_len(seed: &str, local: &str) -> Option<usize> {
+    let (head, tail) = super::draft::chinese_boundary_tail(seed)?;
+    if !head.chars().any(is_han_scalar)
+        || head.contains(['/', '\\', '_', '@'])
+        || !tail.chars().all(|ch| {
+            ch.is_ascii_alphabetic() || matches!(ch, 'ü' | 'Ü') || is_pinyin_separator(ch)
+        })
+    {
+        return None;
+    }
+    // The local decoder may preserve padding before the first syllable.
+    // Never remove or normalize any of the written part of the draft.
+    let reading = tail.trim_start_matches(is_pinyin_spacing);
+    let prefix = &seed[..seed.len() - reading.len()];
+    let converted = local.strip_prefix(prefix)?;
+    let code = normalize_pinyin(reading);
+    let mut boundary = None;
+    for entry in pinyin_starting_with(&code) {
+        if entry.text != converted || entry.match_input(&code).is_none() {
+            continue;
+        }
+        let end = aligned_word_syllable_prefix(entry, &code, converted)?;
+        // A single syllable can also be the start of a different syllable.
+        // Leave short, partial, fully typed and ambiguous readings alone.
+        if end == converted.len()
+            || converted[..end].chars().count() < 2
+            || boundary.is_some_and(|previous| previous != end)
+        {
+            return None;
+        }
+        boundary = Some(end);
+    }
+    boundary.map(|end| prefix.len() + end)
+}
+
 fn verified_word_syllable_prefix(input: &str, authored_remaining: &str) -> Option<usize> {
     let code = normalize_pinyin(input);
     // A longer Word's explicit syllables are not a new reading registration.
@@ -509,6 +548,39 @@ fn authored_syllable_remainder<'a>(input: &str, sentence: &'a str) -> Option<(us
 #[cfg(test)]
 mod adopted_syllable_prefix_proof_tests {
     use super::*;
+
+    #[test]
+    fn sentence_anchor_stops_at_the_last_complete_typed_syllable() {
+        for (seed, local, expected) in [
+            ("报告fagei", "报告发给你了", "报告发给"),
+            ("报告FA'GEI'NI", "报告发给你了", "报告发给你"),
+            ("报告  fa gei", "报告  发给你了", "报告  发给"),
+            ("把事情jiao'gei", "把事情交给我吧", "把事情交给"),
+        ] {
+            assert_eq!(
+                sentence_conversion_len(seed, local),
+                Some(expected.len()),
+                "{seed}"
+            );
+            assert!(local.starts_with(expected));
+        }
+        for (seed, local) in [
+            ("fagei", "发给你了"),
+            ("报告fa", "报告发给你了"),
+            ("报告fage", "报告发给你了"),
+            ("报告fa'gei'", "报告发给你了"),
+            ("报告fa1gei3", "报告发给你了"),
+            ("报告fa'gei'ni'le", "报告发给你了"),
+            ("报告发给你了", "报告发给你了"),
+            ("报告fagei", "材料发给你了"),
+            ("报告fagei", "报告发给你了。"),
+            ("报告 fagei", "报告发给你了"),
+            ("报告/版本fagei", "报告/版本发给你了"),
+            ("报告fagei@example", "报告发给你了"),
+        ] {
+            assert_eq!(sentence_conversion_len(seed, local), None, "{seed}");
+        }
+    }
 
     #[test]
     fn source_prefix_proof_requires_word_han_alignment_and_exact_author_head() {

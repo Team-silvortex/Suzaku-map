@@ -150,6 +150,8 @@ bash scripts/test-linux-apps.sh candidates
 bash scripts/test-linux-apps.sh latency
 bash scripts/test-linux-apps.sh cloud-wait
 bash scripts/test-linux-apps.sh panel-wait
+bash scripts/test-linux-apps.sh assistant
+bash scripts/test-linux-apps.sh assistant-mutter
 bash scripts/test-linux-apps.sh bottom-layout
 bash scripts/test-linux-apps.sh auto-layout
 bash scripts/test-linux-apps.sh vocabulary
@@ -159,15 +161,14 @@ bash scripts/test-linux-apps.sh qt5
 bash scripts/test-linux-apps.sh qt6
 ```
 
-Use only the scripts’ private windows and displays. The `linux-apps` job also covers editor, browser, recovery, settings and data checks.
-Run GTK3, candidate positioning and layout in both default and synchronous IBus modes.
+Use only private displays. Run GTK3, candidate positioning and layout in both default and synchronous IBus modes. The `linux-apps` job also covers editor, browser, recovery, settings and data checks.
 
 - [Latency](../history/2026-12/candidate-latency-0.11.7.md) measures edits through a settled frame. Set `SUZAKU_CANDIDATE_QA_BURST=1` for five letters or backspaces.
 - [Cloud wait](../../scripts/fixtures/candidate_wait.py) checks consent, typing, deadlines, cancellation, local fallback and proxy use with a stalled loopback TLS handshake. Repeat with `SUZAKU_GTK3_QA_SYNC_MODE=1`.
-  GTK3 [replays fixed responses](../history/2026-12/cloud-adoption-0.11.8.md), a Japanese follow-up and a late Chinese response after retyping the same pinyin. Check page order, number choice, undo and exact Enter text.
-- [Panel wait](../../scripts/test-linux-panel-wait.py) counts loopback requests through adoption and undo, holds replies during edits and checks keyboard, mouse and Settings behavior. [Both workflows](../history/2026-12/panel-prediction-ownership-0.11.8.md) run without credentials.
-- `vocabulary` runs all six language partitions in separate 240-second sessions. The two `packs` partitions cover 14 of 25 catalog packs.
-  Focused runs establish only the selected scope.
+  GTK3 replays [full drafts](../history/2026-12/cloud-adoption-0.11.8.md) and [long sentence endings](../history/2026-12/long-completion-0.11.9.md). Check page order, Japanese follow-up, stale replies after retyping in all three languages, undo, alternate selection and exact Enter text.
+- [Panel wait](../../scripts/test-linux-panel-wait.py) counts loopback requests, holds replies during edits and checks keyboard and mouse input. Return from Settings, press Down and verify both folded sentence choices and undo. [Both workflows](../history/2026-12/panel-prediction-ownership-0.11.8.md) run without credentials.
+- The optional [Assistant workflow](../../scripts/test-linux-assistant.py) checks rapid F6 returns, numbered choices, undo, one-time draft review and the text saved by GNOME Text Editor. Both variants need xprop and xwininfo. Use `assistant` with Xvfb and JWM or `assistant-mutter` with headless Mutter and Xwayland. The latter checks which window actually receives a click after moving or resizing the assistant. Repeat both with `SUZAKU_GTK3_QA_SYNC_MODE=1`. See the [desktop test record](../history/2026-12/assistant-window-handoff.md) for the scope of each run.
+- `vocabulary` runs all six language partitions in separate 240-second sessions. The two `packs` partitions cover 14 of 25 catalog packs. Focused runs establish only the selected scope.
 
 Personal desktops, physical keyboards and daily installations require separate acceptance.
 Returning to chat alone cannot establish an input-method fault.
@@ -193,8 +194,6 @@ asset verification described in [Linux packaging and data management](../linux-p
 
 ## Interpret acceptance results
 
-Synthetic HTTP fixtures establish transport and interaction contracts, not real-model
-language quality or end-to-end latency. Real-model checks explicitly select an installed
-model and service and have separate results. Windows/macOS desktop CI checks compilation,
-not native input, windows or installation. Historical results stay in [release records](../releases/)
-and the [history index](../history/README.md); they are not results for a new commit.
+- Synthetic HTTP tests cover transport and interaction. Report real model quality and latency separately, with the selected model and service.
+- Windows and macOS desktop CI covers compilation. Native input, windows and installation still require platform tests.
+- Keep earlier results in the [release records](../releases/) and [history index](../history/README.md). Verify each new commit independently.

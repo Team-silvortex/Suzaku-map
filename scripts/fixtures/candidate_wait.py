@@ -15,6 +15,12 @@ import time
 from unittest.mock import patch
 
 
+LONG_EN_SEED = ("The figures in the last two columns still disagree.  Please don't send "
+                "the report to the client until we've had a chance to ")
+LONG_EN_ENDINGS = ("reconcile the discrepancies and confirm the figures are correct.",
+                   "review the numbers and resolve the differences.")
+
+
 def listener():
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
@@ -141,6 +147,7 @@ def check_replayed_choices(app, marker, path, initial):
 
     class ReplayServer(HTTPServer):
         before_reply = None
+        endings = False
 
         def handle_error(self, _request, _address):
             raise  # Assertions in the synchronous request handler must fail the run.
@@ -157,7 +164,9 @@ def check_replayed_choices(app, marker, path, initial):
             body = json.loads(self.rfile.read(length))
             assert body["model"] == "synthetic-replay" and not body["stream"]
             self.server.inputs.append(json.loads(body["messages"][1]["content"]))
-            content = json.dumps({"candidates": self.server.choices}, ensure_ascii=False)
+            field = "continuations" if self.server.endings else "candidates"
+            assert f'"{field}"' in body["messages"][0]["content"]
+            content = json.dumps({field: self.server.choices}, ensure_ascii=False)
             raw = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
             if self.server.before_reply:
                 self.server.before_reply()
@@ -194,8 +203,7 @@ def check_replayed_choices(app, marker, path, initial):
                ["明天开会的时间和地点确定了吗？", "明天开会主要讨论哪些议题？"], 0)
     stale = "明天开会这一条已经过期。"
 
-    def rewrite_last_key():
-        spelling = replace[2]
+    def rewrite_last_key(spelling):
         start = time.monotonic()
         app.key(app.IBus.KEY_BackSpace, expect=spelling[:-1], burst=True)
         app.key(ord(spelling[-1]), expect=spelling, burst=True)
@@ -206,37 +214,54 @@ def check_replayed_choices(app, marker, path, initial):
     with ReplayServer(("127.0.0.1", 0), Reply) as model:
         model.timeout = 2
         endpoint = f"http://127.0.0.1:{model.server_port}/v1/chat/completions"
-        for case in [*cases, review, replace]:
-            language, mode, seed, prefix, choices, pick = case
+
+        def configure(language, mode, protocol="openai-compatible"):
             assert app.owned_focus() and app.seed_is("") and not app.insertions
             app.language(language)
             settings = dict(initial, language=language, llm_scope="local", llm_enabled=True,
-                            llm_cloud_consent=False, llm_protocol="openai-compatible",
+                            llm_cloud_consent=False, llm_protocol=protocol,
                             llm_endpoint=endpoint, llm_model="synthetic-replay",
                             llm_completion_mode=mode, llm_timeout_ms=5000)
             path.write_text(json.dumps(settings))
             assert json.loads(qa.command("R"))["ok"]
-            model.inputs, model.choices = [], choices
+            model.inputs, model.endings = [], False
+
+        def enter(seed):
             # Use the fixture's shifted-key path for uppercase initials. Check
             # focus and exact spelling at every apostrophe and separator too.
             for length, char in enumerate(seed, 1):
                 app.expect_unchanged_buffer()
                 app.x.type(char)
                 app.wait(lambda: app.seed_is(seed[:length]), "exact replay spelling")
+
+        def retire_reply(seed, prefix, local, obsolete):
+            # Replay a valid response for an earlier revision with exactly
+            # the current spelling. The server only releases it after retyping.
+            count = len(model.inputs)
+            first_frame = len(qa.watch.frames)
+            model.before_reply = lambda: rewrite_last_key(seed)
+            model.choices = [obsolete]
+            model.handle_request()
+            assert len(model.inputs) == count + 1 and model.inputs[-1]["raw_composition"] == seed
+            assert model.inputs[-1]["local_conversion"] == prefix
+            model.before_reply = None
+            app.wait(lambda: app.seed_is(seed) and readable(model), "replacement request")
+            app.page(0)
+            assert qa.watch.latest["candidates"] == local
+            assert qa.watch.latest.get("prediction") == "deep_pending"
+            return first_frame
+
+        for case in [*cases, review, replace]:
+            language, mode, seed, prefix, choices, pick = case
+            configure(language, mode)
+            enter(seed)
             app.wait(lambda: app.seed_is(seed) and readable(model), "replay request")
             app.page(0)
             local = qa.watch.latest["candidates"]
             assert all(row["source"] == "local" for row in local)
             if case == replace:
-                first_frame = len(qa.watch.frames)
-                model.before_reply, model.choices = rewrite_last_key, [stale]
-                model.handle_request()
-                assert len(model.inputs) == 1 and model.inputs[0]["raw_composition"] == seed
-                assert model.inputs[0]["local_conversion"] == prefix
-                model.before_reply, model.choices = None, choices
-                app.wait(lambda: app.seed_is(seed) and readable(model), "replacement request")
-                app.page(0)
-                assert qa.watch.latest["candidates"] == local
+                first_frame = retire_reply(seed, prefix, local, stale)
+            model.choices = choices
             model.handle_request()
             assert len(model.inputs) == (2 if case == replace else 1)
             assert model.inputs[-1]["raw_composition"] == seed
@@ -295,3 +320,70 @@ def check_replayed_choices(app, marker, path, initial):
                 print(f"PASS: {language}/{mode} choice {slot + 1}, exact undo in {elapsed * 1000:.1f} ms, "
                       f"{sent} and one GTK insertion")
             assert not readable(model) and not readable(marker)
+
+        # A previously chosen CJK draft followed by a reading exercises the
+        # real editor boundary. No pasted text or direct state injection.
+        for language, starter, head, tail, conversion, endings in [
+            ("en", "", LONG_EN_SEED, "", "", LONG_EN_ENDINGS),
+            ("zh-Hans", "weile", "为了防止大家用错版本，我们还在核对报告里最后两列的数据。"
+             "在确认数字完全一致之前，请先不要把这份报告", "fagei", "发给",
+             ["其他人，以免未核对完的数据被误用。", "需要使用这份报告的同事，以免大家引用了尚未确认的数据。"]),
+            ("ja", "kakunin", "確認用の資料の内容はまだ確認中ですので、関係者全員の確認が終わるまでは、"
+             "このファイルを社外に", "kyouyuu", "共有", ["しないでください。", "することはお控えください。"]),
+        ]:
+            configure(language, "deep", "chat-completions-low")
+            if starter:
+                app.type_text(starter)
+                app.wait(lambda: readable(model), "request for the initial conversion")
+                model.choices = [head]
+                model.handle_request()
+                app.wait(lambda: qa.watch.latest.get("prediction") == "received", "initial draft")
+                app.page(0)
+                slot = next(i for i, row in enumerate(qa.watch.latest["candidates"][:6])
+                            if row["text"] == head and row["source"] == "model")
+                app.key(app.IBus.KEY_1 + slot, expect=head)
+                app.type_text(tail)
+            else:
+                enter(head)
+            seed, prefix = head + tail, head + conversion
+            app.wait(lambda: app.seed_is(seed) and readable(model), "long draft request")
+            app.page(0)
+            local = qa.watch.latest["candidates"]
+            assert local and all(row["source"] == "local" for row in local)
+            model.endings = True
+            obsolete = {"en": "reject this retired revision.", "zh-Hans": "已失效的测试收件人。",
+                        "ja": "済みの古い結果です。"}[language]
+            first_frame = retire_reply(seed, prefix, local, obsolete)
+            model.choices = endings
+            model.handle_request()
+            assert model.inputs[-1] == model.inputs[-2]
+            assert model.inputs[-1]["raw_composition"] == seed
+            assert model.inputs[-1]["local_conversion"] == prefix
+            app.wait(lambda: qa.watch.latest.get("prediction") == "received", "long draft choices")
+            app.page(0)
+            ranked = qa.watch.latest["candidates"]
+            assert app.seed_is(seed) and ranked[0] == local[0]
+            slots = [i for i, row in enumerate(ranked[:6])
+                     if row["source"] == "model" and row["kind"] == "sentence"]
+            assert len(slots) == 2
+            for slot, ending in zip(slots, endings):
+                row = ranked[slot]
+                assert row["text"] == prefix + ending
+                assert row["label"].startswith("…") and row["label"].endswith(ending + " · AI")
+                assert row["ibus_label"].startswith("…") and ending[:6] in row["ibus_label"]
+            app.key(app.IBus.KEY_1 + slots[0], expect=prefix + endings[0])
+            app.expect_unchanged_buffer()
+            app.key(app.IBus.KEY_BackSpace, expect=seed)
+            app.page(0)
+            app.stable(lambda: qa.watch.latest["candidates"] == ranked and not readable(model),
+                       "undo lost long choices or resent the draft", .52)
+            app.key(app.IBus.KEY_1 + slots[1], expect=prefix + endings[1])
+            app.expect_unchanged_buffer()
+            app.key(app.IBus.KEY_Return)
+            app.finish(prefix + endings[1])
+            assert len(model.inputs) == (3 if starter else 2)
+            assert all(obsolete not in row["text"] for frame in qa.watch.frames[first_frame:]
+                       for row in frame["candidates"]), "retired ending appeared on a native page"
+            assert not readable(model) and not readable(marker)
+            print(f"PASS: {language} long endings on cards {slots[0]+1}/{slots[1]+1}, "
+                  "stale reply discarded, exact undo, alternate selection and a single full GTK insertion")

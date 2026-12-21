@@ -15,13 +15,132 @@ pub(super) enum Switch {
     Mapping { assistant: WindowId, since: Instant },
 }
 
+/// Carry only the keyboard mode across an explicit F6 round trip. The
+/// candidate owner retires this marker on a changed draft or card projection.
+#[derive(Clone, Copy)]
+pub(super) enum CardReturn {
+    Leaving(Instant),
+    InAssistant,
+    Returning(Instant),
+}
+
+const HANDOFF_LIMIT: Duration = Duration::from_secs(1);
+
+impl CardReturn {
+    fn assistant_focus(self, focused: bool, now: Instant) -> Option<Self> {
+        match (self, focused) {
+            (Self::Leaving(start), true)
+                if now.saturating_duration_since(start) < HANDOFF_LIMIT =>
+            {
+                Some(Self::InAssistant)
+            }
+            // A newly created inactive window can report Focused(false)
+            // before its first FocusIn. It has not owned the keyboard yet.
+            (Self::Leaving(_) | Self::Returning(_), false) | (Self::InAssistant, true) => {
+                Some(self)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[test]
+fn card_return_waits_for_a_real_handoff_and_retires_on_a_detour() {
+    let start = Instant::now();
+    let leaving = CardReturn::Leaving(start);
+    assert!(
+        leaving
+            .assistant_focus(true, start + HANDOFF_LIMIT)
+            .is_none()
+    );
+    let active = leaving
+        .assistant_focus(false, start)
+        .unwrap()
+        .assistant_focus(true, start)
+        .unwrap();
+    // Reading a long answer has no timeout. Leaving the assistant for a
+    // different application without an explicit F6 return ends this trip.
+    let later = start + Duration::from_secs(180);
+    assert!(matches!(
+        active.assistant_focus(true, later),
+        Some(CardReturn::InAssistant)
+    ));
+    assert!(active.assistant_focus(false, later).is_none());
+    assert!(matches!(
+        CardReturn::Returning(later).assistant_focus(false, later),
+        Some(CardReturn::Returning(_))
+    ));
+}
+
+impl PanelState {
+    pub(super) fn resume_standalone_focus(&mut self) {
+        self.chrome.focus_input();
+        if let Some(CardReturn::Returning(since)) = self.interaction.assistant_cards.take()
+            && since.elapsed() < HANDOFF_LIMIT
+            && !self.chrome.input_modes_expanded
+            && self.can_enter_numbered_view()
+        {
+            // The usual presented-card check still owns the next digit.
+            self.chrome.blur_input();
+        }
+    }
+}
+
 impl PanelApp {
+    pub(super) fn sync_auxiliary_layer(&mut self, geometry_changed: bool) {
+        // Use the final owner, including a window closed by a button or Esc.
+        // No X11 work on unchanged ownership and geometry.
+        if let Some(panel) = self.panel.as_mut()
+            && panel.runs_without_window_focus
+        {
+            let auxiliary = self.assistant.iter().chain(self.settings.iter()).find(|s| {
+                self.panel_visible && !panel.is_focused && s.is_focused && !s.native.occluded
+            });
+            panel.text_focus.sync_auxiliary(
+                &panel.window,
+                auxiliary.map(|s| s.window.as_ref()),
+                geometry_changed,
+            );
+        }
+    }
+
     pub(super) fn route_assistant_focus(
         &mut self,
         events: &ActiveEventLoop,
         id: WindowId,
         event: &WindowEvent,
     ) -> bool {
+        if matches!(
+            event,
+            WindowEvent::Moved(_)
+                | WindowEvent::Resized(_)
+                | WindowEvent::ScaleFactorChanged { .. }
+        ) {
+            self.sync_auxiliary_layer(true);
+        }
+        if let Some(panel) = self.panel.as_mut() {
+            let cards = &mut panel.interaction.assistant_cards;
+            let assistant = self.assistant.as_ref().filter(|a| a.window.id() == id);
+            match event {
+                WindowEvent::Focused(focused) if assistant.is_some() => {
+                    *cards = cards.and_then(|mode| mode.assistant_focus(*focused, Instant::now()));
+                }
+                WindowEvent::Focused(true) if id != panel.window.id() => *cards = None,
+                // Input at the source supersedes a pending handoff. IME and
+                // occlusion notifications alone can be part of a normal map.
+                WindowEvent::KeyboardInput {
+                    is_synthetic: false,
+                    ..
+                }
+                | WindowEvent::MouseInput { .. }
+                | WindowEvent::Touch(_)
+                    if id == panel.window.id() && matches!(cards, Some(CardReturn::Leaving(_))) =>
+                {
+                    *cards = None;
+                }
+                _ => {}
+            }
+        }
         match event {
             WindowEvent::Focused(true) => {
                 if !matches!(self.assistant_switch, Some(Switch::Held(source)) if source == id) {
@@ -101,7 +220,7 @@ impl PanelApp {
             self.assistant_switch = None;
             return;
         };
-        if now.saturating_duration_since(since) >= Duration::from_secs(1)
+        if now.saturating_duration_since(since) >= HANDOFF_LIMIT
             || state.is_focused
             || !self.local_panel_available()
             || !self
@@ -114,7 +233,9 @@ impl PanelApp {
             && state.window.is_minimized() != Some(true)
         {
             self.assistant_switch = None;
-            state.window.focus_window();
+            if let Some(panel) = &mut self.panel {
+                panel.text_focus.focus_auxiliary(&state.window);
+            }
         }
     }
 
@@ -125,7 +246,7 @@ impl PanelApp {
             && self.panel.as_ref().is_some_and(|panel| {
                 !panel.chrome.compact_mode
                     && !panel.chrome.settings_open
-                    && !panel.native.showing
+                    && (!panel.native.showing || panel.native_panel_idle())
                     && !panel.native_candidates_busy()
                     && !panel.input_dispatch_guard
                     && !panel.text_input.composing()
@@ -144,7 +265,7 @@ impl PanelApp {
             .as_ref()
             .filter(|panel| panel.window.id() == source)
         {
-            return ready(panel);
+            return ready(panel) && !panel.native.showing;
         }
         self.assistant.as_ref().is_some_and(|state| {
             state.window.id() == source
@@ -183,31 +304,47 @@ impl PanelApp {
             return;
         };
         if id == panel.window.id() {
+            let choices = !panel.chrome.input_focused
+                && !panel.chrome.input_modes_expanded
+                && panel
+                    .chrome
+                    .sentence_candidate_source_indices
+                    .first()
+                    .is_some_and(|&index| panel.local_keyboard_choice_presented(index));
+            panel.interaction.assistant_cards = None;
             if self.assistant.is_none() {
                 self.open_assistant(events);
             }
-            if let Some(state) = &self.assistant {
+            if let (Some(state), Some(panel)) = (&self.assistant, &mut self.panel) {
                 if state.window.is_minimized() == Some(true) {
                     state.window.set_minimized(false);
                 }
+                let since = Instant::now();
+                panel.interaction.assistant_cards = choices.then_some(CardReturn::Leaving(since));
                 self.assistant_switch = Some(Switch::Mapping {
                     assistant: state.window.id(),
-                    since: Instant::now(),
+                    since,
                 });
                 state.window.request_redraw();
             }
-        } else {
-            // Unlike clicking the seed, this requests focus only. The normal
-            // Focused(true) event enables typing in the unchanged local editor.
+        } else if let Some(state) = self.assistant.as_ref() {
+            let cards = panel.interaction.assistant_cards.take();
+            // Only a subsequent Focused(true) may resume a keyboard mode.
             if panel
                 .text_focus
-                .request(&panel.window, panel.runs_without_window_focus)
+                .request_from_auxiliary(
+                    &panel.window,
+                    &state.window,
+                    panel.runs_without_window_focus,
+                )
                 .is_err()
             {
                 panel.last_commit_feedback =
                     Some("Could not focus the input field. Click it to retry.".into());
                 panel.commit_feedback_ticks = 180;
                 panel.window.request_redraw();
+            } else if matches!(cards, Some(CardReturn::InAssistant)) {
+                panel.interaction.assistant_cards = Some(CardReturn::Returning(Instant::now()));
             }
         }
     }

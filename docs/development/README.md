@@ -25,7 +25,7 @@ evolve independently.
 | --- | --- |
 | Direct local/cloud model providers | [Configuration and prediction protocol](../model-providers.md) |
 | Silvortex shared services | [Requirements](silvortex-service-integration.md), [application interfaces](silvortex-service-interface.md) and [LAN handoff](silvortex-lan-handoff.md) |
-| LeseLang application operations | [Typed catalog, native queue and local operation assistant](leselang-integration.md) |
+| LeseLang application operations | [Worker setup, portable read tasks, native queue and Assistant](leselang-integration.md) |
 
 A registered public client is not a completed login or model integration.
 The independently configured [Assistant](../assistant.md) supports model conversation

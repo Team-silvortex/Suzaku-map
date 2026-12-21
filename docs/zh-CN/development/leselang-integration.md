@@ -35,16 +35,35 @@ target/debug/suzaku_tool leselang describe --target native
 target/debug/suzaku_tool leselang describe --target settings
 ```
 
-本轮采用 [LeseLang 0.3.7 的官方登记](https://github.com/Team-silvortex/leselang/blob/44935320c39014c1539dbe724053b4e7dcb72a0d/project/version.json)。
-构建请使用登记指定的源码提交 [`14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d`](https://github.com/Team-silvortex/leselang/tree/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d)。
-登记记录位于后续提交。请在独立的 LeseLang 工作区核对源码提交和工作区状态，再构建 worker。
+### 准备 0.5.0 worker
+
+使用包含[官方 0.5.0 候选版登记](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/project/version.json)与
+[指定源码](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/hosts/registered/Cargo.toml)的可信本地仓库。
+源码提交 `dea5b4e52addb7aa17a43eb6b439f91d85c13aae` 仍带有上一版登记。
+[Suzaku 版本清单](../../../scripts/leselang-worker.json)分别记录两个提交和两套上游锁文件的摘要。
+
+[离线构建工具](../../../scripts/prepare-leselang.py)需要 Linux、Python 3.12+、Git、
+已通过 rustup 安装的 Rust 1.98.0 和本机依赖缓存。首次准备缓存时，在单独检出
+指定源码的 LeseLang 目录运行 `cargo +1.98.0 fetch --locked`，分别加上
+`--manifest-path hosts/registered/Cargo.toml` 和 `--manifest-path packages/rust/schema/Cargo.toml`。
+随后在 Suzaku 根目录运行以下命令。
 
 ```sh
-git rev-parse HEAD
-cargo +1.98.0 build --locked --manifest-path hosts/registered/Cargo.toml --profile lean --bin leselang-agent-worker
+python3 -B scripts/prepare-leselang.py --checkout /path/to/leselang \
+  --tool "$PWD/target/debug/suzaku_tool"
+worker="$PWD/target/leselang/0.5.0/leselang-agent-worker"
+"$worker" --version
+target/debug/suzaku_tool leselang worker-check --worker "$worker"
 ```
 
-以下示例需要替换为用 Rust 1.98.0 构建的 worker 绝对路径。
+工具从指定 Git 对象导出源码，核对版本、能力声明和编译限制，运行真实脚本，
+再用上游 Rust 接口库核对三个目标的任务。通过后只在忽略目录内保留 worker 和
+`build.json`，遇到已有产物冲突会停止。仅验证时可加 `--check-only`。
+工具不会替换日常安装。Suzaku 也不会自动搜索或打包这个 worker。
+
+### 运行脚本
+
+请把以下示例的 worker 路径换成上一步得到的绝对路径。
 
 ```sh
 target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
@@ -115,12 +134,52 @@ target/debug/suzaku_tool leselang worker-check \
 
 该命令使用 `--describe-operations` 核对 worker v4 的标量协议，不发送源码、草稿、参数或授权。
 当前 worker 每个目标最多容纳 32 项。隔离草稿余 5 项，原生桥余 3 项，设置目标余 27 项。
-`worker_features.compile_diagnostics_v1` 与 `worker_features.execution_profile_v1`
-分别表示上游是否声明支持编译诊断和执行分析。版本列表缺失或格式不正确时，对应项为
-`false`。正常运行不启用这两项功能。
-如果 worker 规定的目录最小规模超过 5 项，即使两种草稿都可用，
-`targets.settings.supported` 也会显示为 `false`。检查成功不能证明可执行文件的来源。
-`run` 不会自动执行此检查，旧 worker 的独立运行路径保持兼容。
+`worker_features` 分别报告 `compile_diagnostics_v1`、`compile_diagnostics_v2`
+和 `execution_profile_v1`。版本列表缺失、重复或格式错误时，对应功能视为不可用。
+如果 worker 要求的最小操作数超过 5 项，两种草稿可用时仍可能看到
+`targets.settings.supported=false`。来源需要单独核实。普通运行沿用直接启动流程，
+选择可选功能后才会先做能力检查。
+
+### 按任务名读取
+
+[接口模块](../../../src/leselang/interface.rs)从同一份操作表生成
+[Lese 接口 v1](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operation-interface.md)。
+`interface` 返回操作签名、读写属性和任务步骤，`tasks` 返回 `lese.tasks` 任务目录。
+两条发现命令都无需 worker 或授权。
+
+```sh
+target/debug/suzaku_tool leselang interface --target native
+target/debug/suzaku_tool leselang tasks
+target/debug/suzaku_tool leselang invoke preview_candidates \
+  --worker "$worker" --allow suzaku.read --language zh-Hans --text nihao
+target/debug/suzaku_tool leselang invoke read_completion_mode \
+  --target settings --worker "$worker" --allow suzaku.read
+```
+
+本地草稿有 10 个任务，原生目标有 8 个，设置预览有 2 个。只有本地草稿和设置预览
+接受 `invoke`。调用只接受 `suzaku.read` 授权，任务不接收命名参数、脚本文件或自定义步骤。
+`preview_candidates` 先读 `suzaku.revision`，把同一个版本值传给 `suzaku.candidates.list_at`，
+示例结果中包含“你好”。宿主核对实际步骤、参数、结果类型和值，再返回任务标识、目标、
+操作次数和结果，不附带其余草稿快照。需要编辑时可使用 `run`，原生操作仍需通过助手确认。
+
+### 启用编译诊断或性能采样
+
+```sh
+target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
+  --worker "$worker" --allow suzaku.read --text hel \
+  --compile-diagnostics v2 --execution-profile v1
+```
+
+`run` 和 `invoke` 都可以单独开启这两个选项。诊断 v1 区分未知操作与参数类型错误。
+v2 还区分语法嵌套过深，以及编译阶段的调用数、节点数和深度限制。宿主只接受首次操作
+之前的编译诊断，按 UTF-8 字节边界检查位置，输出固定错误码。其他拒绝沿用
+`leselang_worker_rejected`。不回显源码、标识符或原始报错。
+
+指定 `--execution-profile v1` 时，宿主必须收到准确的 `profile_ready` 才会发送源码、
+参数和授权。成功结果的 `worker_profile` 包含 `compile_ns`、`vm_local_ns`、
+`exchange_ns`、`exchange_count` 和 `effects_accepted`。缺失或无效的采样显示为 `null`。
+这些数据只描述 worker 执行，不含进程启动时间，也无法证明设置保存或原生编辑提交。
+不支持所选选项时会在执行前停止。
 
 ## 操作目录与目标
 
@@ -275,6 +334,10 @@ CLI 使用自己的请求预算，草稿运行和设置预演都不进入该队�
 后才使用模型，云端连接还需要单独同意。对话仅保存在内存，关闭窗口即丢弃。
 
 独立面板展开时，按下并松开 **F6** 可打开或切回助手。再按 **F6** 回到面板，原草稿和光标位置保留。
+在 Linux 上，如果两个窗口重叠，可以点输入框露出的部分继续打字。要回到原来的候选区，请用 **F6**。
+先按 **↓** 进入候选区，再用 F6 直接往返，数字键仍可采纳原来的候选，Linux 下按 **Ctrl+Z** 撤销。
+如果在看助手时收到了新候选，回来按 **3** 会输入数字。要选新的第 3 条，先按 **↓**，看过预览再按 **3**。
+改动草稿或中途切到其他应用后，也会回到编辑状态。新回复和提案会翻到正文开头。
 切回助手后按 **Tab** 从原光标处继续写，也可点击输入框。助手的输入法预编辑不会盖住独立面板的原稿。
 模型设置中用 **Tab / Shift+Tab** 前后切换字段，**Esc** 返回对话。对话中按 **Esc** 会关闭助手并丢弃对话，
 要保留消息草稿请用 **F6**。**Shift+Enter** 不发送消息或应用设置。
@@ -282,6 +345,8 @@ CLI 使用自己的请求预算，草稿运行和设置预演都不进入该队�
 F6 只在 Suzaku 窗口内生效。先完成输入法预编辑，关闭独立的面板设置窗口。
 外部候选窗、待确认的原生编辑、悬浮球或隐藏的面板均不参与切换。回到外部应用仍需自行切换窗口。
 切换焦点不会执行提案、取回暂存的键盘文字或替你上屏。
+如果先前手动打开了独立面板，外部应用上屏后，可在键盘收起的空面板上点击「助手」查看结果，
+再按 **F6** 回到原独立草稿。自动弹出的候选窗没有这个返回入口。
 
 每次只能准备一项提案。无论来自斜杠命令还是模型，都需用户在对应位置单次确认。
 候选窗只有在操作名称和授权按钮都能完整显示时才允许执行。若提示放大窗口，先放大并核对操作，再授权。
@@ -381,9 +446,12 @@ evaluator 接受并继续 → 最终报告 → EOF 和实际 exit 0 → 输出�
 | wire | start 128 KiB、request 64 KiB、规范序列化 request 内部 32 KiB、report 文本 128 KiB、外层接收 512 KiB |
 | stderr | 分开排空、总量 64 KiB；不回显正文，超限失败 |
 
-传输固定执行用户显式指定的绝对路径和 `--serve`，清空继承环境，不经 shell、不搜 PATH、
-不自动下载或重试。Linux 管线非阻塞，总时限覆盖发送、接收和实际退出；失败时关闭管线、
-终止本次独立进程组并回收子进程。状态中的失败文本使用脱敏代码，不回显 evaluator 的源码诊断。
+每个任务都用明确指定的绝对路径启动独立进程，清空继承环境。普通执行使用
+`--serve`，采样执行通过能力检查后使用 `--profile-operations=v1 --serve`。
+能力检查、握手、收发、EOF 和进程退出共用同一截止时间。Linux 优先使用独占本地流，
+以便 0.5.0 直接发送完整帧。流初始化失败时，在启动前改用管道。两种路径都限制读取大小并使用
+非阻塞方式。失败时关闭描述符、停止本次进程组并回收子进程。不调用 shell、不搜索 PATH、
+不自动下载或重试，不跨任务复用 worker。
 
 worker 是用户选择的可信本机可执行程序，`env_clear`、Fuel 和权限目录都不是操作系统沙箱。
 原生候选计算有输入和返回预算，但 Fuel 不能抢占任意 Rust 回调。脚本后续失败不会回滚
@@ -404,9 +472,12 @@ cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 CI 另行执行 `--no-default-features` 的严格 Clippy、库与工具回归及工具构建，
 保留完整特性的原有门禁；共享主题、字体和语音状态类型不要求 GPU，旧 GPU 类型路径继续兼容。
 
-[0.3.7 联调](../../history/2026-12/leselang-037-highlighted-candidate.md)检查 worker 报告的版本，
-需要显式提供两个已构建的程序。该版本检查仅用于联调。日常 `run` 与 `worker-check`
-仍按各自的协议要求判断兼容性。
+[0.5.0 联调记录](../../history/2026-12/leselang-050.md)保留了这次验收和
+[0.3.7 对照](../../history/2026-12/leselang-037-highlighted-candidate.md)的范围。
+以下命令要求两个已构建的可执行程序，并严格核对 worker 版本和能力声明摘要。
+每个[随附示例](../../../examples/leselang)都要有测试。测试会比较普通执行和开启计时后
+两种诊断版本的结果，还会从每个场景中撤掉一项必要授权，确认不返回部分结果。
+离线构建工具还会用指定源码复核接口、生成的脚本和嵌套调用。
 
 ```sh
 python3 -B scripts/test-leselang-integration.py \
@@ -453,9 +524,10 @@ GPU 窗口呈现和生产事件路由，使用合成 IME/窗口事件及原生�
 
 [12 月 13 日的接入反馈](../../history/2026-12/leselang-consumer-feedback-2026-12-13.md)记录了用辅助函数读取五行候选的方法，并附有只需官方 worker 即可运行的最小复现。
 
-源码级参考：[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d/docs/operations-host-protocol.md)、
-[应用接线](../../../src/leselang.rs)、[CLI](../../../src/bin/suzaku_tool/leselang.rs)。
+可查阅[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operations-host-protocol.md)、
+[升级说明](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/docs/versioning.md#upgrade-from-049-to-050)、
+[应用接线](../../../src/leselang.rs)和 [CLI](../../../src/bin/suzaku_tool/leselang.rs)。
 
-直接 Rust 嵌入目前被两项目的 Serde 约束冲突阻断：Suzaku 为 `^1.0.229`，该 LeseLang
-提交固定 `=1.0.228`。本轮保留各自依赖与锁文件，使用官方跨进程协议，不复制或修改语言运行时。
-助手模型只能提出单项操作。CLI 依然独立预演，不能连接原生输入会话运行脚本。
+Suzaku 的 Serde 和 serde_json 分别要求 `^1.0.229` 与 `^1.0.151`。LeseLang 0.5.0
+固定使用 `=1.0.228` 与 `=1.0.150`。两个项目通过独立进程保留各自的依赖和锁文件。
+助手提出类型明确的操作，由输入或设置宿主负责确认和回执。CLI 无法接入原生输入会话执行脚本。

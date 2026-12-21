@@ -4,6 +4,76 @@ use crate::ime::candidates::{CandidateKind, CandidateSource};
 
 pub const PREVIEW_CHARS: usize = 42;
 
+/// The panel and the IBus lookup should lead with what a choice adds.
+/// Only elide an exact shared span. Retain the word being completed or a
+/// few characters of written CJK context before the new conversion.
+fn completion_preview_tail<'a>(language: &str, seed: &str, text: &'a str) -> Option<&'a str> {
+    use unicode_width::UnicodeWidthStr;
+
+    if seed.len() <= PREVIEW_CHARS / 2
+        || text.len() <= PREVIEW_CHARS
+        || text.width() <= PREVIEW_CHARS
+    {
+        return None;
+    }
+    let shared: usize = text
+        .chars()
+        .zip(seed.chars())
+        .take_while(|(a, b)| a == b)
+        .map(|(ch, _)| ch.len_utf8())
+        .sum();
+    let head = &text[..shared];
+    if head.width() <= PREVIEW_CHARS / 2 || shared == text.len() {
+        return None;
+    }
+    let start = match language {
+        "en" => head
+            .char_indices()
+            .rfind(|(_, ch)| ch.is_whitespace())
+            .map(|(index, ch)| index + ch.len_utf8())?,
+        "zh-Hans" | "ja" => {
+            // Cut between ordinary letters only. Avoid splitting combining
+            // marks, emoji sequences, or a Latin identifier within CJK.
+            let ordinary = |ch: char| {
+                matches!(ch, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'
+                | '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}')
+            };
+            head.char_indices()
+                .rev()
+                .skip(3)
+                .take(6)
+                .find(|&(index, ch)| {
+                    ordinary(ch) && head[..index].chars().next_back().is_some_and(ordinary)
+                })?
+                .0
+        }
+        _ => return None,
+    };
+    if start == 0 || (language == "en" && !native_preview_cut_is_safe(text, start)) {
+        return None;
+    }
+    Some(&text[start..])
+}
+
+/// Construct labels only for model rows. Custom labels, the full text for
+/// adoption, and all text after the first difference remain intact.
+pub(crate) fn model_label_for_seed(language: &str, seed: &str, text: &str) -> String {
+    match completion_preview_tail(language, seed, text) {
+        Some(tail) => format!("…{tail} · AI"),
+        None => format!("{text} · AI"),
+    }
+}
+
+/// Keep the entire differing part of a plain local caption. A custom
+/// caption (including a model attribution) is already presentation text.
+pub(super) fn local_preview(language: &str, seed: &str, text: &str, label: &str) -> Option<String> {
+    if label != text || seed == text {
+        return None;
+    }
+    let tail = completion_preview_tail(language, seed, text)?;
+    (tail.chars().count() < PREVIEW_CHARS).then(|| format!("…{tail}"))
+}
+
 pub fn display_label(
     text: &str,
     kind: CandidateKind,
@@ -13,7 +83,7 @@ pub fn display_label(
     display_label_for_seed("", "", text, kind, source, weight)
 }
 
-/// English/Chinese long drafts elide only text shared with the preedit, keeping the
+/// Long drafts elide only text shared with the preedit, keeping the
 /// changing word/continuation visible. Replacement and commit text stay untouched.
 pub fn display_label_for_seed(
     language: &str,
@@ -44,7 +114,11 @@ pub fn display_label_for_seed(
         }
     );
     let room = PREVIEW_CHARS.saturating_sub(suffix.chars().count());
-    let preview = if language == "en" {
+    let preview = if (source == CandidateSource::Model || matches!(language, "zh-Hans" | "ja"))
+        && let Some(tail) = completion_preview_tail(language, seed, text)
+    {
+        format!("…{}", bounded_preview(tail, room.saturating_sub(1)))
+    } else if language == "en" {
         english_preview(seed, text, room)
     } else if language == "zh-Hans" {
         chinese_preview(seed, text, room)
@@ -65,6 +139,11 @@ pub fn native_display_label_for_seed(
 ) -> String {
     if label != text {
         return label.into();
+    }
+    if matches!(language, "zh-Hans" | "ja")
+        && let Some(preview) = local_preview(language, seed, text, label)
+    {
+        return preview;
     }
     let start = match language {
         "en" => english_preview_start(seed, text, PREVIEW_CHARS),
@@ -252,4 +331,68 @@ fn english_preview_start(seed: &str, text: &str, room: usize) -> Option<usize> {
         .find(|&&index| characters.len() - index < room)
         .or_else(|| starts.last());
     start.map(|&index| characters[index].0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_verified_shared_words_can_be_hidden() {
+        let head = "Please keep the draft in this folder until we ";
+        for (seed, text, expected) in [
+            (
+                head.to_owned(),
+                format!("{head}check it."),
+                "…check it. · AI",
+            ),
+            (
+                format!("{head}che"),
+                format!("{head}check it."),
+                "…check it. · AI",
+            ),
+        ] {
+            assert_eq!(model_label_for_seed("en", &seed, &text), expected);
+        }
+        let seed = format!("{head}revi");
+        let text = format!("{head}review");
+        assert!(local_preview("en", &seed, &text, "Custom caption").is_none());
+        assert!(local_preview("en", &seed, "Different start", "Different start").is_none());
+        for tail in ["👩🏽‍💻", "\u{301}", "\u{200d}"] {
+            let text = format!("{head}{tail} keep writing.");
+            assert_eq!(
+                model_label_for_seed("en", head, &text),
+                format!("{text} · AI")
+            );
+        }
+    }
+
+    #[test]
+    fn long_local_cjk_previews_retain_all_the_changed_text() {
+        for (lang, head, reading, output) in [
+            (
+                "ja",
+                "資料の内容を確認していますので、社外に",
+                "kyouyuu",
+                "きょうゆう",
+            ),
+            (
+                "zh-Hans",
+                "在确认数字完全一致之前，请先不要把这份报告",
+                "fagei",
+                "发给你了",
+            ),
+        ] {
+            let seed = format!("{head}{reading}");
+            let text = format!("{head}{output}");
+            let preview = native_display_label_for_seed(lang, &seed, &text, &text);
+            assert!(preview.starts_with('…') && preview.ends_with(output));
+            assert!(text.ends_with(&preview['…'.len_utf8()..]));
+            let custom = format!("custom {text}");
+            assert_eq!(
+                native_display_label_for_seed(lang, &seed, &text, &custom),
+                custom
+            );
+        }
+    }
 }

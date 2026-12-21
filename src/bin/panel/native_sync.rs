@@ -800,6 +800,22 @@ impl PanelState {
             || (!self.native.showing && self.chrome.input_focused)
     }
 
+    /// A manually opened panel can still be showing empty native chrome
+    /// after Enter. Its parked local editor is distinct from detached typing,
+    /// which still requires a click in the input field.
+    pub(super) fn native_panel_idle(&self) -> bool {
+        self.native.showing
+            && self.native.draft.is_some()
+            && !self.chrome.input_modes_expanded
+            && !self.native_candidates_busy()
+            && !self.native_composition_visible()
+            && self
+                .native
+                .frame
+                .as_ref()
+                .is_some_and(|frame| !frame.private && frame.seed.is_empty())
+    }
+
     /// Nonempty public/queued drafts keep the candidate popup visible. Once a
     /// public native context has been displayed, its expanded bottom keyboard
     /// also stays after commit/deletion so the next draft can start without a
@@ -1089,6 +1105,7 @@ impl PanelState {
             return;
         }
         if !self.native.showing {
+            self.interaction.assistant_cards = None;
             self.native.draft = Some((
                 self.chrome.seed_text.clone(),
                 self.chrome.caret_index,
@@ -1609,6 +1626,10 @@ fn assert_bottom_dock_native_lifecycle(state: &mut PanelState) {
     assert!(
         state.native_composition_visible(),
         "the next draft needs its screen keyboard"
+    );
+    assert!(
+        !state.native_panel_idle(),
+        "the dock still belongs to the field"
     );
 
     for layout in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {

@@ -107,7 +107,7 @@ impl OperationSpec {
         self.parameters.contains(&("revision", "integer"))
     }
 
-    fn declaration(&self) -> Value {
+    pub(super) fn declaration(&self) -> Value {
         let parameters: Map<String, Value> = self
             .parameters
             .iter()

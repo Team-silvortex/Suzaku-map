@@ -62,7 +62,17 @@ The list contains at most 12 candidates, with six rows per page. English keeps t
 
 Explicit selection freezes the list until the next edit. Late model replies cannot replace newer input. Preference weighting occurs in a temporary merge pool of at most 24 items before the final 12-item limit; it does not enlarge the model or input budgets. Japanese readings that cannot be classified reliably show only a weight.
 
-Candidate previews contain at most 42 Unicode code points, including type and weight labels but excluding the leading row number. Long previews use an ellipsis. Long English previews, and Chinese previews with a shared long prefix, show useful tail differences where possible. A changed beginning remains visible rather than being hidden as a common prefix. The independent full text is used for adoption and commit: row numbers, labels, ellipses, and AI markers never become input.
+IBus previews contain at most 42 Unicode code points, including type and weight
+labels but excluding the leading row number. An initial ellipsis hides only a
+shared prefix. The English choices `…reconcile the discrepancies` and
+`…review the numbers` show the new words first. Chinese and Japanese cards
+keep a little context around the reading, such as `…を社外に共有しないでください。`.
+Choosing a preview restores the complete text. The number, ellipsis and AI
+marker stay on screen only.
+
+In deep mode, English model sentences get a higher base weight than their
+first-word shortcuts. You can still choose the word on its own. Check the
+current number as local choices and learned preferences can affect the order.
 
 The row number and text share one clickable row for IBus compatibility. Only an unmodified left click commits; right/middle clicks, wheel events, and release events do not. Unicode superscripts and subscripts use the desktop's fonts and candidate-window rendering; IBus does not supply arbitrary vertical text offsets. See the [ordinal click audit](bug-audit-ordinal-click-2026-09-23.md).
 
@@ -122,6 +132,10 @@ Each text item in the companion protocol is limited to 8,192 UTF-8 bytes, not ch
 
 ## Candidate display and focus
 
+On X11, a new public draft can bring an already open candidate panel above the
+focused editor. Your keystrokes stay in the editor. Subsequent edits in the same
+draft do not repeatedly raise the panel.
+
 **Try the first row on page two.** Press `1` to keep writing from the seventh candidate. If that changes the draft, press Backspace immediately to undo the change. Clicking the row commits the full candidate to the application, even if the panel shortened its label. In [Assistant](assistant.md#quick-actions), `/adopt 7` counts from the start of the list and requires one confirmation in the input panel.
 
 Suzaku's own IBus panel shows the number keys available on the current page. If the last page has two candidates, the hint reads `1–2`. With more space it also explains the click action and shows the available page shortcuts. While a new shortcut is being saved, the hint keeps the last key confirmed by the input method. During a pending draft edit, any remaining rows stay in place and cannot be clicked.
@@ -157,6 +171,10 @@ The queue holds at most 64 operations and 8,192 bytes of unsent text. Further ev
 Timeout, rejection, disconnection, or a physical-keyboard conflict stops the queue without replay or automatic overwrite. Click the panel's draft field to recover retained text into the independent editor. The caret moves to the end of the recovered text. Recovery itself does not commit. Disconnected recovery includes the last confirmed public prefix for the same field and unsent literal text. Unconfirmed semantic operations are not replayed during recovery. If physical input changes the selected candidate while adoption is pending, an old queued Space stops rather than adopting the new row.
 
 Returning to an unchanged independent draft preserves its insertion point. [F6 switches between the standalone panel and Assistant](assistant.md#switch-windows-and-resume-a-draft). That shortcut cannot restore a detached keyboard draft or move focus to an external application.
+
+If you switched from the numbered choices, F6 returns to those choices while
+the draft and candidates are unchanged. The same digit in the editor inserts
+literal text.
 
 An unsupported older host rejects semantic operations instead of guessing an equivalent whole-draft replacement. A semantic operation may already have succeeded even if its result exceeds the 8,192-byte mirror limit and only a hidden snapshot can be returned. The queue then stops; use physical Backspace to shorten the native draft. Missing confirmation does not prove an action was unapplied. Check the application before manually retrying. Draft recovery is in memory only and does not survive a crash.
 

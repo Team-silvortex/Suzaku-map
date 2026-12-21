@@ -5,12 +5,12 @@ suzaku_apps_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd -- "$suzaku_apps_root"
 suzaku_apps_suite=${1:-gtk}
 case "$suzaku_apps_suite" in
-  gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|cloud-wait|panel-wait|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor) ;;
-  *) printf 'Usage: bash scripts/test-linux-apps.sh [gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|cloud-wait|panel-wait|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor]\n' >&2; exit 2 ;;
+  gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|cloud-wait|panel-wait|assistant|assistant-mutter|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor) ;;
+  *) printf 'Usage: bash scripts/test-linux-apps.sh [gtk|gtk3|vocabulary|browser|firefox|vscode|model|qt5|qt6|cross|popup|candidates|latency|cloud-wait|panel-wait|assistant|assistant-mutter|bottom-layout|auto-layout|lifecycle|bus-restart|keyboard|editor]\n' >&2; exit 2 ;;
 esac
 suzaku_apps_native=0
 case "$suzaku_apps_suite" in
-  candidates|latency|cloud-wait|panel-wait|bottom-layout|auto-layout) suzaku_apps_native=1 ;;
+  candidates|latency|cloud-wait|panel-wait|assistant|assistant-mutter|bottom-layout|auto-layout) suzaku_apps_native=1 ;;
 esac
 # Reject a misspelled vocabulary scope before any dependency/build/session work.
 # Complete builtin and all-pack gates have distinct, sequential private parts;
@@ -52,7 +52,12 @@ if [[ $suzaku_apps_suite == model && ( ${SUZAKU_MODEL_LOCAL_QA:-0} != 1 || -z ${
   printf 'Live QA needs explicit SUZAKU_MODEL_LOCAL_QA=1 and SUZAKU_MODEL_QA_MODEL (installed local Ollama model).\n' >&2
   exit 2
 fi
-suzaku_apps_dependencies=(xvfb-run xauth dbus-run-session ibus-daemon xwininfo timeout)
+suzaku_apps_dependencies=(dbus-run-session ibus-daemon xwininfo timeout)
+if [[ $suzaku_apps_suite == assistant-mutter ]]; then
+  suzaku_apps_dependencies+=(mutter Xwayland gnome-text-editor gsettings xprop)
+else
+  suzaku_apps_dependencies+=(xvfb-run xauth)
+fi
 case "$suzaku_apps_suite" in
   gtk|vocabulary|popup|lifecycle|bus-restart|keyboard|editor) suzaku_apps_dependencies+=(gsettings) ;;
 esac
@@ -63,6 +68,7 @@ esac
 [[ $suzaku_apps_suite != bus-restart ]] || suzaku_apps_dependencies+=(gnome-text-editor setxkbmap /usr/libexec/ibus-ui-gtk3)
 [[ $suzaku_apps_suite != keyboard ]] || suzaku_apps_dependencies+=(gnome-text-editor setxkbmap xkbcomp)
 [[ $suzaku_apps_suite != editor ]] || suzaku_apps_dependencies+=(gnome-text-editor)
+[[ $suzaku_apps_suite != assistant ]] || suzaku_apps_dependencies+=(gnome-text-editor gsettings jwm xprop)
 if [[ $suzaku_apps_suite == browser || $suzaku_apps_suite == cross || $suzaku_apps_suite == model ]]; then
   suzaku_apps_dependencies+=("${SUZAKU_APP_QA_BROWSER:-google-chrome}")
 fi
@@ -109,6 +115,7 @@ suzaku_apps_script=scripts/test-linux-cross-apps.py
 [[ $suzaku_apps_suite != popup ]] || suzaku_apps_script=scripts/test-linux-candidate-window.py
 [[ $suzaku_apps_native != 1 ]] || suzaku_apps_script=scripts/test-linux-native-candidates.py
 [[ $suzaku_apps_suite != panel-wait ]] || suzaku_apps_script=scripts/test-linux-panel-wait.py
+[[ $suzaku_apps_suite != assistant && $suzaku_apps_suite != assistant-mutter ]] || suzaku_apps_script=scripts/test-linux-assistant.py
 [[ $suzaku_apps_suite != lifecycle ]] || suzaku_apps_script=scripts/test-linux-input-lifecycle.py
 [[ $suzaku_apps_suite != bus-restart ]] || suzaku_apps_script=scripts/test-linux-bus-restart.py
 [[ $suzaku_apps_suite != keyboard ]] || suzaku_apps_script=scripts/test-linux-keyboard.py
@@ -116,7 +123,7 @@ suzaku_apps_script=scripts/test-linux-cross-apps.py
 [[ $suzaku_apps_suite != vscode ]] || suzaku_apps_script=scripts/test-linux-vscode.py
 [[ $suzaku_apps_suite != model ]] || suzaku_apps_script=scripts/test-linux-model-live.py
 suzaku_apps_binaries=(panel linux_ime_host)
-if [[ $suzaku_apps_native == 1 && $suzaku_apps_suite != latency && $suzaku_apps_suite != cloud-wait && $suzaku_apps_suite != panel-wait ]]; then
+if [[ $suzaku_apps_suite == candidates || $suzaku_apps_suite == bottom-layout || $suzaku_apps_suite == auto-layout ]]; then
   suzaku_apps_binaries+=(suzaku_tool)
 fi
 if [[ $suzaku_apps_suite == vocabulary ]]; then
@@ -172,8 +179,30 @@ suzaku_apps_desktop_env=(XDG_CURRENT_DESKTOP=SuzakuQA XDG_SESSION_DESKTOP=Suzaku
 if [[ $suzaku_apps_suite == auto-layout ]]; then
   suzaku_apps_desktop_env=(XDG_CURRENT_DESKTOP=Phosh XDG_SESSION_DESKTOP=phosh)
 fi
-# shellcheck disable=SC2016 # Expand DISPLAY only after xvfb-run assigns the private display.
-timeout --kill-after=3s 240s env -u DISPLAY -u WAYLAND_DISPLAY -u IBUS_ADDRESS -u IBUS_ENABLE_SYNC_MODE \
+suzaku_apps_clean=()
+suzaku_apps_desktop_env+=(XDG_SESSION_TYPE=x11 SUZAKU_LINUX_PANEL_BACKEND=x11-nofocus)
+suzaku_apps_display=(xvfb-run -a -s "-screen 0 $suzaku_apps_screen -nolisten tcp" dbus-run-session --)
+if [[ $suzaku_apps_suite == assistant-mutter ]]; then
+  # A virtual Wayland session with its own Xwayland server, no parent
+  # display, login bus, system bus, personal profile or backend override.
+  mkdir -m 700 "$suzaku_apps_tmp/home"
+  suzaku_apps_clean=(-i)
+  suzaku_apps_desktop_env=(PATH="$PATH" HOME="$suzaku_apps_tmp/home" XDG_CURRENT_DESKTOP=GNOME
+    XDG_SESSION_DESKTOP=gnome XDG_SESSION_TYPE=wayland DBUS_SYSTEM_BUS_ADDRESS="unix:path=$suzaku_apps_tmp/runtime/no-system"
+    LP_NUM_THREADS=2)
+  # shellcheck disable=SC2016 # Mutter supplies these variables to its own child.
+  suzaku_apps_display=(dbus-run-session -- mutter --wayland --headless --virtual-monitor=1024x768
+    --wayland-display=wayland-suzaku-qa -- sh -eu -c '
+      test "$WAYLAND_DISPLAY" = wayland-suzaku-qa
+      test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+      test -n "$DISPLAY"
+      case "$XAUTHORITY" in "$XDG_RUNTIME_DIR/"*) ;; *) exit 1 ;; esac
+      unset WAYLAND_DISPLAY
+      exec "$@"
+    ' sh)
+fi
+# shellcheck disable=SC2016 # Expand DISPLAY only after starting the private display.
+timeout --kill-after=3s 240s env "${suzaku_apps_clean[@]}" -u DISPLAY -u WAYLAND_DISPLAY -u IBUS_ADDRESS -u IBUS_ENABLE_SYNC_MODE \
   -u SUZAKU_IBUS_INLINE_PREEDIT -u SUZAKU_LEXICON_DIR \
   -u VSCODE_IPC_HOOK_CLI -u VSCODE_IPC_HOOK -u VSCODE_PORTABLE -u ELECTRON_RUN_AS_NODE \
   -u AT_SPI_BUS_ADDRESS -u SESSION_MANAGER -u DBUS_STARTER_ADDRESS -u DBUS_STARTER_BUS_TYPE \
@@ -190,10 +219,9 @@ timeout --kill-after=3s 240s env -u DISPLAY -u WAYLAND_DISPLAY -u IBUS_ADDRESS -
   XLOCALEDIR=/usr/share/X11/locale GSETTINGS_BACKEND=memory GIO_USE_VFS=local \
   GTK_IM_MODULE=ibus "${suzaku_apps_input_env[@]}" IBUS_DISCARD_PASSWORD=0 \
   GDK_BACKEND=x11 GDK_SCALE=1 GDK_DPI_SCALE=1 GTK_A11Y=none NO_AT_BRIDGE=1 \
-  "${suzaku_apps_desktop_env[@]}" XDG_SESSION_TYPE=x11 WINIT_X11_SCALE_FACTOR=1 \
-  SUZAKU_LINUX_PANEL_BACKEND=x11-nofocus LIBGL_ALWAYS_SOFTWARE=1 \
+  "${suzaku_apps_desktop_env[@]}" WINIT_X11_SCALE_FACTOR=1 \
+  LIBGL_ALWAYS_SOFTWARE=1 \
   LC_ALL=C.UTF-8 PYTHONUNBUFFERED=1 \
-  xvfb-run -a -s "-screen 0 $suzaku_apps_screen -nolisten tcp" \
-  dbus-run-session -- \
+  "${suzaku_apps_display[@]}" \
   sh -c 'export SUZAKU_APP_QA_DISPLAY="$DISPLAY"; exec "$@"' sh \
   /usr/bin/python3 "$suzaku_apps_script"

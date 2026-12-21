@@ -368,6 +368,7 @@ pub(super) fn merge_predictions_with_prefix(
     limit: usize,
 ) -> (Vec<Candidate>, bool) {
     let pinned = pinned_count(language, &local);
+    let prefer_sentences = language == "en" && continuation_prefix.is_some();
     // This is also the normalized prefix that request_prediction sends.
     let prefix =
         continuation_prefix.or_else(|| local.first().map(|candidate| candidate.text.clone()));
@@ -400,11 +401,13 @@ pub(super) fn merge_predictions_with_prefix(
             }
             _ => classify(language, seed, &text),
         };
-        let weight = (if kind == CandidateKind::Word {
-            90.0
-        } else {
-            82.0
-        }) + completion.score_bias.clamp(0.0, 1.0) * 6.0;
+        // In deep English completion the requested sentence should precede
+        // its first-word shortcut. Keep the local anchors and both quotas.
+        let weight = match kind {
+            CandidateKind::Sentence if prefer_sentences => 91.0,
+            CandidateKind::Word => 90.0,
+            _ => 82.0,
+        } + completion.score_bias.clamp(0.0, 1.0) * 6.0;
         // Some providers return only sentences despite the requested groups.
         // Offer their first actual word completion too, without inventing text,
         // hiding the original sentence or reclassifying local corroboration as AI.
@@ -422,7 +425,7 @@ pub(super) fn merge_predictions_with_prefix(
                 existing.score = existing.score.max(score);
             } else {
                 local.push(Candidate {
-                    label: format!("{text} · AI"),
+                    label: super::presentation::model_label_for_seed(language, seed, &text),
                     text,
                     score,
                     kind,

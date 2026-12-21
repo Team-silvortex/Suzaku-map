@@ -58,11 +58,24 @@ impl Job {
     // Consume the job so the last provider reference is released outside
     // the mailbox lock and inside the worker's panic boundary.
     fn predict(
-        self,
+        mut self,
         cancellation: &PredictionCancellation,
     ) -> Result<PredictionBatch, PredictionError> {
         cancellation.check()?;
         self.request.validate()?;
+        // Resolve only after the pause, off the input thread. The same exact
+        // conversion governs the provider, response checks and final merge.
+        let input = &mut self.request.input;
+        if self.request.output == PredictionOutput::SentenceContinuation
+            && input.language_id == "zh-Hans"
+            && let Some(end) = crate::languages::chinese::sentence_conversion_len(
+                &input.seed_text,
+                &input.normalized_phrase,
+            )
+        {
+            input.normalized_phrase.truncate(end);
+        }
+        cancellation.check()?;
         let result = self.provider.predict(&self.request, cancellation);
         cancellation.check()?;
         let mut response = result?;

@@ -427,6 +427,43 @@ mod tests {
     }
 
     #[test]
+    fn folded_long_drafts_show_different_sentence_starts_on_the_numbered_cards() {
+        let mut engine = XRTabletImeEngine::new(Default::default());
+        let seed = "The figures in the last two columns still disagree.  Please don't send the report to the client until we've had a chance to ";
+        let snapshot = engine.seed(seed);
+        let chrome = PanelChromeState {
+            seed_text: seed.into(),
+            input_modes_expanded: false,
+            sentence_candidates: vec![
+                seed.into(),
+                "…the".into(),
+                "…reconcile the discrepancies and confirm the figures are correct. · AI".into(),
+                "…review the numbers and resolve the differences. · AI".into(),
+            ],
+            sentence_candidate_source_indices: (0..4).collect(),
+            ..Default::default()
+        };
+        for width in [800.0, 900.0, 1200.0] {
+            let scene = WgpuCandidateRenderer::new(width, 480.0)
+                .build_panel_scene(&snapshot, &chrome, None, None, None, None);
+            let choices: Vec<_> = scene
+                .text_sections
+                .iter()
+                .flat_map(|section| &section.layouts)
+                .filter(|layout| layout.role == TextRole::CandidatePrimary)
+                .flat_map(|layout| &layout.lines)
+                .collect();
+            assert_eq!(scene.hit_targets.len(), 4);
+            for expected in ["…reconcile", "…review"] {
+                assert!(
+                    choices.iter().any(|line| line.starts_with(expected)),
+                    "{width} {choices:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn collapsed_cjk_candidates_share_width_instead_of_hiding_secondary_readings() {
         let mut engine = XRTabletImeEngine::new(EngineConfig {
             default_language: "ja".into(),

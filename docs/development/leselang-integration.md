@@ -35,19 +35,38 @@ target/debug/suzaku_tool leselang describe --target native
 target/debug/suzaku_tool leselang describe --target settings
 ```
 
-Suzaku targets the official [LeseLang 0.3.7 registration](https://github.com/Team-silvortex/leselang/blob/44935320c39014c1539dbe724053b4e7dcb72a0d/project/version.json).
-Build the worker from its designated source commit
-[`14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d`](https://github.com/Team-silvortex/leselang/tree/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d).
-The registration lives in a later commit. Verify the source revision and a clean
-working tree in a separate LeseLang checkout. Suzaku leaves worker installation
-and selection to the caller.
+### Prepare the 0.5.0 worker
+
+Use a trusted local clone containing both the [0.5.0 candidate registration](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/project/version.json)
+and its [designated source](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/hosts/registered/Cargo.toml) (`dea5b4e52addb7aa17a43eb6b439f91d85c13aae`).
+The source commit still carries the previous registration. The [Suzaku pin](../../scripts/leselang-worker.json)
+identifies both commits and the two upstream locks.
+
+The [offline builder](../../scripts/prepare-leselang.py) needs Linux, Python 3.12+,
+Git, Rust 1.98.0 installed through rustup and cached crates for the registered
+host and Rust schema. For an empty cache, run `cargo +1.98.0 fetch --locked`
+with `--manifest-path hosts/registered/Cargo.toml` and then with
+`--manifest-path packages/rust/schema/Cargo.toml` in a separate checkout of the
+designated source. Run the following from the Suzaku repository.
 
 ```sh
-git rev-parse HEAD
-cargo +1.98.0 build --locked --manifest-path hosts/registered/Cargo.toml --profile lean --bin leselang-agent-worker
+python3 -B scripts/prepare-leselang.py --checkout /path/to/leselang \
+  --tool "$PWD/target/debug/suzaku_tool"
+worker="$PWD/target/leselang/0.5.0/leselang-agent-worker"
+"$worker" --version
+target/debug/suzaku_tool leselang worker-check --worker "$worker"
 ```
 
-Supply the absolute path of the worker you built with the pinned Rust 1.98.0 toolchain.
+The builder exports only the pinned Git tree. It checks the worker version,
+discovery bytes, real execution, nesting limits and all three catalogs with
+LeseLang's own Rust schema. A successful build leaves the worker and `build.json`
+in the ignored version directory. A conflicting directory stays intact.
+Add `--check-only` to discard the test build. The worker is never selected
+automatically, installed globally or bundled with Suzaku.
+
+### Run a script
+
+Use the absolute worker path prepared above in place of the example path.
 
 ```sh
 target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
@@ -112,9 +131,9 @@ schema 1, worker v4, the `lese.operations` profile, `main` with named string
 inputs, scalar encodings, execution defaults, and sufficient limits for both
 draft catalogs. The pinned worker has a capacity of 32 per target, leaving
 five local slots, three native slots and 27 settings slots.
-`worker_features.compile_diagnostics_v1` and `worker_features.execution_profile_v1`
-report optional upstream support. A missing or malformed version list yields
-`false` for that feature. Both features stay disabled during normal runs.
+The `worker_features` map reports `compile_diagnostics_v1`, `compile_diagnostics_v2`
+and `execution_profile_v1` independently. Missing, duplicated or malformed
+version entries cannot establish support. Optional features default to off.
 If a worker requires a larger minimum catalog, discovery can report
 `targets.settings.supported=false` while both draft targets remain compatible.
 Larger advertised capacities do not
@@ -128,11 +147,59 @@ and successful process exit. Malformed, duplicated, oversized or extra output,
 incompatible capabilities and unsupported discovery fail explicitly, with no
 automatic retry or execution fallback.
 
-A successful check is **not** executable provenance, a grant, native attachment,
-or proof that every workflow works. Obtain the worker from a trusted source and
-verify its source/build identity separately. This opt-in check is not injected
-into `run`: an older explicitly selected worker with a previously verified v4
-contract remains usable even if it does not support capability discovery.
+Check the executable's origin separately. Discovery cannot grant access or
+attach a target. An ordinary run can still use an older trusted v4 worker that
+lacks discovery. A run with an optional feature requires a successful check.
+
+### Call a read-only task by ID
+
+The [interface](../../src/leselang/interface.rs) projects the same typed
+registry into [Lese interface v1](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operation-interface.md).
+`interface` lists operation signatures, effects and task steps. `tasks` returns
+the `lese.tasks` catalog. Neither command needs an executable or a grant.
+
+```sh
+target/debug/suzaku_tool leselang interface --target native
+target/debug/suzaku_tool leselang tasks
+target/debug/suzaku_tool leselang invoke preview_candidates \
+  --worker "$worker" --allow suzaku.read --language zh-Hans --text nihao
+target/debug/suzaku_tool leselang invoke read_completion_mode \
+  --target settings --worker "$worker" --allow suzaku.read
+```
+
+The local catalog has ten tasks, native has eight and settings has two.
+Only local drafts and settings previews accept `invoke`. All tasks take zero
+named arguments and require exactly `suzaku.read`. The draft is host input.
+No task accepts caller-supplied steps, a program file or an edit grant.
+
+`preview_candidates` reads `suzaku.revision`, passes that exact value to
+`suzaku.candidates.list_at` and returns a typed list containing `你好`.
+The host verifies the order, arguments, result type and actual value before
+publishing the result. A response carries the task ID, target, effect count
+and result without the rest of the draft snapshot. Use `run` for editable
+scripts and Assistant for reviewed native actions.
+
+### Request compiler reasons or timing
+
+```sh
+target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
+  --worker "$worker" --allow suzaku.read --text hel \
+  --compile-diagnostics v2 --execution-profile v1
+```
+
+Both `run` and `invoke` support either option independently. Version `v1`
+diagnostics distinguish an unknown operation from an argument type mismatch.
+Version `v2` adds syntax call depth and the compiler's call, node and depth
+limits. Suzaku accepts a reason only before the first request, checks editor
+spans as UTF-8 byte ranges and returns fixed codes. Other worker rejections
+keep `leselang_worker_rejected`. Raw messages and identifiers stay private.
+
+With `--execution-profile v1` the host waits for the exact `profile_ready`
+record before sending source, arguments or grants. On success, `worker_profile`
+contains `compile_ns`, `vm_local_ns`, `exchange_ns`, `exchange_count` and
+`effects_accepted`. Missing or unusable samples become `null`. These are
+worker measurements. They exclude startup and cannot prove a setting was
+saved or a native edit committed. Unsupported options stop before execution.
 
 ## Reusable task inputs
 
@@ -432,7 +499,15 @@ The transport uses worker v4, the `lese.operations` profile, and transport v1. E
 
 Wire-frame limits include the terminating LF; the inner request and report-text limits do not count an outer frame. Suzaku keeps its own 64-operation budget even though the current worker advertises 256 requests. Upstream capacity is not permission to perform more application operations.
 
-Script execution uses only the caller's explicit absolute worker path with `--serve`; the separate compatibility check uses only `--describe-operations`. Both clear the inherited environment and use no shell, PATH search, automatic download, or retry. Linux pipes are nonblocking. The total deadline includes sending, receiving, and actual process exit. Failure closes pipes, terminates this isolated process group, and reaps the child. Status errors use redacted codes rather than echoing evaluator source diagnostics.
+Each task uses a fresh process with an explicit absolute path and an empty
+environment. Ordinary execution uses `--serve`. Profiling uses
+`--profile-operations=v1 --serve` after discovery. A single deadline covers
+discovery, handshake, command exchange, EOF and exit. On Linux an exclusive
+local stream lets the 0.5.0 worker send a full frame directly. If setup fails,
+Suzaku selects a pipe before starting the process. Both paths keep bounded,
+nonblocking reads. On failure Suzaku closes its descriptors, stops the
+process group and reaps the child. No shell, PATH lookup, automatic download,
+retry or sequential worker session is involved.
 
 The worker is a trusted executable chosen by the user. `env_clear`, Fuel, and the capability catalog do not form an operating-system sandbox. Native candidate calculation has input and output budgets, but Fuel cannot preempt arbitrary Rust callbacks. A later script failure does not roll back in-process edits. Failed runs publish no successful result and discard the temporary draft or settings preview.
 
@@ -450,10 +525,13 @@ cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 
 CI also runs strict Clippy, library and tool regressions, and the tool build with `--no-default-features`, retaining the existing full-feature gates. Shared theme, font, and speech state need no GPU; existing GPU type paths remain compatible.
 
-The [0.3.7 interoperability trial](../history/2026-12/leselang-037-highlighted-candidate.md)
-checks the worker's reported version and requires both built executables. This
-test pin leaves normal `run` and `worker-check` compatible with other workers
-that meet their respective contracts.
+The [0.5.0 qualification](../history/2026-12/leselang-050.md) records the
+current pin and comparison with [0.3.7](../history/2026-12/leselang-037-highlighted-candidate.md).
+The following release-specific trial expects the exact version and discovery
+digest. Every [shipped program](../../examples/leselang) must have a case.
+The trial compares ordinary execution with both diagnostic versions under
+profiling and removes a required grant from each case. The offline builder
+also verifies task bindings, generated programs and nesting against the pinned source.
 
 ```sh
 python3 -B scripts/test-leselang-integration.py \
@@ -500,6 +578,11 @@ The [13 December consumer report](../history/2026-12/leselang-consumer-feedback-
 shows how to read five rows with typed helpers and reproduce two compiler
 limits with a single read-only meter operation.
 
-Source references: [official scalar host protocol](https://github.com/Team-silvortex/leselang/blob/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d/docs/operations-host-protocol.md), [upstream version policy](https://github.com/Team-silvortex/leselang/blob/44935320c39014c1539dbe724053b4e7dcb72a0d/docs/versioning.md), [application integration](../../src/leselang.rs), and [CLI](../../src/bin/suzaku_tool/leselang.rs).
+See the [scalar protocol](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operations-host-protocol.md),
+[upgrade guide](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/docs/versioning.md#upgrade-from-049-to-050),
+[Suzaku host](../../src/leselang.rs) and [CLI](../../src/bin/suzaku_tool/leselang.rs).
 
-Direct Rust embedding is currently blocked by incompatible Serde requirements: Suzaku uses `^1.0.229`; this LeseLang commit pins `=1.0.228`. Each project retains its own dependencies and lockfile, communicating through the official process protocol without copying or modifying the language runtime. The separate assistant model adapter proposes typed operations rather than executing Lese scripts; CLI isolation and native script restrictions remain intact.
+Suzaku uses Serde `^1.0.229` and serde_json `^1.0.151`. LeseLang 0.5.0 pins
+`=1.0.228` and `=1.0.150` respectively. Separate processes keep each project's
+lockfile intact. Assistant proposes typed operations, and the owner retains
+approval and receipt checks. Native CLI scripts remain unavailable.

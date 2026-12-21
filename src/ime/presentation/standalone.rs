@@ -27,7 +27,14 @@ fn visible_cards(engine: &XRTabletImeEngine) -> impl ExactSizeIterator<Item = (u
 struct SentenceCard {
     source_index: usize,
     caption: String,
+    preview: Option<String>,
     text: String,
+}
+
+impl SentenceCard {
+    fn display(&self) -> &str {
+        self.preview.as_deref().unwrap_or(&self.caption)
+    }
 }
 
 /// The exact draft and choices behind a set of visible cards. Ranking scores
@@ -50,6 +57,12 @@ impl LocalSentenceFrame {
                 .map(|(source_index, candidate)| SentenceCard {
                     source_index,
                     caption: candidate.label.clone(),
+                    preview: super::labels::local_preview(
+                        engine.active_language(),
+                        display_seed,
+                        &candidate.text,
+                        &candidate.label,
+                    ),
                     text: candidate.text.clone(),
                 })
                 .collect(),
@@ -63,7 +76,7 @@ impl LocalSentenceFrame {
     pub fn cards(&self) -> impl ExactSizeIterator<Item = (usize, &str)> {
         self.cards
             .iter()
-            .map(|card| (card.source_index, card.caption.as_str()))
+            .map(|card| (card.source_index, card.display()))
     }
 
     pub fn same_context(&self, other: &Self) -> bool {
@@ -96,7 +109,7 @@ impl LocalSentenceFrame {
                 .all(|(slot, (card, (index, candidate)))| {
                     card.source_index == indices[slot]
                         && card.source_index == index
-                        && card.caption == captions[slot]
+                        && card.display() == captions[slot]
                         && card.caption == candidate.label
                         && card.text == candidate.text
                 })
@@ -168,6 +181,23 @@ mod tests {
         engine.set_language("first");
         assert_eq!(engine.candidates()[0].label, labels[0]);
         assert!(!matches(&engine));
+    }
+
+    #[test]
+    fn long_local_preview_keeps_the_exact_card_mapping_and_last_word() {
+        let mut engine = XRTabletImeEngine::new(Default::default());
+        let seed = "The figures in both columns still need to be checked before we sen";
+        engine.replace_seed(seed);
+        let frame = LocalSentenceFrame::capture(seed, &engine);
+        let (indices, labels): (Vec<_>, Vec<_>) = frame
+            .cards()
+            .map(|(index, label)| (index, label.to_owned()))
+            .unzip();
+        assert_eq!(labels[0], seed);
+        assert!(labels.iter().any(|label| label == "…send"), "{labels:?}");
+        assert!(frame.matches(seed, &engine, &indices, &labels));
+        engine.replace_seed(&seed.replace("both", "these"));
+        assert!(!frame.matches(seed, &engine, &indices, &labels));
     }
 
     #[test]

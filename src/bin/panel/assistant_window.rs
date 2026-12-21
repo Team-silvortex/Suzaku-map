@@ -29,6 +29,19 @@ impl PanelApp {
         if self.panel.is_none() {
             return;
         }
+        // Reopening from the panel or tray can bring the assistant forward
+        // after Enter. An application still editing a draft keeps the keyboard.
+        let revisit = self.assistant.is_some()
+            && self.local_panel_available()
+            && self.panel.as_ref().is_some_and(|panel| {
+                panel.is_focused
+                    || (panel.native_panel_idle()
+                        && panel
+                            .native
+                            .frame
+                            .as_ref()
+                            .is_some_and(|frame| frame.focused))
+            });
         if self.assistant_settings.is_none() {
             self.assistant_settings = AssistantSettings::start().ok();
         }
@@ -67,6 +80,9 @@ impl PanelApp {
         panel.window.request_redraw();
         let state = self.assistant.as_mut().unwrap();
         super::finish_settings_window_creation(&state.window, &panel.window, events);
+        if revisit {
+            panel.text_focus.focus_auxiliary(&state.window);
+        }
         state.window.request_redraw();
         self.refresh_assistant_input_owner();
         self.sync_assistant_view();
@@ -84,6 +100,7 @@ impl PanelApp {
         }
         self.retire_assistant_conversation();
         if let Some(panel) = self.panel.as_mut() {
+            panel.interaction.assistant_cards = None;
             panel.assistant_control.enabled = false;
             panel.assistant_pointer_capture = None;
             panel.invalidate_pointer_scene();
@@ -120,6 +137,7 @@ impl PanelApp {
     }
 
     pub(super) fn refresh_assistant_input_owner(&mut self) {
+        self.sync_auxiliary_layer(false);
         let owned = self
             .assistant
             .as_ref()
