@@ -567,6 +567,38 @@ fn restoration_does_not_treat_arbitrary_query_errors_as_a_missing_engine() {
 }
 
 #[test]
+fn interrupted_desktop_write_preserves_the_last_complete_snapshot() {
+    let f = Fixture::new();
+    let before = f.desktop();
+    // Fail the first write after open, deterministically hitting the same
+    // window as a deadline killing the fake IBus process mid-update.
+    let script = r#"
+import resource, runpy, sys, tempfile
+tempfile.gettempdir()  # Resolve the writable directory before limiting writes.
+sys.argv.pop(0)
+resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+except OSError as error:
+    sys.exit(error.errno)
+"#;
+    let output = Command::new("/usr/bin/python3")
+        .args(["-I", "-B", "-c", script])
+        .arg(f.root.join("commands/ibus"))
+        .args(["engine", "rime"])
+        .env("SUZAKU_REGISTRATION_QA", &f.root)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(libc::EFBIG),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(f.desktop(), before);
+}
+
+#[test]
 fn engine_restoration_has_one_deadline_for_queries_switches_and_retries() {
     for scenario in ["query", "switch", "slow-unconfirmed", "missing-unconfirmed"] {
         let f = Fixture::new();

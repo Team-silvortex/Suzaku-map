@@ -19,7 +19,7 @@ English backspaces took slightly longer with the separate XCB connection.
 The tests do not measure physical display latency or establish a general
 improvement in model speed or quality.
 
-## Checks on the versioned tree
+## Checks on the first versioned tree
 
 The Cargo manifest, root lockfile package, Android application and both
 macOS bundles agree on 0.12.0. The Android version code and both macOS
@@ -88,3 +88,36 @@ The 372 locked dependencies and 370 registry checksums match 0.11.9.
 The three built-in lexicons, 25 optional JSON packs, pack guides and SDK
 are unchanged. Package verification must compare the shipped files with
 the exact release commit.
+
+## Registration fixture correction
+
+The [first CI run](https://github.com/Team-silvortex/Suzaku-map/actions/runs/50734462955)
+for `03d27d8285f02cb284406046059bddb9dfa52a14` failed in the
+[Linux regression suite](https://github.com/Team-silvortex/Suzaku-map/actions/runs/50734462955/job/156555545621).
+The registration CLI target passed 19 tests and failed
+`engine_restoration_has_one_deadline_for_queries_switches_and_retries`.
+The fixture reader at `tests/linux_registration_cli.rs:64` reported
+`EOF while parsing a value` at line 1, column 0. Cargo exited with 101.
+Six jobs succeeded. The [aggregate](https://github.com/Team-silvortex/Suzaku-map/actions/runs/50734462955/job/156565540305)
+correctly rejected that run. No files from it were used for publication.
+
+The simulated desktop command wrote its state directly to `desktop.json`.
+If its deadline expired between truncation and the first write, the test
+lost the last valid snapshot. A new regression limits the private Python
+process to a zero-byte file. It checks that the write really failed with
+`EFBIG` and that the previous state is still readable. The old fixture
+reproduced the same EOF. A separate comparison covered ordinary writes,
+the one-shot failure and the blocking branch. All three left an empty
+file before the change.
+
+The fixture now closes a temporary file in the same directory and replaces
+the snapshot atomically. The three interrupted writes preserved the
+previous bytes and a later successful command updated them. The two-second
+restoration budget, independent four-second test deadline, original
+assertions and application code are unchanged.
+
+The initial local rerun passed the new test and the original restoration
+test. Sandbox restrictions on socket options blocked `systemd-analyze`
+in the separate special-path test. All 21 registration tests passed
+together with a disposable home and simulated desktop commands when
+systemd could verify the temporary unit.

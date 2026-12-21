@@ -7,6 +7,15 @@ import sys
 import tempfile
 import time
 
+
+def save_state():
+    # A deadline can kill this command at any instruction. Only publish a
+    # closed, complete snapshot. The fixture owns and removes the whole root.
+    with tempfile.NamedTemporaryFile(mode="w", dir=root, delete=False) as pending:
+        json.dump(state, pending)
+    os.replace(pending.name, state_path)
+
+
 root = Path(os.environ["SUZAKU_REGISTRATION_QA"])
 assert root.parent == Path(tempfile.gettempdir())
 assert root.name.startswith("suzaku-register-cli-") and root.is_dir()
@@ -17,13 +26,13 @@ args = sys.argv[1:]
 state["calls"].append([command, *args])
 if state.get("fail_once") == [command, *args]:
     state.pop("fail_once")
-    state_path.write_text(json.dumps(state))
+    save_state()
     print("synthetic registration failure", file=sys.stderr)
     sys.exit(1)
 if state.get("block_command") == [command, *args]:
     if not state.get("block_after_restart", False) or state["active"]:
         state["blocked_pid"] = os.getpid()
-        state_path.write_text(json.dumps(state))
+        save_state()
         # The CLI must time out and reap this private child before 30 seconds.
         time.sleep(30)
 result = 0
@@ -88,7 +97,7 @@ else:
 if state.get("fail_after_effect") == [command, *args]:
     state.pop("fail_after_effect")
     result = 1
-state_path.write_text(json.dumps(state))
+save_state()
 if output:
     print(output)
 sys.exit(result)
