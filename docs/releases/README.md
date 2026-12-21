@@ -4,13 +4,14 @@ English source · [简体中文参考](../zh-CN/releases/README.md)
 
 ## Downloads
 
-[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)
+[0.12.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.12.0)
 contains a Debian package, binary tar archive and two SHA-256 files.
 Its package baseline is Ubuntu 24.04 amd64, glibc 2.39, IBus, and X11 or GNOME/XWayland.
-It is a prerelease, not latest stable.
+GitHub lists this version as a prerelease.
 
-- [0.11.0 changes and publication receipt](0.11.0.md)
-- [0.10.6 direct rollback download](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6) · [receipt](0.10.6.md)
+- [0.12.0 changes and publication receipt](0.12.0.md)
+- [0.11.0 direct rollback download](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) · [receipt](0.11.0.md)
+- [0.10.6 older reference download](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6) · [receipt](0.10.6.md)
 - [0.10.2 older reference download](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.2) · [receipt](0.10.2.md)
 - [GitHub releases](https://github.com/Team-silvortex/Suzaku-map/releases)
 - [Installation, upgrades and data](../linux-packaging-data.md)
@@ -21,7 +22,7 @@ A version record does not guarantee a published or retained binary download.
 See the [release policy](../linux-packaging-data.md#release-policy) for cadence,
 complete asset acceptance and representative-history retention.
 
-- 0.12: [0.12.0 (release candidate)](0.12.0.md)
+- 0.12: [0.12.0 (Linux Alpha)](0.12.0.md)
 - 0.11: [0.11.9 (source only)](0.11.9.md) · [0.11.8 (source only)](0.11.8.md) · [0.11.7 (source only)](0.11.7.md) · [0.11.6 (source only)](0.11.6.md) · [0.11.5 (source only)](0.11.5.md) · [0.11.4 (source only)](0.11.4.md) · [0.11.3 (source only)](0.11.3.md) · [0.11.2 (source only)](0.11.2.md) · [0.11.1 (source only)](0.11.1.md) · [0.11.0 (Linux Alpha)](0.11.0.md)
 - 0.10: [0.10.8 (source only)](0.10.8.md) · [0.10.7 (source only)](0.10.7.md) · [0.10.5 (source only)](0.10.5.md) · [0.10.4 (source only)](0.10.4.md) · [0.10.3 (source only)](0.10.3.md) · [0.10.1](0.10.1.md) · [0.10.0](0.10.0.md)
 - 0.9: [0.9.9](0.9.9.md) · [0.9.8](0.9.8.md) · [0.9.7](0.9.7.md) · [0.9.6](0.9.6.md) · [0.9.5](0.9.5.md) · [0.9.4](0.9.4.md) · [0.9.3](0.9.3.md) · [0.9.2](0.9.2.md) · [0.9.1](0.9.1.md) · [0.9.0](0.9.0.md)

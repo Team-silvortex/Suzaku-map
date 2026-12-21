@@ -2,7 +2,7 @@
 
 ## Before your first draft
 
-The [0.11.0 Linux Alpha download](releases/0.11.0.md) targets Ubuntu 24.04 amd64
+The [0.12.0 Linux Alpha download](releases/0.12.0.md) targets Ubuntu 24.04 amd64
 (glibc 2.39), IBus and X11 or GNOME/XWayland. Keep a second input method available.
 
 | What you might notice | What to do |

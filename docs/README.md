@@ -32,8 +32,8 @@ See [documentation languages](languages.md) for source/reference pairs and cover
 ## Releases and evidence
 
 - [Release index](releases/README.md) distinguishes source versions from published packages.
-- [0.11.0 publication receipt](releases/0.11.0.md) records the representative Linux Alpha release.
-- [0.10.6](releases/0.10.6.md) is the direct rollback; [0.10.2](releases/0.10.2.md) remains an older reference.
+- [0.12.0 publication receipt](releases/0.12.0.md) records the representative Linux Alpha release.
+- [0.11.0](releases/0.11.0.md) is the direct rollback release.
 - [History and audits](history/README.md) preserves investigations, original failures and exact test scopes.
 
 Historical “current,” “unpublished” and test counts apply only to their recorded

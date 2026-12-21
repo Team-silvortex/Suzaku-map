@@ -4,10 +4,10 @@ English source · [简体中文参考](zh-CN/linux-packaging-data.md)
 
 Use this guide to build a Linux distribution, install or register Suzaku, manage local
 data and understand release acceptance. The published download is
-[0.11.0 / build 59](releases/0.11.0.md), a **Linux Alpha prerelease** for **Ubuntu 24.04
+[0.12.0 / build 69](releases/0.12.0.md), a **Linux Alpha prerelease** for **Ubuntu 24.04
 amd64, glibc 2.39 and IBus**, with the panel on X11 or GNOME/XWayland.
-[0.10.6](releases/0.10.6.md) is the direct rollback;
-[0.10.2](releases/0.10.2.md) remains an older reference.
+[0.11.0](releases/0.11.0.md) is the direct rollback. See the [release index](releases/README.md)
+for older downloads.
 
 A `.deb` targets compatible Debian/Ubuntu systems and the ABI used to build it; the tar
 archive is not a universal static binary. Other distributions, ARM64 and fully native
@@ -37,8 +37,9 @@ the acceptance required for a selected release.
 The [CI workflow](../.github/workflows/ci.yml) and [release graph guard](../scripts/test-ci-release-graph.py)
 define the checks. Publication is an explicit operation; this policy does not authorize
 automatic upload or release creation, or retroactively assert 0.7.x package attachments.
-The [0.11.0 publication receipt](releases/0.11.0.md) owns the source, CI and asset
-acceptance details. Documentation changes do not rebuild or replace those assets.
+The [0.12.0 publication receipt](releases/0.12.0.md#publication-receipt-2026-12-21)
+lists the tagged commit, CI jobs and verified files. Documentation updates
+leave those downloads unchanged.
 
 ### Retain or retire release downloads
 

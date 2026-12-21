@@ -16,15 +16,13 @@ Building from source? [Try the standalone panel](#try-the-standalone-panel) with
 ## Install or upgrade
 
 **Already installed the .deb?** [Register and activate](#register-and-activate).
-**Using the copy inside the 0.12.0 package?** Follow the
-[0.12.0 installation steps](../releases/0.12.0.md#install-or-upgrade) for
-the exact filenames. Packaged guides can point to the previous download.
-Check the version on the release page before installing an older build.
 
-Save both [0.11.0 release assets](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) in the same directory.
+Save the Debian package and its checksum from
+[0.12.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.12.0)
+in the same directory.
 
-- [suzaku_0.11.0_amd64.deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb)
-- [suzaku_0.11.0_amd64.deb.sha256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb.sha256)
+- [suzaku_0.12.0_amd64.deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb)
+- [suzaku_0.12.0_amd64.deb.sha256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb.sha256)
 
 **Upgrading an existing .deb?** Finish or cancel your draft and choose **Quit
 Suzaku** in the tray before installing. Closing the panel can leave the service
@@ -35,15 +33,15 @@ Run this in the download directory. Installation proceeds only if the checksum
 passes. Stop if you see a mismatch.
 
 ```sh
-sha256sum -c suzaku_0.11.0_amd64.deb.sha256 &&
-  sudo apt install ./suzaku_0.11.0_amd64.deb
+sha256sum -c suzaku_0.12.0_amd64.deb.sha256 &&
+  sudo apt install ./suzaku_0.12.0_amd64.deb
 ```
 
 Installation adds an application launcher. It leaves your input method and
-personal services alone. To go back to [0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6),
+personal services alone. To go back to [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0),
 follow the same quit and verification steps with that release's two matching
-files and replace `0.11.0` in both commands. For tar archives, backups or removal,
-see [Linux packaging and data](../linux-packaging-data.md).
+files and replace `0.12.0` with `0.11.0` in both commands. For tar archives,
+backups or removal, see [Linux packaging and data](../linux-packaging-data.md).
 
 ## Register and activate
 

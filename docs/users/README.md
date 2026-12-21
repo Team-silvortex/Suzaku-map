@@ -38,8 +38,8 @@ content above 2 MiB is explicitly presented as a bounded preview.
 
 Use the [release index](../releases/README.md) for downloads and the
 [history index](../history/README.md) for old investigations.
-The [assistant window](../assistant.md) is included in 0.11.0 with independent
-model configuration and one-operation proposals. Older installed packages do
-not gain these features automatically; publication does not establish real-model quality.
+In 0.12.0, press **F6** in the standalone panel to switch to the
+[Assistant window](../assistant.md) and back. Assistant has its own model
+configuration. Each proposal asks for approval before it runs.
 
 Existing guide addresses stay valid for bookmarks and package documentation.

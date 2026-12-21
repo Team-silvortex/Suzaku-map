@@ -14,7 +14,7 @@ work offline without an account or a model.
 [Replay 11 seconds](docs/users/first-draft.webp) · [Still image](docs/users/first-draft.png) · [Try these keys](docs/users/getting-started.md#write-a-first-draft)
 
 Recorded offline with the **0.11.5 source build**. The GTK test editor shows the
-keys and counts insertions. The downloadable Alpha uses the same keys with an earlier panel design.
+keys and counts insertions. The same keys work in 0.12.0 with its updated panel.
 
 ## What stays in the draft?
 
@@ -31,7 +31,7 @@ For a literal digit in a draft, use <kbd>Alt</kbd> + digit or the numeric keypad
 
 ## Download
 
-**[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)** · [Ubuntu amd64 .deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb) · [SHA-256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb.sha256)
+**[0.12.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.12.0)** · [Ubuntu amd64 .deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb) · [SHA-256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb.sha256)
 
 The Alpha targets **Ubuntu 24.04 amd64** (glibc 2.39) with **IBus** and **X11 or GNOME/XWayland**.
 Native Wayland and other platforms are experimental. [Check known limitations](docs/known-limitations.md).
@@ -40,8 +40,8 @@ Native Wayland and other platforms are experimental. [Check known limitations](d
 2. **Activate.** [Register with IBus](docs/users/getting-started.md#register-and-activate) as your regular user. First registration starts a systemd user service and enables it at login. Open the panel and choose **Activate Suzaku** in the tray.
 3. **Switch back.** Finish or cancel the draft, then choose **Release and restore**. **Quit Suzaku** also stops the managed service.
 
-The release page includes a binary tar archive. [0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6) is the rollback release.
-See the [release index](docs/releases/README.md) for newer source changes.
+The release page includes a binary tar archive. [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) is the rollback release.
+See [what changed in 0.12.0](docs/releases/0.12.0.md) or browse the [release index](docs/releases/README.md).
 Building from source? [Try the standalone panel](docs/users/getting-started.md#try-the-standalone-panel) before registering with IBus.
 
 ## Write continuously

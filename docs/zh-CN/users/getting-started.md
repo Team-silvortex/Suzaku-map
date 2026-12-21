@@ -15,13 +15,11 @@
 ## 安装与升级
 
 **已经装好 .deb？** 直接去[注册与激活](#首次注册与激活)。
-**正在看 0.12.0 包内的指南？** 请按 [0.12.0 安装说明](../../releases/0.12.0.md#install-or-upgrade)中的文件名操作。
-包内的下载链接可能指向上一个版本，请先核对发布页版本，以免降级。
 
-将 [0.11.0 发布页](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)的这两个文件下载到同一目录。
+将 [0.12.0 发布页](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.12.0)的这两个文件下载到同一目录。
 
-- [suzaku_0.11.0_amd64.deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb)
-- [suzaku_0.11.0_amd64.deb.sha256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb.sha256)
+- [suzaku_0.12.0_amd64.deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb)
+- [suzaku_0.12.0_amd64.deb.sha256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb.sha256)
 
 **已经通过 .deb 安装过？** 升级前先提交或取消草稿，在托盘选择**退出 Suzaku**。
 仅关闭面板时服务可能仍在运行。升级后[重新打开面板](#打开面板)即可。
@@ -30,13 +28,13 @@
 在下载目录执行以下命令。校验通过后才会开始安装，若校验值不匹配请停止。
 
 ```sh
-sha256sum -c suzaku_0.11.0_amd64.deb.sha256 &&
-  sudo apt install ./suzaku_0.11.0_amd64.deb
+sha256sum -c suzaku_0.12.0_amd64.deb.sha256 &&
+  sudo apt install ./suzaku_0.12.0_amd64.deb
 ```
 
 安装会添加应用菜单入口，不切换输入法，也不启动个人服务。
-如需回退到 [0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6)，
-请同样先完整退出，再使用该版本配套的两个文件，把上面两条命令中的 `0.11.0` 都换成 `0.10.6`。
+如需回退到 [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)，
+请同样先完整退出，再使用该版本配套的两个文件，把上面两条命令中的 `0.12.0` 都换成 `0.11.0`。
 压缩包、备份和卸载步骤见 [Linux 打包与数据管理](../linux-packaging-data.md)。
 
 ## 首次注册与激活

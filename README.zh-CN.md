@@ -13,7 +13,7 @@
 [重播 11 秒演示](docs/users/first-draft.webp) · [查看静态图](docs/users/first-draft.png) · [跟着练习](docs/zh-CN/users/getting-started.md#写第一段文字)
 
 演示使用 **0.11.5 源码版**离线录制，GTK 测试编辑器显示按键和写入次数。
-可下载的 Alpha 版面板样式较早，按键相同。
+0.12.0 更新了面板样式，演示中的按键仍然适用。
 
 ## 什么时候才会上屏？
 
@@ -29,7 +29,7 @@
 
 ## 下载与开始使用
 
-**[0.11.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0)** · [Ubuntu amd64 安装包](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb) · [SHA-256 校验文件](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.11.0/suzaku_0.11.0_amd64.deb.sha256)
+**[0.12.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.12.0)** · [Ubuntu amd64 安装包](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb) · [SHA-256 校验文件](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb.sha256)
 
 适用环境为 **Ubuntu 24.04 amd64**（glibc 2.39）、**IBus** 和 **X11 或 GNOME/XWayland**。
 原生 Wayland 和其他平台仍属实验范围，请先看[已知限制](docs/known-limitations.md)。
@@ -38,8 +38,8 @@
 2. **激活。** 用普通用户身份[向 IBus 注册](docs/zh-CN/users/getting-started.md#首次注册与激活)。首次注册会启动 systemd 用户服务并启用登录自启动。打开面板，从托盘选择**激活 Suzaku 输入法**。
 3. **切回原输入法。** 先提交或取消草稿，再选择**释放并恢复**。选择**退出 Suzaku** 还会停止受管服务。
 
-发布页另有二进制 tar 包。如需回退，请使用 [0.10.6](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.10.6) 的配套文件。
-后续源码改动见[发布记录](docs/zh-CN/releases/README.md)。使用源码构建版时，可以先[试用独立面板](docs/zh-CN/users/getting-started.md#试用独立面板)，再注册 IBus。
+发布页另有二进制 tar 包。如需回退，请使用 [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) 的配套文件。
+查看 [0.12.0 的变化](docs/releases/0.12.0.md)或浏览[发布记录](docs/zh-CN/releases/README.md)。使用源码构建版时，可以先[试用独立面板](docs/zh-CN/users/getting-started.md#试用独立面板)，再注册 IBus。
 
 ## 连续写作
 

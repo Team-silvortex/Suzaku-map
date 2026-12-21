@@ -121,3 +121,46 @@ test. Sandbox restrictions on socket options blocked `systemd-analyze`
 in the separate special-path test. All 21 registration tests passed
 together with a disposable home and simulated desktop commands when
 systemd could verify the temporary unit.
+
+## Corrected source
+
+A fresh local run verified all 1,033 non-document inputs against
+`b3cdd1eec03988772aaab3fbbb14071a406c2b1f`. The locked all-feature suite, including
+doctests, passed 3,889 tests across 200 result groups in
+1,180 seconds, with 42 explicitly ignored, zero failed and
+zero filtered. Both the original deadline case and the interrupted-write
+regression passed. Strict Clippy covered the updated integration target
+with all features and with default features disabled. All 408 Python
+checks, formatting and documentation checks passed again. Application
+code and the CI workflow match the first versioned source.
+
+## Publication
+
+The [publication receipt](../../releases/0.12.0.md#publication-receipt-2026-12-21)
+binds the eight jobs, accepted artifact, manifests and four public downloads
+to [the release commit](https://github.com/Team-silvortex/Suzaku-map/commit/b3cdd1eec03988772aaab3fbbb14071a406c2b1f). The
+[CI run](https://github.com/Team-silvortex/Suzaku-map/actions/runs/50738199319) checked that exact commit on `main`.
+The download links in the repository changed only after public verification.
+
+The initial GitHub CLI authorization returned HTTP 401. The repository's
+existing organization authorization worked without changing global Git
+or CLI settings. The push used the organization's canonical repository.
+
+The first Actions ZIP request used the release asset media type. GitHub
+returned HTTP 415 and a JSON error. The corrected request used the
+Actions endpoint's JSON media type for the same artifact ID. The received
+ZIP matched GitHub's reported size and SHA-256. The failed response
+remained outside the accepted file set.
+
+Package inspection used bounded reads of the tar archive and Debian
+control and data streams. It checked member types, paths, ownership,
+permissions, duplicates, the two expected command links and the absence
+of install scripts. The manifest SHA-256 was
+`f39e1ffe96f7e566912e1126a7d5c3157fea3ecf47131d7677c450ea13f202e7` for both
+formats. All 373 package records, including Suzaku, matched the release
+lockfile. The independent checks did not install or execute the downloaded
+binaries.
+
+The local compilation, private desktop and model replay results above
+have their own scope. No new paid provider requests, personal installation
+or change to the user's IBus configuration was part of publication.
