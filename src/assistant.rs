@@ -8,6 +8,8 @@
 //! UI/IBus thread, and explicitly accept their completion into this RAM session.
 
 mod config;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod mobile;
 pub(crate) mod operations;
 mod storage;
 mod worker;
@@ -75,9 +77,7 @@ impl std::fmt::Display for AssistantError {
             Self::ProviderUnavailable => "Assistant provider is unavailable",
             Self::ProviderMismatch => "Assistant provider does not match the selected connection",
             Self::ModelRequired => "Select an explicit assistant model",
-            Self::CredentialsMissing => {
-                "Assistant credential environment variable is missing or invalid"
-            }
+            Self::CredentialsMissing => "Assistant credential missing, locked or invalid",
             Self::AccessDenied => "Assistant service denied access",
             Self::RateLimited => "Assistant service rate limit reached",
             Self::QuotaExceeded => "Assistant service quota exhausted",
@@ -211,6 +211,16 @@ struct Lease {
 pub struct AssistantCancellation(Arc<Lease>);
 
 impl AssistantCancellation {
+    pub(crate) fn start(policy: &AssistantPolicy) -> Result<Self, AssistantError> {
+        let deadline = Instant::now()
+            .checked_add(Duration::from_millis(policy.timeout_ms))
+            .ok_or(AssistantError::InvalidConfiguration)?;
+        Ok(Self(Arc::new(Lease {
+            cancelled: PredictionCancellation::default(),
+            deadline,
+        })))
+    }
+
     pub fn cancel(&self) {
         self.0.cancelled.cancel();
     }
@@ -386,13 +396,7 @@ impl AssistantSession {
             policy: self.config.policy.clone(),
         };
         request.validate()?;
-        let deadline = Instant::now()
-            .checked_add(Duration::from_millis(self.config.policy.timeout_ms))
-            .ok_or(AssistantError::InvalidConfiguration)?;
-        let cancellation = AssistantCancellation(Arc::new(Lease {
-            cancelled: PredictionCancellation::default(),
-            deadline,
-        }));
+        let cancellation = AssistantCancellation::start(&self.config.policy)?;
         self.next_request = request_id;
         self.pending = Some(Pending {
             cancellation: cancellation.clone(),

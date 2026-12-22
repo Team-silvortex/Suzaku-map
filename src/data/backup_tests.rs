@@ -66,13 +66,16 @@ fn guardian_themes_and_smooth_system_font_survive_backup_round_trip() {
     for theme in ["suzaku", "baihu", "qinglong", "xuanwu"] {
         files::atomic_write(
             &fixture.paths.panel,
-            format!("theme_preset={theme}\nfont_face=auto\ntext_smoothing=smooth\n").as_bytes(),
+            format!("theme_preset={theme}\nfont_face=auto\ntext_smoothing=smooth\nfollow_system_theme=true\nlight_theme={theme}\ndark_theme=xuanwu\n").as_bytes(),
         )
         .unwrap();
         let backup = Backup::collect(&fixture.paths).unwrap();
         let restored = Backup::parse(&backup.to_json().to_string()).unwrap();
         let panel = restored.panel.unwrap();
         assert_eq!(panel["theme_preset"], theme);
+        assert_eq!(panel["follow_system_theme"], "true");
+        assert_eq!(panel["light_theme"], theme);
+        assert_eq!(panel["dark_theme"], "xuanwu");
         assert_eq!(panel["font_face"], "auto");
         assert_eq!(panel["text_smoothing"], "smooth");
     }
@@ -374,6 +377,9 @@ fn panel_unknown_duplicate_or_invalid_values_are_not_exported() {
         "history=secret",
         "window_scale=inf",
         "theme_preset=unknown",
+        "follow_system_theme=maybe",
+        "dark_theme=unknown",
+        "light_theme=unknown",
         "hide_system_titlebar=1",
         "hide_system_titlebar=true\nhide_system_titlebar=false",
         "text_scale=large\ntext_scale=small",

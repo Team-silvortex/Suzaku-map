@@ -23,6 +23,49 @@ fn theme_ids_are_unique_and_old_settings_remain_compatible() {
 }
 
 #[test]
+fn guardian_badges_form_one_row_at_the_default_settings_width() {
+    use suzaku_map::ui::UiLanguage;
+    for language in [
+        UiLanguage::ChineseSimplified,
+        UiLanguage::English,
+        UiLanguage::Japanese,
+    ] {
+        for (follow, choice) in [
+            (
+                false,
+                InteractionKind::SetThemePreset as fn(ThemePreset) -> InteractionKind,
+            ),
+            (true, InteractionKind::SetLightTheme),
+            (true, InteractionKind::SetDarkTheme),
+        ] {
+            if follow && !cfg!(target_os = "linux") {
+                continue;
+            }
+            let mut chrome = PanelChromeState {
+                ui_language: language,
+                ..Default::default()
+            };
+            chrome.system_themes.follow = follow;
+            let scene =
+                WgpuCandidateRenderer::new(620.0, 582.0).build_settings_scene(&chrome, None);
+            let mut row = None;
+            for preset in ThemePreset::ALL.into_iter().filter(|p| p.is_guardian()) {
+                let kind = choice(preset);
+                let [x, y, _, h] = scene
+                    .settings_focus_targets
+                    .iter()
+                    .find(|t| t.kind == kind)
+                    .expect("theme choice")
+                    .rect;
+                assert_eq!(*row.get_or_insert(y), y, "{language:?} {kind:?}");
+                assert!(!scene.settings_option_truncated.contains(&kind));
+                assert_eq!(scene.hit_interaction(x + 10.0, y + h * 0.5), Some(kind));
+            }
+        }
+    }
+}
+
+#[test]
 fn small_guardians_keep_visible_strokes_in_the_center_of_a_status_slot() {
     for preset in ThemePreset::ALL.into_iter().filter(|p| p.is_guardian()) {
         for size in [16.0, 22.0, 32.0] {

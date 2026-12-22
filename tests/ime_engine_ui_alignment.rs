@@ -587,15 +587,34 @@ fn settings_tab_order_includes_offscreen_controls_but_not_readonly_or_filtered_r
             );
             chrome.settings_search_query.clear();
             chrome.settings_category = SettingsCategory::Appearance;
-            chrome.settings_collapsed_sections = vec![true; 40];
-            let scene = renderer.build_settings_scene(&chrome, None);
-            assert!(scene.settings_focus_targets.iter().all(|target| matches!(
-                target.kind,
-                InteractionKind::SetSettingsCategory(_)
-                    | InteractionKind::ToggleSettingsSection(_)
-                    | InteractionKind::SettingsSearchInput
-                    | InteractionKind::SettingsToggle
-            )));
+            for follow in [false, true] {
+                chrome.system_themes.follow = follow;
+                chrome.settings_collapsed_sections.clear();
+                // Section IDs are append-only across all categories. Exercise every
+                // visible or offscreen appearance toggle, including the new themes.
+                let section_ids = |scene: &suzaku_map::ime::gpu::RenderScene| {
+                    scene
+                        .settings_focus_targets
+                        .iter()
+                        .filter_map(|t| match t.kind {
+                            InteractionKind::ToggleSettingsSection(id) => Some(id),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let toggles = section_ids(&renderer.build_settings_scene(&chrome, None));
+                let last = toggles.iter().max().expect("appearance section toggles");
+                chrome.settings_collapsed_sections.resize(last + 1, true);
+                let scene = renderer.build_settings_scene(&chrome, None);
+                assert!(scene.settings_focus_targets.iter().all(|target| matches!(
+                    target.kind,
+                    InteractionKind::SetSettingsCategory(_)
+                        | InteractionKind::ToggleSettingsSection(_)
+                        | InteractionKind::SettingsSearchInput
+                        | InteractionKind::SettingsToggle
+                )));
+                assert_eq!(section_ids(&scene), toggles);
+            }
         }
     }
 }

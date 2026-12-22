@@ -34,6 +34,7 @@ Offline candidates are available first, and model results merge asynchronously. 
 | Native editor | [Editor events](../../src/ime/editor.rs), [desktop host](../../src/ime_host.rs) | Both hosts dispatch edits, selections and commits through the same lifecycle. Desktop uses absolute candidate indices and accepts an initial draft before first activation. Offline keyboards require activation and select within a page. |
 | Linux native host | [linux_ibus_host.rs](../../src/platform/linux_ibus_host.rs), [IBus C bridge](../../src/linux/ibus_engine_bridge.c) | IBus lifecycle, keys, application context, and native commits |
 | Panel | [panel.rs](../../src/bin/panel.rs), [panel/](../../src/bin/panel/) | GPU rendering, windows, settings, candidate gestures, on-screen keyboard, and tools |
+| Theme selection | [Linux portal watcher](../../src/bin/panel/appearance.rs), [Android policy](../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuAppearance.kt) | Resolve manual, light and dark settings without changing the active editor. Both platforms use [the same guardian art](../../examples/guardian_assets.rs). |
 | Shared presentation state | [Presentation](../../src/ime/presentation.rs), [labels](../../src/ime/presentation/labels.rs), [pages](../../src/ime/presentation/pages.rs), [standalone cards](../../src/ime/presentation/standalone.rs) | Format previews, map visible rows to their sources and expose theme, font and speech state without a GPU. Native pages need a complete, ordered source map. The standalone panel anchors three cards and lets the fourth follow selection. |
 | Panel settings synchronization | [settings_sync.rs](../../src/bin/panel/settings_sync.rs), [app_state.rs](../../src/bin/panel/app_state.rs) | Compare, apply, and save display settings; host settings ACKs, input sessions, and rendering have separate owners |
 | Platform capabilities | [platform](../../src/platform/mod.rs) | Adapter contracts, runtime capabilities, windows, and output bridges |
@@ -84,12 +85,11 @@ each mutation owner, so revision-fenced reads remain valid at `u64::MAX`.
 The session queue still owns background I/O and its absolute deadline. Sharing
 the policy does not share drafts, attach CLI scripts to IBus or grant authority.
 
-The platform checks field identity before dispatching a callback. Repeated activation preserves a draft. Deactivate before changing fields to discard context and any unclaimed commit. Each host collects a prepared chunk once and handles delivery to the application. The [Android adapter](../../src/platform/android_jni_bridge/session.rs) maps language codes and encodes candidate pages. Load optional packs before creating or warming sessions. Linux remains the release target.
+The platform checks field identity before dispatching a callback. Repeated activation preserves a draft. Deactivate before changing fields to discard context and any unclaimed commit. Each host collects a prepared chunk once and handles delivery to the application. The [Android adapter](../../src/platform/android_jni_bridge/session.rs) maps language codes and encodes candidate pages. Load optional packs before creating or warming sessions. The [mobile chat lifecycle](../../android/README.md#mobile-chat-lifetime) has separate draft and network owners. Linux remains the release target.
 
 ## Assistant conversation and model configuration
 
-Prediction supplies editable candidates. The assistant returns bounded dialogue
-and at most one untrusted proposal for a native operation or completion setting.
+Prediction supplies editable candidates. The assistant returns bounded dialogue and at most one untrusted proposal for a native operation or completion setting.
 The panel sends ordinary messages to its independent model worker and handles
 [slash commands](../assistant.md#review-input-completion-on-linux) locally.
 `coverage` reports the compiled assistant adapter as `assistant_model=true`, not

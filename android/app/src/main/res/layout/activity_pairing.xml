@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:fitsSystemWindows="true"
+    android:importantForAutofill="noExcludeDescendants">
+    <TextView
+        android:id="@+id/pairTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="14dp"
+        android:gravity="center"
+        android:text="@string/pair_title"
+        android:textColor="?attr/skinInk"
+        android:textSize="21sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/pairHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:gravity="center"
+        android:textColor="?attr/skinSecondary"
+        android:textSize="15sp"
+        android:accessibilityLiveRegion="polite" />
+    <ImageView
+        android:id="@+id/pairImage"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginHorizontal="8dp"
+        android:background="#FFFFFF"
+        android:contentDescription="@string/pair_title"
+        android:saveEnabled="false"
+        android:scaleType="fitCenter" />
+    <TextView
+        android:id="@+id/pairCode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:textColor="?attr/skinStrong"
+        android:textSize="23sp"
+        android:fontFamily="monospace"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/pairTimer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textColor="?attr/skinSecondary"
+        android:textSize="14sp" />
+    <Button
+        android:id="@+id/pairNext"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:filterTouchesWhenObscured="true"
+        android:minHeight="48dp"
+        android:visibility="gone"
+        android:text="@string/pair_scan_reply" />
+    <Button
+        android:id="@+id/pairClose"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="8dp"
+        android:minHeight="48dp"
+        android:text="@android:string/cancel" />
+</LinearLayout>

@@ -29,6 +29,7 @@ internal class SuzakuDrawerViews(val root: View) {
     val handwriteClearButton: Button = root.findViewById(R.id.handwriteClearButton)
     val clipboardPasteButton: Button = root.findViewById(R.id.clipboardPasteButton)
     val clipboardRefreshButton: Button = root.findViewById(R.id.clipboardRefreshButton)
+    var appearance: SuzakuAppearancePicker? = null
     val settingsAutoCapitalization: CompoundButton = root.findViewById(R.id.settingsAutoCapitalization)
     val settingsNumberRow: CompoundButton = root.findViewById(R.id.settingsNumberRow)
     val settingsHapticFeedback: CompoundButton = root.findViewById(R.id.settingsHapticFeedback)

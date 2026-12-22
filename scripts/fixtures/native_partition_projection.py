@@ -201,6 +201,29 @@ def project_reviewed_language(source):
 
 def project_settings_drain(source):
     """Check the stronger worker barriers before comparing the original language cases."""
+    # Reconstruct only the four old /proc readers. The hashes still pin
+    # each captured host, worker count, wait predicate and timeout.
+    binding = '    workers = functools.partial(settings_worker_count, host)\n'
+    readers = (
+        ("name", "  # A worker can exit while its owned /proc entry is read."),
+        ("entry", "  # A task can finish while its owned /proc entry is read."),
+        ("entry", ""),
+        ("entry", ""),
+    )
+    if source.count(binding) != len(readers):
+        raise AssertionError("All four settings probes must use the shared worker counter")
+    for entry, comment in readers:
+        prior = (
+            '\n    def workers():\n'
+            '        count = 0\n'
+            f'        for {entry} in Path(f"/proc/{{host.pid}}/task").glob("*/comm"):\n'
+            '            try:\n'
+            f'                count += {entry}.read_text().strip() == "suzaku-settings"\n'
+            '            except FileNotFoundError:\n'
+            f'                pass{comment}\n'
+            '        return count\n'
+        )
+        source = source.replace(binding, prior, 1)
     source = replace_once(source, '    settings_drained, settings_worker_count,\n', '')
     source = replace_once(source,
                           '            result = json.loads(command("Len"))\n'

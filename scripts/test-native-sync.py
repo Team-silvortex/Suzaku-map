@@ -672,15 +672,7 @@ def check_settings_io_responsiveness(bus):
     armed, entered, released, finished, failed = [runtime / ("control-io." + name)
                                                 for name in ["arm", "entered", "release", "finished", "fail"]]
     host = active_host()
-
-    def workers():
-        count = 0
-        for name in Path(f"/proc/{host.pid}/task").glob("*/comm"):
-            try:
-                count += name.read_text().strip() == "suzaku-settings"
-            except FileNotFoundError:
-                pass  # A worker can exit while its owned /proc entry is read.
-        return count
+    workers = functools.partial(settings_worker_count, host)
 
     def read_response(client):
         data = b""
@@ -1621,15 +1613,7 @@ def check_custom_language_pending_long(bus):
     armed, entered, released, finished, failed = [runtime / ("control-io." + name)
         for name in ["arm", "entered", "release", "finished", "fail"]]
     host, checked = active_host(), 0
-
-    def workers():
-        count = 0
-        for entry in Path(f"/proc/{host.pid}/task").glob("*/comm"):
-            try:
-                count += entry.read_text().strip() == "suzaku-settings"
-            except FileNotFoundError:
-                pass  # A task can finish while its owned /proc entry is read.
-        return count
+    workers = functools.partial(settings_worker_count, host)
 
     def fresh():
         probe = Watch()
@@ -1821,15 +1805,7 @@ def check_custom_language_pending_boundaries(bus):
     armed, entered, released, finished, failed = [runtime / ("control-io." + name)
         for name in ["arm", "entered", "release", "finished", "fail"]]
     host, checked = active_host(), 0
-
-    def workers():
-        count = 0
-        for entry in Path(f"/proc/{host.pid}/task").glob("*/comm"):
-            try:
-                count += entry.read_text().strip() == "suzaku-settings"
-            except FileNotFoundError:
-                pass
-        return count
+    workers = functools.partial(settings_worker_count, host)
 
     def fresh():
         probe = Watch()
@@ -2062,15 +2038,7 @@ def check_custom_language_pending_continuation(bus):
     armed, entered, released, finished, failed = [runtime / ("control-io." + name)
         for name in ["arm", "entered", "release", "finished", "fail"]]
     host, checked = active_host(), 0
-
-    def workers():
-        count = 0
-        for entry in Path(f"/proc/{host.pid}/task").glob("*/comm"):
-            try:
-                count += entry.read_text().strip() == "suzaku-settings"
-            except FileNotFoundError:
-                pass
-        return count
+    workers = functools.partial(settings_worker_count, host)
 
     def fresh():
         probe = Watch()

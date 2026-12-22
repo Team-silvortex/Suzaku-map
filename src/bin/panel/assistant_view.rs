@@ -158,7 +158,7 @@ impl ModelField {
         match self {
             Self::Endpoint => "Endpoint URL",
             Self::Model => "Model name",
-            Self::ApiKeyEnv => "API key environment variable name (optional)",
+            Self::ApiKeyEnv => "Credential reference (env or keyring:name)",
         }
     }
 
@@ -4519,7 +4519,7 @@ mod tests {
             "Protocol: Chat completions low",
             "Endpoint URL",
             "Model name",
-            "API key environment variable name (optional)",
+            "Credential reference (env or keyring:name)",
             "Revoke assistant cloud consent",
             "Allow assistant cloud requests",
             "Enlarge this window to edit model settings",

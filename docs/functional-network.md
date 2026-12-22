@@ -246,7 +246,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F19 Japanese romaji/kana conversion | [japanese](../src/languages/japanese.rs); no complete morphological analyzer |
 | | F20 Word/phrase mixing, weights, sources | [candidate_mix](../src/ime/candidate_mix.rs); IBus maximum 12, six per page |
 | | F21 Signal degradation and confirmation | [core_engine](../src/ime/core_engine.rs); no established XR hardware integration |
-| Models and tasks | F22 Model settings and cloud consent | [model](../src/model.rs); no silent switch to cloud |
+| Models and tasks | F22 Model settings and cloud consent | [Model](../src/model.rs) · [Ubuntu keyring](model-providers.md#ubuntu-keyring) · [offline pairing](model-providers.md#offline-pairing). Saving or importing a credential leaves cloud consent unchanged. |
 | | F23 Local model discovery | [runtime](../src/model/runtime.rs); discovery does not prove timely generation |
 | | F24 Model status and explicit probes | [model CLI](../src/bin/suzaku_tool/model.rs); status differs from a real request |
 | | F25 Explicit local warmup | Same module; user-triggered |
@@ -262,7 +262,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F35 Tool adoption, cancellation, invalidation | [tool control](../src/bin/panel/translation.rs); adoption is not commit |
 | Presentation and settings | F36 Scaling and window adaptation | [windowing](../src/bin/panel/windowing.rs); geometry and hit testing stay synchronized |
 | | F37 Background drag and edge snapping | [controller](../src/bin/panel/controller.rs); controls are not drag backgrounds |
-| | F38 Suzaku and other themes | [brand](../src/ime/gpu/brand.rs); independent of input language |
+| | F38 Suzaku and other themes | [Guardian icons](../src/ime/gpu/guardians.rs) · [Linux theme mode](users/README.md#panel-and-tray) · [Android day and night choices](../android/README.md#keyboard-themes) |
 | | F39 Text clarity and font fallback | [font_raster](../src/bin/panel/font_raster.rs); depends on system fonts |
 | | F40 Settings layout and decorations | [settings_scene](../src/ime/gpu/settings_scene.rs); retain an app close control |
 | | F41 Eight-language UI | [ui](../src/ui.rs); static resources, not draft translation |
@@ -280,7 +280,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F53 Layered CI and release gates | [CI](../.github/workflows/ci.yml); exact commits and scoped acceptance |
 | | F54 Experimental macOS IMK | [macOS](../src/platform/macos_ime.rs); separate native acceptance required |
 | | F55 Windows TSF placeholder | [Windows](../src/platform/windows_ime.rs); no complete native commit path |
-| | F56 Experimental Android IME | [Android keyboard](../android/README.md) · [offline editor](../src/ime/editor.rs), [shared session](../src/ime/offline.rs), JNI adapter, composing spans and device tests |
+| | F56 Experimental Android IME | [Android keyboard](../android/README.md) · [offline editor](../src/ime/editor.rs) · [shared session](../src/ime/offline.rs) · JNI, composing spans and device tests. Both [trial packages](../android/README.md#personal-preview-and-model-credentials) support local commands and [keyboard switching](../android/README.md#switching-keyboards-and-moving-the-bubble). Only the default suzaku-map build has Internet permission and can send an explicitly submitted [assistant message](../android/README.md#keyboard-assistant). |
 | Offline packs | F57 Pack contract and small SDK | [SDK](../sdk/offline-packs/suzaku_pack.py); data only |
 | | F58 Pack installation and registry transactions | [pack CLI](../src/bin/suzaku_tool/pack.rs); explicit enablement and atomic persistence |
 | | F59 Frozen startup extensions | [packs/runtime](../src/lexicon/packs/runtime.rs); restart each process |
@@ -295,7 +295,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F68 Ergonomic shortcuts and chords | [Shortcuts](shortcuts.md) follow focus. In the [independent editor](shortcuts.md#independent-panel-candidates), press ↓ to reach numbered choices. |
 | | F69 Preference persistence and restore | [persistence](../src/ime_host/persistence.rs); Linux persists by default; other hosts remain in memory |
 | LeseLang | F70 Isolated drafts and settings | [Read tasks](development/leselang-integration.md#call-a-read-only-task-by-id) validate each step. Scripts use independent drafts or settings previews. Native input requires separate approval. |
-| Assistant | F71 Model-neutral conversation and proposal tasks | [task boundary](development/architecture.md#assistant-conversation-and-model-configuration); historical `assistant_tasks`, separate `assistant_transport` and `assistant_storage`; RAM conversation and one-use proposals, with real-model and Silvortex assistant acceptance pending |
+| Assistant | F71 Model-neutral conversation and proposal tasks | [Desktop task boundary](development/architecture.md#assistant-conversation-and-model-configuration) · [mobile proposal subset](../src/assistant/mobile.rs) · separate transport, storage and in-memory conversations. Real-model and Silvortex assistant acceptance is pending. |
 | Native operations | F72 Native Lese ownership and receipts | [native session](../src/leselang/native_session.rs); `leselang_native` owns one queued edit, an absolute deadline and receipt acceptance; cancellation leaves effects unconfirmed |
 | Platform preview | F73 Platform identity/login preview | [identity and login](development/silvortex-lan-handoff.md); `platform_identity_preview` has explicit registration and identity helpers; production login and host/panel wiring remain pending |
 | | F74 Platform task consent/gateway preview | [service boundary](development/silvortex-service-interface.md); `shared_gate` separates session, prediction/translation consent and task wire contracts; no assistant permission or installed provider selection |

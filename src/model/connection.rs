@@ -99,7 +99,7 @@ pub(super) fn validate_connection(
     if model.trim().is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
         return Err(PredictionError::InvalidEndpoint);
     }
-    if api_key_env.is_some_and(|name| !transport::valid_env_name(name)) {
+    if api_key_env.is_some_and(|name| !valid_reference(name)) {
         return Err(PredictionError::MissingCredentials);
     }
     match scope {
@@ -111,6 +111,14 @@ pub(super) fn validate_connection(
         }
         _ => Ok(()),
     }
+}
+
+fn valid_reference(name: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    if let Some(slot) = name.strip_prefix("keyring:") {
+        return super::keyring::valid_slot(slot);
+    }
+    transport::valid_env_name(name)
 }
 
 #[cfg(test)]

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/languagePicker"
+    android:layout_width="match_parent"
+    android:layout_height="44dp"
+    android:orientation="horizontal">
+
+    <Button
+        android:id="@+id/languageEnglish"
+        style="@style/LanguageOption"
+        android:text="@string/language_english" />
+    <Button
+        android:id="@+id/languageChinese"
+        style="@style/LanguageOption"
+        android:text="@string/language_chinese" />
+    <Button
+        android:id="@+id/languageJapanese"
+        style="@style/LanguageOption"
+        android:text="@string/language_japanese" />
+    <Button
+        android:id="@+id/languageCancel"
+        style="@style/SetupButton"
+        android:layout_width="44dp"
+        android:layout_height="match_parent"
+        android:padding="0dp"
+        android:contentDescription="@string/language_cancel"
+        android:text="@string/language_close_symbol"
+        android:textSize="22sp" />
+</LinearLayout>

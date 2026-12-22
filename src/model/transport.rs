@@ -19,6 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
+use zeroize::Zeroizing;
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 // A system VPN can change routes while the user is away. Keep the fast path
@@ -183,18 +184,33 @@ pub(super) fn request_with_cancel(
     timeout: Duration,
     cancellation: Option<&PredictionCancellation>,
 ) -> Result<String, PredictionError> {
+    request_with_identity(config, method, body, timeout, cancellation, None)
+}
+
+// A caller holding a device-bound credential supplies it for one request.
+// Never combine it with an environment reference or route it to local HTTP.
+pub(super) fn request_with_identity(
+    config: &ModelProviderConfig,
+    method: &str,
+    body: Option<&str>,
+    timeout: Duration,
+    cancellation: Option<&PredictionCancellation>,
+    device_credential: Option<&[u8]>,
+) -> Result<String, PredictionError> {
     let started = Instant::now();
     config.validate()?;
     check_cancellation(cancellation)?;
+    if device_credential.is_some()
+        && (config.scope != ModelScope::Cloud || config.api_key_env.is_some())
+    {
+        return Err(PredictionError::InvalidEndpoint);
+    }
     if config.scope == ModelScope::Local {
         return http_request_with_cancel(&config.endpoint, method, body, timeout, cancellation);
     }
     if !config.cloud_consent {
         return Err(PredictionError::CloudConsentRequired);
     }
-    let authorization = authorization(config.api_key_env.as_deref(), |name| {
-        std::env::var(name).ok()
-    })?;
     let deadline = started
         .checked_add(timeout)
         .ok_or(PredictionError::Timeout)?;
@@ -204,15 +220,21 @@ pub(super) fn request_with_cancel(
             *slot = Some(CloudTransport::new(client_builder())?);
         }
         let transport = slot.as_ref().unwrap();
-        let result = https_request_with_deadline(
-            transport,
-            &config.endpoint,
-            method,
-            body,
-            authorization,
-            deadline,
-            cancellation,
-        );
+        let authorization = match device_credential {
+            Some(token) => bearer(token),
+            None => request_authorization(transport, config, deadline, cancellation),
+        };
+        let result = authorization.and_then(|authorization| {
+            https_request_with_deadline(
+                transport,
+                &config.endpoint,
+                method,
+                body,
+                authorization,
+                deadline,
+                cancellation,
+            )
+        });
         // Cache only completed exchanges. The next independent operation
         // opens a fresh connection, never an automatic replay of this one.
         if result.is_err()
@@ -226,6 +248,35 @@ pub(super) fn request_with_cancel(
     result
 }
 
+fn request_authorization(
+    _transport: &CloudTransport,
+    config: &ModelProviderConfig,
+    _deadline: Instant,
+    _cancellation: Option<&PredictionCancellation>,
+) -> Result<Option<HeaderValue>, PredictionError> {
+    let reference = config.api_key_env.as_deref();
+    #[cfg(target_os = "linux")]
+    if let Some(name) = reference.and_then(|v| v.strip_prefix("keyring:")) {
+        let slot = super::keyring::KeyringSlot::new(&config.endpoint, name)
+            .map_err(|_| PredictionError::MissingCredentials)?;
+        // No token or D-Bus session cache. A subsequent request observes a
+        // rotation or deletion even when reusing the same HTTPS connection.
+        return _transport.runtime.block_on(await_inflight(
+            async {
+                let key = slot
+                    .load()
+                    .await
+                    .map_err(|_| PredictionError::MissingCredentials)?;
+                bearer(&key)
+            },
+            _deadline,
+            _cancellation,
+            Instant::now,
+        ));
+    }
+    authorization(reference, |name| std::env::var(name).ok())
+}
+
 fn authorization(
     name: Option<&str>,
     read: impl FnOnce(&str) -> Option<String>,
@@ -236,12 +287,19 @@ fn authorization(
     if !valid_env_name(name) {
         return Err(PredictionError::MissingCredentials);
     }
-    let key = read(name).ok_or(PredictionError::MissingCredentials)?;
-    if !valid_api_key(&key) {
+    let key = Zeroizing::new(read(name).ok_or(PredictionError::MissingCredentials)?);
+    bearer(key.as_bytes())
+}
+
+fn bearer(key: &[u8]) -> Result<Option<HeaderValue>, PredictionError> {
+    if !std::str::from_utf8(key).is_ok_and(valid_api_key) {
         return Err(PredictionError::MissingCredentials);
     }
-    let mut header = HeaderValue::from_str(&format!("Bearer {key}"))
-        .map_err(|_| PredictionError::MissingCredentials)?;
+    let mut bytes = Zeroizing::new(Vec::with_capacity(7 + key.len()));
+    bytes.extend_from_slice(b"Bearer ");
+    bytes.extend_from_slice(key);
+    let mut header =
+        HeaderValue::from_bytes(&bytes).map_err(|_| PredictionError::MissingCredentials)?;
     header.set_sensitive(true);
     Ok(Some(header))
 }
@@ -419,6 +477,8 @@ mod tests {
     use crate::languages::llm::LlmProviderError;
     use std::{net::TcpListener, sync::Arc, thread, time::Instant};
 
+    #[cfg(target_os = "linux")]
+    mod keyring;
     mod routes;
 
     #[test]
@@ -890,6 +950,70 @@ mod tests {
                 Ok("{}".into())
             );
         }
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn mobile_chat_sends_only_explicit_turns_and_prepares_one_proposal_over_tls() {
+        use crate::assistant::{AssistantCancellation, mobile};
+        use crate::model::HttpAssistantProvider;
+        use std::io::Write;
+
+        let (url, cert, server) = tls_server(|mut stream| {
+            let request = test_server::read_request(&mut stream).unwrap();
+            let (head, body) = request.split_once("\r\n\r\n").unwrap();
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("authorization: bearer synthetic-phone")
+            );
+            let json: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(json["messages"].as_array().unwrap().len(), 4);
+            let prompt = json["messages"][0]["content"].as_str().unwrap();
+            assert!(prompt.contains("suzaku.settings.language.set"));
+            assert!(!prompt.contains("suzaku.draft.read"));
+            assert_eq!(json["messages"][1]["content"], "早安");
+            assert_eq!(json["messages"][2]["content"], "おはよう");
+            assert_eq!(json["messages"][3]["content"], "Switch to Japanese");
+            assert_eq!(json["model"], "model-example");
+            assert_eq!(json["stream"], false);
+            assert!(!body.contains("synthetic-phone"));
+            assert!(json.get("draft").is_none());
+            let reply = serde_json::json!({"message":"Switch to Japanese?", "proposal":{
+                "operation":"suzaku.settings.language.set","arguments":{"language":"ja"}
+            }});
+            let data = serde_json::json!({"choices":[{"finish_reason":"stop","message":{
+                "role":"assistant","content":reply.to_string()
+            }}]})
+            .to_string();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                data.len(),
+                data
+            )
+            .unwrap();
+            stream.flush().unwrap();
+        });
+        let client = CloudTransport::new(client_builder().add_root_certificate(cert)).unwrap();
+        CLIENT.with(|slot| *slot.borrow_mut() = Some(client));
+        let config = mobile::config(url, "model-example".into(), "openai-compatible").unwrap();
+        let request = mobile::request(
+            71,
+            vec![
+                "早安".into(),
+                "おはよう".into(),
+                "Switch to Japanese".into(),
+            ],
+        )
+        .unwrap();
+        let cancellation = AssistantCancellation::start(&config.policy).unwrap();
+        let provider = HttpAssistantProvider::new(config).unwrap();
+        let response = provider.respond_mobile(&request, &cancellation, b"synthetic-phone");
+        CLIENT.with(|slot| drop(slot.take()));
+        assert_eq!(
+            mobile::reply(response.unwrap()).unwrap(),
+            ["ok", "Switch to Japanese?", "language", "ja"]
+        );
         server.join().unwrap();
     }
 

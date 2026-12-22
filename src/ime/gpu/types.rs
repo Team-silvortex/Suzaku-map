@@ -257,6 +257,25 @@ pub enum QuickStart {
     Done,
 }
 
+/// A manual choice and the two system slots are independent. The current
+/// desktop appearance is a runtime observation and never belongs in a backup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SystemThemes {
+    pub follow: bool,
+    pub light: ThemePreset,
+    pub dark: ThemePreset,
+}
+
+impl Default for SystemThemes {
+    fn default() -> Self {
+        Self {
+            follow: false,
+            light: ThemePreset::Suzaku,
+            dark: ThemePreset::Xuanwu,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelChromeState {
     /// Set only on the standalone panel's render copy.
@@ -280,6 +299,8 @@ pub struct PanelChromeState {
     pub text_spacing: TextSpacing,
     pub text_smoothing: TextSmoothing,
     pub theme_preset: ThemePreset,
+    pub system_themes: SystemThemes,
+    pub system_dark: bool,
     pub hide_system_titlebar: bool,
     pub panel_layout_mode: PanelLayoutMode,
     /// Runtime platform detection, never persisted as a user layout preference.
@@ -358,6 +379,8 @@ impl Default for PanelChromeState {
             text_spacing: TextSpacing::Normal,
             text_smoothing: TextSmoothing::Smooth,
             theme_preset: ThemePreset::Suzaku,
+            system_themes: SystemThemes::default(),
+            system_dark: false,
             hide_system_titlebar: false,
             panel_layout_mode: PanelLayoutMode::default(),
             detected_panel_layout: PanelLayoutMode::FollowCaret,
@@ -408,6 +431,16 @@ impl Default for PanelChromeState {
 }
 
 impl PanelChromeState {
+    pub fn active_theme(&self) -> ThemePreset {
+        if !self.system_themes.follow {
+            self.theme_preset
+        } else if self.system_dark {
+            self.system_themes.dark
+        } else {
+            self.system_themes.light
+        }
+    }
+
     /// Stage an explicit choice. The model keeps its last confirmed task until
     /// the input-method owner acknowledges this edit.
     pub fn request_completion_mode(&mut self, mode: crate::prediction::PredictionOutput) {
@@ -624,6 +657,7 @@ pub enum InteractionKind {
     TranslationPage(usize),
     VirtualKeyboardKey(VirtualKeyboardKey),
     OpenQuickStart,
+    OpenAssistant,
     SettingsToggle,
     RetrySaveSettings,
     SetSettingsCategory(SettingsCategory),
@@ -640,6 +674,9 @@ pub enum InteractionKind {
     SetTextSpacing(TextSpacing),
     SetTextSmoothing(TextSmoothing),
     SetThemePreset(ThemePreset),
+    FollowSystemTheme(bool),
+    SetLightTheme(ThemePreset),
+    SetDarkTheme(ThemePreset),
     SetHideSystemTitlebar(bool),
     SetPanelLayoutMode(PanelLayoutMode),
     SetUiLanguage(crate::ui::UiLanguage),

@@ -372,6 +372,7 @@ suzaku_ci_run_native_partitions
 
     def test_language_saves_require_worker_observation_before_and_after_release(self):
         for check, count in (("settings_worker_count(active_host()) == 1", 3),
+                             ("workers = functools.partial(settings_worker_count, host)", 4),
                              ("settings_drained(active_host(), finished)", 5)):
             parts = self.native.split(check)
             self.assertEqual(len(parts) - 1, count)

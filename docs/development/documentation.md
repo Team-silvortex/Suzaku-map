@@ -78,7 +78,9 @@ and update incoming links and package layouts together.
 
 Edit the shapes and colors in `src/ime/gpu/guardians.rs`. Check the small artwork
 on both light and dark trays at 16, 22 and 32 px. Regenerate the SVGs and Android
-drawable with `cargo run --locked --example guardian_assets -- --write`.
+drawables with `cargo run --locked --example guardian_assets -- --write`.
+The Android theme picker and assistant use 24 dp emblems. The collapsed
+keyboard and setup screen use the full guardian art.
 Run `/usr/bin/python3 -B scripts/export-macos-icon.py` for the shared ICNS on
 Linux with PyGObject, librsvg and Pycairo. Verify with `cargo test --locked --example guardian_assets`
 and the same Python command with `--check` on the same renderer versions.

@@ -262,7 +262,7 @@ impl std::fmt::Display for PredictionError {
             Self::NoCandidates => "模型未返回有效候选，已保留本地候选",
             Self::NoLocalModel => "未发现可用本机模型，请启动本地服务或指定模型；未访问云端",
             Self::CloudConsentRequired => "云端联想尚未授权，输入内容不会发送到云端",
-            Self::MissingCredentials => "模型密钥环境变量未设置或格式无效",
+            Self::MissingCredentials => "模型凭证缺失、已锁定或无效",
         })
     }
 }

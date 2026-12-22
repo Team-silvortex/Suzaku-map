@@ -480,7 +480,7 @@ impl ReportView {
         let cache = self.cache.as_ref().expect("prepared report text");
         let scale = (width / 640.0).clamp(0.86, 1.08);
         let px = chrome.text_scale.label_pixel_size() * scale;
-        let (surface, text, border) = chrome.theme_preset.tooltip_colors();
+        let (surface, text, border) = chrome.active_theme().tooltip_colors();
         let margin = 8.0 * scale;
         let usable_width = (width - 2.0 * margin).max(0.0);
         // The resource warning is mandatory. Measure it at the actual width
@@ -586,7 +586,7 @@ impl ReportView {
         let cache = self.cache.as_ref().expect("report text remains cached");
         scene.quads.push(CandidateQuad::rounded(
             [0.0, 0.0, width, height],
-            chrome.theme_preset.page_background(),
+            chrome.active_theme().page_background(),
             0.0,
         ));
         let viewport = [0.0, 0.0, width, height];

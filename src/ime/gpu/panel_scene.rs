@@ -60,7 +60,7 @@ impl WgpuCandidateRenderer {
         }
         let ui = chrome.ui_language;
         let bottom_dock = chrome.effective_panel_layout() == PanelLayoutMode::BottomDock;
-        let theme = PanelTheme::for_preset(chrome.theme_preset);
+        let theme = PanelTheme::for_preset(chrome.active_theme());
         let page_bg = theme.page_bg;
         let shell = theme.shell;
         let shell_border = theme.shell_border;
@@ -92,7 +92,7 @@ impl WgpuCandidateRenderer {
             (input_surface[2] + (1.0 - input_surface[2]) * 0.05).min(1.0),
             1.0,
         ];
-        let voice_success_text = match chrome.theme_preset {
+        let voice_success_text = match chrome.active_theme() {
             ThemePreset::Suzaku | ThemePreset::Baihu | ThemePreset::Qinglong => {
                 srgb_color(0x386747)
             }
@@ -102,7 +102,7 @@ impl WgpuCandidateRenderer {
             ThemePreset::DeviceDark => [0.84, 0.96, 0.86, 1.0],
             ThemePreset::HighContrast => [0.62, 1.0, 0.60, 1.0],
         };
-        let voice_error_text = match chrome.theme_preset {
+        let voice_error_text = match chrome.active_theme() {
             ThemePreset::Suzaku | ThemePreset::Baihu | ThemePreset::Qinglong => {
                 srgb_color(0xA12F38)
             }
@@ -112,7 +112,7 @@ impl WgpuCandidateRenderer {
             ThemePreset::DeviceDark => [1.0, 0.74, 0.74, 1.0],
             ThemePreset::HighContrast => [1.0, 0.52, 0.52, 1.0],
         };
-        let voice_hint_fill = match chrome.theme_preset {
+        let voice_hint_fill = match chrome.active_theme() {
             ThemePreset::Suzaku => srgb_color(0xF6EDDF),
             ThemePreset::Baihu | ThemePreset::Qinglong | ThemePreset::Xuanwu => accent_soft,
             ThemePreset::Daylight => [0.92, 0.96, 1.0, 1.0],
@@ -120,17 +120,17 @@ impl WgpuCandidateRenderer {
             ThemePreset::DeviceDark => [0.27, 0.35, 0.48, 1.0],
             ThemePreset::HighContrast => [0.12, 0.17, 0.26, 1.0],
         };
-        let voice_hint_border = match chrome.theme_preset {
+        let voice_hint_border = match chrome.active_theme() {
             ThemePreset::Suzaku => srgb_color(0xC7A57A),
             ThemePreset::Baihu | ThemePreset::Qinglong | ThemePreset::Xuanwu => {
-                chrome.theme_preset.secondary_accent()
+                chrome.active_theme().secondary_accent()
             }
             ThemePreset::Daylight => [0.53, 0.68, 0.86, 1.0],
             ThemePreset::Solarized => [0.66, 0.52, 0.30, 1.0],
             ThemePreset::DeviceDark => [0.54, 0.72, 0.96, 1.0],
             ThemePreset::HighContrast => [0.52, 0.84, 1.0, 1.0],
         };
-        let voice_listening_fill = match chrome.theme_preset {
+        let voice_listening_fill = match chrome.active_theme() {
             ThemePreset::Suzaku | ThemePreset::Baihu | ThemePreset::Qinglong => {
                 srgb_color(0xE5EEE2)
             }
@@ -140,7 +140,7 @@ impl WgpuCandidateRenderer {
             ThemePreset::DeviceDark => [0.23, 0.39, 0.28, 1.0],
             ThemePreset::HighContrast => [0.18, 0.48, 0.22, 1.0],
         };
-        let voice_listening_border = match chrome.theme_preset {
+        let voice_listening_border = match chrome.active_theme() {
             ThemePreset::Suzaku | ThemePreset::Baihu | ThemePreset::Qinglong => {
                 srgb_color(0x719273)
             }
@@ -150,7 +150,7 @@ impl WgpuCandidateRenderer {
             ThemePreset::DeviceDark => [0.47, 0.80, 0.54, 1.0],
             ThemePreset::HighContrast => [0.38, 0.98, 0.55, 1.0],
         };
-        let voice_visual_bar = match chrome.theme_preset {
+        let voice_visual_bar = match chrome.active_theme() {
             ThemePreset::Suzaku | ThemePreset::Baihu | ThemePreset::Qinglong => {
                 srgb_color(0x628462)
             }
@@ -208,9 +208,9 @@ impl WgpuCandidateRenderer {
             separator_divider[0],
             separator_divider[1],
             separator_divider[2],
-            if chrome.theme_preset == ThemePreset::DeviceDark {
+            if chrome.active_theme() == ThemePreset::DeviceDark {
                 0.08
-            } else if chrome.theme_preset == ThemePreset::HighContrast {
+            } else if chrome.active_theme() == ThemePreset::HighContrast {
                 0.18
             } else {
                 0.16
@@ -218,7 +218,7 @@ impl WgpuCandidateRenderer {
         ];
         let panel_glass_layer_alpha =
             |is_hovered: bool, is_focused: bool, is_pressed: bool| -> f32 {
-                if chrome.theme_preset.is_guardian() {
+                if chrome.active_theme().is_guardian() {
                     return 0.0;
                 }
                 let mut alpha = panel_glass_divider[3];
@@ -240,28 +240,28 @@ impl WgpuCandidateRenderer {
                     panel_glass_layer_alpha(is_hovered, is_focused, is_pressed),
                 ]
             };
-        let focus_ring_inner = if chrome.theme_preset.is_guardian() {
+        let focus_ring_inner = if chrome.active_theme().is_guardian() {
             [accent_soft[0], accent_soft[1], accent_soft[2], 0.12]
-        } else if chrome.theme_preset == ThemePreset::HighContrast {
+        } else if chrome.active_theme() == ThemePreset::HighContrast {
             [0.78, 0.98, 1.0, 0.30]
         } else {
             [0.72, 0.93, 1.0, 0.18]
         };
-        let focus_ring_outer = if chrome.theme_preset.is_guardian() {
+        let focus_ring_outer = if chrome.active_theme().is_guardian() {
             [accent[0], accent[1], accent[2], 0.035]
-        } else if chrome.theme_preset == ThemePreset::HighContrast {
+        } else if chrome.active_theme() == ThemePreset::HighContrast {
             [0.20, 0.62, 1.0, 0.24]
-        } else if chrome.theme_preset == ThemePreset::DeviceDark {
+        } else if chrome.active_theme() == ThemePreset::DeviceDark {
             [0.23, 0.74, 1.0, 0.12]
         } else {
             [0.37, 0.70, 1.0, 0.12]
         };
-        let focus_strip = if chrome.theme_preset.is_guardian() {
-            let secondary = chrome.theme_preset.secondary_accent();
+        let focus_strip = if chrome.active_theme().is_guardian() {
+            let secondary = chrome.active_theme().secondary_accent();
             [secondary[0], secondary[1], secondary[2], 0.32]
-        } else if chrome.theme_preset == ThemePreset::HighContrast {
+        } else if chrome.active_theme() == ThemePreset::HighContrast {
             [0.72, 1.0, 1.0, 0.23]
-        } else if chrome.theme_preset == ThemePreset::DeviceDark {
+        } else if chrome.active_theme() == ThemePreset::DeviceDark {
             [0.24, 0.34, 0.54, 0.18]
         } else {
             [1.0, 1.0, 1.0, 0.30]
@@ -648,12 +648,12 @@ impl WgpuCandidateRenderer {
             20.0 * responsive_scale,
         ];
         if draft_header
-            && chrome.theme_preset.is_guardian()
+            && chrome.active_theme().is_guardian()
             && panel_width >= 520.0 * responsive_scale
         {
             let size = 22.0 * responsive_scale;
             quads.extend(theme_badge_quads(
-                chrome.theme_preset,
+                chrome.active_theme(),
                 [title_rect[0], title_rect[1] - responsive_scale, size, size],
                 false,
                 false,
@@ -700,7 +700,7 @@ impl WgpuCandidateRenderer {
                 prompt
             }
         } else {
-            ui.tr(match chrome.theme_preset {
+            ui.tr(match chrome.active_theme() {
                 ThemePreset::Suzaku => "Suzaku · Input",
                 ThemePreset::Baihu => "Baihu · Input",
                 ThemePreset::Qinglong => "Qinglong · Input",

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_activate">启用 suzaku-map</string>
+    <string name="shortcuts">快捷操作</string>
+    <string name="shortcut_service_name">suzaku-map · 一键切入</string>
+    <string name="shortcut_description">仅在你点击「启用 suzaku-map」时切入。不读屏、不拦截按键、不模拟手势。只需开启服务，请保留「快捷方式」为关闭，避免多出系统悬浮按钮。</string>
+    <string name="shortcut_one_tap">一键切入</string>
+    <string name="shortcut_one_tap_note">可选。只需开启无障碍服务，保持「快捷方式」关闭。</string>
+    <string name="shortcut_live">从首页或悬浮球切入。若出现两个球，请在无障碍设置中保留服务，只关闭「快捷方式」。</string>
+    <string name="shortcut_title">开启一键切入？</string>
+    <string name="shortcut_disclosure">一键切入需要 Android 无障碍服务。在系统设置中开启「suzaku-map · 一键切入」服务即可。请勿同时开启下方的「快捷方式」，以免多出系统悬浮按钮。\n\n此服务仅在你点「启用 suzaku-map」时，通过系统键盘接口选择已启用的本应用键盘。它不接收界面或按键事件，不读屏、不截屏、不模拟手势，不收集、保存或分享数据。\n\n可随时在这里关闭。不开启也能使用系统键盘选择器。</string>
+    <string name="shortcut_accept">同意并前往设置</string>
+    <string name="shortcut_reject">暂不开启</string>
+    <string name="shortcut_unavailable">请在系统设置中管理此权限。</string>
+    <string name="bubble_switch">常驻悬浮球</string>
+    <string name="bubble_subtitle">可跨应用拖动，轻点打开快捷菜单</string>
+    <string name="bubble_grant_title">允许跨应用显示悬浮球？</string>
+    <string name="bubble_grant_text">请允许 suzaku-map 显示在其他应用上层。悬浮球随前台服务运行，可拖到屏幕边缘。点开可切换键盘或关闭悬浮球。此权限和一键切入相互独立。</string>
+    <string name="bubble_start_error">暂时无法显示悬浮球，请检查悬浮窗权限后重试。</string>
+    <string name="bubble_channel">悬浮球快捷切换</string>
+    <string name="bubble_notification">悬浮球正在运行</string>
+    <string name="bubble_open">键盘快捷菜单，可拖动移动</string>
+    <string name="bubble_collapse">收起快捷菜单</string>
+    <string name="bubble_stop">关闭悬浮球</string>
+    <string name="bubble_settings">打开 suzaku-map</string>
+    <string name="bubble_unfold">展开键盘，可拖动移动</string>
+</resources>

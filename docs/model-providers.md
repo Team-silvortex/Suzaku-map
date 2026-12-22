@@ -27,7 +27,7 @@ On Linux the default file is `${XDG_CONFIG_HOME:-$HOME/.config}/suzaku-ime/setti
 suzaku-tool model setup
 ```
 
-The terminal wizard shows the destination path, then asks for deployment scope, address type, protocol, endpoint/base URL, model ID, credential environment-variable name, and timeout. Enter the service's address and model ID, never the secret value. Protocol is explicit rather than inferred from a model name. Full-endpoint mode initially retains the configured protocol; base-URL mode offers only the three compatible protocols described below. Switching between local and cloud does not reuse the other deployment's address.
+The terminal wizard shows the destination path, then asks for deployment scope, address type, protocol, endpoint/base URL, model ID, credential reference, and timeout. Enter the service's address and model ID, never the secret value. Protocol is explicit rather than inferred from a model name. Full-endpoint mode initially retains the configured protocol; base-URL mode offers only the three compatible protocols described below. Switching between local and cloud does not reuse the other deployment's address.
 
 The wizard previews the configuration and saves only after a complete line containing exactly `save`. Both stdin and stdout must be terminals; piped answers are rejected. `:cancel`, end of input, validation failure, or an unterminated confirmation line leaves the file unchanged. An external edit during the wizard causes a save conflict; rerun it against the latest settings.
 
@@ -212,9 +212,9 @@ suzaku-tool model check \
   --api-key-env SUZAKU_MODEL_API_KEY
 ```
 
-`check` without overrides checks the existing configuration rather than restoring local defaults. It reports the final endpoint, configured/effective protocol, model, timeout, consent, and credential variable name. It validates syntax, not connectivity or credential availability. With `--base-url`, the default protocol is `openai-compatible`; explicit `chat-completions` and `chat-completions-low` also work, but `auto` and `ollama` are rejected. Help remains usable when settings cannot be read.
+`check` without overrides checks the existing configuration rather than restoring local defaults. It reports the final endpoint, configured/effective protocol, model, timeout, consent, and credential reference. It validates syntax, not connectivity or credential availability. With `--base-url`, the default protocol is `openai-compatible`; explicit `chat-completions` and `chat-completions-low` also work, but `auto` and `ollama` are rejected. Help remains usable when settings cannot be read.
 
-Only `model check --credentials` reads the configured environment variable in the current process and validates its presence and format. It reports status without revealing the value or authenticating online; a missing/invalid value fails. No credential reference means an unauthenticated request, not proof that the service permits it. This does not read Seahorse or other processes' environments.
+`model check --credentials` explicitly checks the selected environment variable or Linux keyring slot. It reports presence and format without revealing the value, contacting a model or inspecting another process. A missing, locked or invalid entry fails. An empty reference sends no authentication header. A service can still reject the request.
 
 After securely providing the key to the test process, make one explicit synthetic request:
 
@@ -258,7 +258,7 @@ This does not yet authorize sending input. After securely providing credentials 
 suzaku-tool model configure --cloud-consent true
 ```
 
-Configuration stores only the variable name `SUZAKU_MODEL_API_KEY`; requests read its value from the process environment. There is no `--api-key` value argument. The value is excluded from settings, backups, tray text, and errors. An unauthenticated service can use `--api-key-env none`. Do not put a secret in command arguments, an issue, or the repository.
+In this environment-based example, configuration stores only the variable name `SUZAKU_MODEL_API_KEY`; requests read its value from the process environment. There is no `--api-key` value argument. The value is excluded from settings, backups, tray text, and errors. An unauthenticated service can use `--api-key-env none`. Do not put a secret in command arguments, an issue, or the repository.
 
 For an already saved target with that credential reference and explicit cloud consent, Bash can provide a key to a single test process without adding it to command history or the parent shell's environment:
 
@@ -276,11 +276,94 @@ Stop after `check --credentials` for a format-only check. Do not use this secret
 
 ### Provide credentials to the actual host
 
-Suzaku currently reads the named **process environment variable**. It has no built-in Seahorse/Secret Service entry binding. Storing a secret there does not by itself make Suzaku read it.
+With `--api-key-env NAME`, Suzaku reads the named **process environment variable**. To use the desktop keyring instead, see [Ubuntu keyring](#ubuntu-keyring).
 
 The independent panel, systemd user service, and direct IBus launch are separate entry points. A trusted launch mechanism must provide the variable to each process that needs it. An `export` in a terminal cannot change an already running host's environment; restarting a service or reloading JSON does not transfer that terminal's variable. Configure secure injection for the actual launch path and restart as needed. Plaintext secret files, globally importing a terminal environment, and reading `/proc` environments are not setup requirements. Until injection is configured, use offline input or the explicit terminal test rather than treating a missing credential as a vocabulary or service failure.
 
 From the tray, choose **Reload model settings**, then enable **LLM suggestions** when wanted. Automatic cloud generation requires prediction enabled, explicit cloud consent, valid configuration, available credentials, and a nonprivate field. Saving alone does not reload an existing process.
+
+### Ubuntu keyring
+
+These commands require the new source build. The published 0.12.0 package
+predates this feature. Replace `suzaku-tool` with `./target/debug/suzaku_tool`
+when running from the repository.
+
+```bash
+suzaku-tool model configure --scope cloud --model your-model-id \
+  --base-url https://models.example/v1 --keyring personal --cloud-consent false
+suzaku-tool model credential set
+suzaku-tool model credential status
+suzaku-tool model check --credentials
+```
+
+Choose the actual service and model first. The hidden terminal prompt uses
+`systemd-ask-password`. Repeat `set` to replace the entry. Only an explicitly
+selected `--stdin` accepts a single line from a trusted pipe. Keep tokens out
+of command arguments, URLs, JSON and shell history. The IME and Assistant
+settings store a public reference such as `keyring:personal` in the existing
+credential field. The setup wizard accepts that spelling. Slot names start
+with a lowercase letter and contain up to 32 lowercase ASCII letters, digits
+or underscores. Never use a key as the name.
+
+Requests read the exact endpoint and slot from the unlocked default
+[Secret Service](https://specifications.freedesktop.org/secret-service/latest/)
+collection on the desktop bus. Access requires cloud consent and shares the
+request deadline. A missing or locked entry stops the request. There is no
+fallback to an environment value, plaintext file, another endpoint or an
+arbitrary Seahorse label. Keep offline typing enabled while troubleshooting.
+Changing the endpoint or slot clears prior consent unless you explicitly set
+it again. Rotating a key in the same slot affects subsequent requests.
+
+Remove the local copy with `suzaku-tool model credential clear --yes`.
+To manage another connection or an old entry, append
+`--endpoint FULL_HTTPS_GENERATION_URL --keyring NAME` to a set, status, clear
+or share command. This leaves the active IME and Assistant settings unchanged.
+
+### Offline pairing
+
+Use this only for a credential the operator explicitly allows you to provision
+on a trusted device. The [OpenAI guidance](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety)
+and [DeepSeek terms, section 2.4](https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-terms-of-service.html)
+restrict sharing API keys with others. Suzaku disables transfer on those official
+domains. A self-hosted model has the rules of its actual operator. An unfamiliar
+address cannot establish authorization.
+
+| Action | Ubuntu | Android |
+| --- | --- | --- |
+| Receive | `suzaku-tool model credential receive --keyring guest` | Model API credential → Receive |
+| Share the configured entry | `suzaku-tool model credential share` | Model API credential → Share by QR |
+| Review codes issued | `suzaku-tool model credential history` | Model API credential → Sharing history |
+
+Ubuntu uses Python 3, PyGObject, GTK 3 and a local GStreamer V4L2 camera
+source. Use an unlocked desktop. Close screen sharing and recordings.
+Android requests camera access only when scanning. No pairing data is sent
+to a provider or platform.
+
+1. The recipient accepts the warning and shows the pairing QR. The sender
+   reads the warning and scans that QR. Compare the first code in person.
+2. Only if the codes, service and authorization match, the sender checks
+   the box and generates an encrypted reply. Compare the second code on
+   both screens after the recipient scans it.
+3. The recipient checks the complete HTTPS address and confirms import.
+   Ubuntu requires an unused slot for that endpoint. Select it with
+   `--keyring guest` when configuring that exact target. Android explicitly
+   warns before replacing its single entry. Replacement disables online
+   chat and requires [fresh consent](../android/README.md#enable-chat-in-suzaku-map).
+   Import never grants permission to send text.
+
+The [pairing implementation](../src/model/pairing.rs) uses
+[HPKE](https://www.rfc-editor.org/rfc/rfc9180.html) with an ephemeral
+recipient key and a three-minute window. Both comparison steps matter.
+The two devices need reasonably synchronized clocks. Keep the screen open.
+An invalid reply consumes the session. Restart both sides after cancellation
+or expiry. The ASCII URL and token together must fit 1,023 bytes. Larger
+entries can be stored locally but cannot be transferred by this single QR.
+
+An imported copy has no reveal, copy or reshare action in Suzaku. A recipient
+with control of a modified client could still recover it. The copy has its
+own lifetime once imported. QR expiry, clearing history and local deletion
+cannot revoke it. Rotate or revoke at the provider. The last 50 local records
+show code generation only. See [storage and retention](privacy.md#model-credentials-and-offline-transfer).
 
 ## Requests and privacy
 
@@ -405,6 +488,6 @@ The model core uses `PredictionError` and `PredictionCancellation` directly; the
 
 ## Backup and migration
 
-Older settings without deployment/protocol fields use local behavior and retain explicit model names; new installations use discovery. Backups contain the credential variable name, never its value. Both restore preview and apply turn cloud consent off so authorization from another machine is not carried over. Offline settings and panel preferences restore normally.
+Older settings without deployment/protocol fields use local behavior and retain explicit model names; new installations use discovery. Backups contain a credential reference and exclude its value. An older version or another platform may reject an unsupported keyring reference. Both restore preview and apply turn cloud consent off so authorization from another machine is not carried over. Offline settings and panel preferences restore normally.
 
 The [Chinese migration reference](zh-CN/model-providers.md) preserves the earlier wording and dated development context. See also the [model configuration audit](bug-audit-model-2026-09-13.md), [Ollama model-list reference](https://docs.ollama.com/api/tags), and [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/tree/master/tools/server).

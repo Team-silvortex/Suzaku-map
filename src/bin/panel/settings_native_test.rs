@@ -16,6 +16,7 @@ fn native_tone_controls_follow_acknowledgements_and_reload() {
     let config = std::env::var_os("XDG_CONFIG_HOME").expect("isolated config");
     assert!(std::path::Path::new(&config).starts_with(std::env::temp_dir()));
     assert!(std::env::var("DISPLAY").unwrap().split('.').next().unwrap() != ":0");
+    super::appearance::tests::assert_portal_round_trip();
     let mut builder = EventLoop::<PanelUserEvent>::with_user_event();
     builder.with_x11().with_any_thread(true);
     let event_loop = builder.build().unwrap();
@@ -617,6 +618,7 @@ impl ApplicationHandler<PanelUserEvent> for SettingsProbe {
         println!(
             "PASS: guardian theme clicks synchronize panel/settings and survive settings reload"
         );
+        assert_appearance_slots(&mut app, event_loop);
         assert_native_titlebar_preference(&mut app, event_loop);
         assert_ui_language_preferences(&mut app, event_loop);
         assert_shortcut_preferences(&mut app, event_loop, &mut native);
@@ -878,6 +880,88 @@ fn assert_controls(app: &PanelApp, expected: LlmTemperaturePreset) {
         expected
     );
     assert_eq!(load_display_settings().unwrap().llm_temperature, expected);
+}
+
+fn assert_appearance_slots(app: &mut PanelApp, events: &ActiveEventLoop) {
+    use suzaku_map::ime::gpu::ThemePreset::{Baihu, Qinglong, Suzaku, Xuanwu};
+    fn click(app: &mut PanelApp, events: &ActiveEventLoop, query: &str, kind: InteractionKind) {
+        let settings = app.settings.as_mut().unwrap();
+        settings.chrome.settings_search_query = query.into();
+        settings.chrome.settings_scroll_offset = 0.;
+        settings.last_interaction_action = None;
+        settings.last_scene = None;
+        crate::native_sync::present_test_frame(settings);
+        let scene = settings.last_scene.as_ref().unwrap();
+        let target = scene
+            .interactive_targets
+            .iter()
+            .find(|item| item.kind == kind)
+            .unwrap();
+        let [x, y, width, height] = target.rect;
+        // Include the badge side of the chip in hit testing.
+        let point = (x + width.min(22.) / 2., y + height / 2.);
+        assert_eq!(scene.hit_interaction(point.0, point.1), Some(kind));
+        settings.cursor_position = Some(point);
+        settings.begin_primary_press(false);
+        settings.complete_primary_release(false);
+        let id = settings.window.id();
+        app.window_event(events, id, WindowEvent::RedrawRequested);
+    }
+    let snapshot = app.panel.as_ref().unwrap().engine.snapshot();
+    click(
+        app,
+        events,
+        "Theme mode",
+        InteractionKind::FollowSystemTheme(true),
+    );
+    click(
+        app,
+        events,
+        "Light theme",
+        InteractionKind::SetLightTheme(Baihu),
+    );
+    click(
+        app,
+        events,
+        "Dark theme",
+        InteractionKind::SetDarkTheme(Qinglong),
+    );
+    let saved = load_display_settings().unwrap();
+    assert_eq!(saved.theme_preset, Suzaku);
+    assert!(saved.system_themes.follow);
+    assert_eq!(saved.system_themes.light, Baihu);
+    assert_eq!(saved.system_themes.dark, Qinglong);
+    for (dark, expected) in [(false, Baihu), (true, Qinglong), (false, Baihu)] {
+        app.apply_system_appearance(dark);
+        for state in [app.panel.as_ref().unwrap(), app.settings.as_ref().unwrap()] {
+            assert_eq!(state.chrome.active_theme(), expected);
+            assert_eq!(state.chrome.theme_preset, Suzaku);
+        }
+        assert_eq!(load_display_settings().unwrap(), saved);
+        assert_eq!(app.panel.as_ref().unwrap().engine.snapshot(), snapshot);
+    }
+    click(
+        app,
+        events,
+        "Dark theme",
+        InteractionKind::SetDarkTheme(Xuanwu),
+    );
+    click(
+        app,
+        events,
+        "Theme mode",
+        InteractionKind::FollowSystemTheme(false),
+    );
+    app.apply_system_appearance(true);
+    assert_eq!(app.panel.as_ref().unwrap().chrome.active_theme(), Suzaku);
+    app.apply_system_appearance(false);
+    let manual = load_display_settings().unwrap();
+    assert!(!manual.system_themes.follow);
+    assert_eq!(manual.system_themes.light, Baihu);
+    assert_eq!(manual.system_themes.dark, Xuanwu);
+    println!(
+        "PASS: portal initial value, notification, shutdown, both theme slots and manual return"
+    );
 }
 
 fn assert_native_titlebar_preference(app: &mut PanelApp, event_loop: &ActiveEventLoop) {

@@ -24,6 +24,7 @@ pub(crate) struct PersistedDisplaySettings {
     pub(crate) text_spacing: TextSpacing,
     pub(crate) text_smoothing: TextSmoothing,
     pub(crate) theme_preset: ThemePreset,
+    pub(crate) system_themes: suzaku_map::ime::gpu::SystemThemes,
     pub(crate) hide_system_titlebar: bool,
     pub(crate) panel_layout_mode: PanelLayoutMode,
     pub(crate) ui_language: suzaku_map::ui::UiLanguage,
@@ -74,6 +75,7 @@ impl From<&PanelChromeState> for PersistedDisplaySettings {
             text_spacing: chrome.text_spacing,
             text_smoothing: chrome.text_smoothing,
             theme_preset: chrome.theme_preset,
+            system_themes: chrome.system_themes,
             hide_system_titlebar: chrome.hide_system_titlebar,
             panel_layout_mode: chrome.panel_layout_mode,
             ui_language: chrome.ui_language,
@@ -100,6 +102,7 @@ pub(crate) fn apply_display_settings(
     chrome.text_spacing = settings.text_spacing;
     chrome.text_smoothing = settings.text_smoothing;
     chrome.theme_preset = settings.theme_preset;
+    chrome.system_themes = settings.system_themes;
     chrome.hide_system_titlebar = settings.hide_system_titlebar;
     chrome.panel_layout_mode = settings.panel_layout_mode;
     chrome.ui_language = settings.ui_language;
@@ -123,7 +126,7 @@ pub(crate) fn save_display_settings(settings: &PersistedDisplaySettings) -> std:
 
 fn encode_display_settings(settings: &PersistedDisplaySettings) -> String {
     format!(
-        "text_scale={}\ncandidate_density={}\npreview_style={}\nfont_face={}\ntext_spacing={}\ntext_smoothing={}\ntheme_preset={}\nhide_system_titlebar={}\npanel_layout_mode={}\nui_language={}\nvoice_auto_insert={}\nllm_enabled={}\nllm_model={}\nllm_temperature={}\npointer_tap_slop_tenths={}\npointer_tap_max_ms={}\npointer_target_slop_tenths={}\nwindow_scale={}\n",
+        "text_scale={}\ncandidate_density={}\npreview_style={}\nfont_face={}\ntext_spacing={}\ntext_smoothing={}\ntheme_preset={}\nfollow_system_theme={}\nlight_theme={}\ndark_theme={}\nhide_system_titlebar={}\npanel_layout_mode={}\nui_language={}\nvoice_auto_insert={}\nllm_enabled={}\nllm_model={}\nllm_temperature={}\npointer_tap_slop_tenths={}\npointer_tap_max_ms={}\npointer_target_slop_tenths={}\nwindow_scale={}\n",
         encode_text_scale(settings.text_scale),
         encode_candidate_density(settings.candidate_density),
         encode_preview_style(settings.preview_style),
@@ -131,6 +134,9 @@ fn encode_display_settings(settings: &PersistedDisplaySettings) -> String {
         encode_text_spacing(settings.text_spacing),
         encode_text_smoothing(settings.text_smoothing),
         encode_theme_preset(settings.theme_preset),
+        settings.system_themes.follow,
+        encode_theme_preset(settings.system_themes.light),
+        encode_theme_preset(settings.system_themes.dark),
         settings.hide_system_titlebar,
         settings.panel_layout_mode.id(),
         settings.ui_language.id(),
@@ -171,6 +177,7 @@ fn decode_display_settings_payload(contents: &str) -> PersistedDisplaySettings {
         text_spacing: TextSpacing::Normal,
         text_smoothing: TextSmoothing::Smooth,
         theme_preset: ThemePreset::Suzaku,
+        system_themes: Default::default(),
         hide_system_titlebar: false,
         panel_layout_mode: PanelLayoutMode::default(),
         ui_language: Default::default(),
@@ -222,6 +229,21 @@ fn decode_display_settings_payload(contents: &str) -> PersistedDisplaySettings {
             "theme_preset" => {
                 if let Some(parsed) = decode_theme_preset(value.trim()) {
                     settings.theme_preset = parsed;
+                }
+            }
+            "follow_system_theme" => {
+                if let Ok(value) = value.trim().parse() {
+                    settings.system_themes.follow = value;
+                }
+            }
+            "light_theme" => {
+                if let Some(preset) = decode_theme_preset(value.trim()) {
+                    settings.system_themes.light = preset;
+                }
+            }
+            "dark_theme" => {
+                if let Some(preset) = decode_theme_preset(value.trim()) {
+                    settings.system_themes.dark = preset;
                 }
             }
             "ui_language" => {
@@ -535,6 +557,32 @@ mod tests {
     }
 
     #[test]
+    fn automatic_appearance_round_trips_both_slots_without_saving_desktop_state() {
+        for payload in [
+            "theme_preset=qinglong\n",
+            "theme_preset=qinglong\nfollow_system_theme=maybe\nlight_theme=???\ndark_theme=?\n",
+        ] {
+            let legacy = decode_display_settings_payload(payload);
+            assert_eq!(legacy.system_themes, Default::default());
+            assert_eq!(legacy.theme_preset, ThemePreset::Qinglong);
+        }
+        let saved = decode_display_settings_payload(
+            "theme_preset=qinglong\nfollow_system_theme=true\nlight_theme=baihu\ndark_theme=xuanwu\n",
+        );
+        let mut chrome = PanelChromeState::default();
+        for (dark, expected) in [(false, ThemePreset::Baihu), (true, ThemePreset::Xuanwu)] {
+            chrome.system_dark = dark;
+            apply_display_settings(&mut chrome, &saved);
+            assert_eq!(chrome.active_theme(), expected);
+            let encoded = encode_display_settings(&PersistedDisplaySettings::from(&chrome));
+            assert!(!encoded.contains("system_dark"));
+            assert_eq!(decode_display_settings_payload(&encoded), saved);
+        }
+        chrome.system_themes.follow = false;
+        assert_eq!(chrome.active_theme(), ThemePreset::Qinglong);
+    }
+
+    #[test]
     fn display_settings_round_trip_decision_matrix() {
         let cases = [
             DisplaySettingsCodecRoundTripCase {
@@ -551,6 +599,7 @@ mod tests {
                     text_spacing: TextSpacing::Relaxed,
                     text_smoothing: TextSmoothing::Sharp,
                     theme_preset: ThemePreset::DeviceDark,
+                    system_themes: Default::default(),
                     hide_system_titlebar: true,
                     panel_layout_mode: PanelLayoutMode::BottomDock,
                     ui_language: Default::default(),
@@ -574,6 +623,7 @@ mod tests {
                     text_spacing: TextSpacing::Normal,
                     text_smoothing: TextSmoothing::Smooth,
                     theme_preset: ThemePreset::HighContrast,
+                    system_themes: Default::default(),
                     hide_system_titlebar: false,
                     panel_layout_mode: PanelLayoutMode::FollowCaret,
                     ui_language: Default::default(),
@@ -597,6 +647,7 @@ mod tests {
                     text_spacing: TextSpacing::Tight,
                     text_smoothing: TextSmoothing::Smooth,
                     theme_preset: ThemePreset::Daylight,
+                    system_themes: Default::default(),
                     hide_system_titlebar: true,
                     panel_layout_mode: PanelLayoutMode::BottomDock,
                     ui_language: Default::default(),
@@ -800,6 +851,7 @@ mod tests {
                 text_spacing: TextSpacing::Normal,
                 text_smoothing: TextSmoothing::Sharp,
                 theme_preset: ThemePreset::Daylight,
+                system_themes: Default::default(),
                 hide_system_titlebar: false,
                 panel_layout_mode: PanelLayoutMode::FollowCaret,
                 ui_language: Default::default(),
@@ -898,6 +950,7 @@ mod tests {
             text_spacing: TextSpacing::Normal,
             text_smoothing: TextSmoothing::Sharp,
             theme_preset: ThemePreset::Daylight,
+            system_themes: Default::default(),
             hide_system_titlebar: false,
             panel_layout_mode: PanelLayoutMode::FollowCaret,
             ui_language: Default::default(),
@@ -999,6 +1052,7 @@ mod tests {
             text_spacing: TextSpacing::Normal,
             text_smoothing: TextSmoothing::Sharp,
             theme_preset: ThemePreset::Daylight,
+            system_themes: Default::default(),
             hide_system_titlebar: false,
             panel_layout_mode: PanelLayoutMode::FollowCaret,
             ui_language: Default::default(),

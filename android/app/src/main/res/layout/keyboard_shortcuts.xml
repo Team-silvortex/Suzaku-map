@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="20dp"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:accessibilityHeading="true"
+        android:text="@string/shortcuts"
+        android:textColor="?attr/skinInk"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <Switch
+        android:id="@+id/quickSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:filterTouchesWhenObscured="true"
+        android:minHeight="48dp"
+        android:saveEnabled="false"
+        android:switchPadding="8dp"
+        android:text="@string/shortcut_one_tap"
+        android:textColor="?attr/skinInk" />
+
+    <TextView
+        android:id="@+id/quickSwitchHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:text="@string/shortcut_one_tap_note"
+        android:textColor="?attr/skinSecondary"
+        android:textSize="13sp" />
+
+    <Switch
+        android:id="@+id/showBubble"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:filterTouchesWhenObscured="true"
+        android:minHeight="48dp"
+        android:saveEnabled="false"
+        android:switchPadding="8dp"
+        android:text="@string/bubble_switch"
+        android:textColor="?attr/skinInk" />
+
+    <TextView
+        android:id="@+id/showBubbleHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:text="@string/bubble_subtitle"
+        android:textColor="?attr/skinSecondary"
+        android:textSize="13sp" />
+</LinearLayout>

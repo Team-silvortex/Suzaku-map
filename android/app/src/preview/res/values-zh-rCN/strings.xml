@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">suzaku-map · 离线</string>
+    <string name="ime_name">suzaku-map · 离线</string>
+    <string name="credential_intro">可选。离线打字无需密钥。此手机可为一个 HTTPS 接口保存一枚令牌。保存不会开启云输入，当前版本不会把令牌发送给模型。</string>
+</resources>

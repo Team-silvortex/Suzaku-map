@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 
 #[path = "panel/app_state.rs"]
 mod app_state;
+#[cfg(target_os = "linux")]
+#[path = "panel/appearance.rs"]
+mod appearance;
 #[path = "panel/assistant.rs"]
 mod assistant;
 #[cfg(all(test, target_os = "linux"))]
@@ -229,6 +232,8 @@ fn advance_commit_feedback_state(ticks: u8) -> (u8, bool) {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum PanelUserEvent {
+    #[cfg(target_os = "linux")]
+    AppearanceChanged,
     ShowPanel,
     HidePanel,
     PrepareInputMethodActivation,
@@ -436,6 +441,8 @@ struct CommitAttempt {
 }
 
 struct PanelApp {
+    #[cfg(target_os = "linux")]
+    appearance: Option<appearance::Watch>,
     panel: Option<PanelState>,
     settings: Option<PanelState>,
     assistant: Option<PanelState>,
@@ -471,6 +478,8 @@ impl PanelApp {
         instance: Option<SingleInstanceGuard>,
     ) -> Self {
         Self {
+            #[cfg(target_os = "linux")]
+            appearance: None,
             panel: None,
             settings: None,
             assistant: None,
@@ -1092,7 +1101,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 .as_ref()
                 .expect("initialized panel")
                 .chrome
-                .theme_preset;
+                .active_theme();
             self.tray = start_system_tray(
                 self.event_proxy.clone(),
                 true,
@@ -1158,6 +1167,9 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 if consumed {
                     match action {
                         Some(assistant::StripAction::Open) => self.open_assistant(event_loop),
+                        Some(assistant::StripAction::InsertDraft) => {
+                            self.insert_local_chat_draft(event_loop)
+                        }
                         Some(assistant::StripAction::Execute) => {
                             self.panel.as_mut().unwrap().execute_assistant_proposal()
                         }
@@ -1263,6 +1275,7 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
             }
             let settings_window_request = panel.settings_window_request.take();
             let open_guide = std::mem::take(&mut panel.intro.requested);
+            let open_assistant = std::mem::take(&mut panel.assistant_control.open_requested);
             // Opening settings or taking over the seed is an explicit interaction,
             // not a transient candidate popup. Retain that ownership after editing
             // ends as well, until the user explicitly hides the panel again.
@@ -1285,6 +1298,10 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
                 return;
             }
 
+            if open_assistant {
+                self.open_assistant_from_home(event_loop);
+                return;
+            }
             if open_guide {
                 self.show_report_details(event_loop, report_view::ReportSnapshot::QuickStart);
                 return;
@@ -1306,6 +1323,8 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: PanelUserEvent) {
         match event {
+            #[cfg(target_os = "linux")]
+            PanelUserEvent::AppearanceChanged => self.sync_appearance(),
             PanelUserEvent::ShowPanel => self.set_panel_visible(true),
             PanelUserEvent::HidePanel => self.set_panel_visible(false),
             PanelUserEvent::PrepareInputMethodActivation => self.prepare_input_method_activation(),
@@ -1419,12 +1438,14 @@ impl ApplicationHandler<PanelUserEvent> for PanelApp {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
+        #[cfg(target_os = "linux")]
+        self.sync_appearance();
         self.focus_mapped_assistant(now);
         self.refresh_assistant_input_owner();
         let assistant_pending = self.poll_assistant();
         self.push_panel_ime_settings();
         if let (Some(tray), Some(panel)) = (self.tray.as_mut(), self.panel.as_ref()) {
-            tray.set_theme(panel.chrome.theme_preset);
+            tray.set_theme(panel.chrome.active_theme());
             tray.set_ui_language(panel.chrome.ui_language);
         }
         // Only a successfully presented candidate frame may replace the system
@@ -1677,6 +1698,8 @@ impl PanelState {
             text_spacing: TextSpacing::Normal,
             text_smoothing: TextSmoothing::Smooth,
             theme_preset: suzaku_map::ime::gpu::ThemePreset::Suzaku,
+            system_themes: Default::default(),
+            system_dark: false,
             hide_system_titlebar: false,
             panel_layout_mode: Default::default(),
             detected_panel_layout: suzaku_map::ime::gpu::PanelLayoutMode::FollowCaret,

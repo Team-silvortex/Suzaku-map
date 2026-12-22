@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shared vectors have a 4/108 inset. Let the backing circle show
+     through that margin so the mark stays legible on its own accent. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="?attr/skinOnAccent" />
+        </shape>
+    </item>
+    <item android:drawable="?attr/skinEmblemSmall" />
+</layer-list>

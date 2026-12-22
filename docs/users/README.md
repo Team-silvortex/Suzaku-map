@@ -20,6 +20,18 @@ does not establish equivalent support elsewhere.
 
 ## Panel and tray
 
+In a Linux build from this source tree, open **Settings → Appearance →
+Theme mode**. **Manual** keeps one theme. **Follow system** lets you pick a
+**Light theme** and a **Dark theme** independently. The defaults are Suzaku
+and Xuanwu. Switch back to Manual to restore your original theme. The four
+guardian emblems also identify the corresponding options, assistant button,
+tray and floating orb. The [desktop Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)
+supplies the appearance hint. With no preference or no portal the panel uses
+the light slot. Suzaku does not change the desktop's own appearance.
+
+On Android see [keyboard themes](../../android/README.md#keyboard-themes)
+and the [keyboard assistant](../../android/README.md#keyboard-assistant).
+
 Choose **Settings → Appearance → Panel layout**: Auto, Follow caret or Bottom layout.
 The bottom layout is a floating overlay; it does not reserve space for other applications.
 Placement depends on the window system and the caret information reported by the application.

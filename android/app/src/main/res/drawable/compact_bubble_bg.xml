@@ -4,12 +4,12 @@
         <shape android:shape="oval">
             <gradient
                 android:angle="270"
-                android:startColor="#FFF8F2"
-                android:centerColor="#FDEBDD"
-                android:endColor="#F7D6C4" />
+                android:startColor="?attr/skinSurface"
+                android:centerColor="?attr/skinTint"
+                android:endColor="?attr/skinPress" />
             <stroke
                 android:width="1dp"
-                android:color="#E5B097" />
+                android:color="?attr/skinAccent" />
         </shape>
     </item>
     <item
@@ -20,8 +20,8 @@
         <shape android:shape="oval">
             <gradient
                 android:angle="270"
-                android:startColor="#FFFDFC"
-                android:endColor="#FFEDE3" />
+                android:startColor="?attr/skinKey"
+                android:endColor="?attr/skinTint" />
         </shape>
     </item>
     <item
@@ -32,8 +32,8 @@
         <shape android:shape="oval">
             <gradient
                 android:angle="270"
-                android:startColor="#FFF4ED"
-                android:endColor="#FFFDFB" />
+                android:startColor="?attr/skinSurface"
+                android:endColor="?attr/skinKey" />
         </shape>
     </item>
     <item
@@ -45,8 +45,8 @@
             <corners android:radius="4dp" />
             <gradient
                 android:angle="0"
-                android:startColor="#F28D55"
-                android:endColor="#E24E4A" />
+                android:startColor="?attr/skinPress"
+                android:endColor="?attr/skinAccent" />
         </shape>
     </item>
 </layer-list>

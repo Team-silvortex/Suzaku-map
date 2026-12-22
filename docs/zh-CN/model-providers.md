@@ -45,7 +45,7 @@ suzaku-tool model setup
 ```
 
 向导显示本进程将保存的配置路径，逐项询问部署位置、地址类型、协议、地址、模型 ID、
-凭据环境变量名和超时。API 基址与完整生成地址是两个独立选项；协议由你明确选择，
+凭证引用和超时。API 基址与完整生成地址是两个独立选项；协议由你明确选择，
 不会根据模型名字猜测。完整地址模式默认沿用已有协议；基址模式只接受下列三种 compatible
 协议，选择前会显示默认值。跨本地/云端切换时不沿用另一部署的地址。
 只填写服务商给的地址和模型，不要填写密钥值。
@@ -348,17 +348,13 @@ suzaku-tool model check \
 ```
 
 `check` 不联网、不写配置；不带覆盖参数时检查现有配置，不恢复本地默认值。
-它显示最终生成地址、配置协议/生效协议、模型、超时、授权和密钥环境变量名，
-只验证配置语法，不能证明密钥可用、服务可达或宿主已获得该环境变量。
+它显示最终生成地址、配置协议/生效协议、模型、超时、授权和凭证引用，只验证配置语法。
 `--base-url` 未指定协议时选择 `openai-compatible`，也可显式选择 `chat-completions`
 或 `chat-completions-low`；
 搭配 `auto` 或 `ollama` 会报错。
 帮助命令不依赖可读取的设置文件，配置损坏时也可查看。
 
-普通 `check` 不读取密钥值。只有显式运行 `model check --credentials` 时，才检查本进程中
-配置所指环境变量是否存在、是否符合凭据格式；仅报告状态，不输出值、不联网鉴权。
-缺失或无效时返回失败。未配置凭据引用表示无认证请求，不代表服务一定允许匿名访问。
-它不读取 Seahorse、不查看其他进程环境，也不证明运行宿主拿到了密钥。
+普通 `check` 不读取凭证。`model check --credentials` 显式检查环境变量或已选的 Linux 密钥环条目，只报告状态，不显示值、不联网鉴权、不查看其他进程。缺失、锁定或无效会返回失败。没有凭证引用时不会发送认证头，服务仍可能拒绝匿名访问。
 
 将密钥安全注入当前测试进程环境后，可显式运行一次英文合成测试：
 
@@ -412,7 +408,7 @@ suzaku-tool model configure \
 suzaku-tool model configure --cloud-consent true
 ```
 
-配置仅保存环境变量名 `SUZAKU_MODEL_API_KEY`，密钥值在请求时读取。没有 `--api-key`
+这个示例仅保存环境变量名 `SUZAKU_MODEL_API_KEY`，密钥值在请求时读取。没有 `--api-key`
 参数，密钥不会进入配置、备份、托盘或错误消息。无需认证的服务可用 `--api-key-env none`。
 单纯在终端 `export` 不会改变已运行宿主的环境；若由 systemd 用户服务启动，需通过自己的
 安全环境配置方式注入，再重启宿主。不要把密钥贴进工单、命令行参数或提交到仓库。
@@ -438,9 +434,7 @@ suzaku-tool model configure --cloud-consent true
 
 ### 让日常宿主获得凭据
 
-当前产品只解析配置指向的**进程环境变量**，尚无内置 Seahorse/Secret Service 条目绑定。
-把密钥存进 Seahorse 是安全存储步骤，不等于 Suzaku 已会自动读取；之前的单次实测由
-专门的临时启动器注入，不能当作已安装宿主的通用能力。
+选择 `--api-key-env NAME` 时，Suzaku 读取指定的进程环境变量。如果希望由 Ubuntu 桌面管理凭证，见下方的密钥环说明。
 
 独立面板、systemd 用户服务和 IBus 直接启动是不同入口；凭据须分别由可信的启动机制
 传入实际进程。仅对终端 `export`、重启 systemd 服务或从托盘重载 JSON，都不能把当前
@@ -485,6 +479,53 @@ CLI 更换端点、模型、协议、部署位置或密钥引用时撤销旧授�
 重载模型配置保留当前 IBus 草稿；更换模型、端点、协议、部署位置或密钥引用时，清除
 旧服务的已提交上下文与撤销历史，新服务只接收当前草稿。语言切换仍会清空原组合。
 
+### Ubuntu 密钥环
+
+此功能需要当前源码构建，已发布的 0.12.0 包尚未包含它。在源码目录可将下方的 `suzaku-tool` 替换为 `./target/debug/suzaku_tool`。
+
+```bash
+suzaku-tool model configure --scope cloud --model your-model-id \
+  --base-url https://models.example/v1 --keyring personal --cloud-consent false
+suzaku-tool model credential set
+suzaku-tool model credential status
+suzaku-tool model check --credentials
+```
+
+先换成服务商的模型和基址。令牌只在隐藏输入提示中填写，再次执行 `set` 可替换。
+配置向导和助手窗口可填 `keyring:personal`。名称用小写英文字母开头，最多 32 位，可包含小写字母、数字和下划线。
+密钥环条目与完整 HTTPS 生成地址绑定，面板和 IBus 宿主须能访问同一已解锁的默认 Secret Service 密钥环。
+地址变动、条目缺失或密钥环锁定时不会尝试其他凭证。原有 Seahorse 自定义标签不会自动绑定。
+
+`suzaku-tool model credential clear --yes` 可删除本机条目。需要管理其他连接时，可在
+`set`、`status`、`clear --yes` 或 `share` 后加 `--endpoint 完整HTTPS地址 --keyring 名称`。
+录入凭证不会自动同意向云端发送文字。
+
+### Android 两个试用包
+
+常规试用包 **suzaku-map** 有联网权限，默认关闭联网助手。另有独立安装的 **suzaku-map · 离线**，没有联网权限。
+两个版本各自管理凭证。打开联网版的 **模型 API 凭证**，保存完整 HTTPS 接口地址和令牌，
+填入模型 ID 并选择协议，核对发送目标后再启用。替换、导入或删除凭证都会关闭旧授权。
+打开键盘首页的 **AI 助手**，只有点 **发送** 才会发出本次助手消息与最近至多两轮完整对话。
+日常输入、候选和剪贴板均不会自动附带。系统语音识别可能独立联网。
+详见[手机操作说明](../../android/README.md#keyboard-assistant)。
+
+### 当面双向扫码
+
+仅在明确获准分发凭证时使用。请参阅 [OpenAI 密钥说明](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety)
+和 [DeepSeek 开放平台协议第 2.4 条](https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-terms-of-service.html)。
+针对这两家的官方域名，Suzaku 关闭了分享。自建服务按其实际运营者的授权规则判断。
+
+1. 接收方打开 Android 的“模型 API 凭证 → 接收凭证”，或在 Ubuntu 运行 `suzaku-tool model credential receive --keyring guest`，确认提示后展示配对码。
+2. 分享方点“扫码分享”，或运行 `suzaku-tool model credential share`，扫描配对码。当面核对第一组短码，阅读费用、无法远程撤回等风险并确认后生成加密码。
+3. 接收方扫描加密码，对照第二组短码和完整服务地址再确认。Android 会提示覆盖原条目，Ubuntu 只允许导入空位。之后 Ubuntu 可为该地址配置 `--keyring guest`。
+
+配对过程不经过公网。Ubuntu 需要 Python 3、PyGObject、GTK 3、GStreamer 和本机 V4L2 相机。
+两端时钟应基本一致，保持界面打开，3 分钟内完成。接口和令牌合计最多 1023 个 ASCII 字节，超限不会截断。
+配对过期只会使当前二维码失效。已导入的凭证在 Suzaku 内不能查看、复制或再次分享，但修改过的客户端仍可能提取，撤销须联系实际服务商。
+
+分享方可在手机的“分享记录”或 Ubuntu 的 `suzaku-tool model credential history` 查看最近 50 次出码时间与核对码，不代表已被领取或使用。
+清空本地记录可执行 `suzaku-tool model credential history --clear --yes`，不会影响已导入的副本。
+
 ### 使用 VPN 或 TUN
 
 继续填写模型服务的 HTTPS 地址即可。VPN 或代理工具开启 TUN 后，路由由操作系统选择。
@@ -520,7 +561,7 @@ IBus 宿主的状态请查看托盘中的“输入法宿主上次报告”。这
 ## 备份与迁移
 
 旧配置未设置新字段时按本地协议处理，显式模型名称不变；新安装默认自动发现。
-数据备份支持新配置字段，仅含密钥环境变量名，不含值。恢复预览和实际应用都会将
+数据备份支持新配置字段，仅含凭证引用，不含值或分享记录。恢复预览和实际应用都会将
 云端授权关闭，避免把旧机器的发送许可带到新机器。离线配置与面板偏好照常恢复。
 
 协议参考：[Ollama 模型清单](https://docs.ollama.com/api/tags)、

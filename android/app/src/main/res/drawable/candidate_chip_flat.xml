@@ -3,8 +3,8 @@
     <item android:state_enabled="true" android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="14dp" />
-            <solid android:color="#FFE1D2" />
-            <stroke android:width="1dp" android:color="#E6987F" />
+            <solid android:color="?attr/skinTint" />
+            <stroke android:width="1dp" android:color="?attr/skinAccent" />
         </shape>
     </item>
     <item>

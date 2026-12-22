@@ -151,7 +151,7 @@
             surface,
             (10.2 * responsive_scale).max(6.0),
         );
-        if chrome.theme_preset.is_guardian() && selected {
+        if chrome.active_theme().is_guardian() && selected {
             append_rounded_rect_quads(
                 &mut quads,
                 [

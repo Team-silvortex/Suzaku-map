@@ -116,6 +116,18 @@ impl WindowGpu {
 }
 
 impl Resources {
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn presentation_diagnostics(&self) -> String {
+        // Only report renderer metadata on a failed test frame. No editor contents.
+        let info = self.adapter.get_info();
+        format!(
+            "{:?} {:?}, device loss reported={}",
+            info.backend,
+            info.device_type,
+            self.lost.load(Ordering::Acquire)
+        )
+    }
+
     pub(super) fn shared_capabilities(
         &self,
         surface: &wgpu::Surface<'_>,

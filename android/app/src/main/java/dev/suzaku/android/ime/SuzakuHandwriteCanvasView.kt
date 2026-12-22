@@ -2,7 +2,6 @@ package dev.suzaku.android.ime
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
@@ -16,7 +15,7 @@ class SuzakuHandwriteCanvasView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
     private val pathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#3C88D8")
+        color = context.skinColor(R.attr.skinAccent)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -24,7 +23,7 @@ class SuzakuHandwriteCanvasView @JvmOverloads constructor(
     }
 
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#BCD0E8")
+        color = context.skinColor(R.attr.skinBorder)
         style = Paint.Style.STROKE
         strokeWidth = 2f
     }

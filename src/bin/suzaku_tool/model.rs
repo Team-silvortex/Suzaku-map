@@ -12,6 +12,9 @@ use suzaku_map::prediction::{
     PredictionCancellation, PredictionError, PredictionInput, PredictionProvider, PredictionRequest,
 };
 
+#[cfg(target_os = "linux")]
+#[path = "model/credential.rs"]
+mod credential;
 #[path = "model/setup.rs"]
 mod setup;
 
@@ -20,6 +23,9 @@ const USAGE: &str = "Usage: model status | discover | warmup | help
   model setup                                 Offline terminal configuration wizard
   model check [--credentials] [configuration options]
   model configure [--dry-run] [configuration options]
+  model credential set [--stdin] | status | clear --yes   Linux Secret Service
+  model credential share | receive --keyring NAME | history   Linux offline QR
+  Optional set/status/clear/share target: --endpoint URL --keyring NAME
   model probe [all|en|zh-Hans|ja] [--once] [configuration options]
 Configuration options (separate flag/value pairs; never pass a literal key):
   --scope local|cloud  --protocol auto|ollama|openai-compatible|chat-completions|chat-completions-low
@@ -27,6 +33,7 @@ Configuration options (separate flag/value pairs; never pass a literal key):
   --completion-mode standard|deep
   --endpoint FULL_GENERATION_URL | --base-url OPENAI_COMPATIBLE_API_BASE
   --timeout-ms auto|20..5000  --api-key-env NAME|none  --cloud-consent true|false
+  --keyring NAME   Linux alternative to --api-key-env, e.g. --keyring personal
 After the typing pause, auto allows 1200 ms locally or 4000 ms in the cloud for standard
 completion and 5000 ms for deep completion.
 Use model configure --completion-mode deep --timeout-ms auto to restore automatic timing.
@@ -37,8 +44,8 @@ chat-completions opts into max_completion_tokens + reasoning_effort=none.
 chat-completions-low opts into reasoning_effort=low without sampling parameters.
 Both profiles keep the same total token budget, including reasoning tokens.
 check validates syntax only; credentials and service access are not checked.
-check --credentials explicitly checks only this process's key presence/format.
-It never authenticates, accesses a keyring, or checks the IME host environment.
+check --credentials explicitly checks the referenced environment or keyring entry.
+It never authenticates with a provider or checks the IME host environment.
 setup requires terminal input/output; preview then type save to persist.
 setup never grants cloud consent, reads key values, or tests a service.
 configure without options resets to local autodiscovery, without enabling LLM.
@@ -46,7 +53,8 @@ probe uses synthetic text and may incur cloud charges; it never saves overrides.
 --once defaults to English and issues at most one generation request, without warmup.
 Explicit compatible model IDs avoid discovery; local Ollama still checks its inventory.
 Target changes revoke old cloud consent.
-The IME host must separately receive the named credential environment variable.";
+For environment references the IME host must receive the named variable.
+With --keyring, run model credential set in an unlocked desktop session.";
 
 pub(super) fn run(args: &[String]) -> i32 {
     match dispatch(args) {
@@ -70,6 +78,8 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     match args.first().map(String::as_str) {
+        #[cfg(target_os = "linux")]
+        Some("credential") => return credential::run(&args[1..]),
         Some("setup") if args.len() == 1 => {
             setup::ensure_terminal()?;
             return setup::run(ImeSettings::load()?);
@@ -116,10 +126,19 @@ fn dispatch(args: &[String]) -> Result<(), String> {
                 println!(
                     "Cloud configuration only; no remote request was made. Use probe explicitly for synthetic examples."
                 );
-                println!(
-                    "credential environment configured: {}",
-                    settings.provider.api_key_env.is_some()
-                );
+                if settings
+                    .provider
+                    .api_key_env
+                    .as_deref()
+                    .is_some_and(|s| s.starts_with("keyring:"))
+                {
+                    println!("credential keyring configured: true");
+                } else {
+                    println!(
+                        "credential environment configured: {}",
+                        settings.provider.api_key_env.is_some()
+                    );
+                }
                 return Ok(());
             }
             let status = runtime::inspect(&settings.provider).map_err(|error| error.to_string())?;
@@ -180,9 +199,19 @@ fn dispatch(args: &[String]) -> Result<(), String> {
             println!("timeout: {}", timeout_label(&settings));
             if settings.provider.scope == ModelScope::Cloud {
                 println!(
-                    "Cloud consent: {}. When enabled AND authorized, composition and recent in-session commits are sent to this endpoint. Credentials are read by the IME host from its environment, never saved here.",
+                    "Cloud consent: {}. When enabled AND authorized, composition and recent in-session commits are sent to this endpoint. Only a credential reference is saved here.",
                     settings.provider.cloud_consent
                 );
+                if settings
+                    .provider
+                    .api_key_env
+                    .as_deref()
+                    .is_some_and(|name| name.starts_with("keyring:"))
+                {
+                    println!(
+                        "Use model credential set to store a token for this exact endpoint in the desktop keyring."
+                    );
+                }
             }
             Ok(())
         }
@@ -325,13 +354,19 @@ fn print_preflight(
         provider.cloud_consent,
         settings.llm_enabled
     );
-    println!(
-        "credential environment reference: {}",
-        provider.api_key_env.as_deref().unwrap_or("none")
-    );
+    let reference = provider.api_key_env.as_deref().unwrap_or("none");
+    let keyring = reference.starts_with("keyring:");
+    let kind = if keyring { "keyring" } else { "environment" };
+    println!("credential {kind} reference: {reference}");
     println!("completion mode: {}", settings.completion_mode.mode_id());
     if let Some(status) = credentials {
         println!("current-process credential status: {}", status.id());
+        if keyring {
+            println!(
+                "Checked the desktop Secret Service for this exact endpoint. No credential is displayed and no provider or IME host was contacted."
+            );
+            return;
+        }
         println!(
             "Explicit current-process precheck only: when a credential reference is required, its environment value is checked for presence/format; otherwise no credential is read. No value is displayed. No authentication request, keyring access or host-process inspection is performed."
         );
@@ -480,6 +515,7 @@ fn configured_settings(current: ImeSettings, args: &[String]) -> Result<ImeSetti
     let mut protocol = None;
     let mut completion_mode = None;
     let mut timeout_supplied = false;
+    let mut credential_supplied = false;
     for pair in args.chunks_exact(2) {
         match pair[0].as_str() {
             "--model" => json["llm_model"] = pair[1].clone().into(),
@@ -503,11 +539,26 @@ fn configured_settings(current: ImeSettings, args: &[String]) -> Result<ImeSetti
                 json["llm_protocol"] = pair[1].clone().into();
             }
             "--api-key-env" => {
+                if credential_supplied || pair[1].starts_with("keyring:") {
+                    return Err("Choose one credential source. Use --keyring NAME on Linux.".into());
+                }
+                credential_supplied = true;
                 json["llm_api_key_env"] = if pair[1] == "none" {
                     serde_json::Value::Null
                 } else {
                     pair[1].clone().into()
                 }
+            }
+            #[cfg(target_os = "linux")]
+            "--keyring" => {
+                if credential_supplied || !suzaku_map::model::keyring::valid_slot(&pair[1]) {
+                    return Err(
+                        "Use one credential source. Keyring names match [a-z][a-z0-9_]{0,31}."
+                            .into(),
+                    );
+                }
+                credential_supplied = true;
+                json["llm_api_key_env"] = format!("keyring:{}", pair[1]).into();
             }
             "--cloud-consent" => {
                 consent = Some(

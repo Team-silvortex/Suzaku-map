@@ -58,6 +58,12 @@ The [documentation policy](docs/development/documentation.md) defines checks and
 
 ## Release cadence and published-history retention
 
+Versions use `x.y.z`. The patch digit runs from 0 through 9 and the minor
+number runs from 0 through 20. Carry into the next component when a range
+ends. For example, `0.12.9` advances to `0.13.0` and `0.20.9` to `1.0.0`.
+Increment platform build numbers independently. Preview builds from the
+working tree keep the current source version and identify the variant separately.
+
 A version bump, push or tag does not automatically require a GitHub Release.
 Accumulate routine patches; publish milestones, meaningful reliability/security fixes
 or explicitly requested packages. Every selected release still needs all eight exact-commit

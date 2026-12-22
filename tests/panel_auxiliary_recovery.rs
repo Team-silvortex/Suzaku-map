@@ -166,9 +166,10 @@ mod report_view {
     pub enum ReportSnapshot { QuickStart, InputMethodError(String) }
 }
 mod assistant {
-    pub enum StripAction { Open, Execute, Cancel }
+    pub enum StripAction { Open, InsertDraft, Execute, Cancel }
     #[derive(Default)]
     pub struct AssistantControl {
+        pub open_requested: bool,
         pub owned_input: bool,
         pub ownership_updates: usize,
         pub authorized: bool,
@@ -402,6 +403,8 @@ impl PanelApp {
         }
     }
     fn open_assistant(&mut self, _: &ActiveEventLoop) { panic!("unexpected assistant open"); }
+    fn open_assistant_from_home(&mut self, _: &ActiveEventLoop) { panic!("unexpected home open"); }
+    fn insert_local_chat_draft(&mut self, _: &ActiveEventLoop) { panic!("unexpected draft transfer"); }
     fn handle_assistant_request(&mut self) { panic!("unexpected assistant request"); }
     fn sync_assistant_view(&mut self) { panic!("unexpected assistant view synchronization"); }
     fn close_assistant(&mut self) {
@@ -422,6 +425,7 @@ fn fixture(failure: Failure) -> (PanelApp, ActiveEventLoop) {
 fn assert_no_assistant_operations(app: &PanelApp) {
     assert!(app.assistant.is_none(), "auxiliary actions must not open an assistant");
     for state in app.panel.iter().chain(app.settings.iter()) {
+        assert!(!state.assistant_control.open_requested, "auxiliary actions must not queue an assistant");
         assert!(!state.assistant_control.authorized, "auxiliary actions must not authorize an assistant");
     }
 }

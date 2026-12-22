@@ -179,6 +179,9 @@ impl Options {
         }
         let language = text(INPUT_NAMES[4])?;
         let credential_env = text(INPUT_NAMES[5])?;
+        if credential_env.starts_with("keyring:") {
+            return Err("cloud QA accepts only an environment reference");
+        }
         let output = match read(MODE_ENV) {
             None => PredictionOutput::default(),
             Some(value) => value
@@ -586,6 +589,7 @@ mod fixture_tests {
             (INPUT_NAMES[3], "SYNTHETIC_UNAUTHORIZED_MODEL"),
             (INPUT_NAMES[4], "all"),
             (INPUT_NAMES[5], "SYNTHETIC_LITERAL_KEY=NOT_A_KEY"),
+            (INPUT_NAMES[5], "keyring:personal"),
             (INPUT_NAMES[5], ""),
             (MODE_ENV, "all"),
             (MODE_ENV, ""),

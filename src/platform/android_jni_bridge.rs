@@ -2,6 +2,10 @@
 use super::{
     TargetPlatform, android_ime, ime_host_adapter, ime_host_dispatch, panel_companion_dispatch,
 };
+#[cfg(target_os = "android")]
+mod assistant;
+#[cfg(target_os = "android")]
+mod pairing;
 #[cfg(any(target_os = "android", test))]
 mod session;
 

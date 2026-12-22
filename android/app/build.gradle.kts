@@ -15,12 +15,15 @@ android {
     compileSdk = 35
     ndkVersion = "28.0.13004108"
 
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
+        buildConfigField("boolean", "ASSISTANT_ONLINE", "true")
         applicationId = "dev.suzaku.android.ime"
         minSdk = 29
         targetSdk = 35
-        versionCode = 69
-        versionName = "0.12.0"
+        versionCode = 70
+        versionName = "0.12.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += selectedAbis }
     }
@@ -32,6 +35,22 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+        }
+        // Personal sideloads use the local development certificate but no
+        // debugger, test editors, production ID or production signing key.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            buildConfigField("boolean", "ASSISTANT_ONLINE", "false")
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+        }
+        // Keep the existing online trial ID and certificate for in-place updates.
+        // Its permissions match the regular app. The offline build stays separate.
+        create("online") {
+            initWith(getByName("preview"))
+            applicationIdSuffix = ".online"
+            buildConfigField("boolean", "ASSISTANT_ONLINE", "true")
         }
     }
 
@@ -58,7 +77,7 @@ abstract class RustJniBuild : Exec() {
 }
 
 androidComponents.onVariants { variant ->
-    val profile = if (variant.buildType == "release") "release" else "debug"
+    val profile = if (variant.buildType == "debug") "debug" else "release"
     val build = tasks.register<RustJniBuild>("build${variant.name.replaceFirstChar(Char::uppercase)}Rust") {
         group = "build"
         workingDir = repoRoot

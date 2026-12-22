@@ -12,6 +12,8 @@ pub enum ModelCredentialStatus {
     Present,
     Missing,
     Invalid,
+    Locked,
+    Unavailable,
 }
 
 impl ModelCredentialStatus {
@@ -21,6 +23,8 @@ impl ModelCredentialStatus {
             Self::Present => "present",
             Self::Missing => "missing",
             Self::Invalid => "invalid",
+            Self::Locked => "locked",
+            Self::Unavailable => "unavailable",
         }
     }
 
@@ -31,9 +35,20 @@ impl ModelCredentialStatus {
     }
 }
 
-/// Explicitly inspect the configured credential in the current process only.
-/// No network, keyring, configuration writes or host-process inspection occurs.
+/// Explicitly check the configured source. Only a Linux keyring reference can
+/// contact the local Secret Service. No model or host-process inspection occurs.
 pub fn model_credential_status(config: &ModelProviderConfig) -> ModelCredentialStatus {
+    #[cfg(target_os = "linux")]
+    if config.scope == ModelScope::Cloud
+        && let Some(slot) = config
+            .api_key_env
+            .as_deref()
+            .and_then(|v| v.strip_prefix("keyring:"))
+    {
+        return super::keyring::KeyringSlot::new(&config.endpoint, slot)
+            .map(|entry| entry.status())
+            .unwrap_or(ModelCredentialStatus::Invalid);
+    }
     model_credential_status_with(config, |name| std::env::var_os(name))
 }
 

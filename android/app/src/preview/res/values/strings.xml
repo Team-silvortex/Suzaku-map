@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">suzaku-map · Offline</string>
+    <string name="ime_name">suzaku-map · Offline</string>
+    <string name="credential_intro">Optional. Typing works offline. Save one token on this phone for a specific HTTPS endpoint. Saving does not enable cloud input. This build does not send it to a model.</string>
+</resources>

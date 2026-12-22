@@ -21,7 +21,7 @@ impl Toolbar {
         let mut strip = Self {
             quads: Vec::new(),
             labels: Vec::new(),
-            targets: Vec::with_capacity(7),
+            targets: Vec::with_capacity(8),
         };
         let px = match chrome.text_scale {
             DisplayTextScale::Small => 1.8,
@@ -37,17 +37,40 @@ impl Toolbar {
         let span = (right - left).max(0.0);
         let help = expanded && chrome.quick_start.is_some();
         let count = if help {
-            7
+            8
         } else if expanded {
-            6
+            7
         } else {
-            2
+            3
         };
-        let side = (h + 6.0 * scale).min((span / count as f32 - gap).max(0.0));
+        // Leave a draggable gap even at phone widths with the guide exposed.
+        let usable = span - 28.0 * scale - (count - 1) as f32 * gap;
+        let side = (h + 6.0 * scale).min((usable / count as f32).max(0.0));
         let icon = (22.0 * scale).min(side);
         let pad = 8.0 * scale;
         let icon_slot = icon + 4.0 * scale;
         let mut controls = Vec::with_capacity(count);
+        let assistant = ui.tr("AI Assistant");
+        let full_width = measure(assistant) + 2.0 * pad + icon_slot;
+        let short_width = measure("AI") + 1.5 * pad;
+        let budget = usable - (count - 1) as f32 * side;
+        let (caption, ai_width, show_badge) =
+            if full_width <= budget && (!expanded || span >= 500.0 * scale) {
+                (assistant, full_width, true)
+            } else if short_width + icon_slot <= budget {
+                ("AI", short_width + icon_slot, true)
+            } else {
+                ("AI", short_width.min(budget).max(side), false)
+            };
+        controls.push((
+            InteractionKind::OpenAssistant,
+            [left, y, ai_width, h],
+            Some(caption),
+            show_badge,
+            true,
+        ));
+        let tabs_left = left + ai_width + gap;
+        let span = (right - tabs_left).max(0.0);
         if expanded {
             let modes = [
                 (InputMode::VirtualKeyboard, ui.tr("Keyboard")),
@@ -59,13 +82,23 @@ impl Toolbar {
             // before dropping labels, and never show half of a translated name.
             let widths = modes.map(|(_, name)| (measure(name) + 2.0 * pad).max(side));
             // Keep a drag gap even when the guide contracts to a question mark.
-            let reserve = if help { side + gap } else { 0.0 };
+            let reserve = if help {
+                let guide = measure(ui.tr("Quick start")) + 2.0 * pad;
+                let permitted = span - 6.0 * (side + gap) - 28.0 * scale;
+                if guide <= permitted {
+                    guide + gap
+                } else {
+                    side + gap
+                }
+            } else {
+                0.0
+            };
             let available = span - 2.0 * side - 5.0 * gap - 28.0 * scale - reserve;
             let text_width = widths.iter().sum::<f32>();
             let labels_fit = text_width <= available;
             let icons_fit = text_width + 4.0 * icon_slot <= available;
 
-            let mut x = left;
+            let mut x = tabs_left;
             for ((mode, name), width) in modes.into_iter().zip(widths) {
                 let w = if icons_fit {
                     width + icon_slot
@@ -113,18 +146,11 @@ impl Toolbar {
         } else {
             side
         };
+        // Keep settings beside the fold control in both modes. In the folded
+        // strip the gap to its left belongs to dragging and adjustable hit slop.
         controls.push((
             InteractionKind::SettingsToggle,
-            [
-                if expanded {
-                    right - toggle_w - gap - settings_w
-                } else {
-                    left
-                },
-                y,
-                settings_w,
-                h,
-            ],
+            [right - toggle_w - gap - settings_w, y, settings_w, h],
             settings_label.then_some(setting),
             true,
             chrome.settings_open,
@@ -212,6 +238,20 @@ impl Toolbar {
                     }
                     InteractionKind::InputModeButton(InputMode::Translation) => {
                         translation_icon(quads, bounds, ink)
+                    }
+                    InteractionKind::OpenAssistant => {
+                        quads.push(CandidateQuad::rounded(bounds, theme.surface, icon * 0.5));
+                        quads.extend(theme_badge_quads(
+                            chrome.active_theme(),
+                            [
+                                icon_x + scale,
+                                bounds[1] + scale,
+                                icon - 2.0 * scale,
+                                icon - 2.0 * scale,
+                            ],
+                            hovered,
+                            pressed,
+                        ));
                     }
                     InteractionKind::SettingsToggle => {
                         append_gear_icon_quads(quads, bounds, ink, theme.surface_alt)

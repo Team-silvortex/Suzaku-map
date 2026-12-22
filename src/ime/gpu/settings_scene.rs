@@ -13,7 +13,7 @@ impl WgpuCandidateRenderer {
         settings_option_text_scroll: Option<(InteractionKind, Instant)>,
     ) -> RenderScene {
         let ui = chrome.ui_language;
-        let theme = PanelTheme::for_preset(chrome.theme_preset);
+        let theme = PanelTheme::for_preset(chrome.active_theme());
         let page_bg = theme.page_bg;
         let shell = theme.shell;
         let shell_border = theme.shell_border;
@@ -55,6 +55,9 @@ impl WgpuCandidateRenderer {
         let label_max_width = [
             "Text",
             "Theme",
+            "Theme mode",
+            "Light theme",
+            "Dark theme",
             "Title Bar",
             "Panel Layout",
             "Font",
@@ -622,6 +625,46 @@ impl WgpuCandidateRenderer {
                 false,
             )],
         ));
+        // Append to keep existing section IDs stable. Only the visual order
+        // places these beside the manual theme, including after a search.
+        if cfg!(target_os = "linux") {
+            sections.push((
+                SettingsCategory::Appearance,
+                "Theme mode",
+                vec![
+                    (
+                        InteractionKind::FollowSystemTheme(false),
+                        "Manual",
+                        !chrome.system_themes.follow,
+                    ),
+                    (
+                        InteractionKind::FollowSystemTheme(true),
+                        "Follow system",
+                        chrome.system_themes.follow,
+                    ),
+                ],
+            ));
+            for (dark, label, current) in [
+                (false, "Light theme", chrome.system_themes.light),
+                (true, "Dark theme", chrome.system_themes.dark),
+            ] {
+                sections.push((
+                    SettingsCategory::Appearance,
+                    label,
+                    ThemePreset::ALL
+                        .into_iter()
+                        .map(|preset| {
+                            let action = if dark {
+                                InteractionKind::SetDarkTheme(preset)
+                            } else {
+                                InteractionKind::SetLightTheme(preset)
+                            };
+                            (action, preset.label(), current == preset)
+                        })
+                        .collect(),
+                ));
+            }
+        }
         if !shortcut_error.is_empty() {
             reference_id += 1;
             shortcut_notices.push(InteractionKind::ShortcutReference(reference_id));
@@ -649,21 +692,84 @@ impl WgpuCandidateRenderer {
                 }
             }
         }
-        let estimated_chip_width = |label: &str| {
+        // Reserve the same space during wrapping and painting. The entire
+        // option, including the emblem, remains a single keyboard target.
+        let emblem = |kind: &InteractionKind| match kind {
+            InteractionKind::SetThemePreset(preset)
+            | InteractionKind::SetLightTheme(preset)
+            | InteractionKind::SetDarkTheme(preset)
+                if preset.is_guardian() =>
+            {
+                Some(*preset)
+            }
+            _ => None,
+        };
+        // A round badge already separates the text from the leading edge.
+        // Keep full names and reserve a small gap on both sides of the mark.
+        let emblem_size = (row_height - 6.0 * ui_scale).min(20.0 * ui_scale);
+        let option_padding = |kind: &InteractionKind| {
+            if emblem(kind).is_some() {
+                5.0 * ui_scale
+            } else {
+                10.0 * ui_scale
+            }
+        };
+        let emblem_slot = |kind: &InteractionKind| {
+            if emblem(kind).is_some() {
+                emblem_size
+            } else {
+                0.0
+            }
+        };
+        let estimated_chip_width = |kind: &InteractionKind, label: &str| {
             (measure_text_prefix_width(label, label.chars().count(), chip_px, ui_tracking)
-                + 20.0 * ui_scale
+                + 2.0 * option_padding(kind)
+                + emblem_slot(kind)
                 + 1.0)
                 .ceil()
                 .max(48.0 * ui_scale)
                 .min(chip_area_width)
         };
         let option_flow = |options: &[SettingsOption<'_>]| {
+            // Keep the four guardians together above the four utility themes.
+            // Use the space below the section label if the side column is too
+            // narrow. Filtered searches and very small windows still wrap.
+            const COLUMNS: usize = 4;
+            if options.len() == COLUMNS * 2
+                && options[..COLUMNS]
+                    .iter()
+                    .all(|(kind, _, _)| emblem(kind).is_some())
+            {
+                let mut widths = [0.0_f32; COLUMNS];
+                for (i, (kind, label, _)) in options.iter().enumerate() {
+                    let width = &mut widths[i % COLUMNS];
+                    *width = width.max(estimated_chip_width(kind, label));
+                }
+                let required = widths.iter().sum::<f32>() + chip_gap_x * (COLUMNS - 1) as f32;
+                let below = required > chip_area_width;
+                let start = if below { label_col_x } else { chip_start_x };
+                let spare = chip_max_x - start - required;
+                if spare >= 0.0 {
+                    let mut y = if below { row_height + chip_gap_y } else { 0.0 };
+                    let mut rects = Vec::with_capacity(options.len());
+                    for _ in options.chunks_exact(COLUMNS) {
+                        let mut x = start;
+                        for width in widths {
+                            let width = width + spare / COLUMNS as f32;
+                            rects.push([x, y, width, row_height]);
+                            x += width + chip_gap_x;
+                        }
+                        y += row_height + chip_gap_y;
+                    }
+                    return (rects, y - chip_gap_y);
+                }
+            }
             let mut cursor_x = chip_start_x;
             let mut cursor_y = 0.0;
             let mut flow_row_height = row_height;
             let mut rects = Vec::with_capacity(options.len());
             for (kind, chip_label, _) in options {
-                let chip_w = estimated_chip_width(chip_label);
+                let chip_w = estimated_chip_width(kind, chip_label);
                 if cursor_x > chip_start_x && cursor_x + chip_w > chip_max_x {
                     cursor_y += flow_row_height + chip_gap_y;
                     cursor_x = chip_start_x;
@@ -710,6 +816,15 @@ impl WgpuCandidateRenderer {
         for (index, (category, label, options)) in sections.iter().enumerate() {
             // The settings writer currently receives host receipts only on Linux.
             if !cfg!(target_os = "linux") && index == completion_index {
+                continue;
+            }
+            if cfg!(target_os = "linux")
+                && match original_sections[index].1 {
+                    "Theme" => chrome.system_themes.follow,
+                    "Light theme" | "Dark theme" => !chrome.system_themes.follow,
+                    _ => false,
+                }
+            {
                 continue;
             }
             if !is_searching && *category != chrome.settings_category {
@@ -795,6 +910,15 @@ impl WgpuCandidateRenderer {
         // Sorting the view preserves original collapse IDs while putting editable
         // actions before the long reference. Keep the active action next to its error.
         visible_sections.sort_by_key(|(index, _, options, _)| {
+            if !is_searching && chrome.settings_category == SettingsCategory::Appearance {
+                return match original_sections[*index].1 {
+                    "Text" => 0,
+                    "Theme mode" => 1,
+                    "Theme" | "Light theme" => 2,
+                    "Dark theme" => 3,
+                    _ => 4,
+                };
+            }
             if !is_searching && chrome.settings_category == SettingsCategory::Model {
                 return match original_sections[*index].1 {
                     "LLM" => 0,
@@ -1657,13 +1781,14 @@ impl WgpuCandidateRenderer {
 
                     let mut option_text = (*chip_label).to_string();
                     if rect_visible {
+                        let padding = option_padding(kind);
+                        let mut label_rect = visual_rect;
+                        label_rect[0] += emblem_slot(kind);
+                        label_rect[2] -= emblem_slot(kind);
                         let base_layout = TextBlock {
                             text: option_text.clone(),
-                            origin: [
-                                visual_rect[0] + 10.0 * ui_scale,
-                                visual_rect[1] + 6.2 * ui_scale,
-                            ],
-                            max_width: (visual_rect[2] - 20.0 * ui_scale).max(14.0),
+                            origin: [label_rect[0] + padding, label_rect[1] + 6.2 * ui_scale],
+                            max_width: (label_rect[2] - 2.0 * padding).max(14.0),
                             pixel_size: chip_px,
                             letter_spacing: ui_tracking,
                             line_gap: base_line_gap,
@@ -1672,7 +1797,7 @@ impl WgpuCandidateRenderer {
                             align: TextAlign::Center,
                             role: TextRole::SettingOption,
                         }
-                        .layout_in_rect(visual_rect, [10.0 * ui_scale, 3.0 * ui_scale]);
+                        .layout_in_rect(label_rect, [padding, 3.0 * ui_scale]);
                         if base_layout.truncated
                             || (!multiline_control && base_layout.lines.len() > 1)
                         {
@@ -1689,7 +1814,7 @@ impl WgpuCandidateRenderer {
                                 started_at.elapsed(),
                                 chip_px,
                                 ui_tracking,
-                                (visual_rect[2] - 20.0 * ui_scale).max(14.0),
+                                (label_rect[2] - 2.0 * padding).max(14.0),
                             );
                         }
 
@@ -1716,6 +1841,15 @@ impl WgpuCandidateRenderer {
                             shell,
                             settings_chip_radius,
                         );
+                        if let Some(preset) = emblem(kind) {
+                            let bounds = [
+                                visual_rect[0] + padding * 0.5,
+                                visual_rect[1] + (visual_rect[3] - emblem_size) * 0.5,
+                                emblem_size,
+                                emblem_size,
+                            ];
+                            quads.extend(theme_badge_quads(preset, bounds, hovered, pressed));
+                        }
                         if !read_only {
                             interactive_targets.push(InteractiveTarget {
                                 kind: *kind,
@@ -1725,11 +1859,8 @@ impl WgpuCandidateRenderer {
 
                         let mut option_layout = TextBlock {
                             text: option_text,
-                            origin: [
-                                visual_rect[0] + 10.0 * ui_scale,
-                                visual_rect[1] + 6.2 * ui_scale,
-                            ],
-                            max_width: (visual_rect[2] - 20.0 * ui_scale).max(14.0),
+                            origin: [label_rect[0] + padding, label_rect[1] + 6.2 * ui_scale],
+                            max_width: (label_rect[2] - 2.0 * padding).max(14.0),
                             pixel_size: chip_px,
                             letter_spacing: ui_tracking,
                             line_gap: base_line_gap,
@@ -1738,7 +1869,7 @@ impl WgpuCandidateRenderer {
                             align: TextAlign::Center,
                             role: TextRole::SettingOption,
                         }
-                        .layout_in_rect(visual_rect, [10.0 * ui_scale, 3.0 * ui_scale]);
+                        .layout_in_rect(label_rect, [padding, 3.0 * ui_scale]);
                         option_layout.clip_to_rect(content_viewport);
                         text_quads.extend(option_layout.quads.iter().copied());
                         atlas_glyphs.extend(option_layout.atlas_glyphs.iter().cloned());

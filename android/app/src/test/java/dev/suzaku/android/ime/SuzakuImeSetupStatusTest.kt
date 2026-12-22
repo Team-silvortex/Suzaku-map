@@ -10,6 +10,18 @@ class SuzakuImeSetupStatusTest {
         "dev.suzaku.android.ime/dev.suzaku.android.ime.SuzakuInputMethodService"
 
     @Test
+    fun onlyTheKeyboardThatWasActiveBeforeQuickSwitchMayBeRestored() {
+        val original = "other.package/other.package.Original"
+        val unrelated = "other.package/other.package.Alternate"
+        val trip = QuickReturn(original)
+        val enabled = listOf(unrelated, serviceId, original)
+        assertEquals(original, trip.target(serviceId, enabled))
+        assertEquals(null, trip.target(serviceId, listOf(unrelated, serviceId)))
+        assertEquals(null, QuickReturn(serviceId).target(serviceId, enabled))
+        assertEquals(null, QuickReturn(null).target(serviceId, enabled))
+    }
+
+    @Test
     fun reportsDisabledWhenExactServiceIdIsNotEnabled() {
         val status = SuzakuImeSetupStatus.resolve(
             serviceId = serviceId,
@@ -20,6 +32,8 @@ class SuzakuImeSetupStatusTest {
         assertEquals(SuzakuImeSetupState.DISABLED, status.state)
         assertFalse(status.enabled)
         assertFalse(status.selected)
+        assertEquals(KeyboardAction.SETUP, status.action(true))
+        assertEquals(KeyboardAction.SETUP, status.action(false))
     }
 
     @Test
@@ -32,6 +46,8 @@ class SuzakuImeSetupStatusTest {
         assertEquals(SuzakuImeSetupState.ENABLED, enabled.state)
         assertTrue(enabled.enabled)
         assertFalse(enabled.selected)
+        assertEquals(KeyboardAction.PICK, enabled.action(false))
+        assertEquals(KeyboardAction.ACTIVATE, enabled.action(true))
 
         val active = SuzakuImeSetupStatus.resolve(
             serviceId = serviceId,
@@ -41,6 +57,8 @@ class SuzakuImeSetupStatusTest {
         assertEquals(SuzakuImeSetupState.ACTIVE, active.state)
         assertTrue(active.enabled)
         assertTrue(active.selected)
+        assertEquals(KeyboardAction.PREVIOUS, active.action(false))
+        assertEquals(KeyboardAction.PREVIOUS, active.action(true))
     }
 
     @Test

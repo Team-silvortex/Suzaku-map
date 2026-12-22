@@ -264,11 +264,11 @@ impl PanelApp {
             || state.chrome.text_smoothing != panel.chrome.text_smoothing;
         let display_changed = font_changed
             || state.chrome.ui_language != panel.chrome.ui_language
-            || state.chrome.theme_preset != panel.chrome.theme_preset
+            || state.chrome.theme_preset != panel.chrome.active_theme()
             || state.chrome.text_scale != panel.chrome.text_scale
             || state.chrome.hide_system_titlebar != panel.chrome.hide_system_titlebar;
         state.chrome.ui_language = panel.chrome.ui_language;
-        state.chrome.theme_preset = panel.chrome.theme_preset;
+        state.chrome.theme_preset = panel.chrome.active_theme();
         state.chrome.text_scale = panel.chrome.text_scale;
         state.chrome.font_face = panel.chrome.font_face;
         state.chrome.text_smoothing = panel.chrome.text_smoothing;
@@ -643,9 +643,7 @@ fn assistant_error_status(error: AssistantError) -> &'static str {
         AssistantError::Busy => "Assistant request pending",
         AssistantError::InvalidConfiguration => "Invalid assistant configuration",
         AssistantError::ModelRequired => "Select an explicit assistant model",
-        AssistantError::CredentialsMissing => {
-            "Assistant credential environment variable is missing or invalid"
-        }
+        AssistantError::CredentialsMissing => "Assistant credential missing, locked or invalid",
         AssistantError::AccessDenied => "Assistant service denied access",
         AssistantError::RateLimited => "Assistant service rate limit reached",
         AssistantError::QuotaExceeded => "Assistant service quota exhausted",
@@ -663,7 +661,7 @@ fn assistant_error_status(error: AssistantError) -> &'static str {
 fn assistant_chrome(source: &super::PanelChromeState) -> super::PanelChromeState {
     super::PanelChromeState {
         ui_language: source.ui_language,
-        theme_preset: source.theme_preset,
+        theme_preset: source.active_theme(),
         text_scale: source.text_scale,
         font_face: source.font_face,
         text_smoothing: source.text_smoothing,
@@ -676,6 +674,17 @@ fn assistant_chrome(source: &super::PanelChromeState) -> super::PanelChromeState
 }
 
 impl PanelState {
+    pub(super) fn focus_chat_from_home(&mut self) {
+        if let Some(view) = self.assistant_view.as_mut()
+            && !view.editing_model_settings()
+            && !view.is_composing()
+        {
+            view.focus_composer();
+            self.sync_text_input_permission();
+            self.sync_assistant_cursor();
+        }
+    }
+
     pub(super) fn assistant_editor_focused(&self) -> bool {
         self.assistant_view
             .as_ref()

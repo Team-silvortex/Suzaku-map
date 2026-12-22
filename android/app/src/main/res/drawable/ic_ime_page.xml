@@ -7,6 +7,6 @@
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeColor="#903729"
+        android:strokeColor="?attr/skinStrong"
         android:pathData="M9,5L16,12 9,19" />
 </vector>

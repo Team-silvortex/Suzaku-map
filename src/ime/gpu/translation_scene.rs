@@ -118,7 +118,7 @@ impl TranslationToolScene {
         state: ButtonState,
     ) {
         let ButtonState { selected, enabled } = state;
-        let theme = PanelTheme::for_preset(chrome.theme_preset);
+        let theme = PanelTheme::for_preset(chrome.active_theme());
         let label = self.ui_language.tr(label);
         let active = selected || chrome.pressed_interaction == Some(kind);
         let hovered = chrome.hovered_interaction == Some(kind);
@@ -202,7 +202,7 @@ pub(super) fn build_translation_tool(
         ui_language: chrome.ui_language,
         ..Default::default()
     };
-    let theme = PanelTheme::for_preset(chrome.theme_preset);
+    let theme = PanelTheme::for_preset(chrome.active_theme());
     let layout = Layout::new(rect[2], scale, chrome.text_scale, chrome.ui_language);
     let x = rect[0] + 12.0 * scale;
     let width = (rect[2] - 24.0 * scale).max(1.0);

@@ -60,7 +60,7 @@ fn run_with(
     }
     writeln!(
         output,
-        "Offline model setup. No network requests or credential values are read.\nType :cancel at any prompt to cancel. Enter accepts a displayed default.\nNever enter an API key: only its environment variable NAME belongs here.\nSaving clears cloud consent in the file; running processes are not reloaded."
+        "Offline model setup. No network requests or credential values are read.\nType :cancel at any prompt to cancel. Enter accepts a displayed default.\nNever enter an API key. Enter an environment NAME or a Linux keyring reference.\nSaving clears cloud consent in the file; running processes are not reloaded."
     )
     .map_err(terminal_error)?;
     destination(output, path)?;
@@ -316,6 +316,11 @@ fn collect_settings(
     } else {
         "none"
     };
+    #[cfg(target_os = "linux")]
+    if scope == ModelScope::Cloud {
+        writeln!(output, "For Secret Service enter keyring:personal here, then run model credential set after saving.")
+            .map_err(terminal_error)?;
+    }
     let Some(key) = field(
         input,
         output,
@@ -345,6 +350,11 @@ fn collect_settings(
     {
         return Err("Invalid timeout. Use auto or 20..5000 ms. No settings changed.".into());
     }
+    let reference = checked.api_key_env.as_deref().unwrap_or("none");
+    let (credential_option, credential_value) = match reference.strip_prefix("keyring:") {
+        Some(slot) => ("--keyring", slot),
+        None => ("--api-key-env", reference),
+    };
     let options = [
         "--scope".into(),
         scope.id().into(),
@@ -354,8 +364,8 @@ fn collect_settings(
         checked.endpoint,
         "--model".into(),
         checked.model,
-        "--api-key-env".into(),
-        checked.api_key_env.unwrap_or_else(|| "none".into()),
+        credential_option.into(),
+        credential_value.into(),
         "--timeout-ms".into(),
         timeout,
         "--cloud-consent".into(),

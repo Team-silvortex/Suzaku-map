@@ -21,12 +21,13 @@ fn artwork(symbol: Guardian, name: &str, size: u16, android: bool) -> String {
     let small = f32::from(size) <= SMALL_MAX;
     let colors = symbol.colors(false, false);
     let mut text = if android {
-        r#"<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
+        format!(
+            r#"<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="{size}dp" android:height="{size}dp"
     android:viewportWidth="108" android:viewportHeight="108">
   <group android:translateX="4" android:translateY="4">
 "#
-        .to_owned()
+        )
     } else {
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" width="{size}" height="{size}" role="img" aria-labelledby="title" fill="none" stroke-linecap="round">
@@ -81,10 +82,17 @@ fn export(write: bool) {
         (Qinglong, "Qinglong — Azure Dragon", "qinglong", 256),
         (Xuanwu, "Xuanwu — Black Tortoise", "xuanwu", 256),
         (Suzaku, "Suzaku", "ic_launcher", 48),
+        (Baihu, "Baihu", "ic_baihu", 48),
+        (Qinglong, "Qinglong", "ic_qinglong", 48),
+        (Xuanwu, "Xuanwu", "ic_xuanwu", 48),
+        (Suzaku, "Suzaku", "compact_bubble_suzaku", 24),
+        (Baihu, "Baihu", "compact_bubble_baihu", 24),
+        (Qinglong, "Qinglong", "compact_bubble_qinglong", 24),
+        (Xuanwu, "Xuanwu", "compact_bubble_xuanwu", 24),
     ] {
-        let android = filename == "ic_launcher";
+        let android = filename.starts_with("ic_") || filename.starts_with("compact_bubble_");
         let path = if android {
-            "android/app/src/main/res/drawable/ic_launcher.xml".to_owned()
+            format!("android/app/src/main/res/drawable/{filename}.xml")
         } else {
             format!("src/assets/icons/{filename}.svg")
         };

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_activate">Activate suzaku-map</string>
+    <string name="shortcuts">Keyboard shortcuts</string>
+    <string name="shortcut_service_name">suzaku-map · Quick switch</string>
+    <string name="shortcut_description">Switches to suzaku-map only when you tap Activate. Leave the system accessibility shortcut off to avoid a second floating button. No screen reading, key interception or gestures.</string>
+    <string name="shortcut_one_tap">One-tap activation</string>
+    <string name="shortcut_one_tap_note">Optional. Enable the Accessibility service only. Leave its shortcut off.</string>
+    <string name="shortcut_live">Tap Activate here or on the bubble. Leave the system accessibility shortcut off to keep just one bubble.</string>
+    <string name="shortcut_title">Allow one-tap activation?</string>
+    <string name="shortcut_disclosure">Android uses an Accessibility service to switch keyboards. In Accessibility settings, turn on the “suzaku-map · Quick switch” service. Leave its separate shortcut off to avoid a second floating button.\n\nThe service uses Android’s keyboard controller only after you tap Activate. It can select only this app’s already enabled keyboard. It receives no screen or key events, cannot take screenshots or perform gestures and does not collect, store or share data.\n\nYou can turn it off here at any time. Without it, Android’s keyboard picker still works.</string>
+    <string name="shortcut_accept">Continue to settings</string>
+    <string name="shortcut_reject">Not now</string>
+    <string name="shortcut_unavailable">Open the corresponding permission in Android settings.</string>
+    <string name="bubble_switch">Floating switcher</string>
+    <string name="bubble_subtitle">Drag to move. Tap for keyboard controls.</string>
+    <string name="bubble_grant_title">Show a bubble over other apps?</string>
+    <string name="bubble_grant_text">Allow suzaku-map to display over other apps. The bubble stays on while its foreground service is running. Drag to move it, or tap it to switch keyboards or stop the service. This permission is independent of one-tap activation.</string>
+    <string name="bubble_start_error">Could not show the bubble. Check the overlay permission and try again.</string>
+    <string name="bubble_channel">Floating keyboard control</string>
+    <string name="bubble_notification">Floating switcher is running</string>
+    <string name="bubble_open">Keyboard shortcuts. Drag to move.</string>
+    <string name="bubble_collapse">Close shortcuts</string>
+    <string name="bubble_stop">Turn off bubble</string>
+    <string name="bubble_settings">Open suzaku-map</string>
+    <string name="bubble_unfold">Expand keyboard. Drag to move.</string>
+</resources>

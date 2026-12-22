@@ -207,7 +207,7 @@ impl ImeSettings {
         }
         if let Some(key) = value.get("llm_api_key_env").filter(|v| !v.is_null()) {
             settings.provider.api_key_env =
-                Some(key.as_str().ok_or("密钥环境变量名必须是字符串")?.into());
+                Some(key.as_str().ok_or("模型凭证引用必须是字符串")?.into());
         }
         if let Some(model) = value.get("llm_model") {
             let model = model.as_str().ok_or("模型名称必须是字符串")?;

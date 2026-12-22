@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="skinEmblem" format="reference" />
+    <attr name="skinEmblemSmall" format="reference" />
+    <attr name="skinCanvas" format="color" />
+    <attr name="skinSurface" format="color" />
+    <attr name="skinKey" format="color" />
+    <attr name="skinDrawer" format="color" />
+    <attr name="skinBorder" format="color" />
+    <attr name="skinInk" format="color" />
+    <attr name="skinSecondary" format="color" />
+    <attr name="skinAccent" format="color" />
+    <attr name="skinOnAccent" format="color" />
+    <attr name="skinStrong" format="color" />
+    <attr name="skinTint" format="color" />
+    <attr name="skinPress" format="color" />
+</resources>

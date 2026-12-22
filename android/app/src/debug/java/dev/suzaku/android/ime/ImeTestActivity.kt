@@ -7,6 +7,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 
 /** Private editors used only by the debug IME instrumentation. */
 class ImeTestActivity : Activity() {
@@ -28,13 +29,16 @@ class ImeTestActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(LinearLayout(this).apply {
+        // Keep every field measurable while adjustResize still reports the
+        // old portrait keyboard height on a short landscape display.
+        val fields = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(first)
             addView(second)
             addView(password)
             addView(number)
-        })
+        }
+        setContentView(ScrollView(this).apply { addView(fields) })
         first.requestFocus()
     }
 }

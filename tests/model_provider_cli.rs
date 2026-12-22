@@ -65,6 +65,50 @@ fn success(output: Output) -> String {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn keyring_configuration_is_offline_and_consent_is_scoped_to_the_reference() {
+    let fixture = Fixture::new();
+    success(fixture.run(&[
+        "model",
+        "configure",
+        "--scope",
+        "cloud",
+        "--base-url",
+        "https://test.invalid/v1",
+        "--model",
+        "fixture",
+        "--keyring",
+        "personal",
+    ]));
+    let initial = fixture.saved();
+    assert_eq!(initial["llm_api_key_env"], "keyring:personal");
+    assert_eq!(initial["llm_cloud_consent"], false);
+    assert!(success(fixture.run(&["model", "check"])).contains("Credential values were not read"));
+    assert!(success(fixture.run(&["model", "status"])).contains("credential keyring configured"));
+    for args in [
+        vec!["--api-key-env", "keyring:guest"],
+        vec!["--api-key-env", "FIXTURE", "--keyring", "name"],
+        vec!["--keyring", "personal", "--api-key-env", "none"],
+        vec!["--keyring", "personal", "--keyring", "other"],
+        vec!["--keyring", "SYNTHETIC_LITERAL=fixture"],
+        vec!["--scope", "local", "--keyring", "personal"],
+    ] {
+        let mut cmd = vec!["model", "configure"];
+        cmd.extend(args);
+        let out = fixture.run(&cmd);
+        assert!(!out.status.success());
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("SYNTHETIC_LITERAL"));
+        assert_eq!(fixture.saved(), initial);
+    }
+    success(fixture.run(&["model", "configure", "--cloud-consent", "true"]));
+    assert_eq!(fixture.saved()["llm_cloud_consent"], true);
+    success(fixture.run(&["model", "configure", "--keyring", "other"]));
+    assert_eq!(fixture.saved()["llm_cloud_consent"], false);
+    success(fixture.run(&["model", "configure", "--api-key-env", "none"]));
+    assert!(fixture.saved()["llm_api_key_env"].is_null());
+}
+
+#[test]
 fn cloud_configuration_never_grants_consent_implicitly_or_contacts_a_service_for_status() {
     let fixture = Fixture::new();
     success(fixture.run(&[

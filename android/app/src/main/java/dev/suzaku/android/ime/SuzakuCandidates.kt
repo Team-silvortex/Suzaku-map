@@ -60,6 +60,10 @@ internal data class CandidateRenderState(
         }
     }
 
+    // Derived only when the native strip changes. Paging and checked commits
+    // always use the ungrouped labels above.
+    val items by lazy(LazyThreadSafetyMode.NONE) { SuzakuContinuations.items(this) }
+
     val hasActivity get() = labels.isNotEmpty() || spelling.isNotEmpty()
     val showPager get() = mode == CandidateRenderMode.NATIVE && pages > 1
     val hasPrevious get() = showPager && page > 0

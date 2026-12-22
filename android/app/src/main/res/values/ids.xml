@@ -2,4 +2,21 @@
 <resources>
     <item name="dockSwapHand" type="id" />
     <item name="dockFullWidth" type="id" />
+    <item name="continuationFan" type="id" />
+    <item name="fanArc" type="id" />
+    <item name="fanPreview" type="id" />
+    <item name="fanCancel" type="id" />
+    <item name="fanExpand" type="id" />
+    <item name="fanApply" type="id" />
+    <item name="assistantPanel" type="id" />
+    <item name="assistantResult" type="id" />
+    <item name="assistantCommands" type="id" />
+    <item name="assistantClear" type="id" />
+    <item name="assistantSend" type="id" />
+    <item name="assistantPreview" type="id" />
+    <item name="assistantApply" type="id" />
+    <item name="assistantCancel" type="id" />
+    <item name="assistantChoices" type="id" />
+    <item name="assistantReview" type="id" />
+    <item name="floatingSwitcher" type="id" />
 </resources>

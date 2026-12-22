@@ -48,7 +48,7 @@ fn panel_value_valid(key: &str, value: &str) -> bool {
         ),
         "text_spacing" => matches!(value, "tight" | "normal" | "relaxed"),
         "text_smoothing" => matches!(value, "sharp" | "smooth"),
-        "theme_preset" => matches!(
+        "theme_preset" | "light_theme" | "dark_theme" => matches!(
             value,
             "suzaku"
                 | "baihu"
@@ -59,7 +59,7 @@ fn panel_value_valid(key: &str, value: &str) -> bool {
                 | "high_contrast"
                 | "solarized"
         ),
-        "voice_auto_insert" | "llm_enabled" | "hide_system_titlebar" => {
+        "voice_auto_insert" | "llm_enabled" | "hide_system_titlebar" | "follow_system_theme" => {
             matches!(value, "true" | "false")
         }
         "llm_model" => matches!(value, "configured" | "llama32_3b"),

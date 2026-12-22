@@ -437,7 +437,7 @@ impl PanelState {
             [self.renderer.scene_width, self.renderer.scene_height],
             self.tooltip_scale(),
             self.chrome.text_scale,
-            self.chrome.theme_preset,
+            self.chrome.active_theme(),
         )
     }
 
@@ -451,7 +451,7 @@ impl PanelState {
             region,
             [self.renderer.scene_width, self.renderer.scene_height],
             self.chrome.text_scale,
-            self.chrome.theme_preset,
+            self.chrome.active_theme(),
         )
     }
 
@@ -469,7 +469,7 @@ impl PanelState {
                 viewport,
                 self.tooltip_scale(),
                 self.chrome.text_scale,
-                self.chrome.theme_preset,
+                self.chrome.active_theme(),
             );
         }
         message_overlay(
@@ -478,7 +478,7 @@ impl PanelState {
             viewport,
             self.tooltip_scale(),
             self.chrome.text_scale,
-            self.chrome.theme_preset,
+            self.chrome.active_theme(),
             MessageOverlayKind::Feedback,
         )
     }
@@ -573,6 +573,22 @@ impl PanelState {
                 "Text smoothing: {}",
                 ui.tr(smoothing_label(smoothing))
             )),
+            InteractionKind::FollowSystemTheme(enabled) => Some(
+                ui.tr(if enabled { "Follow system" } else { "Manual" })
+                    .into(),
+            ),
+            InteractionKind::SetLightTheme(theme) | InteractionKind::SetDarkTheme(theme) => {
+                let label = if matches!(kind, InteractionKind::SetLightTheme(_)) {
+                    "Light theme"
+                } else {
+                    "Dark theme"
+                };
+                Some(format!(
+                    "{} · {}",
+                    ui.tr(label),
+                    ui.tr(theme_preset_label(theme))
+                ))
+            }
             InteractionKind::SetThemePreset(theme) => {
                 Some(format!("Theme: {}", ui.tr(theme_preset_label(theme))))
             }
@@ -613,6 +629,7 @@ impl PanelState {
             InteractionKind::SetLlmModel(model) => {
                 Some(format!("LLM model: {}", ui.tr(llm_model_label(model))))
             }
+            InteractionKind::OpenAssistant => Some("AI Assistant".into()),
             InteractionKind::OpenQuickStart => Some("Quick start".into()),
             InteractionKind::OpenModelSetup => Some("Configuration path and guide".into()),
             InteractionKind::SetCompletionMode(mode) => {

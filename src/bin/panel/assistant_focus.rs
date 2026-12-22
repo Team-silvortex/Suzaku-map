@@ -87,6 +87,52 @@ impl PanelState {
 }
 
 impl PanelApp {
+    pub(super) fn insert_local_chat_draft(&mut self, events: &ActiveEventLoop) {
+        if !self.local_panel_available() {
+            return;
+        }
+        let (Some(panel), Some(chat)) = (&mut self.panel, &mut self.assistant) else {
+            return;
+        };
+        let Some(view) = chat.assistant_view.as_mut() else {
+            return;
+        };
+        if panel.native.showing || view.editing_model_settings() || view.is_composing() {
+            return;
+        }
+        let inserted = view.append(&panel.chrome.seed_text);
+        panel.assistant_control.status = Some(if inserted {
+            "Added to chat draft"
+        } else {
+            "Chat draft is too long"
+        });
+        panel.window.request_redraw();
+        self.open_assistant_from_home(events);
+    }
+
+    // This explicit toolbar action can focus a standalone composer. An IBus
+    // popup may open the window, but must not take its application's focus.
+    pub(super) fn open_assistant_from_home(&mut self, events: &ActiveEventLoop) {
+        let standalone =
+            self.local_panel_available() && self.panel.as_ref().is_some_and(|p| !p.native.showing);
+        if self.assistant.is_none() {
+            self.open_assistant(events);
+        }
+        if let Some(state) = self.assistant.as_mut() {
+            if state.window.is_minimized() == Some(true) {
+                state.window.set_minimized(false);
+            }
+            if standalone {
+                state.focus_chat_from_home();
+                self.assistant_switch = Some(Switch::Mapping {
+                    assistant: state.window.id(),
+                    since: Instant::now(),
+                });
+            }
+            state.window.request_redraw();
+        }
+    }
+
     pub(super) fn sync_auxiliary_layer(&mut self, geometry_changed: bool) {
         // Use the final owner, including a window closed by a button or Esc.
         // No X11 work on unchanged ownership and geometry.

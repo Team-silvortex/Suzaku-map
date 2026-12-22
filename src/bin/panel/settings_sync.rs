@@ -142,7 +142,7 @@ mod tests {
     }
 
     #[test]
-    fn all_eighteen_persisted_fields_keep_their_update_scope() {
+    fn all_persisted_fields_keep_their_update_scope() {
         let current = PanelChromeState::default();
         let LlmModelPreset::Configured = current.llm_model;
         let PersistedDisplaySettings {
@@ -153,6 +153,7 @@ mod tests {
             text_spacing: _,
             text_smoothing: _,
             theme_preset: _,
+            system_themes: _,
             hide_system_titlebar: _,
             panel_layout_mode: _,
             ui_language: _,
@@ -165,7 +166,7 @@ mod tests {
             pointer_target_slop_tenths: _,
             window_scale: _,
         } = PersistedDisplaySettings::from(&current);
-        let edits: [ChromeEdit; 18] = [
+        let edits: [ChromeEdit; 21] = [
             ("text_scale", |chrome| {
                 chrome.text_scale = DisplayTextScale::Large
             }),
@@ -186,6 +187,15 @@ mod tests {
             }),
             ("theme_preset", |chrome| {
                 chrome.theme_preset = ThemePreset::Baihu
+            }),
+            ("follow_system_theme", |chrome| {
+                chrome.system_themes.follow = true
+            }),
+            ("light_theme", |chrome| {
+                chrome.system_themes.light = ThemePreset::Baihu
+            }),
+            ("dark_theme", |chrome| {
+                chrome.system_themes.dark = ThemePreset::DeviceDark
             }),
             ("hide_system_titlebar", |chrome| {
                 chrome.hide_system_titlebar = true

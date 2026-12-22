@@ -53,11 +53,19 @@ impl HttpAssistantProvider {
     }
 
     fn request_body(&self, request: &AssistantRequest) -> Result<String, AssistantError> {
+        self.request_with_instruction(request, instruction())
+    }
+
+    fn request_with_instruction(
+        &self,
+        request: &AssistantRequest,
+        system: String,
+    ) -> Result<String, AssistantError> {
         request.validate()?;
         if request.policy != self.policy {
             return Err(AssistantError::InvalidRequest);
         }
-        let mut messages = vec![json!({"role":"system", "content":instruction()})];
+        let mut messages = vec![json!({"role":"system", "content":system})];
         messages.extend(request.messages.iter().map(|message| {
             json!({
                 "role": match message.role {
@@ -104,6 +112,33 @@ impl HttpAssistantProvider {
             return Err(AssistantError::InvalidRequest);
         }
         Ok(body)
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn respond_mobile(
+        &self,
+        request: &AssistantRequest,
+        cancellation: &AssistantCancellation,
+        token: &[u8],
+    ) -> Result<AssistantResponse, AssistantError> {
+        cancellation.check()?;
+        if self.connection.scope != ModelScope::Cloud || self.uses_ollama_api() {
+            return Err(AssistantError::InvalidConfiguration);
+        }
+        let body =
+            self.request_with_instruction(request, crate::assistant::mobile::instruction())?;
+        let result = transport::request_with_identity(
+            &self.transport_config(),
+            "POST",
+            Some(&body),
+            cancellation.remaining()?,
+            Some(cancellation.prediction_cancellation()),
+            Some(token),
+        );
+        cancellation.check()?;
+        let response = parse_response(&result.map_err(transport_error)?, false, request)?;
+        cancellation.check()?;
+        Ok(response)
     }
 
     fn transport_config(&self) -> ModelProviderConfig {

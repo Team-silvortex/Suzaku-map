@@ -158,6 +158,58 @@ fn native_header_uses_the_configured_page_keys() {
 }
 
 #[test]
+fn keyboard_home_always_has_a_distinct_assistant_target() {
+    let snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
+    for ui_language in UiLanguage::ALL {
+        for panel_layout_mode in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {
+            for width in [320.0, 420.0, 640.0, 900.0, 1200.0] {
+                for input_modes_expanded in [false, true] {
+                    let chrome = PanelChromeState {
+                        ui_language,
+                        panel_layout_mode,
+                        input_modes_expanded,
+                        pointer_target_slop_tenths: 120,
+                        text_scale: DisplayTextScale::Large,
+                        quick_start: Some(QuickStart::Help),
+                        ..Default::default()
+                    };
+                    let scene = panel(width, &snapshot, &chrome);
+                    let assistant = InteractionKind::OpenAssistant;
+                    assert_owned(&scene, assistant);
+                    if !input_modes_expanded {
+                        assert_owned(&scene, InteractionKind::SettingsToggle);
+                        let [x, y, w, h] = target(&scene, assistant);
+                        let end = target(&scene, InteractionKind::SettingsToggle)[0];
+                        assert!(x + w < end);
+                        assert_eq!(
+                            scene.hit_interaction((x + w + end) / 2.0, y + h * 0.5),
+                            Some(InteractionKind::DragWindow),
+                            "folded {ui_language:?} / {width}"
+                        );
+                    }
+                    let label = scene
+                        .text_sections
+                        .iter()
+                        .filter(|section| section.role == TextRole::ToolButton)
+                        .flat_map(|section| &section.layouts)
+                        .find(|layout| {
+                            let [x, y, w, h] = layout.bounds;
+                            scene.hit_interaction(x + w * 0.5, y + h * 0.5) == Some(assistant)
+                        })
+                        .expect("visible assistant caption");
+                    assert!(!label.truncated, "{ui_language:?} / {width}");
+                    let full = ui_language.tr("AI Assistant");
+                    assert!(label.lines == [full] || label.lines == ["AI"]);
+                    if width >= 900.0 {
+                        assert_eq!(label.lines, [full]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn expanded_tool_tabs_keep_their_edges_and_localized_names_in_both_layouts() {
     let snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
     for ui_language in UiLanguage::ALL {

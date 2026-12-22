@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bubbleMenu"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:scrollbars="vertical"
+    android:background="@drawable/gboard_compose_surface">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawableStart="?attr/skinEmblemSmall"
+                android:drawablePadding="6dp"
+                android:text="@string/app_name"
+                android:textColor="?attr/skinInk"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/bubbleClose"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/bubble_collapse"
+                android:src="@drawable/ic_ime_fold" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/bubbleAction"
+            style="@style/SetupButton.Assistant"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="6dp"
+            android:filterTouchesWhenObscured="true"
+            android:minHeight="48dp" />
+
+        <Button
+            android:id="@+id/bubbleSettings"
+            style="@style/SetupButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="46dp"
+            android:text="@string/bubble_settings" />
+
+        <Button
+            android:id="@+id/bubbleStop"
+            style="@style/SetupButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:minHeight="46dp"
+            android:text="@string/bubble_stop" />
+    </LinearLayout>
+</ScrollView>

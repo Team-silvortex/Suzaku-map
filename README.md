@@ -42,7 +42,9 @@ Native Wayland and other platforms are experimental. [Check known limitations](d
 
 The release page includes a binary tar archive. [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) is the rollback release.
 See [what changed in 0.12.0](docs/releases/0.12.0.md) or browse the [release index](docs/releases/README.md).
-Building from source? [Try the standalone panel](docs/users/getting-started.md#try-the-standalone-panel) before registering with IBus.
+
+[0.12.1 source](docs/releases/0.12.1.md) adds a keyboard Assistant button, optional credential storage and an [Android trial](android/README.md).
+On Linux, [try the standalone panel](docs/users/getting-started.md#try-the-standalone-panel) before registering with IBus.
 
 ## Write continuously
 

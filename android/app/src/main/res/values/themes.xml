@@ -1,10 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <style name="Theme.SuzakuIme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#A83628</item>
+        <item name="skinEmblem">@drawable/ic_launcher</item>
+        <item name="skinEmblemSmall">@drawable/compact_bubble_suzaku</item>
+        <item name="skinCanvas">#FBF3EA</item>
+        <item name="skinSurface">#FFF9F2</item>
+        <item name="skinKey">#FFFCF7</item>
+        <item name="skinDrawer">#F4E6D9</item>
+        <item name="skinBorder">#E2C9B9</item>
+        <item name="skinInk">#482B27</item>
+        <item name="skinSecondary">#70463D</item>
+        <item name="skinAccent">#A93725</item>
+        <item name="skinOnAccent">#FFFFFF</item>
+        <item name="skinStrong">#922E21</item>
+        <item name="skinTint">#FFE2D7</item>
+        <item name="skinPress">#F8BFAB</item>
+        <item name="android:colorAccent">?attr/skinAccent</item>
+        <item name="android:windowBackground">?attr/skinCanvas</item>
+        <item name="android:statusBarColor">?attr/skinCanvas</item>
+        <item name="android:navigationBarColor">?attr/skinCanvas</item>
+        <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:statusBarColor" tools:targetApi="l">#F4F7FB</item>
-        <item name="android:navigationBarColor" tools:targetApi="l">#F4F7FB</item>
+    </style>
+
+    <style name="Theme.SuzakuIme.Baihu" parent="@style/Theme.SuzakuIme">
+        <item name="skinEmblem">@drawable/ic_baihu</item>
+        <item name="skinEmblemSmall">@drawable/compact_bubble_baihu</item>
+        <item name="skinCanvas">#F1EEE5</item>
+        <item name="skinSurface">#F8F6EE</item>
+        <item name="skinKey">#FFFDF7</item>
+        <item name="skinDrawer">#EDE8DB</item>
+        <item name="skinBorder">#CDC6B6</item>
+        <item name="skinInk">#2D3434</item>
+        <item name="skinSecondary">#565E59</item>
+        <item name="skinAccent">#796441</item>
+        <item name="skinOnAccent">#FFFFFF</item>
+        <item name="skinStrong">#634F30</item>
+        <item name="skinTint">#EAE1CE</item>
+        <item name="skinPress">#DFD0B2</item>
+    </style>
+
+    <style name="Theme.SuzakuIme.Qinglong" parent="@style/Theme.SuzakuIme">
+        <item name="skinEmblem">@drawable/ic_qinglong</item>
+        <item name="skinEmblemSmall">@drawable/compact_bubble_qinglong</item>
+        <item name="skinCanvas">#EAEDF5</item>
+        <item name="skinSurface">#F3F6FB</item>
+        <item name="skinKey">#F7FBFC</item>
+        <item name="skinDrawer">#E6E2F0</item>
+        <item name="skinBorder">#BCCDD7</item>
+        <item name="skinInk">#243344</item>
+        <item name="skinSecondary">#455B6A</item>
+        <item name="skinAccent">#2E7075</item>
+        <item name="skinOnAccent">#FFFFFF</item>
+        <item name="skinStrong">#60477E</item>
+        <item name="skinTint">#E4DFF1</item>
+        <item name="skinPress">#CFC6E3</item>
+    </style>
+
+    <style name="Theme.SuzakuIme.Xuanwu" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="skinEmblem">@drawable/ic_xuanwu</item>
+        <item name="skinEmblemSmall">@drawable/compact_bubble_xuanwu</item>
+        <item name="skinCanvas">#1A203A</item>
+        <item name="skinSurface">#222A49</item>
+        <item name="skinKey">#26304F</item>
+        <item name="skinDrawer">#151B31</item>
+        <item name="skinBorder">#465379</item>
+        <item name="skinInk">#EEF0FB</item>
+        <item name="skinSecondary">#BEC8E5</item>
+        <item name="skinAccent">#9CAEEB</item>
+        <item name="skinOnAccent">#111629</item>
+        <item name="skinStrong">#E1E7FF</item>
+        <item name="skinTint">#3C4874</item>
+        <item name="skinPress">#475888</item>
+        <item name="android:colorAccent">?attr/skinAccent</item>
+        <item name="android:windowBackground">?attr/skinCanvas</item>
+        <item name="android:statusBarColor">?attr/skinCanvas</item>
+        <item name="android:navigationBarColor">?attr/skinCanvas</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

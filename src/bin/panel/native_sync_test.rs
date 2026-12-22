@@ -850,6 +850,7 @@ fn assert_explicit_interaction_visibility(app: &mut crate::PanelApp, events: &Ac
     }
 }
 
+#[track_caller]
 pub(crate) fn present_test_frame(state: &mut PanelState) {
     // Direct pointer fixtures skip the event loop's size acknowledgement.
     // Fit both anchored layouts before reading back this private X11 window.
@@ -858,9 +859,12 @@ pub(crate) fn present_test_frame(state: &mut PanelState) {
     }
     let actual = state.window.inner_size();
     state.resize(actual.width, actual.height);
-    state
-        .render()
-        .expect("present the actual pointer fixture viewport");
+    if let Err(error) = state.render() {
+        panic!(
+            "present the actual pointer fixture viewport at {actual:?}: {error:?} ({})",
+            state.gpu.presentation_diagnostics()
+        );
+    }
     assert!(state.last_scene.is_some(), "interaction must be presented");
 }
 

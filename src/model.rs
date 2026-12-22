@@ -37,12 +37,16 @@ mod chat_choice_policy_tests;
 mod chat_choice_tests;
 mod configuration;
 mod connection;
+#[cfg(target_os = "linux")]
+pub mod keyring;
 mod legacy;
 #[cfg(test)]
 mod legacy_tests;
 #[cfg(test)]
 mod live;
 mod local_http;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod pairing;
 pub mod runtime;
 #[cfg(test)]
 mod test_server;
@@ -106,7 +110,7 @@ impl ModelProtocol {
 }
 
 /// Model identity, deployment location and wire protocol are independent choices.
-/// Only the *name* of a credential environment variable is persisted, never its value.
+/// Settings contain a public environment name or Linux keyring reference, never its value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelProviderConfig {
     pub scope: ModelScope,

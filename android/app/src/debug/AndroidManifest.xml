@@ -2,7 +2,7 @@
     <application>
         <activity
             android:name=".ImeTestActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"

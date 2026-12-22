@@ -36,6 +36,7 @@ impl From<&NativeComposition> for Target {
 #[derive(Default)]
 pub(super) struct AssistantControl {
     pub enabled: bool,
+    pub open_requested: bool,
     plan: Option<AssistantPlan>,
     generation: u64,
     awaiting_mode: Option<(u64, PredictionOutput)>,
@@ -453,6 +454,7 @@ fn display_result(value: serde_json::Value) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Button {
     Open,
+    InsertDraft,
     Review,
     Execute,
     Cancel,
@@ -461,6 +463,7 @@ enum Button {
 #[derive(Clone, PartialEq)]
 struct Geometry {
     generation: u64,
+    local_draft: Option<std::sync::Arc<str>>,
     target: Option<Target>,
     rectangles: Vec<(Button, [f32; 4])>,
 }
@@ -521,6 +524,7 @@ fn contains(rect: [f32; 4], point: [f32; 2]) -> bool {
 
 pub(super) enum StripAction {
     Open,
+    InsertDraft,
     Execute,
     Cancel,
 }
@@ -582,6 +586,25 @@ impl PanelState {
         }
     }
 
+    fn chat_source(&self) -> Option<&str> {
+        let draft = self.chrome.seed_text.as_str();
+        (self.kind == PanelWindowKind::Main
+            && self.assistant_control.enabled
+            && self.assistant_control.plan.is_none()
+            && !self.assistant_control.pending()
+            && !self.native.showing
+            && self.chrome.native_candidate_page.is_none()
+            && !self.native_candidates_busy()
+            && !self.chrome.compact_mode
+            && !self.chrome.settings_open
+            && !self.input_dispatch_guard
+            && !self.text_input.composing()
+            && !draft.trim().is_empty()
+            && draft.chars().count() <= 512
+            && !draft.chars().any(char::is_control))
+        .then_some(draft)
+    }
+
     pub(super) fn assistant_strip_scene(&mut self, scene: &mut RenderScene) {
         let height = self.assistant_strip_height();
         if height == 0.0 || self.size.height as f32 <= height + 40.0 {
@@ -593,12 +616,47 @@ impl PanelState {
         let available =
             !self.native_candidates_busy() && !self.is_focused && self.runs_without_window_focus;
         let bounds = [0.0, y, width, height];
-        let (geometry, labels) = self.assistant_control.strip_layout(
+        let (mut geometry, mut labels) = self.assistant_control.strip_layout(
             &self.chrome,
             bounds,
             self.native.frame.as_ref().filter(|_| available),
             self.runs_without_window_focus,
         );
+        // Only a user gesture on a presented standalone draft may move it
+        // into the private composer. No input connection or model call here.
+        if let Some(draft) = self.chat_source() {
+            let open = geometry.rectangles[0].1;
+            let start = open[0] + open[2] + open[0];
+            let end = width - open[0];
+            let w = ((end - start) * 0.6).min(214.0);
+            let rect = [end - w, open[1], w, open[3]];
+            let ui = self.chrome.ui_language;
+            let label = strip_label(
+                &self.chrome,
+                rect,
+                ui.tr("Insert into chat"),
+                TextRole::ToolButton,
+            );
+            if !label.truncated {
+                geometry.local_draft = Some(draft.into());
+                geometry.rectangles.push((Button::InsertDraft, rect));
+                labels.truncate(1);
+                if let Some(status) = self.assistant_control.status {
+                    labels.push(strip_label(
+                        &self.chrome,
+                        [
+                            start,
+                            open[1],
+                            (rect[0] - start - open[0]).max(0.0),
+                            open[3],
+                        ],
+                        ui.tr(status),
+                        TextRole::ToolLabel,
+                    ));
+                }
+                labels.push(label);
+            }
+        }
         let (surface, _, accent) = self.chrome.theme_preset.tooltip_colors();
         scene.quads.push(CandidateQuad {
             rect: bounds,
@@ -670,6 +728,20 @@ impl PanelState {
         match button {
             Button::Open | Button::Review => Some(StripAction::Open),
             Button::Cancel => Some(StripAction::Cancel),
+            Button::InsertDraft
+                if self.chat_source().is_some_and(|current| {
+                    self.assistant_control
+                        .strip
+                        .presented
+                        .as_ref()
+                        .is_some_and(|shown| {
+                            shown.generation == self.assistant_control.generation
+                                && shown.local_draft.as_deref() == Some(current)
+                        })
+                }) =>
+            {
+                Some(StripAction::InsertDraft)
+            }
             Button::Execute
                 if !self.is_focused
                     && self.runs_without_window_focus
@@ -719,6 +791,7 @@ impl AssistantControl {
             .and_then(|f| self.check_target(f).map(|()| f));
         let mut geometry = Geometry {
             generation: self.generation,
+            local_draft: None,
             target: approval.ok().map(Target::from),
             rectangles: Vec::with_capacity(2),
         };

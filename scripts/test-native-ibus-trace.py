@@ -66,6 +66,25 @@ class NativeTraceTests(unittest.TestCase):
             finished.unlink()
             self.assertFalse(settings_drained(host, finished))
 
+    def test_exiting_task_does_not_hide_a_live_worker_or_host_errors(self):
+        host = SimpleNamespace(pid=123)
+        tasks = self.runtime / "task"
+        tasks.mkdir()
+        for tid in ("1", "2"):
+            (tasks / tid).mkdir()
+        finished = self.runtime / "control-io.finished"
+        finished.touch()
+        with patch("fixtures.native_probe_cleanup.Path", return_value=tasks):
+            # A task may exit after its comm file opens but before read(2).
+            with patch.object(Path, "read_bytes", side_effect=[ProcessLookupError(), b"suzaku-settings\n"]):
+                self.assertFalse(settings_drained(host, finished))
+            with patch.object(Path, "read_bytes", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    settings_worker_count(host)
+        with patch("fixtures.native_probe_cleanup.Path", return_value=self.runtime / "missing"):
+            with self.assertRaises(FileNotFoundError):
+                settings_drained(host, finished)
+
     def run_shim(self, *arguments, **overrides):
         return subprocess.run(["bash", str(self.shim), *arguments],
                               env=dict(self.environment, **overrides),

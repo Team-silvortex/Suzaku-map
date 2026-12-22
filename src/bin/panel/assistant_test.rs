@@ -36,6 +36,7 @@ fn control() -> AssistantControl {
 fn geometry(frame: &NativeComposition, generation: u64) -> Geometry {
     Geometry {
         generation,
+        local_draft: None,
         target: Some(Target::from(frame)),
         rectangles: vec![(Button::Execute, [10.0, 10.0, 100.0, 30.0])],
     }

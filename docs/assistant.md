@@ -4,16 +4,35 @@ The Assistant window has its own model connection and conversation. Input
 prediction keeps its existing configuration and consent. Both tasks can use the
 same service, but neither inherits the other's permissions or text.
 
+## Open the assistant while typing
+
+In a build from this source tree, select **AI Assistant** on the virtual
+keyboard. A compact toolbar shows the guardian and **AI**. On desktop this
+opens the same window as the tray and F6. Ordinary typing never opens it
+automatically. The [Android keyboard assistant](../android/README.md#keyboard-assistant)
+opens above the keys and has its own smaller set of available operations.
+
+On the standalone desktop panel, open Assistant, return with F6 and use
+the on-screen keys, handwriting or the available voice tool to compose a
+local draft. Finish the current composition. Choose **Insert into chat**
+in the assistant strip to copy the displayed draft into your message at
+the caret. Review it there before sending. The panel retains its original.
+This action is unavailable on a native IBus composition, while a proposal
+is pending or when the assistant's model form owns the editor. A changed
+draft invalidates the old button press. Voice availability depends on
+the host and may use a system service.
+
 ## Configure and save
 
 Open **Assistant** from the tray, then **Model settings**. The default is disabled
 with no connection.
 
 1. Copy the input connection's identity, or choose a scope and protocol and enter
-   the full endpoint, an explicit model ID and an optional credential environment
-   variable **name**. Do not enter a secret value in that field. The variable must
-   already be available to the panel process; this screen does not import keys
-   from the desktop keyring.
+   the full endpoint, an explicit model ID and an optional credential reference.
+   Use the **name** of a variable available to the panel process, or on Linux
+   `keyring:assistant` for an [endpoint-bound desktop entry](model-providers.md#ubuntu-keyring).
+   Never type a secret into this field. Set an independent entry with
+   `suzaku-tool model credential set --endpoint FULL_HTTPS_URL --keyring assistant`.
 2. Choose **Apply and save settings**, then enable the assistant model. Copying or applying a
    connection does not enable it or grant cloud consent.
 3. For a cloud connection, explicitly allow assistant cloud requests. Apply any
@@ -37,8 +56,8 @@ settings file (normally `~/.config/suzaku-ime/assistant.json` on Linux). A custo
 itself be named `assistant.json` (case-insensitive), or be a final-component
 symlink. These ambiguous paths disable assistant storage without changing the
 IME settings. Enablement, connection, assistant consent and
-request limits persist. Only the credential environment variable **name**, never
-its value, is saved. The variable must still be available after restarting.
+request limits persist. The file stores only the credential reference. The
+corresponding variable or unlocked desktop entry must be available on each request.
 
 **Assistant settings loaded** confirms a read of an existing file.
 **Saving assistant settings** means the change is active in memory and the

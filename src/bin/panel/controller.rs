@@ -886,7 +886,7 @@ impl PanelState {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        let background = match (self.chrome.theme_preset, snapshot.degraded) {
+        let background = match (self.chrome.active_theme(), snapshot.degraded) {
             (
                 preset @ (suzaku_map::ime::gpu::ThemePreset::Suzaku
                 | suzaku_map::ime::gpu::ThemePreset::Baihu
@@ -1472,6 +1472,9 @@ impl PanelState {
                     self.persist_display_settings();
                 }
             }
+            InteractionKind::OpenAssistant => {
+                self.assistant_control.open_requested = self.kind == PanelWindowKind::Main;
+            }
             InteractionKind::OpenQuickStart => {
                 self.intro.requested = self.show_quick_start();
             }
@@ -1725,8 +1728,10 @@ impl PanelState {
                 self.rebuild_font_atlas();
                 self.persist_display_settings();
             }
-            InteractionKind::SetThemePreset(theme) => {
-                let action = InteractionKind::SetThemePreset(theme);
+            action @ (InteractionKind::SetThemePreset(_)
+            | InteractionKind::SetLightTheme(_)
+            | InteractionKind::SetDarkTheme(_)
+            | InteractionKind::FollowSystemTheme(_)) => {
                 let is_truncated = interaction_is_truncated;
                 let is_scrolling = self.interaction.settings_option_text_scroll_target
                     == Some(action)
@@ -1746,8 +1751,24 @@ impl PanelState {
                     return;
                 }
                 self.note_interaction_action(action);
-                self.chrome.theme_preset = theme;
-                if theme == suzaku_map::ime::gpu::ThemePreset::HighContrast
+                match action {
+                    InteractionKind::FollowSystemTheme(enabled) => {
+                        self.chrome.system_themes.follow = enabled
+                    }
+                    InteractionKind::SetLightTheme(theme) if self.chrome.system_themes.follow => {
+                        self.chrome.system_themes.light = theme
+                    }
+                    InteractionKind::SetDarkTheme(theme) if self.chrome.system_themes.follow => {
+                        self.chrome.system_themes.dark = theme
+                    }
+                    InteractionKind::SetThemePreset(theme) if !self.chrome.system_themes.follow => {
+                        self.chrome.theme_preset = theme
+                    }
+                    // A queued click from a picker closed by the mode change.
+                    _ => return,
+                }
+                if !self.chrome.system_themes.follow
+                    && self.chrome.theme_preset == suzaku_map::ime::gpu::ThemePreset::HighContrast
                     && self.chrome.text_smoothing != suzaku_map::ime::gpu::TextSmoothing::Sharp
                 {
                     self.chrome.text_smoothing = suzaku_map::ime::gpu::TextSmoothing::Sharp;

@@ -244,8 +244,8 @@ const PREDICTION_ERRORS: &[(&str, &str)] = &[
         "云端联想尚未授权，输入内容不会发送到云端",
     ),
     (
-        "Model credential environment variable is missing or invalid",
-        "模型密钥环境变量未设置或格式无效",
+        "Model credential missing, locked or invalid",
+        "模型凭证缺失、已锁定或无效",
     ),
 ];
 

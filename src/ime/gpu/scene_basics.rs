@@ -87,7 +87,7 @@ impl WgpuCandidateRenderer {
         hovered: bool,
         pressed: bool,
     ) -> RenderScene {
-        let theme = PanelTheme::for_preset(chrome.theme_preset);
+        let theme = PanelTheme::for_preset(chrome.active_theme());
         let orb_size = (self.scene_width.min(self.scene_height) - 16.0).clamp(1.0, 92.0);
         let orb_rect = [
             (self.scene_width - orb_size) * 0.5,
@@ -114,9 +114,9 @@ impl WgpuCandidateRenderer {
                 orb_size,
             ));
         }
-        if chrome.theme_preset.is_guardian() {
+        if chrome.active_theme().is_guardian() {
             quads.extend(theme_badge_quads(
-                chrome.theme_preset,
+                chrome.active_theme(),
                 orb_rect,
                 hovered,
                 pressed,
@@ -147,7 +147,7 @@ impl WgpuCandidateRenderer {
                 orb_size * 0.10,
                 orb_size * 0.10,
             ];
-            let (dot_fill, dot_border) = if chrome.theme_preset == ThemePreset::Suzaku {
+            let (dot_fill, dot_border) = if chrome.active_theme() == ThemePreset::Suzaku {
                 (srgb_color(0xFFF1D0), srgb_color(0x8B2933))
             } else {
                 (theme.accent_soft, theme.accent)

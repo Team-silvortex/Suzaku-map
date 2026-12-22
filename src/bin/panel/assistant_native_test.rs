@@ -95,14 +95,23 @@ fn assert_main(app: &PanelApp, before: &MainEditing) {
     assert!(!app.panel.as_ref().unwrap().assistant_control.pending());
 }
 
+#[track_caller]
 fn present(state: &mut PanelState, size: PhysicalSize<u32>) {
     let _ = state.window.request_inner_size(size);
     let actual = state.window.inner_size();
     assert_eq!(actual, size, "private no-WM viewport must be real");
     state.resize(actual.width, actual.height);
-    state
-        .render()
-        .expect("present the actual assistant/main surface");
+    if let Err(error) = state.render() {
+        let surface = if state.assistant_view.is_some() {
+            "assistant"
+        } else {
+            "main"
+        };
+        panic!(
+            "present the actual {surface} surface at {actual:?}: {error:?} ({})",
+            state.gpu.presentation_diagnostics()
+        );
+    }
 }
 
 fn click(app: &mut PanelApp, events: &ActiveEventLoop, window: WindowId, point: [f32; 2]) {
@@ -875,6 +884,45 @@ fn local_panel_and_assistant_keep_separate_carets(
     assert_eq!(app.assistant.as_ref().unwrap().window.id(), assistant);
     assert_eq!(composer(app), "助手🙂");
     app.close_assistant();
+
+    // Open from the same visible toolbar target a touchscreen uses. Merely
+    // opening must not transfer any panel text or start a conversation.
+    let panel = app.panel.as_mut().unwrap();
+    present(panel, PhysicalSize::new(900, 480));
+    let button = panel
+        .last_scene
+        .as_ref()
+        .unwrap()
+        .interactive_targets
+        .iter()
+        .find(|target| target.kind == InteractionKind::OpenAssistant)
+        .unwrap()
+        .rect;
+    click(
+        app,
+        events,
+        main,
+        [button[0] + button[2] / 2., button[1] + button[3] / 2.],
+    );
+    wait_settings(app, before);
+    assert_eq!(composer(app), "");
+    assert!(app.assistant.as_ref().unwrap().assistant_editor_focused());
+    let panel = app.panel.as_mut().unwrap();
+    present(panel, PhysicalSize::new(900, 480));
+    let insert = strip_point(panel, "Insert into chat");
+    let mouse = crate::assistant_view::PointerSource::Mouse;
+    assert!(panel.assistant_strip_press(insert, mouse));
+    panel.chrome.seed_text.push('x');
+    assert!(panel.assistant_strip_release(insert, mouse).is_none());
+    panel.chrome.seed_text.pop();
+    assert!(composer(app).is_empty());
+    click(app, events, main, insert);
+    assert_eq!(composer(app), before.seed);
+    assert!(app.assistant.as_ref().unwrap().assistant_request.is_none());
+    assert!(app.assistant_model.is_none());
+    assert_main(app, before);
+    app.close_assistant();
+
     let panel = app.panel.as_mut().unwrap();
     panel.finish_text_editing();
     panel.set_window_focus(false);

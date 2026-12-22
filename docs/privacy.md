@@ -116,11 +116,77 @@ cannot retract requests already sent or establish that they were not billed.
 Model proposals carry no execution authority and require a separate one-time
 native grant. Assistant configuration is saved separately in `assistant.json`
 beside the IME settings, including its own enablement and cloud consent. Only a
-credential environment-variable reference is saved, not a key value. Conversation,
+credential reference is saved in settings. Conversation,
 drafts, replies and grants remain in RAM. Reload/clear retire old work; clearing
 requires confirmation and reports failure rather than claiming deletion. Existing
 configuration backup/restore excludes this file. See the [assistant guide](assistant.md#configure-and-save)
 for saving errors, paths and the effect of an unsaved consent revocation.
+
+## Keyboard assistant on Android
+
+Both [personal builds](../android/README.md#personal-preview-and-model-credentials)
+keep normal input and candidates on the device. The default **suzaku-map**
+build has Internet permission and starts with chat disabled. The optional
+**suzaku-map · Offline** build omits Internet permission.
+Saving, importing or replacing a credential does not authorize sending.
+Enable the exact recipient, model and format separately in **Model API
+credential**. Disabling chat cancels the current request. Replacing the
+credential requires fresh consent.
+
+Only **Send** includes your new assistant message and up to two completed
+exchanges from this conversation. The request also contains the client's
+instructions and allowed operation descriptions. It does not include the
+app draft, surrounding text, clipboard, settings, personal dictionaries
+or audio. Slash commands stay on the phone. The system speech service can
+use its own network connection, even on the offline build. Review the
+transcript and choose **Add to chat** before sending it. Model text and
+proposals cannot apply themselves. Closing chat or changing editors clears
+the local conversation. A cancelled or timed-out call may still be processed
+or billed. There is no automatic retry.
+
+After a rotation, Android can restart the same editor without its composing
+underline. For up to one second the IME can match its own spelling against
+the same number of characters immediately before the unchanged caret in
+the editor's initial snapshot. It only does this on a matching restart of
+an eligible text field. The check stays in memory on the device. It can
+restore the underline and local candidate page without inserting text.
+
+The [floating switcher and one-tap activation](../android/README.md#switching-keyboards-and-moving-the-bubble)
+are optional and start off. The switcher saves its position, never the text
+behind it. The accessibility service requests no screen contents, key events,
+screenshots or gesture control. It selects only this app's enabled keyboard
+after a tap. On a successful quick activation the app keeps the previous
+keyboard's identifier in memory for the return trip. Only the active input
+method can request that return. The identifier stays out of storage and
+model requests.
+
+## Model credentials and offline transfer
+
+In this source preview, Ubuntu can use a named Secret Service entry in the
+current desktop session. The slot name and a digest of the full HTTPS endpoint
+are searchable metadata. Other programs with equivalent user access may have
+access to an unlocked keyring. Android stores one authenticated encrypted
+record in credential-encrypted, backup-excluded storage using a key held by
+Android Keystore. The app does not offer a reveal or copy button. A keyboard
+used to enter a token can still see the characters. Use a trusted keyboard.
+
+[Offline pairing](model-providers.md#offline-pairing) provisions a complete,
+independently usable copy on a trusted device. The invitation contains a
+short-lived public key and expiry. The reply encrypts the exact service
+address and credential. The camera is used on demand, with frames processed
+locally. No account, public relay, gallery or clipboard is needed. Confirm
+the two codes in person. A modified client or compromised device could
+extract an imported token. Deleting a local entry or a record cannot
+deactivate a copy. Revoke it at the provider.
+
+Only the sender records the last 50 issue times and comparison codes. Issuance
+does not confirm receipt or usage. Android keeps records in the private
+no-backup directory. On Linux the default is
+`$XDG_STATE_HOME/suzaku-ime/credential-sharing/issued.json` (normally under
+`~/.local/state`). An explicit absolute `SUZAKU_IME_CONFIG` places that directory
+beside the settings file. Clear records in the Android history dialog or with
+`suzaku-tool model credential history --clear --yes`. Settings backup excludes
+entries, camera images, pairing state and sharing records.
 
 ## Reports
 
