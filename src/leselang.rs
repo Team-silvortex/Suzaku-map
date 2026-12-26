@@ -680,6 +680,7 @@ impl LocalHost {
             | OperationId::SettingsRevision
             | OperationId::CompletionRead
             | OperationId::CompletionSet
+            | OperationId::CompletionTune
             | OperationId::CandidatesPageNext
             | OperationId::CandidatesPagePrevious
             | OperationId::InputLanguageSet

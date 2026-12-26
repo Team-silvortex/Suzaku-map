@@ -55,7 +55,9 @@ class CredentialPairActivity : Activity() {
         close = findViewById(R.id.pairClose)
         close.setOnClickListener { finish() }
         next.setOnClickListener { startScanner() }
-        store = ModelCredentialStore(applicationContext)
+        val slot = intent.getIntExtra(SLOT, 0)
+        if (slot !in ModelCredentialStore.slots) return finish()
+        store = ModelCredentialStore(applicationContext, slot)
         sharing = intent.getBooleanExtra(SHARE, false)
         deadline = SystemClock.elapsedRealtime() + 180_000
         tick()
@@ -247,6 +249,7 @@ class CredentialPairActivity : Activity() {
 
     companion object {
         const val SHARE = "dev.suzaku.android.ime.SHARE"
+        const val SLOT = "dev.suzaku.android.ime.SLOT"
         private const val CAMERA = 818
     }
 }

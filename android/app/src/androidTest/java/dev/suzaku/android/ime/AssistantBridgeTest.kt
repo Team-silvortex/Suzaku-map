@@ -5,6 +5,34 @@ import org.junit.Test
 
 /** No socket, model credential or application text is required. */
 class AssistantBridgeTest {
+    @Test fun keyboardPredictionsAreSingleUseAndDoNotShareTheChatTicket() {
+        val native = SuzakuNativeBridge
+        val id = 7_071_000L
+        fun send(n: Long) = native.nativeSmartSend(
+            n, "invalid", "fixture", "unknown", byteArrayOf(1), "en", "hello", "", false,
+        )
+        try {
+            assertFalse(native.nativeSmartStart(0, 5_000, 3))
+            assertFalse(native.nativeSmartStart(id, 12_001, 3))
+            assertFalse(native.nativeSmartStart(id, 5_000, 4))
+            assertFalse(native.nativeSmartStart(id, 3_000, 0))
+            assertTrue(native.nativeAssistantStart(id))
+            assertTrue(native.nativeSmartStart(id, 12_000, 1))
+            assertFalse(native.nativeSmartStart(id + 1, 3_000, 2))
+            native.nativeSmartCancel(id)
+            assertFalse(native.nativeAssistantStart(id + 1))
+            assertTrue(native.nativeSmartStart(id + 1, 3_000, 2))
+            assertArrayEquals(arrayOf("cancelled"), send(id))
+            assertArrayEquals(arrayOf("config"), send(id + 1))
+            assertArrayEquals(arrayOf("cancelled"), send(id + 1))
+        } finally {
+            native.nativeSmartCancel(id)
+            native.nativeSmartCancel(id + 1)
+            native.nativeAssistantCancel(id)
+            native.nativeAssistantCancel(id + 1)
+        }
+    }
+
     @Test fun nativeProposalsUseOnlyTheMobileVocabulary() {
         val native = SuzakuNativeBridge
         val commands = listOf(
@@ -14,11 +42,15 @@ class AssistantBridgeTest {
             "/append 明日" to arrayOf("append", "明日"),
             "/replace A🦊" to arrayOf("replace", "A🦊"),
             "/clear" to arrayOf("clear", ""),
+            "/tune quick" to arrayOf("tune", "quick"),
+            "/tune balanced" to arrayOf("tune", "balanced"),
+            "/tune deep" to arrayOf("tune", "deep"),
         )
         for ((line, expected) in commands) {
             assertArrayEquals(expected, native.nativeAssistantCommand(line))
         }
-        for (line in listOf("/send", "/commit", "/input de", "/replace ", "/settings", "/page 1")) {
+        for (line in listOf("/send", "/commit", "/input de", "/replace ", "/settings", "/page 1",
+            "/tune auto", "/tune deep 2", "/tune deep\n/clear")) {
             assertNull(native.nativeAssistantCommand(line))
         }
     }

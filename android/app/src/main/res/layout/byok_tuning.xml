@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/GuideGroup">
+
+    <TextView style="@style/GuideText.Label" android:text="@string/tune_title" />
+    <LinearLayout style="@style/GuideGroup.Row">
+        <Button
+            android:id="@+id/levelQuick"
+            style="@style/GuideButton.Option"
+            android:text="@string/tune_quick" />
+        <Button
+            android:id="@+id/levelBalanced"
+            style="@style/GuideButton.Option"
+            android:layout_marginStart="5dp"
+            android:text="@string/tune_balanced" />
+        <Button
+            android:id="@+id/levelDeep"
+            style="@style/GuideButton.Option"
+            android:layout_marginStart="5dp"
+            android:text="@string/tune_deep" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/tuneSummary"
+        style="@style/GuideText"
+        android:accessibilityLiveRegion="polite" />
+    <LinearLayout
+        android:id="@+id/advancedPanel"
+        style="@style/GuideGroup"
+        android:visibility="gone">
+        <TextView style="@style/GuideText.Label" android:text="@string/tune_deadline" />
+        <LinearLayout style="@style/GuideGroup.Row">
+            <Button
+                android:id="@+id/waitShort"
+                style="@style/GuideButton.Option" />
+            <Button
+                android:id="@+id/waitNormal"
+                style="@style/GuideButton.Option"
+                android:layout_marginStart="5dp" />
+            <Button
+                android:id="@+id/waitLong"
+                style="@style/GuideButton.Option"
+                android:layout_marginStart="5dp" />
+        </LinearLayout>
+        <TextView style="@style/GuideText.Label" android:text="@string/tune_limit" />
+        <LinearLayout style="@style/GuideGroup.Row">
+            <Button
+                android:id="@+id/limitOne"
+                style="@style/GuideButton.Option" />
+            <Button
+                android:id="@+id/limitTwo"
+                style="@style/GuideButton.Option"
+                android:layout_marginStart="5dp" />
+            <Button
+                android:id="@+id/limitThree"
+                style="@style/GuideButton.Option"
+                android:layout_marginStart="5dp" />
+        </LinearLayout>
+        <TextView style="@style/GuideText.Label" android:text="@string/tune_trigger" />
+        <LinearLayout style="@style/GuideGroup.Row">
+            <Button
+                android:id="@+id/triggerAuto"
+                style="@style/GuideButton.Option"
+                android:text="@string/tune_auto" />
+            <Button
+                android:id="@+id/triggerTap"
+                style="@style/GuideButton.Option"
+                android:layout_marginStart="5dp"
+                android:text="@string/tune_tap" />
+        </LinearLayout>
+        <TextView style="@style/GuideText" android:text="@string/tune_boundary" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tune_apply_quick">切到快写</string>
+    <string name="tune_apply_balanced">切到均衡</string>
+    <string name="tune_apply_deep">切到深思</string>
+    <string name="tune_reasoning">费用可能变化</string>
+    <string name="tune_review">%1$s · 最长 %2$d 秒 · 最多 %3$d 条\n%4$s · %5$s</string>
+    <string name="tune_off">请先在 suzaku-map 开启智能补全。当前设置未更改。</string>
+    <string name="tune_current">当前已是%1$s，无需更改。</string>
+    <string name="tune_applied">补全已切换到%1$s</string>
+    <string name="tune_stale">未能切换补全档位，请检查设置后重新打开助手。</string>
+    <string name="tune_dismiss">保持原档</string>
+    <string name="tune_kept">已保留当前档位</string>
+    <string name="tune_details">详情</string>
+    <string name="tune_limits_only">推理设置不变</string>
+    <string name="tune_changes">服务 %1$d · %2$s\n当前 · %3$s\n建议 · %4$s\n持续生效，直到你再次调整。服务、模型和触发方式不变。</string>
+    <string name="tune_applying">正在应用补全档位…</string>
+    <string name="tune_commands">补全 · 当前%1$s</string>
+</resources>

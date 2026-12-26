@@ -8,6 +8,10 @@ mod assistant;
 mod pairing;
 #[cfg(any(target_os = "android", test))]
 mod session;
+#[cfg(target_os = "android")]
+mod smart;
+#[cfg(any(target_os = "android", test))]
+mod ticket;
 
 #[cfg(target_os = "android")]
 use jni::JNIEnv;
@@ -166,6 +170,16 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeActi
     _this: JObject<'_>,
 ) -> jboolean {
     session().activate();
+    JNI_TRUE
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeActivateConversionSession(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+) -> jboolean {
+    session().activate_conversion_only();
     JNI_TRUE
 }
 

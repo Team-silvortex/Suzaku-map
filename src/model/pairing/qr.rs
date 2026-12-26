@@ -2,6 +2,7 @@
 //! quiet zone. A scanner never opens URLs, writes photos or returns other text.
 use super::{INVITE, MAX_QR, PairError, RESPONSE};
 use qrcodegen::{QrCode, QrCodeEcc};
+use zeroize::Zeroizing;
 
 fn recognized(frame: &str) -> bool {
     frame.len() <= MAX_QR
@@ -33,6 +34,36 @@ pub fn modules(frame: &str) -> Result<Vec<u8>, PairError> {
     Ok(pixels)
 }
 
+// A dense symbol can be sampled on the wrong grid in one orientation. Only
+// that case merits another view. Empty, ambiguous and unrelated images stop.
+fn read_one(
+    reader: &mut quircs::Quirc,
+    width: usize,
+    height: usize,
+    luma: &[u8],
+) -> Result<Option<String>, ()> {
+    let mut answer = None;
+    let mut unreadable = false;
+    // False small grids sometimes overlap a dense symbol. As before, require
+    // exactly one decoded Suzaku frame, not exactly one finder pattern.
+    for grid in reader.identify(width, height, luma).take(8) {
+        let Some(data) = grid.ok().and_then(|grid| grid.decode().ok()) else {
+            unreadable = true;
+            continue;
+        };
+        if let Ok(frame) = String::from_utf8(data.payload)
+            && recognized(&frame)
+            && answer.replace(frame).is_some()
+        {
+            return Ok(None);
+        }
+    }
+    if unreadable && answer.is_none() {
+        return Err(());
+    }
+    Ok(answer)
+}
+
 pub fn scan(width: usize, height: usize, luma: &[u8]) -> Option<String> {
     if !(32..=1920).contains(&width)
         || !(32..=1920).contains(&height)
@@ -43,15 +74,26 @@ pub fn scan(width: usize, height: usize, luma: &[u8]) -> Option<String> {
     }
     std::panic::catch_unwind(|| {
         let mut reader = quircs::Quirc::default();
-        let mut frames = reader
-            .identify(width, height, luma)
-            .take(8)
+        if let Ok(frame) = read_one(&mut reader, width, height, luma) {
+            return frame;
+        }
+        // One bounded scratch image, reused for 180°, 90° and 270°.
+        let mut rotated = Zeroizing::new(luma.iter().rev().copied().collect::<Vec<_>>());
+        if let Ok(frame) = read_one(&mut reader, width, height, &rotated) {
+            return frame;
+        }
+        for (y, row) in luma.chunks_exact(width).enumerate() {
+            for (x, pixel) in row.iter().enumerate() {
+                rotated[x * height + height - 1 - y] = *pixel;
+            }
+        }
+        if let Ok(frame) = read_one(&mut reader, height, width, &rotated) {
+            return frame;
+        }
+        rotated.reverse();
+        read_one(&mut reader, height, width, &rotated)
+            .ok()
             .flatten()
-            .filter_map(|code| code.decode().ok())
-            .filter_map(|data| String::from_utf8(data.payload).ok())
-            .filter(|frame| recognized(frame));
-        let first = frames.next()?;
-        frames.next().is_none().then_some(first)
     })
     .ok()
     .flatten()

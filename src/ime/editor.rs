@@ -66,6 +66,14 @@ impl OfflineEditor {
         &self.input
     }
 
+    /// Changing the field's conversion policy also invalidates any prepared
+    /// output. Reattaching the same view preserves its active spelling.
+    pub fn set_conversion_only(&mut self, enabled: bool) {
+        if self.input.set_conversion_only(enabled) {
+            self.lifecycle.discard_commit();
+        }
+    }
+
     /// Configuration may precede activation. Return whether the language changed.
     pub fn set_language(&mut self, language: BuiltinLanguage) -> bool {
         let changed = self.input.set_language(language);

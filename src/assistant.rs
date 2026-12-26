@@ -188,6 +188,14 @@ impl AssistantResponse {
     }
 
     pub fn validate_for(&self, request: &AssistantRequest) -> Result<(), AssistantError> {
+        self.validate_with(request, AssistantProposal::validate)
+    }
+
+    fn validate_with(
+        &self,
+        request: &AssistantRequest,
+        check: impl FnOnce(&AssistantProposal) -> Result<(), AssistantError>,
+    ) -> Result<(), AssistantError> {
         request.validate()?;
         if self.version != PROTOCOL_VERSION
             || self.request_id != request.request_id
@@ -196,7 +204,7 @@ impl AssistantResponse {
             return Err(AssistantError::InvalidResponse);
         }
         if let Some(proposal) = &self.proposal {
-            proposal.validate()?;
+            check(proposal)?;
         }
         Ok(())
     }

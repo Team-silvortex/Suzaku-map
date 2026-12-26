@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "snapshot": {
-    "date": "2026-12-22",
-    "head": "9e8b07d916d1c139e2d7813313deff098fcde433",
+    "date": "2026-12-26",
+    "head": "c86e53eaf824781ae0a7b366670d55bdcd6c0dd9",
     "dirty": true,
-    "source_sha256": "d34f8755762b83f7c6c5445be75f10e1fc4d5ff905ca3a942fed5c4c6287a6a5",
-    "note": "0.12.1 / build 70 source preparation on 9e8b07d. See docs/history/2026-12/release-0.12.1.md for verification scope, E-android-switching-2026-12-22 for keyboard handoff, E-offline-provisioning-2026-12-22 for opt-in credentials and E-android-wheel-2026-12-22 for continuation browsing. This work is outside the published 0.12.0 package. 0.12.0 / build 69 registration fixture correction on 03d27d8. The Linux regression now checks interrupted desktop writes. See docs/history/2026-12/release-0.12.0.md. Initial version preparation on e010a78. E-assistant-window-handoff-2026-12-21 covers the Linux focus and presentation changes before the version step. LeseLang 0.5.0 on the 0.11.9 working tree. R10 and R11 now use the registered source, portable read tasks and explicit worker extensions. See E-leselang-050-2026-12-21. Long completion on the 0.11.9 baseline. Six synthetic OpenAI calls compared one draft per language before and after. Offline replays covered selection, undo and editing during a delayed reply. See E-long-completion-0119. Earlier work follows. Source preparation for 0.11.9/build 68 on the 0.11.8 baseline. Four additional synthetic requests through IBus and the panel yielded three usable replies and one timeout. Offline replay checked single ownership, focus and late replies. An adoption follow-up used five new synthetic requests. It found a punctuation-only continuation and a Japanese delivery mismatch. Private GTK3 replay verified both fixes with no further provider calls. Earlier sample follows. Eight of nine synthetic OpenAI requests yielded model candidates. Five of six deep continuations reached slot 2 and were replayed separately through private IBus. The Sol English deep case timed out. An offline follow-up replayed the same nine timings under automatic deadlines and coalesced five synthetic typing sequences from 35 dispatches to five. Earlier local measurements follow. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance. Current source evidence includes guardian appearance selection (F38, F56) and reviewed keyboard chat (F56, F71) without changing maturity scores."
+    "source_sha256": "150f6fc2f1e075b461349e7bd772a6cfc07c17e68cd97ba939f4d83c4e077c8d",
+    "note": "0.12.2 / build 71 source preparation on c86e53e. See docs/history/2026-12/release-0.12.2.md for build and device coverage. The published Linux Alpha remains 0.12.0. Spoken revisions, iterative continuations and the local sticker picker on c86e53e. See E-android-daily-input-2026-12-24. Android smart completion and wheel review on c86e53e. See E-android-smart-2026-12-24. Local Android conversion fix on c86e53e. See E-android-conversion-2026-12-24 for K50 and emulator checks. Maturity scores are unchanged. 0.12.1 / build 70 source preparation on 9e8b07d. See docs/history/2026-12/release-0.12.1.md for verification scope, E-android-switching-2026-12-22 for keyboard handoff, E-offline-provisioning-2026-12-22 for opt-in credentials and E-android-wheel-2026-12-22 for continuation browsing. This work is outside the published 0.12.0 package. 0.12.0 / build 69 registration fixture correction on 03d27d8. The Linux regression now checks interrupted desktop writes. See docs/history/2026-12/release-0.12.0.md. Initial version preparation on e010a78. E-assistant-window-handoff-2026-12-21 covers the Linux focus and presentation changes before the version step. LeseLang 0.5.0 on the 0.11.9 working tree. R10 and R11 now use the registered source, portable read tasks and explicit worker extensions. See E-leselang-050-2026-12-21. Long completion on the 0.11.9 baseline. Six synthetic OpenAI calls compared one draft per language before and after. Offline replays covered selection, undo and editing during a delayed reply. See E-long-completion-0119. Earlier work follows. Source preparation for 0.11.9/build 68 on the 0.11.8 baseline. Four additional synthetic requests through IBus and the panel yielded three usable replies and one timeout. Offline replay checked single ownership, focus and late replies. An adoption follow-up used five new synthetic requests. It found a punctuation-only continuation and a Japanese delivery mismatch. Private GTK3 replay verified both fixes with no further provider calls. Earlier sample follows. Eight of nine synthetic OpenAI requests yielded model candidates. Five of six deep continuations reached slot 2 and were replayed separately through private IBus. The Sol English deep case timed out. An offline follow-up replayed the same nine timings under automatic deadlines and coalesced five synthetic typing sequences from 35 dispatches to five. Earlier local measurements follow. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance. Current source evidence includes guardian appearance selection (F38, F56) and reviewed keyboard chat (F56, F71) without changing maturity scores."
   },
   "architectures": [
     {
@@ -1591,7 +1591,7 @@
       "id": "android",
       "a": "A10",
       "title": "InputMethodService/JNI",
-      "scope": "Android 10+ experimental keyboard with offline English, Pinyin and Romaji, background vocabulary preparation, same-field continuations, optional English corrections, stable candidate positions, one-handed layouts, independent page browsing and touch cancellation. The editor validates each tapped replacement against the live draft, language, page and slot before preparing a commit. A separate local preview stores one endpoint-bound credential, supports two-way QR provisioning and keeps typing offline. A semicircular picker compares long endings from one page while preserving the original draft and native slot. Separate light and dark skins, local assistant proposals and explicit sends in the standard Android build. The offline build omits Internet permission. The keyboard and optional floating switcher share a position and yield to each other when folding. One-tap activation is optional. Tapping the language key swaps the two most recent languages.",
+      "scope": "Android 10+ experimental keyboard with offline English, Pinyin and Romaji, background vocabulary preparation, same-field continuations, optional English corrections, stable candidate positions, one-handed layouts, independent page browsing and touch cancellation. The editor validates each tapped replacement against the live draft, language, page and slot before preparing a commit. Both builds support offline QR provisioning. The online build stores up to eight isolated services, the offline build one. General and advanced setup support a one-shot example and independent destinations and grants for smart continuation and chat. A reviewed keyboard proposal can adjust an existing typing level without changing providers, triggers or permissions. Its IME validates the active draft and editor before dispatch, review and insertion. An inner arc selects and enlarges a continuation. Local pages and model results retain separate source slots. On the online build each Continue sends the selected tail to the typing service. The keyboard keeps previous rounds locally. A separate voice option sends one finished question per tap to an approved assistant. Both builds support manual speech review, bundled PNG stickers for receiving editors, text alternatives, emoji, local assistant proposals and separate light and dark skins. The offline build omits Internet permission. The keyboard and optional floating switcher share a position and yield to each other when folding. One-tap activation is optional. Tapping the language key swaps the two most recent languages.",
       "paths": [
         "src/ime/candidates.rs",
         "src/ime/presentation/pages.rs",
@@ -1674,7 +1674,59 @@
         "android/app/src/main/res/values/quick_switch.xml",
         "android/app/src/main/res/values-v30/quick_switch.xml",
         "android/app/src/main/res/values/shortcuts.xml",
-        "android/app/src/main/res/values-zh-rCN/shortcuts.xml"
+        "android/app/src/main/res/values-zh-rCN/shortcuts.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokProfile.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokServices.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokServicePanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokTuning.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt",
+        "android/app/src/main/res/drawable/ic_smart_pause.xml",
+        "android/app/src/main/res/drawable/ic_smart_play.xml",
+        "android/app/src/main/res/drawable/ic_smart_spark.xml",
+        "android/app/src/main/res/drawable/ic_smart_stop.xml",
+        "android/app/src/main/res/layout/byok_format.xml",
+        "android/app/src/main/res/layout/byok_service_item.xml",
+        "android/app/src/main/res/layout/byok_tasks.xml",
+        "android/app/src/main/res/layout/byok_tuning.xml",
+        "android/app/src/main/res/layout/smart_strip.xml",
+        "android/app/src/main/res/values-zh-rCN/assistant.xml",
+        "android/app/src/main/res/values-zh-rCN/byok.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_review.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_services.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_tuning.xml",
+        "android/app/src/main/res/values-zh-rCN/smart.xml",
+        "android/app/src/main/res/values/assistant.xml",
+        "android/app/src/main/res/values/byok.xml",
+        "android/app/src/main/res/values/byok_review.xml",
+        "android/app/src/main/res/values/byok_services.xml",
+        "android/app/src/main/res/values/byok_styles.xml",
+        "android/app/src/main/res/values/byok_tuning.xml",
+        "android/app/src/main/res/values/smart.xml",
+        "src/model/mobile.rs",
+        "src/platform/android_jni_bridge/smart.rs",
+        "src/platform/android_jni_bridge/ticket.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/VoiceSetup.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/StickerArt.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/StickerPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/StickerProvider.kt",
+        "android/app/src/main/res/layout/voice_setup.xml",
+        "android/app/src/main/res/drawable/ic_ime_stickers.xml",
+        "android/app/src/main/res/values/voice.xml",
+        "android/app/src/main/res/values/stickers.xml",
+        "android/app/src/main/res/values-zh-rCN/voice.xml",
+        "android/app/src/main/res/values-zh-rCN/stickers.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
+        "android/app/src/main/res/layout/writing_workspace.xml",
+        "android/app/src/main/res/drawable/ic_ime_panel.xml",
+        "android/app/src/main/res/resources.properties"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCandidatesTest.kt",
@@ -1703,7 +1755,15 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/AssistantBridgeTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuBubblePositionTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuRotationDraftTest.kt",
-        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuImeSetupStatusTest.kt"
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuImeSetupStatusTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokServicesTest.kt",
+        "android/app/src/debug/AndroidManifest.xml",
+        "android/app/src/debug/java/dev/suzaku/android/ime/ImePreviewApplication.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartRoundsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SyntheticSpeech.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt"
       ]
     },
     {
@@ -6155,6 +6215,102 @@
       "note": "The portal test owns a private bus. The Android tests exercise day and night settings and both icon sizes. These checks do not claim device-specific appearance coverage."
     },
     {
+      "id": "E-android-writing-2026-12-24",
+      "kind": "source",
+      "scope": "F56. Keyboard navigation, editing a bounded local draft, choosing a context window and reviewing provider-ranked completions.",
+      "paths": [
+        "android/README.md",
+        "docs/history/2026-12/release-0.12.2.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
+        "android/app/src/main/res/layout/writing_workspace.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "src/platform/android_jni_bridge/smart.rs",
+        "src/model/mobile.rs",
+        "src/prediction/prompt.rs",
+        "src/model/transport.rs"
+      ],
+      "note": "Write edits a draft in memory. Its model requests require a tap and its results require review. Application insertion is a separate action. Navigation targets cover common paths. Additional provider setup, consent and review steps are counted separately. See the build record for the distinct scopes of the emulator tests and workstation provider samples. Maturity unchanged."
+    },
+    {
+      "id": "E-android-daily-input-2026-12-24",
+      "kind": "historical_run",
+      "scope": "F56. One-shot dictation, spoken revisions, continued typing suggestions and local sticker insertion.",
+      "paths": [
+        "android/README.md",
+        "docs/privacy.md",
+        "src/model/mobile.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceRecognizer.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChat.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/AssistantAccess.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/VoiceSetup.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/StickerArt.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/StickerPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/StickerProvider.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartRoundsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SyntheticSpeech.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokServicesTest.kt"
+      ],
+      "note": "On a Redmi K50 with Android 14 the online trial showed both sticker tabs, a text-only preview and the assistant entry in separate empty practice fields. The original keyboard was restored. Separate debug runs passed 61 checks on Android 10 and 60 on Android 15, which skipped the optional dark tile check. Synthetic speech covered review, optional one-shot questions and cancellation. Wheel tests covered selection, a third round, local backtracking and delayed responses. A separate emulator app received one 512 × 512 PNG, verified access to that item only and released its read grant. A refusal left the text option available. The Linux host exercised the mobile Rust adapter against OpenAI with synthetic text. See the Android guide for timeouts and a rejected profile. No phone model call or physical microphone validation. Maturity unchanged."
+    },
+    {
+      "id": "E-android-smart-2026-12-24",
+      "kind": "historical_run",
+      "scope": "F56. Android service selection, separate task permissions, typing levels, reviewed assistant changes and inner-arc selection.",
+      "paths": [
+        "android/README.md",
+        "docs/privacy.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/AssistantAccess.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokProfile.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokServices.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
+        "src/assistant/mobile.rs",
+        "src/leselang/registry.rs",
+        "src/model/mobile.rs",
+        "src/model/transport.rs",
+        "src/platform/android_jni_bridge/smart.rs",
+        "src/model/pairing/tests.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokServicesTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+      ],
+      "note": "Android 10 and 15 emulator checks use synthetic input and local debug responses. These cover a single approved sample, separate services for typing and chat, revocation, a reviewed typing level, input during a settings write, late replies, local-only fields and Chinese and Japanese selection. Local TLS fixtures exercise ten request profiles per task, check the exact draft and history boundaries and return a keyboard tuning proposal. A rotated dense QR regression checks decoding and rejection of ambiguous codes. No live provider or handset sign-off for smart completion. Maturity unchanged."
+    },
+    {
+      "id": "E-android-conversion-2026-12-24",
+      "kind": "historical_run",
+      "scope": "F56. Pinyin and Romaji conversion in ordinary text fields that disable suggestions.",
+      "paths": [
+        "android/README.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "src/ime/offline.rs",
+        "src/platform/android_jni_bridge/session/tests.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+      ],
+      "note": "The K50 online trial offered 你好 first for nihao in an empty Gemini field. Five Backspace taps cleared it without sending. Android 10 and 15 emulators separately checked explicit Chinese and Japanese replacements, literal English, password isolation and return to an ordinary editor."
+    },
+    {
       "id": "E-android-switching-2026-12-22",
       "kind": "historical_run",
       "scope": "F56. Personal online build on a Redmi K50, plus isolated emulator checks of the optional switcher, editor boundaries and rotation.",
@@ -7615,6 +7771,10 @@
         1
       ],
       "evidence": [
+        "E-android-writing-2026-12-24",
+        "E-android-daily-input-2026-12-24",
+        "E-android-smart-2026-12-24",
+        "E-android-conversion-2026-12-24",
         "E-android-switching-2026-12-22",
         "E-keyboard-assistant-2026-12-22",
         "E-guardian-skins-2026-12-22",
@@ -7622,7 +7782,7 @@
         "E-offline-provisioning-2026-12-22",
         "E-platform-contract"
       ],
-      "limit": "Typing stays offline. Saving or pairing credentials does not enable assistant requests. The candidate-action build passed 68 JVM tests and nine flows together on a fresh Android 10 x86_64 emulator. Coverage includes rapid edits, overlapping presses, handwriting cancellation and removed chips, English correction and continuation, stable scroll position, held presses across coalesced edits, paging, handedness and stale callbacks after rotation. Earlier builds encountered a rotation timeout and six setup timeouts while System UI held focus. Chinese and Japanese continuation checks ran in Rust. That earlier run did not cover physical devices. See the separate handset checks for the current trial. No live speech service, vibration motor, Android CI or published Android package is covered."
+      "limit": "Typing starts offline. Saving or pairing credentials grants no access. Smart completion can send unfinished drafts after authorization. The emulator and local HTTPS fixtures do not establish provider quality or hardware latency. The candidate-action build passed 68 JVM tests and nine flows together on a fresh Android 10 x86_64 emulator. Coverage includes rapid edits, overlapping presses, handwriting cancellation and removed chips, English correction and continuation, stable scroll position, held presses across coalesced edits, paging, handedness and stale callbacks after rotation. Earlier builds encountered a rotation timeout and six setup timeouts while System UI held focus. Chinese and Japanese continuation checks ran in Rust. That earlier run did not cover physical devices. See the separate handset checks for the current trial. No live speech service, vibration motor, Android CI or published Android package is covered."
     },
     {
       "a": "A03",

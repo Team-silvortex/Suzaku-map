@@ -7,6 +7,7 @@ internal sealed interface ChatPlan {
     class Append(val text: String) : ChatPlan
     class Language(val language: SuzakuInputLanguage) : ChatPlan
     class Page(val delta: Int) : ChatPlan
+    class Tune(val level: SmartLevel) : ChatPlan
     object Clear : ChatPlan
 
     companion object {
@@ -15,6 +16,7 @@ internal sealed interface ChatPlan {
             val value = data[1]
             return when (data[0]) {
                 "language" -> SuzakuInputLanguage.entries.firstOrNull { it.code == value }?.let { Language(it) }
+                "tune" -> SmartLevel.entries.firstOrNull { it.code == value }?.let { Tune(it) }
                 "next" -> if (value.isEmpty()) Page(1) else null
                 "previous" -> if (value.isEmpty()) Page(-1) else null
                 "clear" -> Clear.takeIf { value.isEmpty() }
@@ -58,7 +60,64 @@ internal class SuzakuChat(
     var pending = 0L
         private set
     var grant: AssistantAccess.Grant? = null
+    // Snapshot from opening this particular conversation. Neither the model
+    // nor an old Apply button may replace it with a fresher grant.
+    var typing: AssistantAccess.Grant? = null
+    fun tuning(plan: ChatPlan.Tune): ByokProfile? = typing?.takeUnless { checking }
+        ?.let(ByokProfile::from)?.tune(plan.level)
     var checking = false
+    class Dictation(val recipient: AssistantAccess.Grant?, val finish: () -> Unit, val cancel: () -> Unit) {
+        var phase = SuzakuVoicePhase.STARTING
+        var partial = ""
+    }
+    var dictation: Dictation? = null
+        private set
+    val directQuestion get() = grant?.directVoice == true && text.isEmpty()
+
+    fun listen(finish: () -> Unit, cancel: () -> Unit): Dictation? {
+        if (pending != 0L || checking || command || dictation != null || showCommands) return null
+        notice = null
+        return Dictation(grant, finish, cancel).also { dictation = it }
+    }
+
+    fun stopDictation() {
+        val old = dictation ?: return
+        dictation = null
+        old.cancel()
+    }
+
+    /** A partial only affects the preview. A spoken slash command never
+     * executes or goes to a provider. Mixing typing and voice always requires
+     * a separate Send, even when hands-free questions are enabled. */
+    fun hear(turn: Dictation, update: VoiceUpdate): Boolean {
+        if (turn !== dictation) return false
+        if (grant != turn.recipient || checking || pending != 0L) {
+            stopDictation()
+            return false
+        }
+        turn.phase = update.phase
+        when (update.phase) {
+            SuzakuVoicePhase.ERROR -> {
+                dictation = null
+                notice = update.error ?: R.string.voice_failed
+            }
+            SuzakuVoicePhase.READY -> {
+                dictation = null
+                val value = update.transcript.trim()
+                if (value.isBlank() || value.startsWith('/') || value.any(Char::isISOControl)) {
+                    notice = R.string.voice_invalid
+                    return false
+                }
+                val send = directQuestion
+                val separator = if (language == SuzakuInputLanguage.ENGLISH &&
+                    text.lastOrNull()?.isLetterOrDigit() == true && value.first().isLetterOrDigit()) " " else ""
+                return edit(text + separator + value, "") && send && !command
+            }
+            else -> if (update.transcript.isNotBlank()) turn.partial = update.transcript
+        }
+        return false
+    }
+
     var showCommands = false
         private set
     var snapshot = SuzakuImeRenderSnapshot.EMPTY
@@ -75,11 +134,13 @@ internal class SuzakuChat(
 
     fun switchLanguage(next: SuzakuInputLanguage) {
         if (language == next) return
+        stopDictation()
         languages = languages.select(next)
         refresh()
     }
 
     fun cancel() {
+        stopDictation()
         val id = pending
         pending = 0L
         if (id != 0L) {
@@ -112,6 +173,7 @@ internal class SuzakuChat(
 
     fun candidate(intent: CandidateIntent): Boolean {
         if (intent.target.language != language.code || !intent.target.matches(snapshot)) return false
+        stopDictation()
         return when (intent) {
             is CandidateIntent.Choose -> intent.slot in snapshot.candidateLabels.indices &&
                 edit(confirmed + intent.text, "")
@@ -139,14 +201,22 @@ internal class SuzakuChat(
 
     fun commands() {
         if (pending != 0L) return
+        stopDictation()
         plan = null
         notice = null
         showCommands = !showCommands
     }
 
     fun rejectPlan() {
+        notice = if (plan is ChatPlan.Tune) R.string.tune_stale else R.string.assistant_failed
         plan = null
-        notice = R.string.assistant_failed
+    }
+
+    fun dismissTuning() {
+        if (plan is ChatPlan.Tune) {
+            plan = null
+            notice = if (answer == null) R.string.tune_kept else null
+        }
     }
 
     fun previewCommand(value: String) {
@@ -165,7 +235,7 @@ internal class SuzakuChat(
     }
 
     fun send(start: (AssistantAccess.Grant, Array<String>) -> Long) {
-        if (pending != 0L || checking || text.isBlank()) return
+        if (pending != 0L || checking || dictation != null || text.isBlank()) return
         showCommands = false
         if (command) return previewCommand(text)
         val recipient = grant ?: return reviewText(text)

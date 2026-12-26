@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_assistant_try">试用 AI 助手</string>
-    <string name="setup_assistant_finish">结束并清空助手练习</string>
     <string name="setup_assistant_hint">点键盘上的 AI，用示例句试试</string>
     <string name="assistant_home">AI 助手</string>
     <string name="assistant_short">AI</string>
     <string name="assistant_back">返回</string>
     <string name="assistant_close">关闭助手，返回原草稿</string>
     <string name="assistant_compose">在这里提问…</string>
-    <string name="assistant_local">本地助手 · 试试 /input zh，或编写文字再填入原稿。</string>
-    <string name="assistant_off">联网未开启。请在 suzaku-map → 模型 API 凭证中设置。仍可使用本地指令。</string>
+    <string name="assistant_local">本地助手 · 点「指令」，或编写文字后填入原稿。</string>
+    <string name="assistant_off">助手对话已关闭。可在 suzaku-map → 智能模式中单独开启。仍可使用本地指令。</string>
     <string name="assistant_help">本地指令\n/input en · /input zh · /input ja\n/page next · /page previous\n/append 文字 · /replace 文字 · /clear\n应用前先确认。指令始终在本机处理。</string>
     <string name="assistant_more">指令</string>
+    <string name="assistant_local_commands">本地指令</string>
+    <string name="assistant_command_hint">%1$s\n点按预览，左右滑动选指令。</string>
+    <string name="assistant_show_help">帮助</string>
+    <string name="assistant_hide_help">收起帮助</string>
+    <string name="assistant_clear_draft">清空草稿</string>
     <string name="assistant_erase">清对话</string>
     <string name="assistant_prepare">预览</string>
     <string name="assistant_send">发送</string>
@@ -19,7 +23,7 @@
     <string name="assistant_use">填入</string>
     <string name="assistant_apply">应用</string>
     <string name="assistant_overwrite">替换原稿</string>
-    <string name="assistant_ready">%1$s · 输入问题或点指令</string>
+    <string name="assistant_ready">%1$s · 打字或点麦克风，继续提问就能修改上一版。</string>
     <string name="assistant_reply">%1$s\n%2$s</string>
     <string name="assistant_review_language">将键盘语言改为 %1$s</string>
     <string name="assistant_review_next">原候选翻到下一页</string>
@@ -41,17 +45,13 @@
     <string name="assistant_review_long">可在这里查看回复，文字过长，不能一次填入。</string>
     <string name="assistant_loading">正在读取本机设置…</string>
     <string name="assistant_insert_voice">填入助手</string>
-    <string name="assistant_consent">联网助手</string>
-    <string name="assistant_consent_hint">先在上方保存凭证，再选择模型并开启对话。输入候选独立运行，更换凭证会关闭联网助手。</string>
-    <string name="assistant_model">模型 ID</string>
-    <string name="assistant_protocol">对话接口格式</string>
     <string name="assistant_enable">开启联网助手</string>
     <string name="assistant_disable">关闭联网助手</string>
     <string name="assistant_update">更新联网配置</string>
     <string name="assistant_active">已开启联网助手 · %1$s</string>
     <string name="assistant_inactive">联网助手已关闭</string>
     <string name="assistant_model_invalid">请填写模型 ID，如修改了凭证请先保存。</string>
-    <string name="assistant_warning">允许向此服务发送助手消息吗？\n\n%1$s\n模型 · %2$s\n格式 · %3$s\n\n仅点击发送时会传输助手消息及此前最多两轮对话。服务方可以处理这些内容，也可能计费。普通输入和本地指令留在本机。关闭助手会清除本次对话。</string>
+    <string name="assistant_warning">允许向此服务发送助手消息吗？\n\n%1$s\n%2$s · %3$s\n\n点发送时会传输助手消息和此前最多两轮对话，可能计费。说完即问需单独确认。本地指令留在本机。开启助手不会自动开启智能补全。</string>
     <string name="assistant_voice_hint">语音由系统识别服务处理，可能联网。</string>
     <string name="assistant_answer_for">你 · %1$s\n\n%2$s</string>
     <string name="assistant_command_unknown">未识别的本地指令，点指令查看用法。</string>

@@ -3,161 +3,181 @@ package dev.suzaku.android.ime
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 enum class SuzakuVoicePhase {
-    IDLE,
-    STARTING,
-    LISTENING,
-    HEARING,
-    PROCESSING,
-    READY,
-    ERROR,
+    IDLE, STARTING, LISTENING, HEARING, PROCESSING, READY, ERROR,
 }
 
-class SuzakuVoiceRecognizer(
-    context: Context,
-    private val onStatus: (String) -> Unit,
-    private val onTranscript: (String) -> Unit,
-    private val onPhaseChanged: (SuzakuVoicePhase) -> Unit,
-) {
-    private val recognizer =
-        if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        } else {
-            null
-        }
+internal class VoiceUpdate(
+    val phase: SuzakuVoicePhase, val transcript: String = "", val error: Int? = null,
+)
 
-    private val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+internal interface VoiceInput {
+    fun start(language: String, listener: RecognitionListener)
+    fun stop()
+    fun close(cancel: Boolean)
+}
+
+// Only the debug instrumentation application implements this port. Its
+// synthetic input does not acquire a microphone or contact a speech service.
+internal interface VoicePreview {
+    fun voiceInput(): VoiceInput?
+}
+
+private class AndroidVoiceInput(context: Context) : VoiceInput {
+    private val service = SpeechRecognizer.createSpeechRecognizer(context)
+
+    override fun start(language: String, listener: RecognitionListener) {
+        service.setRecognitionListener(listener)
+        service.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        })
     }
 
-    var isListening: Boolean = false
-        private set
+    override fun stop() = service.stopListening()
 
-    // stopListening still produces a final result. Invalidate the listener
-    // before an editor change so it can never write to the next field.
-    private var generation = 0L
-
-    private fun listener(request: Long) = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {
-            if (generation != request) return
-            isListening = true
-            onPhaseChanged(SuzakuVoicePhase.LISTENING)
-            onStatus("Listening now")
+    override fun close(cancel: Boolean) {
+        try {
+            if (cancel) service.cancel()
+        } finally {
+            service.destroy()
         }
+    }
+}
 
-        override fun onBeginningOfSpeech() {
-            if (generation != request) return
-            onPhaseChanged(SuzakuVoicePhase.HEARING)
-            onStatus("Hearing speech")
+/** One service and one listener per utterance. Android may deliver a final
+ * after Stop or a stale callback after Cancel. Detach before closing the
+ * service, including on errors and before handing the final to the caller. */
+internal class SuzakuVoiceRecognizer(
+    private val context: Context,
+    private val update: (VoiceUpdate) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private var current: Turn? = null
+    val active get() = current != null
+    val isListening get() = current?.processing == false
+
+    fun start(language: SuzakuInputLanguage) {
+        if (active) return
+        val app = context.applicationContext
+        val preview = if (BuildConfig.DEBUG && app is VoicePreview) app.voiceInput() else null
+        if (preview == null && !context.canUseMicrophone()) {
+            update(VoiceUpdate(SuzakuVoicePhase.ERROR, error = R.string.voice_permission_needed))
+            return
         }
-
-        override fun onRmsChanged(rmsdB: Float) = Unit
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() {
-            if (generation != request) return
-            onPhaseChanged(SuzakuVoicePhase.PROCESSING)
-            onStatus("Processing transcript")
+        val source = preview ?: runCatching {
+            if (available(context)) AndroidVoiceInput(context) else null
+        }.getOrNull()
+        if (source == null) {
+            update(VoiceUpdate(SuzakuVoicePhase.ERROR, error = R.string.voice_missing))
+            return
         }
-
-        override fun onError(error: Int) {
-            if (generation != request) return
-            isListening = false
-            onPhaseChanged(SuzakuVoicePhase.ERROR)
-            onStatus(
-                when (error) {
-                    SpeechRecognizer.ERROR_AUDIO -> "Audio input error"
-                    SpeechRecognizer.ERROR_CLIENT -> "Speech client stopped"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required"
-                    SpeechRecognizer.ERROR_NETWORK,
-                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-                    -> "Speech network unavailable"
-                    SpeechRecognizer.ERROR_NO_MATCH -> "No speech matched"
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy"
-                    SpeechRecognizer.ERROR_SERVER -> "Speech service error"
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out"
-                    else -> "Speech unavailable"
-                }
-            )
+        val locale = when (language) {
+            SuzakuInputLanguage.CHINESE -> "zh-CN"
+            SuzakuInputLanguage.ENGLISH -> "en-US"
+            SuzakuInputLanguage.JAPANESE -> "ja-JP"
         }
-
-        override fun onResults(results: Bundle?) {
-            if (generation != request) return
-            isListening = false
-            val transcript = extractBestResult(results)
-            if (transcript.isNotEmpty()) {
-                onTranscript(transcript)
-                onPhaseChanged(SuzakuVoicePhase.READY)
-                onStatus("Transcript ready")
-            } else {
-                onPhaseChanged(SuzakuVoicePhase.ERROR)
-                onStatus("No speech matched")
-            }
-        }
-
-        override fun onPartialResults(partialResults: Bundle?) {
-            if (generation != request) return
-            val transcript = extractBestResult(partialResults)
-            if (transcript.isNotEmpty()) {
-                onTranscript(transcript)
-                onPhaseChanged(SuzakuVoicePhase.HEARING)
-                onStatus("Listening now")
-            }
-        }
-
-        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        val turn = Turn(source)
+        current = turn
+        main.postDelayed(turn.expire, 30_000L)
+        update(VoiceUpdate(SuzakuVoicePhase.STARTING))
+        if (current === turn) runCatching { source.start(locale, turn) }
+            .onFailure { turn.fail(R.string.voice_failed) }
     }
 
     fun cancel() {
-        generation++
-        recognizer?.cancel()
-        isListening = false
-    }
-
-    fun isAvailable(): Boolean = recognizer != null
-
-    fun start() {
-        val instance = recognizer ?: run {
-            onStatus("Speech recognizer unavailable")
-            return
-        }
-        if (isListening) {
-            return
-        }
-        instance.setRecognitionListener(listener(++generation))
-        isListening = true
-        onPhaseChanged(SuzakuVoicePhase.STARTING)
-        onStatus("Starting microphone…")
-        instance.startListening(intent)
+        current?.detach(cancel = true)
     }
 
     fun stop() {
-        if (!isListening) {
-            return
+        val turn = current ?: return
+        if (turn.processing) return
+        turn.finishing()
+        if (current === turn) runCatching { turn.source.stop() }
+            .onFailure { turn.fail(R.string.voice_failed) }
+    }
+
+    private inner class Turn(val source: VoiceInput) : RecognitionListener {
+        var processing = false
+        val expire = Runnable { fail(R.string.voice_timeout) }
+
+        fun detach(cancel: Boolean) {
+            if (current !== this) return
+            current = null
+            main.removeCallbacks(expire)
+            runCatching { source.close(cancel) }
         }
-        recognizer?.stopListening()
-        isListening = false
-        onPhaseChanged(SuzakuVoicePhase.PROCESSING)
-        onStatus("Stopping microphone")
+
+        fun fail(message: Int) {
+            if (current !== this) return
+            detach(cancel = true)
+            update(VoiceUpdate(SuzakuVoicePhase.ERROR, error = message))
+        }
+
+        fun finishing() {
+            if (current !== this || processing) return
+            processing = true
+            main.removeCallbacks(expire)
+            main.postDelayed(expire, 8_000L)
+            update(VoiceUpdate(SuzakuVoicePhase.PROCESSING))
+        }
+
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (current === this && !processing) update(VoiceUpdate(SuzakuVoicePhase.LISTENING))
+        }
+
+        override fun onBeginningOfSpeech() {
+            if (current === this && !processing) update(VoiceUpdate(SuzakuVoicePhase.HEARING))
+        }
+
+        override fun onEndOfSpeech() = finishing()
+        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onBufferReceived(buffer: ByteArray?) = Unit
+        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+        override fun onError(error: Int) = fail(when (error) {
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> R.string.voice_permission_needed
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> R.string.voice_network
+            SpeechRecognizer.ERROR_NO_MATCH -> R.string.voice_no_match
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> R.string.voice_busy
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> R.string.voice_timeout
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                R.string.voice_language_missing
+            else -> R.string.voice_failed
+        })
+
+        override fun onResults(results: Bundle?) {
+            if (current !== this) return
+            val text = best(results)
+            if (text.isEmpty()) return fail(R.string.voice_no_match)
+            if (text.codePointCount(0, text.length) > 1024 || text.any(Char::isISOControl)) {
+                return fail(R.string.voice_invalid)
+            }
+            detach(cancel = false)
+            update(VoiceUpdate(SuzakuVoicePhase.READY, text))
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            if (current !== this || processing) return
+            val text = best(partialResults)
+            if (text.isNotEmpty() && text.length <= 2048) update(VoiceUpdate(SuzakuVoicePhase.HEARING, text))
+        }
+
+        private fun best(bundle: Bundle?): String = bundle
+            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
     }
 
-    fun destroy() {
-        cancel()
-        recognizer?.destroy()
-        isListening = false
-        onPhaseChanged(SuzakuVoicePhase.IDLE)
-    }
-
-    private fun extractBestResult(bundle: Bundle?): String {
-        val matches = bundle
-            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            .orEmpty()
-        return matches.firstOrNull().orEmpty().trim()
+    companion object {
+        fun available(context: Context) =
+            runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
     }
 }

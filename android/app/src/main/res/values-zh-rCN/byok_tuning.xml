@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tune_key_cleared">地址已变更，请重新输入此服务的密钥。</string>
+    <string name="byok_provider">Chat · 服务商默认</string>
+    <string name="byok_medium">Chat · 中推理</string>
+    <string name="byok_high">Chat · 高推理</string>
+    <string name="byok_extra">Chat · 超高推理 (xhigh)</string>
+    <string name="tune_title">补全档位</string>
+    <string name="tune_quick">快写</string>
+    <string name="tune_balanced">均衡</string>
+    <string name="tune_deep">深思</string>
+    <string name="tune_summary">%1$s · %2$d 秒 · 最多 %3$d 条 · %4$s</string>
+    <string name="tune_fixed">当前格式只调整等待和条数。如模型支持指定推理强度，可在高级设置中选择。</string>
+    <string name="tune_adjustable">快写和均衡都用低推理，均衡多给一点时间和一个候选位置。深思使用高推理。</string>
+    <string name="tune_custom">自定义配置。点选档位会同时调整推理强度、等待和条数。</string>
+    <string name="tune_deadline">补全最长等待</string>
+    <string name="tune_seconds">%1$d 秒</string>
+    <string name="tune_limit">最多显示几条续写</string>
+    <string name="tune_max_count">最多 %1$d 条续写</string>
+    <string name="tune_trigger">何时请求补全</string>
+    <string name="tune_auto">停顿后自动</string>
+    <string name="tune_tap">仅点按</string>
+    <string name="tune_boundary">等待时可继续输入，改动草稿会取消原预览。助手对话单独授权，最多等待 30 秒。</string>
+    <string name="tune_tap_intro">点星形栏请求补全。随打时点「采用」上屏，长文里先改草稿，最后点「写入」。</string>
+    <string name="tune_tap_warning">开启点按补全？\n\n%1$s\n%2$s · %3$s\n\n点星形栏会发送拼写和语言。长文和「接着写」每次最多发送最近 256 字及语言。长文可另选整份草稿，最多 4,096 字。每次请求都可能计费。不发送应用原文、剪贴板或助手对话。隐私输入框只在本机处理。</string>
+    <string name="tune_tap_tip">选好语言后试打 we can、mingtianxiawu 或 ashitaha。点星形栏请求续写，再点一次查看，确认后点「采用」。</string>
+    <string name="tune_tap_hint">点星形栏才发送这段草稿</string>
+    <string name="smart_tap_idle">输入后点按</string>
+</resources>

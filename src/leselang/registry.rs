@@ -45,6 +45,7 @@ pub enum OperationId {
     TranslationPrepare,
     CandidatesAdoptSelected,
     CandidatesUndoAdoption,
+    CompletionTune,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +122,24 @@ impl OperationSpec {
         })
     }
 }
+
+/// Keyboard-owner preview only. It is intentionally outside all three worker
+/// catalogs. A phone tier is not the desktop draft replacement/output mode.
+/// The host binds a reviewed proposal to its current completion grant revision.
+#[cfg(any(target_os = "android", test))]
+pub(crate) const KEYBOARD_TUNE: OperationSpec = OperationSpec {
+    id: OperationId::CompletionTune,
+    name: "suzaku.completion.tune",
+    parameters: &[("level", "string"), ("revision", "integer")],
+    result: "integer",
+    capability: Capability::Completion,
+    mutates: true,
+    local: false,
+    native: false,
+};
+
+#[cfg(any(target_os = "android", test))]
+pub(crate) const KEYBOARD_LEVELS: [&str; 3] = ["quick", "balanced", "deep"];
 
 /// The original seven declarations retain their names, signatures and order.
 /// Each target publishes a bounded subset, not unsupported stub handlers.

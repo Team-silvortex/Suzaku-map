@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tune_apply_quick">Use Quick</string>
+    <string name="tune_apply_balanced">Use Balanced</string>
+    <string name="tune_apply_deep">Use Deep</string>
+    <string name="tune_reasoning">Cost may change</string>
+    <string name="tune_review">%1$s · %2$d s max · up to %3$d\n%4$s · %5$s</string>
+    <string name="tune_off">Enable smart completion in suzaku-map before changing levels. Nothing changed.</string>
+    <string name="tune_current">Already using %1$s. No change needed.</string>
+    <string name="tune_applied">Typing level changed to %1$s</string>
+    <string name="tune_stale">Could not apply this level. Reopen the assistant and check your settings.</string>
+    <string name="tune_dismiss">Keep current</string>
+    <string name="tune_kept">Current level kept</string>
+    <string name="tune_details">Details</string>
+    <string name="tune_limits_only">Same reasoning</string>
+    <string name="tune_changes">Service %1$d · %2$s\nNow · %3$s\nProposed · %4$s\nThis level stays until changed. The service, model and trigger stay the same.</string>
+    <string name="tune_applying">Applying typing level…</string>
+    <string name="tune_commands">Typing · %1$s</string>
+</resources>

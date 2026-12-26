@@ -53,13 +53,16 @@ impl HttpAssistantProvider {
     }
 
     fn request_body(&self, request: &AssistantRequest) -> Result<String, AssistantError> {
-        self.request_with_instruction(request, instruction())
+        let effort =
+            (self.connection.protocol == ModelProtocol::ChatCompletionsReasoning).then_some("low");
+        self.request_with_instruction(request, instruction(), effort)
     }
 
     fn request_with_instruction(
         &self,
         request: &AssistantRequest,
         system: String,
+        effort: Option<&str>,
     ) -> Result<String, AssistantError> {
         request.validate()?;
         if request.policy != self.policy {
@@ -89,7 +92,11 @@ impl HttpAssistantProvider {
             });
             body["keep_alive"] = json!("5m");
         } else {
-            body["n"] = json!(1);
+            let compatible_effort =
+                self.connection.protocol == ModelProtocol::OpenAiCompatible && effort.is_some();
+            if !compatible_effort {
+                body["n"] = json!(1);
+            }
             body["response_format"] = json!({"type":"json_object"});
             match self.connection.protocol {
                 ModelProtocol::ChatCompletions => {
@@ -99,7 +106,13 @@ impl HttpAssistantProvider {
                 }
                 ModelProtocol::ChatCompletionsReasoning => {
                     body["max_completion_tokens"] = json!(self.policy.max_tokens);
-                    body["reasoning_effort"] = json!("low");
+                    if let Some(level) = effort {
+                        body["reasoning_effort"] = json!(level);
+                    }
+                }
+                ModelProtocol::OpenAiCompatible if compatible_effort => {
+                    body["max_tokens"] = json!(self.policy.max_tokens);
+                    body["reasoning_effort"] = json!(effort);
                 }
                 _ => {
                     body["max_tokens"] = json!(self.policy.max_tokens);
@@ -120,13 +133,17 @@ impl HttpAssistantProvider {
         request: &AssistantRequest,
         cancellation: &AssistantCancellation,
         token: &[u8],
+        effort: Option<&str>,
     ) -> Result<AssistantResponse, AssistantError> {
         cancellation.check()?;
         if self.connection.scope != ModelScope::Cloud || self.uses_ollama_api() {
             return Err(AssistantError::InvalidConfiguration);
         }
-        let body =
-            self.request_with_instruction(request, crate::assistant::mobile::instruction())?;
+        let body = self.request_with_instruction(
+            request,
+            crate::assistant::mobile::instruction(),
+            effort,
+        )?;
         let result = transport::request_with_identity(
             &self.transport_config(),
             "POST",
@@ -136,7 +153,12 @@ impl HttpAssistantProvider {
             Some(token),
         );
         cancellation.check()?;
-        let response = parse_response(&result.map_err(transport_error)?, false, request)?;
+        let response = parse_with_validator(
+            &result.map_err(transport_error)?,
+            false,
+            request,
+            crate::assistant::mobile::validate,
+        )?;
         cancellation.check()?;
         Ok(response)
     }
@@ -272,6 +294,15 @@ fn parse_response(
     ollama: bool,
     request: &AssistantRequest,
 ) -> Result<AssistantResponse, AssistantError> {
+    parse_with_validator(body, ollama, request, AssistantResponse::validate_for)
+}
+
+fn parse_with_validator(
+    body: &str,
+    ollama: bool,
+    request: &AssistantRequest,
+    validate: fn(&AssistantResponse, &AssistantRequest) -> Result<(), AssistantError>,
+) -> Result<AssistantResponse, AssistantError> {
     let invalid = AssistantError::InvalidResponse;
     if body.len() > MAX_RESPONSE_BYTES {
         return Err(invalid);
@@ -308,7 +339,7 @@ fn parse_response(
         message,
         proposal,
     };
-    response.validate_for(request)?;
+    validate(&response, request)?;
     Ok(response)
 }
 

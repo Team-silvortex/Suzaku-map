@@ -15,22 +15,39 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** One credential-encrypted, backup-excluded slot. Never called from the IME or UI thread. */
-internal class ModelCredentialStore(context: Context) {
+/** An isolated credential-encrypted, backup-excluded service. Never access the
+ * filesystem or Android Keystore on the IME or UI thread. Slot zero retains
+ * the exact original filename, key, authenticated data and consent binding. */
+internal class ModelCredentialStore(context: Context, val slot: Int = 0) {
+    init {
+        require(slot in slots)
+    }
     // A fresh GCM IV identifies the record reviewed by the user, even if
     // another window has since written a different key for the same URL.
-    data class Entry(val endpoint: String, val imported: Boolean, private val revision: List<Byte>) {
+    data class Entry(
+        val endpoint: String, val imported: Boolean, private val revision: List<Byte>, val slot: Int = 0,
+    ) {
         // An opaque reference to this exact credential record, never its token.
         fun binding(): String {
             val digest = java.security.MessageDigest.getInstance("SHA-256")
+            if (slot != 0) digest.update(slot.toByte())
             digest.update(revision.toByteArray())
             return android.util.Base64.encodeToString(digest.digest(endpoint.toByteArray()), android.util.Base64.NO_WRAP)
         }
     }
 
     private val app = context.applicationContext
-    private val file get() = AtomicFile(File(app.noBackupFilesDir, "model-credential.v1"))
-    private val aad = (app.packageName + "/model-credential/v1").toByteArray()
+    private val suffix = if (slot == 0) "" else ".$slot"
+    private val alias = "suzaku.model.credential.v1$suffix"
+    private val file get() = AtomicFile(File(app.noBackupFilesDir, "model-credential.v1$suffix"))
+    private val aad = (app.packageName + "/model-credential/v1" + suffix).toByteArray()
+
+    // Include unreadable records. Never offer a damaged service as free space.
+    fun occupied(): Boolean = synchronized(lock) {
+        requireUnlocked()
+        val path = file.baseFile
+        path.exists() || File(path.path + ".bak").exists()
+    }
 
     private fun requireUnlocked() {
         check(!app.isDeviceProtectedStorage &&
@@ -41,11 +58,11 @@ internal class ModelCredentialStore(context: Context) {
     private fun keystore() = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
     private fun key(create: Boolean): SecretKey {
-        val existing = keystore().getKey(ALIAS, null)
+        val existing = keystore().getKey(alias, null)
         if (existing is SecretKey) return existing
         check(create && existing == null)
         val spec = KeyGenParameterSpec.Builder(
-            ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         ).setKeySize(256)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -70,7 +87,7 @@ internal class ModelCredentialStore(context: Context) {
 
     /** The short-lived copy belongs to the sending worker. Never hold the
      * storage lock through a network operation or hand token bytes to the UI. */
-    fun copyForAssistant(expected: Entry): ByteArray = synchronized(lock) {
+    fun copyForRequest(expected: Entry): ByteArray = synchronized(lock) {
         check(entry() == expected)
         var copy: ByteArray? = null
         withTokenFor(expected.endpoint) { copy = it.copyOf() }
@@ -110,7 +127,7 @@ internal class ModelCredentialStore(context: Context) {
             requireUnlocked()
             consume(it)
         }
-        return Entry(metadata.endpoint, metadata.imported, record.take(IV_SIZE))
+        return Entry(metadata.endpoint, metadata.imported, record.take(IV_SIZE), this.slot)
     }
 
     /** Refuse silent replacement, including a stale settings page after rotation. */
@@ -129,7 +146,7 @@ internal class ModelCredentialStore(context: Context) {
                 plain.fill(0)
             }
             requireUnlocked()
-            AssistantAccess(app).disable()
+            AssistantAccess.revokeSlot(app, slot)
             val slot = file
             val stream = slot.startWrite()
             try {
@@ -154,22 +171,22 @@ internal class ModelCredentialStore(context: Context) {
         // arrived since the confirmation must never be silently erased.
         if (previous == null) check(runCatching { entry() }.getOrNull() == null)
         else check(entry() == previous)
-        AssistantAccess(app).disable()
+        AssistantAccess.revokeSlot(app, slot)
         val store = keystore()
-        if (store.containsAlias(ALIAS)) store.deleteEntry(ALIAS)
-        check(!store.containsAlias(ALIAS))
+        if (store.containsAlias(alias)) store.deleteEntry(alias)
+        check(!store.containsAlias(alias))
         val slot = file
         slot.delete()
         check(!slot.baseFile.exists())
     }
 
-    private companion object {
-        val lock = Any()
-        const val ALIAS = "suzaku.model.credential.v1"
-        const val PROVIDER = "AndroidKeyStore"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val IV_SIZE = 12
-        const val TAG_SIZE = 16
-        const val MAX_RECORD = IV_SIZE + TAG_SIZE + ModelCredential.MAX_CONTENT
+    companion object {
+        val slots = if (BuildConfig.ASSISTANT_ONLINE) 0..7 else 0..0
+        private val lock = Any()
+        private const val PROVIDER = "AndroidKeyStore"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val IV_SIZE = 12
+        private const val TAG_SIZE = 16
+        private const val MAX_RECORD = IV_SIZE + TAG_SIZE + ModelCredential.MAX_CONTENT
     }
 }

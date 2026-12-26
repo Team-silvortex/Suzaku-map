@@ -18,7 +18,7 @@ use crate::prediction::{
     policy::accepts_replacement,
     prompt::{
         ParsedCandidate, ReplyFormat, can_request_endings, completion_prefix, completion_prompt,
-        completion_schema, continuation_count, echoes_draft, normalize_model_lines_with_filter,
+        completion_schema, echoes_draft, normalize_model_lines_with_filter,
         structured_candidates_with_filter, structured_content, structured_endings_with_filter,
         useful_candidate,
     },
@@ -45,6 +45,8 @@ mod legacy_tests;
 #[cfg(test)]
 mod live;
 mod local_http;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod mobile;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod pairing;
 pub mod runtime;
@@ -187,10 +189,28 @@ impl ModelProviderConfig {
         )
     }
 }
+/// One immutable generation policy for the prompt, request and parser.
+/// A service-managed effort omits the field entirely, including JSON null.
+#[derive(Clone, Copy, Debug)]
+struct CompletionPolicy {
+    slots: usize,
+    effort: Option<&'static str>,
+    token_ceiling: u32,
+    wait_ms: Option<u64>,
+}
+
 #[derive(Debug, Clone)]
 pub struct HttpModelProvider {
     config: ModelProviderConfig,
     resolved: Arc<Mutex<Option<runtime::CachedResolution>>>,
+    completion: CompletionPolicy,
+}
+
+// Borrow only for this particular call. Neither the provider nor its
+// resolution cache may retain a device credential or the writer's text.
+struct DeviceRequest<'a> {
+    credential: &'a [u8],
+    workspace_before: &'a str,
 }
 pub type LlamaProviderConfig = ModelProviderConfig;
 pub type OpenAiCompatibleLlamaProvider = HttpModelProvider;
@@ -198,9 +218,16 @@ pub type LlamaProvider = HttpModelProvider;
 impl HttpModelProvider {
     /// No network work here: construction/reconfiguration is safe on the UI thread.
     pub fn new(config: ModelProviderConfig) -> Self {
+        let effort = (config.protocol == ModelProtocol::ChatCompletionsReasoning).then_some("low");
         Self {
             config,
             resolved: Arc::new(Mutex::new(None)),
+            completion: CompletionPolicy {
+                slots: 2,
+                effort,
+                token_ceiling: 512,
+                wait_ms: None,
+            },
         }
     }
     pub fn config(&self) -> &ModelProviderConfig {
@@ -233,19 +260,36 @@ impl HttpModelProvider {
         }
     }
 
+    fn continuation_count(&self, request: &PredictionRequest) -> usize {
+        request.limits.max_candidates.min(self.completion.slots)
+    }
+
+    #[cfg(test)]
     fn prediction_body(&self, request: &PredictionRequest, format: ReplyFormat) -> String {
+        self.prediction_body_for(request, format, "")
+    }
+
+    fn prediction_body_for(
+        &self,
+        request: &PredictionRequest,
+        format: ReplyFormat,
+        workspace_before: &str,
+    ) -> String {
+        let count = self.continuation_count(request);
         let (instruction, input) = completion_prompt(
             request,
             &self.config.system_prompt,
             self.config.handwriting_hint.as_deref(),
             format,
+            count,
+            workspace_before,
         );
         let messages = json!([{"role": "system", "content": instruction},
             {"role": "user", "content": input}]);
         if self.uses_ollama_api() {
             return json!({
                 "model": self.config.model, "messages": messages, "stream": false,
-                "format": completion_schema(request),
+                "format": completion_schema(request, count),
                 "options": {"temperature":self.config.temperature_tenths.min(10) as f32 / 10.0,
                     "num_predict":self.config.max_tokens.clamp(16,512), "num_ctx":2048},
                 "keep_alive": "5m"
@@ -264,16 +308,30 @@ impl HttpModelProvider {
             })
             .to_string();
         }
-        // Low reasoning is a separate explicit profile. It shares the existing
-        // total completion budget and never sends incompatible sampling knobs.
-        if self.config.protocol == ModelProtocol::ChatCompletionsReasoning {
-            return json!({
+        // Never mix a reasoning request with sampling knobs. The output
+        // character limit is independent of the budget for reasoning tokens.
+        let compatible_effort = self.config.protocol == ModelProtocol::OpenAiCompatible
+            && self.completion.effort.is_some();
+        if self.config.protocol == ModelProtocol::ChatCompletionsReasoning || compatible_effort {
+            let mut body = json!({
                 "model": self.config.model,
                 "messages": messages,
-                "max_completion_tokens": self.config.max_tokens.clamp(16, 512),
-                "reasoning_effort": "low", "stream": false
-            })
-            .to_string();
+                "stream": false
+            });
+            let budget = if compatible_effort {
+                "max_tokens"
+            } else {
+                "max_completion_tokens"
+            };
+            body[budget] = json!(
+                self.config
+                    .max_tokens
+                    .clamp(16, self.completion.token_ceiling)
+            );
+            if let Some(effort) = self.completion.effort {
+                body["reasoning_effort"] = json!(effort);
+            }
+            return body.to_string();
         }
         json!({
             "model": self.config.model,
@@ -290,12 +348,16 @@ impl HttpModelProvider {
         &self,
         request: &PredictionRequest,
         cancellation: &PredictionCancellation,
+        device: Option<DeviceRequest<'_>>,
     ) -> Result<Vec<PredictionCandidate>, PredictionError> {
         self.config.validate()?;
         if self.config.scope == ModelScope::Cloud && !self.config.cloud_consent {
             return Err(PredictionError::CloudConsentRequired);
         }
-        let budget = self.config.prediction_wait().timeout_ms(request.output);
+        let budget = self
+            .completion
+            .wait_ms
+            .unwrap_or_else(|| self.config.prediction_wait().timeout_ms(request.output));
         let deadline = cancellation.bounded_deadline(Duration::from_millis(budget));
         cancellation.check()?;
         let config = runtime::resolve_cached_with_cancel(
@@ -304,18 +366,27 @@ impl HttpModelProvider {
             deadline,
             Some(cancellation),
         )?;
-        let resolved = Self::new(config);
+        let resolved = Self {
+            config,
+            resolved: Arc::clone(&self.resolved),
+            completion: self.completion,
+        };
         let format = resolved.reply_format(request);
-        let request_body = resolved.prediction_body(request, format);
+        let request_body = resolved.prediction_body_for(
+            request,
+            format,
+            device.as_ref().map_or("", |call| call.workspace_before),
+        );
         let timeout = deadline
             .checked_duration_since(Instant::now())
             .ok_or(PredictionError::Timeout)?;
-        let body = transport::request_with_cancel(
+        let body = transport::request_with_identity(
             &resolved.config,
             "POST",
             Some(&request_body),
             timeout,
             Some(cancellation),
+            device.map(|call| call.credential),
         );
         // A simultaneous socket failure must not turn an already-cancelled
         // generation into a negative signal about the cached model inventory.
@@ -359,21 +430,20 @@ impl HttpModelProvider {
             )
             .collect())
     }
-}
 
-impl PredictionProvider for HttpModelProvider {
-    fn predict(
+    fn predict_with_identity(
         &self,
         request: &PredictionRequest,
         cancellation: &PredictionCancellation,
+        device: Option<DeviceRequest<'_>>,
     ) -> Result<PredictionResponse, PredictionError> {
         cancellation.check()?;
         request.validate()?;
-        let completions = self.generate_completion(request, cancellation)?;
+        let completions = self.generate_completion(request, cancellation, device)?;
         cancellation.check()?;
         let limit = match request.output {
             PredictionOutput::CompleteDraftReplacement => request.limits.max_candidates,
-            PredictionOutput::SentenceContinuation => continuation_count(request),
+            PredictionOutput::SentenceContinuation => self.continuation_count(request),
         };
         // Per-call budgets may be narrower than the compatibility prompt. Drop
         // over-budget alternatives rather than truncating a user's replacement.
@@ -386,6 +456,16 @@ impl PredictionProvider for HttpModelProvider {
         response.validate_for(request)?;
         cancellation.check()?;
         Ok(response)
+    }
+}
+
+impl PredictionProvider for HttpModelProvider {
+    fn predict(
+        &self,
+        request: &PredictionRequest,
+        cancellation: &PredictionCancellation,
+    ) -> Result<PredictionResponse, PredictionError> {
+        self.predict_with_identity(request, cancellation, None)
     }
 }
 
@@ -967,7 +1047,7 @@ mod tests {
     #[test]
     fn compact_schema_leaves_literal_prefix_checks_to_the_parser() {
         assert_eq!(
-            completion_schema(&PredictionRequest::new(0, request("en")))["properties"]["candidates"]
+            completion_schema(&PredictionRequest::new(0, request("en")), 2)["properties"]["candidates"]
                 ["items"],
             json!({"type":"string"})
         );

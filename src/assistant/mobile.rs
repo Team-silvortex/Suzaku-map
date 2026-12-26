@@ -7,12 +7,11 @@ use super::{
     operations::available_operations,
 };
 use crate::leselang::registry::{self, OperationId};
-use crate::model::{ModelConnection, ModelProtocol, ModelScope};
 use serde_json::json;
 
 use OperationId::{
-    CandidatesPageNext, CandidatesPagePrevious, DraftAppend, DraftClear, DraftReplace,
-    InputLanguageSet,
+    CandidatesPageNext, CandidatesPagePrevious, CompletionTune, DraftAppend, DraftClear,
+    DraftReplace, InputLanguageSet,
 };
 
 fn action(id: OperationId) -> Option<&'static str> {
@@ -23,31 +22,53 @@ fn action(id: OperationId) -> Option<&'static str> {
         CandidatesPageNext => Some("next"),
         CandidatesPagePrevious => Some("previous"),
         InputLanguageSet => Some("language"),
+        CompletionTune => Some("tune"),
         _ => None,
     }
 }
 
+fn keyboard_operations() -> impl Iterator<Item = &'static registry::OperationSpec> {
+    available_operations()
+        .chain(std::iter::once(&registry::KEYBOARD_TUNE))
+        .filter(|spec| action(spec.id).is_some())
+}
+
 pub(crate) fn instruction() -> String {
-    let shapes: Vec<_> = available_operations()
-        .filter_map(|spec| {
-            action(spec.id)?;
+    let shapes: Vec<_> = keyboard_operations()
+        .map(|spec| {
             let fields = match spec.id {
                 DraftAppend | DraftReplace => {
                     json!({"text":"literal, 1 to 256 characters, no controls"})
                 }
                 InputLanguageSet => json!({"language":["en","zh-Hans","ja"]}),
+                CompletionTune => json!({"level":registry::KEYBOARD_LEVELS}),
                 _ => json!({}),
             };
-            Some(json!({"operation":spec.name,"arguments":fields}))
+            json!({"operation":spec.name,"arguments":fields})
         })
         .collect();
     format!(
-        "You are Suzaku's keyboard assistant. Reply in the user's language. You only see the explicit chat, never the input field, draft or clipboard. Return one JSON object with exactly message (nonempty string, at most {MAX_REPLY_CHARS} characters) and proposal (null unless specifically asked to change the keyboard). For writing requests give the text in message. Any proposal needs separate review. Never claim execution, submit, or invent a target, revision, grant or extra field. Allowed proposals, with arrays marking alternatives: {}",
+        "You are Suzaku's keyboard assistant. Reply in the user's language. You only see the explicit chat, never the input field, draft or clipboard. Return one JSON object with exactly message (nonempty string, at most {MAX_REPLY_CHARS} characters) and proposal (null unless specifically asked to change the keyboard). For writing requests give the text in message. Any proposal needs separate review. For an explicit request to tune typing, quick favors speed, balanced is the everyday level, and deep gives long continuations more time. One level applies to future typing until changed. No automation rules, service changes or new access. Never claim execution, submit, or invent a target, revision, grant or extra field. Allowed proposals, with arrays marking alternatives: {}",
         json!(shapes)
     )
 }
 
+pub(crate) fn validate(
+    response: &AssistantResponse,
+    request: &AssistantRequest,
+) -> Result<(), AssistantError> {
+    response.validate_with(request, |p| review(p).map(|_| ()))
+}
+
 fn review(proposal: &AssistantProposal) -> Result<[String; 2], AssistantError> {
+    if proposal.operation == registry::KEYBOARD_TUNE.name {
+        proposal.validate_arguments(&registry::KEYBOARD_TUNE)?;
+        let level = proposal.arguments["level"]
+            .as_str()
+            .filter(|level| registry::KEYBOARD_LEVELS.contains(level))
+            .ok_or(AssistantError::InvalidProposal)?;
+        return Ok(["tune".into(), level.into()]);
+    }
     let prepared = proposal.prepare()?;
     let id = prepared.operation_id();
     let operation = action(id).ok_or(AssistantError::InvalidProposal)?;
@@ -80,10 +101,11 @@ pub(crate) fn local(input: &str) -> Option<[String; 2]> {
             ),
             ("/append", text) => (DraftAppend, json!({"text": text})),
             ("/replace", text) => (DraftReplace, json!({"text": text})),
+            ("/tune", level) => (CompletionTune, json!({"level": level})),
             _ => return None,
         },
     };
-    let spec = registry::OPERATIONS.iter().find(|spec| spec.id == id)?;
+    let spec = keyboard_operations().find(|spec| spec.id == id)?;
     review(&AssistantProposal {
         operation: spec.name.into(),
         arguments,
@@ -95,30 +117,27 @@ pub(crate) fn config(
     endpoint: String,
     model: String,
     protocol: &str,
-) -> Result<AssistantConfig, AssistantError> {
-    let protocol = match protocol {
-        "openai-compatible" => ModelProtocol::OpenAiCompatible,
-        "chat-completions" => ModelProtocol::ChatCompletions,
-        "chat-completions-low" => ModelProtocol::ChatCompletionsReasoning,
-        _ => return Err(AssistantError::InvalidConfiguration),
-    };
+) -> Result<(AssistantConfig, Option<&'static str>), AssistantError> {
+    let profile = crate::model::mobile::connection(endpoint, model, protocol)
+        .map_err(|_| AssistantError::InvalidConfiguration)?;
     let config = AssistantConfig {
         enabled: true,
         cloud_consent: true,
-        connection: Some(ModelConnection {
-            scope: ModelScope::Cloud,
-            protocol,
-            endpoint,
-            model,
-            api_key_env: None,
-        }),
-        ..Default::default()
+        connection: Some(profile.identity),
+        policy: AssistantPolicy {
+            max_tokens: profile.chat_tokens,
+            ..Default::default()
+        },
     };
     config.validate()?;
-    Ok(config)
+    Ok((config, profile.effort))
 }
 
-pub(crate) fn request(id: u64, messages: Vec<String>) -> Result<AssistantRequest, AssistantError> {
+pub(crate) fn request(
+    id: u64,
+    messages: Vec<String>,
+    policy: &AssistantPolicy,
+) -> Result<AssistantRequest, AssistantError> {
     // Only two finished exchanges and an explicit new turn. Local commands
     // never become user messages, even for an adapter bypassing the UI.
     if messages.len() > 5
@@ -144,7 +163,7 @@ pub(crate) fn request(id: u64, messages: Vec<String>) -> Result<AssistantRequest
                 text,
             })
             .collect(),
-        policy: AssistantPolicy::default(),
+        policy: policy.clone(),
     };
     request.validate()?;
     Ok(request)
@@ -211,24 +230,91 @@ mod tests {
     }
 
     #[test]
+    fn tiers_are_keyboard_only_and_never_authorize_or_select_a_service() {
+        let op = registry::KEYBOARD_TUNE.name;
+        assert!(registry::find(op).is_none());
+        assert!(instruction().contains(op));
+        let request =
+            request(3, vec!["Faster typing".into()], &AssistantPolicy::default()).unwrap();
+        let response = |args| AssistantResponse {
+            version: PROTOCOL_VERSION,
+            request_id: 3,
+            message: "Review this change".into(),
+            proposal: Some(AssistantProposal {
+                operation: op.into(),
+                arguments: args,
+            }),
+        };
+        for level in ["quick", "balanced", "deep"] {
+            assert_eq!(local(&format!("/tune {level}")).unwrap(), ["tune", level]);
+            let proposal = response(json!({"level":level}));
+            assert_eq!(
+                proposal.validate_for(&request),
+                Err(AssistantError::InvalidProposal)
+            );
+            validate(&proposal, &request).unwrap();
+            assert_eq!(
+                reply(proposal).unwrap(),
+                ["ok", "Review this change", "tune", level]
+            );
+        }
+        for args in [
+            json!({}),
+            json!({"level":1}),
+            json!({"level":"deep "}),
+            json!({"level":"deep","revision":"0"}),
+            json!({"level":"quick","automatic":true}),
+            json!({"level":"quick","model":"other"}),
+            json!({"level":"deep","slot":1}),
+            json!({"level":"deep","endpoint":"https://fixture.invalid"}),
+        ] {
+            let proposal = response(args);
+            assert_eq!(
+                validate(&proposal, &request),
+                Err(AssistantError::InvalidProposal)
+            );
+            assert_eq!(reply(proposal), Err(AssistantError::InvalidProposal));
+        }
+        for cmd in [
+            "/tune",
+            "/tune low",
+            "/tune deep auto",
+            "/tune deep\n/clear",
+        ] {
+            assert!(local(cmd).is_none());
+        }
+        let mut stale = response(json!({"level":"quick"}));
+        stale.request_id += 1;
+        assert_eq!(
+            validate(&stale, &request),
+            Err(AssistantError::InvalidResponse)
+        );
+    }
+
+    #[test]
     fn explicit_history_and_identity_are_checked_before_io() {
         for bad in [
             vec![" /draft".into()],
             vec!["test".into(); 2],
             vec!["test".into(); 7],
         ] {
-            assert!(request(1, bad).is_err());
+            assert!(request(1, bad, &AssistantPolicy::default()).is_err());
         }
-        let request = request(1, vec!["hello".into(), "你好".into(), "日本語".into()]).unwrap();
         let config =
             |endpoint: &str| config(endpoint.into(), "synthetic".into(), "openai-compatible");
         assert!(config("http://127.0.0.1:3001/chat").is_err());
-        let config = config("https://example.invalid/v1/chat/completions").unwrap();
+        let (config, effort) = config("https://example.invalid/v1/chat/completions").unwrap();
+        let request = request(
+            1,
+            vec!["hello".into(), "你好".into(), "日本語".into()],
+            &config.policy,
+        )
+        .unwrap();
         let cancel = AssistantCancellation::start(&config.policy).unwrap();
         let provider = HttpAssistantProvider::new(config).unwrap();
         cancel.cancel();
         assert!(matches!(
-            provider.respond_mobile(&request, &cancel, b"synthetic"),
+            provider.respond_mobile(&request, &cancel, b"synthetic", effort),
             Err(AssistantError::Cancelled)
         ));
     }

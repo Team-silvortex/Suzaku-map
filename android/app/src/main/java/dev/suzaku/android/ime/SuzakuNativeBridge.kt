@@ -12,6 +12,7 @@ object SuzakuNativeBridge {
     external fun nativeRegistrationReady(): Boolean
 
     external fun nativeActivateSession(): Boolean
+    external fun nativeActivateConversionSession(): Boolean
     external fun nativeDeactivateSession()
     external fun nativeSetInputLanguage(language: String): Boolean
     // Worker only. Uses fixed samples and never changes the active editor.
@@ -31,6 +32,14 @@ object SuzakuNativeBridge {
     external fun nativeRenderPage(): Array<String>
     external fun nativeRenderSnapshot(): Array<String>
     external fun nativeTakeLastCommittedText(): String
+
+    // A separate slot for an explicitly authorized composition or one fixed sample.
+    external fun nativeSmartStart(id: Long, waitMs: Long, choices: Int): Boolean
+    external fun nativeSmartCancel(id: Long)
+    external fun nativeSmartSend(
+        id: Long, endpoint: String, model: String, protocol: String, token: ByteArray,
+        language: String, spelling: String, workspaceBefore: String, wholeDraft: Boolean,
+    ): Array<String>?
 
     // The inline composer uses a separate offline editor and a short-lived
     // network ticket. The live app session never supplies chat messages.

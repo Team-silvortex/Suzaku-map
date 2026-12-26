@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/assistantConfig"
+    style="@style/GuideGroup"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/tryCard"
+        style="@style/GuideGroup.Card">
+        <TextView style="@style/GuideText.Heading" android:text="@string/byok_tune" />
+        <LinearLayout
+            android:id="@+id/modelForm"
+            style="@style/GuideGroup"
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/loadTask"
+                style="@style/GuideGroup.Row"
+                android:visibility="gone">
+                <Button
+                    android:id="@+id/loadSmart"
+                    style="@style/GuideButton.Option"
+                    android:layout_marginEnd="6dp"
+                    android:text="@string/byok_reload_smart" />
+                <Button
+                    android:id="@+id/loadChat"
+                    style="@style/GuideButton.Option"
+                    android:text="@string/byok_reload_chat" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/simpleModel"
+                style="@style/GuideText"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/modelLabel"
+                style="@style/GuideText.Label"
+                android:text="@string/byok_model_label" />
+            <TextView
+                android:id="@+id/modelExampleHelp"
+                style="@style/GuideText"
+                android:text="@string/byok_model_help" />
+            <LinearLayout
+                android:id="@+id/openAIModels"
+                style="@style/GuideGroup.Row">
+                <Button android:id="@+id/modelSol" style="@style/GuideButton.Option" />
+                <Button
+                    android:id="@+id/modelAstra"
+                    style="@style/GuideButton.Option"
+                    android:layout_marginHorizontal="5dp" />
+                <Button android:id="@+id/modelTerra" style="@style/GuideButton.Option" />
+            </LinearLayout>
+            <EditText
+                android:id="@+id/assistantModel"
+                style="@style/GuideField"
+                android:importantForAutofill="no"
+                android:textDirection="ltr"
+                android:hint="@string/byok_model_hint" />
+            <LinearLayout
+                android:id="@+id/protocolPanel"
+                style="@style/GuideGroup"
+                android:visibility="gone">
+                <TextView
+                    style="@style/GuideText.Label"
+                    android:labelFor="@id/assistantProtocol"
+                    android:text="@string/byok_format_label" />
+                <Spinner
+                    android:id="@+id/assistantProtocol"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:popupBackground="@drawable/gboard_compose_surface"
+                    android:dropDownWidth="match_parent"
+                    android:filterTouchesWhenObscured="true"
+                    android:saveEnabled="false"
+                    android:minHeight="48dp" />
+                <TextView style="@style/GuideText" android:text="@string/byok_format_hint" />
+            </LinearLayout>
+            <Button
+                android:id="@+id/goToTyping"
+                style="@style/GuideButton.Main"
+                android:text="@string/byok_next_typing" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/grantCard"
+        style="@style/GuideGroup.Card"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/taskModel"
+            style="@style/GuideText.Heading" />
+        <TextView
+            android:id="@+id/assignmentHelp"
+            style="@style/GuideText"
+            android:text="@string/byok_grant_help" />
+        <LinearLayout
+            android:id="@+id/typingPage"
+            style="@style/GuideGroup">
+            <TextView
+                android:id="@+id/smartStatus"
+                style="@style/GuideText.Label"
+                android:drawableStart="@drawable/ic_smart_spark"
+                android:drawablePadding="6dp"
+                android:gravity="center_vertical"
+                android:accessibilityLiveRegion="polite" />
+            <include layout="@layout/byok_tuning" />
+            <Button
+                android:id="@+id/modelTest"
+                style="@style/GuideButton.Main"
+                android:text="@string/byok_try" />
+            <TextView
+                android:id="@+id/modelResult"
+                style="@style/GuideText.Status"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/smartGrantIntro"
+                style="@style/GuideText"
+                android:text="@string/byok_smart_intro" />
+            <Button
+                android:id="@+id/smartEnable"
+                style="@style/GuideButton.Main"
+                android:text="@string/byok_smart_enable" />
+            <Button
+                android:id="@+id/smartDisable"
+                style="@style/GuideButton"
+                android:text="@string/byok_smart_disable"
+                android:visibility="gone" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/chatPage"
+            style="@style/GuideGroup"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/assistantConfigStatus"
+                style="@style/GuideText.Label"
+                android:drawableStart="?attr/skinEmblemSmall"
+                android:drawablePadding="6dp"
+                android:gravity="center_vertical"
+                android:accessibilityLiveRegion="polite" />
+            <TextView
+                android:id="@+id/chatHelp"
+                style="@style/GuideText"
+                android:text="@string/byok_assistant_help" />
+            <Button
+                android:id="@+id/assistantEnable"
+                style="@style/GuideButton"
+                android:text="@string/assistant_enable" />
+            <Button
+                android:id="@+id/assistantDisable"
+                style="@style/GuideButton"
+                android:text="@string/assistant_disable"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

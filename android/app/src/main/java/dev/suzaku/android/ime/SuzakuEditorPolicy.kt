@@ -10,12 +10,17 @@ internal data class SuzakuEditorPolicy(
     val keyboardProfile: SuzakuKeyboardProfile,
     val signedNumbers: Boolean,
     val decimalNumbers: Boolean,
+    val compositionEnabled: Boolean,
     val suggestionsEnabled: Boolean,
     val editorCompletionsEnabled: Boolean,
     val capitalizationFlags: Int,
     val editorAction: Int,
     val enterKey: SuzakuEnterKey,
 ) {
+    // NO_SUGGESTIONS restricts prediction, not the spelling a user needs
+    // to turn Latin keys into Chinese or Japanese.
+    val conversionOnly get() = compositionEnabled && !suggestionsEnabled
+
     companion object {
         fun from(
             inputType: Int,
@@ -48,12 +53,11 @@ internal data class SuzakuEditorPolicy(
             val decimalNumbers = inputClass == InputType.TYPE_CLASS_NUMBER &&
                 inputType.and(InputType.TYPE_NUMBER_FLAG_DECIMAL) != 0
             val autoComplete = inputType.and(InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE) != 0
-            val suggestionsDisabledByFlags =
-                inputType.and(InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0 || autoComplete
-            val suggestionsEnabled = inputClass == InputType.TYPE_CLASS_TEXT &&
+            val compositionEnabled = inputClass == InputType.TYPE_CLASS_TEXT &&
                 keyboardProfile == SuzakuKeyboardProfile.TEXT &&
-                !secureInput &&
-                !suggestionsDisabledByFlags
+                !secureInput && !autoComplete
+            val suggestionsEnabled = compositionEnabled &&
+                inputType.and(InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
             val editorCompletionsEnabled = inputClass == InputType.TYPE_CLASS_TEXT &&
                 !secureInput &&
                 autoComplete
@@ -84,6 +88,7 @@ internal data class SuzakuEditorPolicy(
                 keyboardProfile = keyboardProfile,
                 signedNumbers = signedNumbers,
                 decimalNumbers = decimalNumbers,
+                compositionEnabled = compositionEnabled,
                 suggestionsEnabled = suggestionsEnabled,
                 editorCompletionsEnabled = editorCompletionsEnabled,
                 capitalizationFlags = capitalizationFlags,

@@ -25,12 +25,12 @@ internal data class CandidateRenderState(
     val mode: CandidateRenderMode,
     val field: Long,
     val language: String,
-    val labels: List<String> = emptyList(),
+    override val labels: List<String> = emptyList(),
     val spelling: String = "",
-    val selectedIndex: Int = -1,
+    override val selectedIndex: Int = -1,
     val page: Int = 0,
     val pages: Int = 0,
-) {
+) : FanSource {
     companion object {
         // A null editor list selects the ordinary keyboard path. An empty
         // editor list means the app owns completions but has none yet.
@@ -39,7 +39,7 @@ internal data class CandidateRenderState(
             field: Long,
             language: String,
             secure: Boolean,
-            suggestions: Boolean,
+            compositionEnabled: Boolean,
             editorLabels: List<String>?,
         ): CandidateRenderState = when {
             secure -> CandidateRenderState(CandidateRenderMode.SECURE, field, language)
@@ -50,7 +50,7 @@ internal data class CandidateRenderState(
                 language,
                 editorLabels,
             )
-            !suggestions -> CandidateRenderState(CandidateRenderMode.DIRECT, field, language)
+            !compositionEnabled -> CandidateRenderState(CandidateRenderMode.DIRECT, field, language)
             snapshot.candidateLabels.isEmpty() || snapshot.displayText.isEmpty() ->
                 CandidateRenderState(CandidateRenderMode.EMPTY, field, language, spelling = snapshot.displayText)
             else -> CandidateRenderState(

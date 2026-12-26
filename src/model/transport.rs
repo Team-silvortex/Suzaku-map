@@ -954,33 +954,94 @@ mod tests {
     }
 
     #[test]
-    fn mobile_chat_sends_only_explicit_turns_and_prepares_one_proposal_over_tls() {
-        use crate::assistant::{AssistantCancellation, mobile};
-        use crate::model::HttpAssistantProvider;
+    fn mobile_prediction_uses_one_sealed_identity_and_only_the_composition() {
+        for (wire, effort, tokens, count) in [
+            ("openai-compatible", None, 512, 3),
+            ("compatible-none", Some("none"), 512, 2),
+            ("compatible-low", Some("low"), 1536, 3),
+            ("compatible-high", Some("high"), 3072, 3),
+            ("chat-completions-provider", None, 1024, 1),
+            ("chat-completions", Some("none"), 512, 2),
+            ("chat-completions-low", Some("low"), 512, 3),
+            ("chat-completions-medium", Some("medium"), 1536, 3),
+            ("chat-completions-high", Some("high"), 3072, 3),
+            ("chat-completions-xhigh", Some("xhigh"), 4096, 2),
+        ] {
+            check_keyboard_profile(wire, effort, tokens, count);
+        }
+    }
+
+    fn check_mobile_wire(json: &serde_json::Value, wire: &str, effort: Option<&str>, tokens: u32) {
+        assert_eq!(
+            json.get("reasoning_effort"),
+            effort.map(serde_json::Value::from).as_ref()
+        );
+        if wire == "openai-compatible" || wire.starts_with("compatible-") {
+            assert_eq!(json["max_tokens"], tokens);
+            assert!(json.get("max_completion_tokens").is_none());
+        } else {
+            assert_eq!(json["max_completion_tokens"], tokens);
+            assert!(json.get("max_tokens").is_none());
+        }
+        if wire.starts_with("compatible-") {
+            assert!(json.get("n").is_none());
+        }
+        if wire != "openai-compatible"
+            && (wire.starts_with("compatible-") || effort != Some("none"))
+        {
+            assert!(json.get("temperature").is_none());
+            assert!(json.get("top_p").is_none());
+        }
+    }
+
+    fn check_keyboard_profile(
+        wire: &'static str,
+        effort: Option<&'static str>,
+        tokens: u32,
+        count: usize,
+    ) {
+        use crate::languages::BuiltinLanguage;
+        use crate::model::mobile;
         use std::io::Write;
 
-        let (url, cert, server) = tls_server(|mut stream| {
+        let (url, cert, server) = tls_server(move |mut stream| {
             let request = test_server::read_request(&mut stream).unwrap();
             let (head, body) = request.split_once("\r\n\r\n").unwrap();
             assert!(
                 head.to_ascii_lowercase()
-                    .contains("authorization: bearer synthetic-phone")
+                    .contains("authorization: bearer synthetic-key")
             );
+            assert!(!body.contains("synthetic-key"));
             let json: serde_json::Value = serde_json::from_str(body).unwrap();
-            assert_eq!(json["messages"].as_array().unwrap().len(), 4);
-            let prompt = json["messages"][0]["content"].as_str().unwrap();
-            assert!(prompt.contains("suzaku.settings.language.set"));
-            assert!(!prompt.contains("suzaku.draft.read"));
-            assert_eq!(json["messages"][1]["content"], "早安");
-            assert_eq!(json["messages"][2]["content"], "おはよう");
-            assert_eq!(json["messages"][3]["content"], "Switch to Japanese");
-            assert_eq!(json["model"], "model-example");
-            assert_eq!(json["stream"], false);
-            assert!(!body.contains("synthetic-phone"));
-            assert!(json.get("draft").is_none());
-            let reply = serde_json::json!({"message":"Switch to Japanese?", "proposal":{
-                "operation":"suzaku.settings.language.set","arguments":{"language":"ja"}
-            }});
+            assert_eq!(json["messages"].as_array().unwrap().len(), 2);
+            assert_eq!(json["model"], "fixture");
+            check_mobile_wire(&json, wire, effort, tokens);
+            let prompt_count = if count == 1 {
+                "at most one complete draft".into()
+            } else {
+                format!("up to {count} distinct")
+            };
+            assert!(
+                json["messages"][0]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&prompt_count)
+            );
+            let input: serde_json::Value =
+                serde_json::from_str(json["messages"][1]["content"].as_str().unwrap()).unwrap();
+            assert_eq!(
+                input,
+                serde_json::json!({
+                    "raw_composition":"The meeting starts at", "language":"en",
+                    "local_conversion":"", "committed_context":""
+                })
+            );
+            let reply = serde_json::json!({"candidates":[
+                "Invent a completely different draft", "The meeting starts at!",
+                "The meeting starts at the usual time.",
+                "The meeting starts at the end of the day.",
+                "The meeting starts at noon."
+            ]});
             let data = serde_json::json!({"choices":[{"finish_reason":"stop","message":{
                 "role":"assistant","content":reply.to_string()
             }}]})
@@ -996,23 +1057,261 @@ mod tests {
         });
         let client = CloudTransport::new(client_builder().add_root_certificate(cert)).unwrap();
         CLIENT.with(|slot| *slot.borrow_mut() = Some(client));
-        let config = mobile::config(url, "model-example".into(), "openai-compatible").unwrap();
+        let conn = mobile::connection(url, "fixture".into(), wire).unwrap();
+        let ticket = mobile::TypingTicket::new(5000, count as i32).unwrap();
+        let response = mobile::predict(
+            conn,
+            9,
+            BuiltinLanguage::English,
+            "The meeting starts at".into(),
+            mobile::WritingContext::default(),
+            b"synthetic-key",
+            &ticket,
+        );
+        CLIENT.with(|slot| drop(slot.take()));
+        server.join().unwrap();
+        assert_eq!(
+            response.unwrap(),
+            [
+                "The meeting starts at the usual time.",
+                "The meeting starts at the end of the day.",
+                "The meeting starts at noon.",
+            ][..count]
+        );
+    }
+
+    #[test]
+    fn mobile_readings_keep_the_providers_order_including_short_or_unlisted_conversions() {
+        use crate::{languages::BuiltinLanguage::*, model::mobile};
+        use std::io::Write;
+
+        // Two different providers may disagree about the very same input.
+        // A client-side preference for the local word, shortest or longest
+        // draft would break at least one of these orderings.
+        let paragraph = format!("{}\n{}", "Earlier text. ".repeat(25), "来週、川に架かる");
+        for (language, spelling, ranked, wire, before, whole) in [
+            (
+                ChineseSimplified,
+                "lilunshangbuxing",
+                ["理论上不行", "理论上步行", "理论上不行，得再看看。"],
+                "chat-completions-low",
+                "",
+                false,
+            ),
+            (
+                ChineseSimplified,
+                "lilunshangbuxing",
+                ["理论上步行", "理论上不行，得再看看。", "理论上不行"],
+                "openai-compatible",
+                "",
+                false,
+            ),
+            (
+                ChineseSimplified,
+                "nihoa",
+                ["你好", "你号", "你好呀"],
+                "compatible-low",
+                "",
+                false,
+            ),
+            (
+                ChineseSimplified,
+                "mingtianxiauw",
+                ["明天下午见", "明天下午", "明天下午有空吗？"],
+                "chat-completions",
+                "",
+                false,
+            ),
+            (
+                Japanese,
+                "hashi",
+                ["箸", "橋", "端"],
+                "chat-completions-provider",
+                "",
+                false,
+            ),
+            (
+                ChineseSimplified,
+                "shijian",
+                ["时间", "事件", "实践"],
+                "chat-completions",
+                "请确认会议开始的",
+                false,
+            ),
+            (
+                ChineseSimplified,
+                "shijian",
+                ["事件", "时间", "实践"],
+                "compatible-low",
+                "这是一起突发",
+                false,
+            ),
+            (
+                Japanese,
+                "hashi",
+                ["橋", "箸", "端"],
+                "chat-completions-provider",
+                paragraph.as_str(),
+                true,
+            ),
+        ] {
+            let expected_before = before.to_owned();
+            let (url, cert, server) = tls_server(move |mut stream| {
+                let request = test_server::read_request(&mut stream).unwrap();
+                let (_, body) = request.split_once("\r\n\r\n").unwrap();
+                let json: serde_json::Value = serde_json::from_str(body).unwrap();
+                let instruction = json["messages"][0]["content"].as_str().unwrap();
+                assert!(instruction.contains("ranked"));
+                assert!(instruction.contains("typos"));
+                assert!(!instruction.contains("Add useful new words beyond"));
+                assert!(!instruction.contains(spelling));
+                assert!(ranked.iter().all(|text| !body.contains(text)));
+                let input: serde_json::Value =
+                    serde_json::from_str(json["messages"][1]["content"].as_str().unwrap()).unwrap();
+                let mut expected = serde_json::json!({
+                    "language": language.id(), "raw_composition": spelling,
+                    "local_conversion": "", "committed_context": ""
+                });
+                if expected_before.is_empty() {
+                    assert!(!instruction.contains("workspace_before"));
+                } else {
+                    assert!(instruction.contains("workspace_before"));
+                    assert!(!instruction.contains(&expected_before));
+                    expected["workspace_before"] = serde_json::json!(expected_before);
+                }
+                assert_eq!(input, expected);
+                let reply = serde_json::json!({"candidates":[
+                    spelling, ranked[0], ranked[0], "!", ranked[1], ranked[2]
+                ]});
+                let data = serde_json::json!({"choices":[{"finish_reason":"stop","message":{
+                    "role":"assistant","content":reply.to_string()
+                }}]})
+                .to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    data.len(),
+                    data
+                )
+                .unwrap();
+                stream.flush().unwrap();
+            });
+            let client = CloudTransport::new(client_builder().add_root_certificate(cert)).unwrap();
+            CLIENT.with(|slot| *slot.borrow_mut() = Some(client));
+            let conn = mobile::connection(url, "fixture".into(), wire).unwrap();
+            let ticket = mobile::TypingTicket::new(5000, 3).unwrap();
+            let result = mobile::predict(
+                conn,
+                9,
+                language,
+                spelling.to_owned(),
+                mobile::WritingContext { before, whole },
+                b"synthetic-key",
+                &ticket,
+            );
+            CLIENT.with(|slot| drop(slot.take()));
+            server.join().unwrap();
+            assert_eq!(result.unwrap(), ranked);
+        }
+    }
+
+    #[test]
+    fn mobile_chat_sends_only_explicit_turns_and_prepares_one_proposal_over_tls() {
+        for (wire, effort, tokens) in [
+            ("openai-compatible", None, 1024),
+            ("compatible-none", Some("none"), 1024),
+            ("compatible-low", Some("low"), 2048),
+            ("compatible-high", Some("high"), 4096),
+            ("chat-completions-provider", None, 2048),
+            ("chat-completions", Some("none"), 1024),
+            ("chat-completions-low", Some("low"), 1024),
+            ("chat-completions-medium", Some("medium"), 2048),
+            ("chat-completions-high", Some("high"), 4096),
+            ("chat-completions-xhigh", Some("xhigh"), 4096),
+        ] {
+            check_chat_profile(wire, effort, tokens, false);
+        }
+        check_chat_profile("compatible-low", Some("low"), 2048, true);
+    }
+
+    fn check_chat_profile(
+        wire: &'static str,
+        effort: Option<&'static str>,
+        tokens: u32,
+        tune: bool,
+    ) {
+        use crate::assistant::{AssistantCancellation, mobile};
+        use crate::model::HttpAssistantProvider;
+        use std::io::Write;
+
+        let question = if tune {
+            "Type faster"
+        } else {
+            "Switch to Japanese"
+        };
+        let (url, cert, server) = tls_server(move |mut stream| {
+            let request = test_server::read_request(&mut stream).unwrap();
+            let (head, body) = request.split_once("\r\n\r\n").unwrap();
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("authorization: bearer synthetic-phone")
+            );
+            let json: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(json["messages"].as_array().unwrap().len(), 4);
+            let prompt = json["messages"][0]["content"].as_str().unwrap();
+            assert!(prompt.contains("suzaku.settings.language.set"));
+            assert!(prompt.contains("suzaku.completion.tune"));
+            assert!(!prompt.contains("suzaku.draft.read"));
+            assert_eq!(json["messages"][1]["content"], "早安");
+            assert_eq!(json["messages"][2]["content"], "おはよう");
+            assert_eq!(json["messages"][3]["content"], question);
+            assert_eq!(json["model"], "model-example");
+            check_mobile_wire(&json, wire, effort, tokens);
+            assert_eq!(json["stream"], false);
+            assert!(!body.contains("synthetic-phone"));
+            assert!(json.get("draft").is_none());
+            let reply = if tune {
+                serde_json::json!({"message":"Use Quick?", "proposal":{
+                    "operation":"suzaku.completion.tune","arguments":{"level":"quick"}
+                }})
+            } else {
+                serde_json::json!({"message":"Switch to Japanese?", "proposal":{
+                    "operation":"suzaku.settings.language.set","arguments":{"language":"ja"}
+                }})
+            };
+            let data = serde_json::json!({"choices":[{"finish_reason":"stop","message":{
+                "role":"assistant","content":reply.to_string()
+            }}]})
+            .to_string();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                data.len(),
+                data
+            )
+            .unwrap();
+            stream.flush().unwrap();
+        });
+        let client = CloudTransport::new(client_builder().add_root_certificate(cert)).unwrap();
+        CLIENT.with(|slot| *slot.borrow_mut() = Some(client));
+        let (config, effort) = mobile::config(url, "model-example".into(), wire).unwrap();
         let request = mobile::request(
             71,
-            vec![
-                "早安".into(),
-                "おはよう".into(),
-                "Switch to Japanese".into(),
-            ],
+            vec!["早安".into(), "おはよう".into(), question.into()],
+            &config.policy,
         )
         .unwrap();
         let cancellation = AssistantCancellation::start(&config.policy).unwrap();
         let provider = HttpAssistantProvider::new(config).unwrap();
-        let response = provider.respond_mobile(&request, &cancellation, b"synthetic-phone");
+        let response = provider.respond_mobile(&request, &cancellation, b"synthetic-phone", effort);
         CLIENT.with(|slot| drop(slot.take()));
         assert_eq!(
             mobile::reply(response.unwrap()).unwrap(),
-            ["ok", "Switch to Japanese?", "language", "ja"]
+            if tune {
+                ["ok", "Use Quick?", "tune", "quick"]
+            } else {
+                ["ok", "Switch to Japanese?", "language", "ja"]
+            }
         );
         server.join().unwrap();
     }

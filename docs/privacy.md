@@ -125,24 +125,83 @@ for saving errors, paths and the effect of an unsaved consent revocation.
 ## Keyboard assistant on Android
 
 Both [personal builds](../android/README.md#personal-preview-and-model-credentials)
-keep normal input and candidates on the device. The default **suzaku-map**
-build has Internet permission and starts with chat disabled. The optional
+start with local typing and suggestions. The **suzaku-map** build has
+Internet permission. Smart completion and assistant chat each start off. The optional
 **suzaku-map · Offline** build omits Internet permission.
 Saving, importing or replacing a credential does not authorize sending.
-Enable the exact recipient, model and format separately in **Model API
-credential**. Disabling chat cancels the current request. Replacing the
-credential requires fresh consent.
+Confirm the recipient, model and format separately for each task in
+[Smart mode](../android/README.md#smart-mode-with-your-own-api-key).
+Replacing or deleting a credential revokes only the grants bound to it.
+Viewing a different service does not redirect a task. **Try one
+completion** sends the fixed English example only after confirmation,
+even when both grants are off. It changes neither permission.
 
-Only **Send** includes your new assistant message and up to two completed
+**Smart completion** sends the current spelling from the keyboard and
+language with the completion instructions. Once enabled, it can send
+unfinished text after a pause or a tap on the star. **Tap only** requests
+a completion only after a tap. In quick typing, each tap on **Continue**
+sends up to the last 256 Unicode code points of the selected candidate
+and the language to the same typing service. Sliding the wheel, returning
+to an earlier round and tapping **Use** make no request. The keyboard never reads the
+host's surrounding text for that request. It excludes clipboard contents,
+voice, handwriting, restored spellings, chat history, personal dictionaries
+and settings. Ordinary prose can still contain sensitive information.
+Pause before typing something private or turn off the feature in setup.
+Pausing, editing, changing editors or revoking access retires the result.
+Any draft edited while paused needs a manual tap to send, even after you
+resume and type more. Finish or clear that spelling to start a fresh draft.
+Only **Use** can adopt a reviewed suggestion. Each new draft may incur
+another charge.
+
+The Android [Write workspace](../android/README.md#write-a-longer-draft)
+keeps the draft and undo steps in memory for the active editor. Entering
+Write, choosing local words, undoing and inserting do not start a model
+request. A tap to convert or continue shares the language and the selected
+excerpt with the approved typing service. **Recent** includes up to 256
+Unicode code points in total, including the active spelling. You can
+expand the draft and choose **Whole draft** to include up to 4,096 code
+points from this workspace. The highlight shows the range before you
+send it. This may include earlier paragraphs and adopted suggestions.
+Only the current branch goes to the service. The app's surrounding text,
+unselected alternatives and undo history stay out of the request.
+
+The choice of **Whole draft** applies to this draft and this typing grant
+only. Clearing the draft also resets that choice, even if you undo the
+clear. An imported local-only composition remains local while you edit it.
+Leaving the field discards the workspace. It never transfers into chat.
+
+When a text field [disables suggestions](../android/README.md#when-an-app-turns-off-suggestions),
+Pinyin and Romaji conversion still run locally. The keyboard offers readings
+for the current spelling only. It discards the choice after use and keeps
+both online features unavailable in that field. Password fields and fields
+that request no personalized learning cannot send smart drafts either.
+
+**Assistant chat** waits for **Send** by default. Each request includes
+your new message and up to two completed
 exchanges from this conversation. The request also contains the client's
 instructions and allowed operation descriptions. It does not include the
 app draft, surrounding text, clipboard, settings, personal dictionaries
-or audio. Slash commands stay on the phone. The system speech service can
-use its own network connection, even on the offline build. Review the
-transcript and choose **Add to chat** before sending it. Model text and
+or audio. Slash commands stay on the phone. An assistant suggestion to
+change the typing level needs review and a tap. It preserves the service,
+model and trigger, and cannot grant permission. The system speech service can
+use its own network connection, even on the offline build. Suzaku does
+not store audio. **Voice input** requests microphone permission separately.
+Only a tap on the microphone starts an utterance. **Ask AI when I finish
+speaking** requires separate consent for the current chat configuration.
+With this option on and an empty assistant draft, the final transcript
+goes to the approved model as one question. Partial transcripts and failed
+or cancelled recordings cannot start model requests. Mixed typed and spoken
+messages still require **Send**. Changing chat approval resets this choice.
+Model text and
 proposals cannot apply themselves. Closing chat or changing editors clears
 the local conversation. A cancelled or timed-out call may still be processed
 or billed. There is no automatic retry.
+
+**Stickers** use a fixed set of bundled illustrations. Previewing them
+does not access your gallery or call a model. Choosing **Use sticker**
+offers the current app temporary read access to that one PNG. It may
+send the picture immediately. Choosing a text alternative or emoji shares
+no image. The keyboard keeps no sticker usage history.
 
 After a rotation, Android can restart the same editor without its composing
 underline. For up to one second the IME can match its own spelling against
@@ -165,9 +224,14 @@ model requests.
 In this source preview, Ubuntu can use a named Secret Service entry in the
 current desktop session. The slot name and a digest of the full HTTPS endpoint
 are searchable metadata. Other programs with equivalent user access may have
-access to an unlocked keyring. Android stores one authenticated encrypted
-record in credential-encrypted, backup-excluded storage using a key held by
-Android Keystore. The app does not offer a reveal or copy button. A keyboard
+access to an unlocked keyring. Android stores each service in a separate
+authenticated encrypted record in credential-encrypted, backup-excluded
+storage. Each record uses a separate Android Keystore key. The online build
+supports up to eight records, the offline build one. Private app preferences
+hold task grants and form defaults, including a record reference, model ID,
+format and typing options. Turning a task off removes its grant. Deleting
+or replacing the service also clears its defaults. The app does not offer
+a reveal or copy button. A keyboard
 used to enter a token can still see the characters. Use a trusted keyboard.
 
 [Offline pairing](model-providers.md#offline-pairing) provisions a complete,

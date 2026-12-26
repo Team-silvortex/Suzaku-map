@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
-import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -94,7 +93,7 @@ internal class SuzakuBubbleWindow(
         root.removeCallbacks(reconfigureWindow)
         val current = activeSkin()
         skin = current
-        val wrapper = ContextThemeWrapper(windowContext, current.style)
+        val wrapper = windowContext.keyboardTheme(current)
         val view = if (menu) menu(wrapper) else button(wrapper)
         expanded = menu
         root.cancelPendingInputEvents()

@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
+    <application android:name=".ImePreviewApplication">
         <activity
             android:name=".ImeTestActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"

@@ -1,5 +1,6 @@
 //! JNI boundary for the keyboard's explicit chat. No pointer to the live IME,
 //! no callback into Java while locked, and no retained prompt or credential.
+use super::ticket::Slot;
 use super::{from_java_string, into_java_string_array, session::AndroidSession};
 use crate::{
     assistant::{AssistantCancellation, AssistantError, AssistantPolicy, mobile},
@@ -10,7 +11,7 @@ use jni::{
     objects::{JByteArray, JObject, JObjectArray, JString},
     sys::{jint, jlong, jobjectArray},
 };
-use std::{ptr::null_mut, sync::Mutex};
+use std::ptr::null_mut;
 use zeroize::Zeroizing;
 
 #[unsafe(no_mangle)]
@@ -53,12 +54,7 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
         .unwrap_or(null_mut())
 }
 
-struct Ticket {
-    id: jlong,
-    claimed: bool,
-    cancellation: AssistantCancellation,
-}
-static TICKET: Mutex<Option<Ticket>> = Mutex::new(None);
+static TICKET: Slot<AssistantCancellation> = Slot::new();
 
 // Start the deadline before queueing work and unlocking the credential. A late
 // worker cannot revive a cancelled request or consume a later request's slot.
@@ -71,18 +67,7 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
     let Ok(cancellation) = AssistantCancellation::start(&AssistantPolicy::default()) else {
         return 0;
     };
-    let Ok(mut slot) = TICKET.lock() else {
-        return 0;
-    };
-    if id <= 0 || slot.is_some() {
-        return 0;
-    }
-    *slot = Some(Ticket {
-        id,
-        claimed: false,
-        cancellation,
-    });
-    1
+    super::as_jboolean(TICKET.start(id, cancellation))
 }
 
 #[unsafe(no_mangle)]
@@ -91,10 +76,8 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
     _: JObject<'_>,
     id: jlong,
 ) {
-    if let Ok(mut slot) = TICKET.lock()
-        && let Some(ticket) = slot.take_if(|t| t.id == id)
-    {
-        ticket.cancellation.cancel();
+    if let Some(ticket) = TICKET.take(id) {
+        ticket.cancel();
     }
 }
 
@@ -126,17 +109,9 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
 ) -> jobjectArray {
     use AssistantError::*;
     let call = || -> Result<Vec<String>, AssistantError> {
-        let cancellation = {
-            let mut slot = TICKET.lock().map_err(|_| Cancelled)?;
-            let ticket = slot
-                .as_mut()
-                .filter(|t| t.id == id && !t.claimed)
-                .ok_or(Cancelled)?;
-            ticket.claimed = true;
-            ticket.cancellation.clone()
-        };
+        let cancellation = TICKET.claim(id).ok_or(Cancelled)?;
         cancellation.check()?;
-        let config = mobile::config(
+        let (config, effort) = mobile::config(
             from_java_string(&mut env, endpoint).ok_or(InvalidConfiguration)?,
             from_java_string(&mut env, model).ok_or(InvalidConfiguration)?,
             &from_java_string(&mut env, protocol).ok_or(InvalidConfiguration)?,
@@ -152,7 +127,7 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
                 .map_err(|_| InvalidRequest)?;
             texts.push(from_java_string(&mut env, turn.into()).ok_or(InvalidRequest)?);
         }
-        let request = mobile::request(id as u64, texts)?;
+        let request = mobile::request(id as u64, texts, &config.policy)?;
         if !matches!(env.get_array_length(&token), Ok(1..=8192)) {
             return Err(CredentialsMissing);
         }
@@ -161,7 +136,7 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
                 .map_err(|_| CredentialsMissing)?,
         );
         let provider = HttpAssistantProvider::new(config)?;
-        mobile::reply(provider.respond_mobile(&request, &cancellation, &key)?)
+        mobile::reply(provider.respond_mobile(&request, &cancellation, &key, effort)?)
     };
     let data = call().unwrap_or_else(|e| vec![code(e).into()]);
     into_java_string_array(&mut env, data).unwrap_or(null_mut())

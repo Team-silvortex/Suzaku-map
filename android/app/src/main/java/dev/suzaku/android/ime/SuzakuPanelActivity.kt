@@ -5,16 +5,27 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.TextView
 
+private const val MODEL_SETUP = 71
+
 class SuzakuPanelActivity : Activity() {
+    private enum class Section(val tab: Int, val body: Int) {
+        HOME(R.id.panelTabHome, R.id.setupScroll),
+        TYPING(R.id.panelTabTyping, R.id.typingScroll),
+        THEME(R.id.panelTabTheme, R.id.themeScroll),
+        TOOLS(R.id.panelTabTools, R.id.toolsScroll)
+    }
+    private var section = Section.HOME
     private lateinit var setupStatus: TextView
     private lateinit var showImePickerButton: Button
     private lateinit var panelSettingsAutoCapitalization: CompoundButton
@@ -26,7 +37,14 @@ class SuzakuPanelActivity : Activity() {
     private lateinit var renderedSkin: SuzakuSkin
     private var panelSettings = SuzakuImeSettings()
     private var syncingSettingsControls = false
+    private var smartEnabled = false
+    private var tapOnly = false
+    private var modelRead = 0
+    private var tryAfterSetup = false
+    private var practiceKeyboardPending = false
+    private val modelStatus: () -> Unit = ::refreshModelCard
     private lateinit var shortcuts: SuzakuShortcutControls
+    private lateinit var speech: VoiceSetup
     private val refreshShortcuts: () -> Unit = {
         shortcuts.refresh()
         refreshSetupStatus()
@@ -41,18 +59,23 @@ class SuzakuPanelActivity : Activity() {
     override fun onStart() {
         super.onStart()
         ShortcutStatus.observe(refreshShortcuts)
+        if (BuildConfig.ASSISTANT_ONLINE) SmartRequests.observeStatus(modelStatus)
         contentResolver.registerContentObserver(
             Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, keyboardObserver,
         )
     }
 
     override fun onStop() {
+        practiceKeyboardPending = false
+        modelRead++
+        if (BuildConfig.ASSISTANT_ONLINE) SmartRequests.removeStatus(modelStatus)
         ShortcutStatus.remove(refreshShortcuts)
         contentResolver.unregisterContentObserver(keyboardObserver)
         super.onStop()
     }
 
     override fun onDestroy() {
+        speech.close()
         shortcuts.close()
         super.onDestroy()
     }
@@ -66,8 +89,37 @@ class SuzakuPanelActivity : Activity() {
         excludeContentCapture()
         bindViews()
         shortcuts = SuzakuShortcutControls(this)
+        speech = VoiceSetup(this, ::refreshModelCard)
         configureSetupActions()
         configurePreferenceControls()
+        Section.entries.forEach { page ->
+            findViewById<Button>(page.tab).setOnClickListener { select(page) }
+        }
+        select(Section.entries.firstOrNull { it.name == savedInstanceState?.getString("section") } ?: Section.HOME)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("section", section.name)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun select(next: Section) {
+        if (section != next) {
+            practiceKeyboardPending = false
+            tryAfterSetup = false
+            // Keep the private and smart exercises separate and in memory.
+            // Switching pages never transfers or submits either draft.
+            (currentFocus as? EditText)?.let { editor ->
+                getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
+                editor.clearFocus()
+            }
+        }
+        section = next
+        Section.entries.forEach { page ->
+            findViewById<Button>(page.tab).markChoice(page == section)
+            findViewById<View>(page.body).visibility = if (page == section) View.VISIBLE else View.GONE
+        }
+        if (section == Section.TOOLS) refreshDetails()
     }
 
     override fun onResume() {
@@ -77,9 +129,16 @@ class SuzakuPanelActivity : Activity() {
             return
         }
         shortcuts.resume()
+        speech.refresh()
         refreshSetupStatus()
+        refreshModelCard()
         syncPreferenceControls(settingsStore.load())
         refreshDetails()
+    }
+
+    @Deprecated("Activity permission callback for API 29")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        if (requestCode == VoiceSetup.PERMISSION_REQUEST && !isFinishing) speech.permissionResult()
     }
 
     private fun bindViews() {
@@ -91,6 +150,7 @@ class SuzakuPanelActivity : Activity() {
         panelSettingsStatus = findViewById(R.id.panelSettingsStatus)
     }
 
+    @Suppress("DEPRECATION")
     private fun configureSetupActions() {
         findViewById<Button>(R.id.tryAssistant).setOnClickListener {
             val editor = findViewById<EditText>(R.id.assistantPractice)
@@ -98,7 +158,7 @@ class SuzakuPanelActivity : Activity() {
             refreshSetupStatus()
         }
         findViewById<Button>(R.id.manageCredential).setOnClickListener {
-            startActivity(Intent(this, ModelCredentialActivity::class.java))
+            startActivityForResult(Intent(this, ModelCredentialActivity::class.java), MODEL_SETUP)
         }
         for (action in listOf(R.id.openImeSettingsButton, R.id.manageKeyboards)) {
             findViewById<Button>(action).setOnClickListener {
@@ -131,32 +191,113 @@ class SuzakuPanelActivity : Activity() {
 
     // Keep the original practice editor private. Only an explicit tap creates an
     // ordinary input session, with no text copied from the protected editor.
+    @Deprecated("Uses the framework activity result API with no AndroidX activity dependency")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == MODEL_SETUP) tryAfterSetup = resultCode == RESULT_OK
+    }
+
+    private fun refreshModelCard() {
+        val setup = findViewById<Button>(R.id.manageCredential)
+        val status = findViewById<TextView>(R.id.smartHomeStatus)
+        if (!BuildConfig.ASSISTANT_ONLINE) {
+            findViewById<TextView>(R.id.smartHomeTitle).setText(R.string.assistant_home)
+            status.setText(R.string.byok_offline)
+            setup.setText(R.string.credential_title)
+            return
+        }
+        val request = ++modelRead
+        val app = applicationContext
+        byokWorker.execute {
+            val services = ByokServices.read(app)
+            runOnUiThread {
+                if (request != modelRead || isFinishing || isDestroyed) return@runOnUiThread
+                speech.showGrant(services.chat)
+                val grant = services.smart
+                smartEnabled = grant != null
+                tapOnly = grant?.typing?.automatic == false
+                status.text = when {
+                    grant != null && SmartRequests.paused -> getString(R.string.byok_home_paused)
+                    grant != null -> getString(R.string.byok_home_on, grant.model) + "\n" +
+                        describeTyping(ByokProfile.from(grant))
+                    services.chat != null -> getString(R.string.byok_home_chat, services.chat.model)
+                    services.slots.isNotEmpty() -> getString(R.string.byok_home_saved)
+                    else -> getString(R.string.byok_home_off)
+                }
+                setup.setText(if (services.slots.isNotEmpty()) R.string.byok_home_manage else R.string.byok_home_start)
+                if (tryAfterSetup && section == Section.HOME && smartEnabled && imeSetupStatus().selected) {
+                    setAssistantPractice(true)
+                }
+                tryAfterSetup = false
+                practiceLabels()
+            }
+        }
+    }
+
+    private fun practiceLabels() {
+        val editor = findViewById<EditText>(R.id.assistantPractice)
+        val open = editor.visibility == View.VISIBLE
+        findViewById<Button>(R.id.tryAssistant).setText(when {
+            open -> R.string.byok_home_finish
+            smartEnabled -> R.string.byok_home_practice
+            else -> R.string.setup_assistant_try
+        })
+        findViewById<TextView>(R.id.smartHomeTip).apply {
+            setText(if (tapOnly) R.string.tune_tap_tip else R.string.byok_home_tip)
+            visible(open && smartEnabled)
+        }
+        editor.setHint(when {
+            !smartEnabled -> R.string.setup_assistant_hint
+            tapOnly -> R.string.tune_tap_hint
+            else -> R.string.byok_home_hint
+        })
+    }
+
     private fun setAssistantPractice(open: Boolean) {
         val editor = findViewById<EditText>(R.id.assistantPractice)
-        val keyboard = getSystemService(InputMethodManager::class.java)
-        findViewById<Button>(R.id.tryAssistant).setText(
-            if (open) R.string.setup_assistant_finish else R.string.setup_assistant_try
-        )
         if (!open) {
+            practiceKeyboardPending = false
             if (editor.hasFocus()) {
-                keyboard?.hideSoftInputFromWindow(editor.windowToken, 0)
+                getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
                 editor.clearFocus()
             }
             editor.visibility = View.GONE
+            practiceLabels()
             editor.text.clear()
             return
         }
         editor.visibility = View.VISIBLE
-        editor.requestFocus()
+        practiceLabels()
+        practiceKeyboardPending = editor.requestFocus()
+        showPracticeKeyboardIfReady()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) showPracticeKeyboardIfReady()
+    }
+
+    // Returning from setup can focus the editor before Android serves our
+    // window. Consume the explicit request once, without reopening on resume.
+    private fun showPracticeKeyboardIfReady() {
+        if (!practiceKeyboardPending || !hasWindowFocus()) return
+        val editor = findViewById<EditText>(R.id.assistantPractice)
         editor.post {
-            if (editor.isShown && editor.hasFocus()) keyboard?.showSoftInput(editor, 0)
+            if (!practiceKeyboardPending || !editor.hasWindowFocus()) return@post
+            practiceKeyboardPending = false
+            if (!editor.isShown || !editor.isFocused || isFinishing || isDestroyed) return@post
+            if (Build.VERSION.SDK_INT >= 30) {
+                editor.windowInsetsController?.show(WindowInsets.Type.ime())
+            } else {
+                getSystemService(InputMethodManager::class.java)?.showSoftInput(editor, 0)
+            }
         }
     }
 
     private fun activeSkin() = settingsStore.appearance.resolve(resources.configuration.uiMode)
 
     private fun configurePreferenceControls() {
-        appearance = SuzakuAppearancePicker(findViewById(R.id.setupScroll), settingsStore) {
+        appearance = SuzakuAppearancePicker(findViewById(R.id.themeScroll), settingsStore) {
             panelSettingsStatus.text = getString(R.string.settings_saved)
             if (renderedSkin != activeSkin()) recreate()
         }

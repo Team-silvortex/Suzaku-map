@@ -17,13 +17,25 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // List only the interface translations in Android's app-language picker.
+    // English, Pinyin and Romaji input remain independently selectable.
+    androidResources { generateLocaleConfig = true }
+
+    // The keyboard and its settings can use a different language from the
+    // host app. Keep both translations available without a download.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     defaultConfig {
         buildConfigField("boolean", "ASSISTANT_ONLINE", "true")
         applicationId = "dev.suzaku.android.ime"
         minSdk = 29
         targetSdk = 35
-        versionCode = 70
-        versionName = "0.12.1"
+        versionCode = 71
+        versionName = "0.12.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += selectedAbis }
     }

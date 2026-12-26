@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="KeyboardQuickSwitch">
+        <item name="android:layout_height">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">?attr/skinInk</item>
+        <item name="android:switchPadding">5dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10dp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:autoSizeStepGranularity">1dp</item>
+    </style>
+
+    <style name="GuideGroup">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="GuideGroup.Card">
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:padding">14dp</item>
+        <item name="android:background">@drawable/gboard_compose_surface</item>
+    </style>
+    <style name="GuideGroup.Row">
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:baselineAligned">false</item>
+    </style>
+    <style name="GuideText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:textColor">?attr/skinSecondary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
+    <style name="GuideText.Heading">
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">?attr/skinInk</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <style name="GuideText.Label">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/skinInk</item>
+        <item name="android:layout_marginTop">12dp</item>
+    </style>
+    <style name="GuideText.Status">
+        <item name="android:textColor">?attr/skinStrong</item>
+        <item name="android:accessibilityLiveRegion">polite</item>
+        <item name="android:saveEnabled">false</item>
+    </style>
+    <style name="GuideField">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:inputType">textUri|textNoSuggestions</item>
+        <item name="android:imeOptions">actionDone|flagNoPersonalizedLearning|flagNoExtractUi</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">?attr/skinInk</item>
+        <item name="android:textColorHint">?attr/skinSecondary</item>
+        <item name="android:allowUndo">false</item>
+        <item name="android:filterTouchesWhenObscured">true</item>
+        <item name="android:saveEnabled">false</item>
+    </style>
+    <style name="GuideButton" parent="SetupButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:filterTouchesWhenObscured">true</item>
+    </style>
+    <style name="GuideButton.Main">
+        <item name="android:background">@drawable/assistant_button</item>
+        <item name="android:textColor">?attr/skinOnAccent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="GuideButton.Option">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:paddingHorizontal">4dp</item>
+    </style>
+    <style name="GuideButton.Tab" parent="GuideButton.Option">
+        <item name="android:layout_marginHorizontal">2dp</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:layout_marginBottom">2dp</item>
+        <item name="android:paddingHorizontal">2dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:breakStrategy">simple</item>
+    </style>
+    <style name="GuideButton.Link">
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:paddingHorizontal">4dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+    </style>
+</resources>

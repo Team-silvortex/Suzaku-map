@@ -86,6 +86,14 @@ impl AssistantProposal {
         if !eligible(spec) {
             return Err(invalid);
         }
+        self.validate_arguments(spec)
+    }
+
+    pub(super) fn validate_arguments(&self, spec: &OperationSpec) -> Result<(), AssistantError> {
+        let invalid = AssistantError::InvalidProposal;
+        if spec.name != self.operation {
+            return Err(invalid);
+        }
         let arguments = self.arguments.as_object().ok_or(invalid)?;
         let parameters: Vec<_> = spec
             .parameters

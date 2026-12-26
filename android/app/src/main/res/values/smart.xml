@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_local">Local\nPanel</string>
+    <string name="keyboard_auto">AI auto\n%1$s</string>
+    <string name="keyboard_tap">AI tap\n%1$s</string>
+    <string name="keyboard_request">AI busy\n%1$s</string>
+    <string name="keyboard_pause">AI\nPaused</string>
+    <string name="keyboard_issue">AI\nCheck</string>
+    <string name="keyboard_chat">AI chat\nPanel</string>
+    <string name="keyboard_chat_busy">AI chat\nWaiting</string>
+    <string name="keyboard_custom">Custom</string>
+    <string name="smart_ranked">Preview suggestion %1$d of %2$d. %3$s</string>
+    <string name="keyboard_panel">%1$s. Open suzaku-map control panel</string>
+    <string name="keyboard_panel_failed">Could not open suzaku-map. Open it from your apps.</string>
+    <string name="smart_private">Local only for this draft</string>
+    <string name="smart_idle">Auto on pause</string>
+    <string name="smart_now">Tap to complete now</string>
+    <string name="smart_wait">Writing… Tap to stop</string>
+    <string name="smart_pause">Pause automatic suggestions</string>
+    <string name="smart_resume">Resume smart suggestions</string>
+    <string name="smart_paused">Paused · Tap to resume</string>
+    <string name="smart_count">×%1$d  ›</string>
+    <plurals name="smart_review">
+        <item quantity="one">Review %1$d suggestion. %2$s</item>
+        <item quantity="other">Review %1$d suggestions. First is %2$s</item>
+    </plurals>
+    <string name="smart_config">Check the saved key and model</string>
+    <string name="smart_denied">Check API key and model access</string>
+    <string name="smart_rate">Check usage limits or try later</string>
+    <string name="smart_profile">Check the address, model and API format</string>
+    <string name="smart_timeout">Timed out · Tap to try again</string>
+    <string name="smart_unavailable">Check connection · Tap to retry</string>
+    <string name="smart_invalid">Unexpected reply · Check API format</string>
+    <string name="smart_empty">No useful result · Keep typing</string>
+    <string name="smart_busy">Previous request closing · Try again</string>
+    <string name="smart_cancelled">Request cancelled</string>
+    <string name="smart_slide">Slide along the arc</string>
+    <string name="round_write">Continue</string>
+    <string name="round_timeout">Timed out · Continue to retry</string>
+    <string name="round_offline">Offline? Selection kept</string>
+    <string name="round_empty">No new ending · Selection kept</string>
+    <string name="round_reason">Ask the model to continue the selected text · Round %1$d</string>
+    <string name="round_reason_full">Continue this choice with the whole draft · Round %1$d</string>
+    <string name="round_back">Previous</string>
+    <string name="round_stop">Stop writing</string>
+    <string name="round_wait">Writing round %1$d…</string>
+    <string name="round_number">Round %1$d · Choose</string>
+    <string name="round_added">Round %1$d · Added</string>
+    <string name="round_limit">Draft limit reached. Use this version or go back.</string>
+    <string name="smart_fold">Tap to close preview</string>
+    <string name="smart_manual">Tap to send this draft</string>
+    <string name="writing_title">Write</string>
+    <string name="writing_saved">Draft</string>
+    <string name="writing_open">Quick typing. Open a longer draft inside the keyboard</string>
+    <string name="writing_hint">Draft here. Tap Insert when ready.</string>
+    <string name="writing_hint_short">Type here</string>
+    <string name="writing_short">Back</string>
+    <string name="writing_undo">Undo</string>
+    <string name="writing_insert">Insert</string>
+    <string name="writing_expand">Read draft and review AI context</string>
+    <string name="writing_collapse">Back to keyboard</string>
+    <string name="writing_clear">Clear</string>
+    <string name="writing_resume">Resume writing in this field</string>
+    <string name="writing_replace">Replace</string>
+    <string name="writing_replace_spelling">Replace the current spelling with this draft</string>
+    <string name="writing_notice">Draft stays in this field</string>
+    <string name="writing_share">AI sees</string>
+    <string name="writing_recent">Recent</string>
+    <string name="writing_whole">Whole draft</string>
+    <plurals name="writing_continue">
+        <item quantity="one">Continue · %1$d char</item>
+        <item quantity="other">Continue · %1$d chars</item>
+    </plurals>
+    <plurals name="writing_convert">
+        <item quantity="one">Convert · %1$d char</item>
+        <item quantity="other">Convert · %1$d chars</item>
+    </plurals>
+    <plurals name="writing_full_request">
+        <item quantity="one">Full draft · %1$d char</item>
+        <item quantity="other">Full draft · %1$d chars</item>
+    </plurals>
+    <string name="writing_full_review">Continue with whole draft</string>
+    <string name="writing_all">Full</string>
+    <string name="writing_limit">The draft can hold 4,096 characters.</string>
+    <plurals name="writing_room">
+        <item quantity="one">1 left</item>
+        <item quantity="other">%1$d left</item>
+    </plurals>
+    <string name="writing_no_room">Too long · Edit or insert draft</string>
+    <string name="writing_refused">Could not insert. Your draft is still here.</string>
+</resources>

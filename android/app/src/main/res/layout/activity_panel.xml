@@ -1,299 +1,386 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/setupScroll"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
     <LinearLayout
+        android:id="@+id/panelTabs"
+        style="@style/GuideGroup.Row"
+        android:paddingHorizontal="10dp"
+        android:paddingTop="6dp">
+
+        <Button
+            android:id="@+id/panelTabHome"
+            style="@style/GuideButton.Tab"
+            android:text="@string/panel_tab_home" />
+        <Button
+            android:id="@+id/panelTabTyping"
+            style="@style/GuideButton.Tab"
+            android:text="@string/panel_tab_typing" />
+        <Button
+            android:id="@+id/panelTabTheme"
+            style="@style/GuideButton.Tab"
+            android:text="@string/panel_tab_theme" />
+        <Button
+            android:id="@+id/panelTabTools"
+            style="@style/GuideButton.Tab"
+            android:text="@string/panel_tab_tools" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/setupScroll"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="visible">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:importantForAccessibility="no"
-                android:src="?attr/skinEmblem" />
+            style="@style/GuideGroup"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="12dp">
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/appTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityHeading="true"
-                    android:text="@string/app_name"
-                    android:textColor="?attr/skinInk"
-                    android:textSize="26sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/setupStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:text="@string/setup_status_disabled"
-                    android:textColor="?attr/skinStrong"
-                    android:textSize="14sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/setupHint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:lineSpacingExtra="3dp"
-            android:text="@string/setup_intro"
-            android:textColor="?attr/skinSecondary"
-            android:textSize="14sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:baselineAligned="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/openImeSettingsButton"
-                style="@style/SetupButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minHeight="48dp"
-                android:text="@string/setup_open_system_settings" />
-
-            <Button
-                android:id="@+id/restoreKeyboard"
-                android:filterTouchesWhenObscured="true"
-                style="@style/SetupButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:minHeight="48dp"
-                android:paddingHorizontal="6dp"
-                android:text="@string/setup_restore_keyboard"
-                android:visibility="gone" />
-
-            <Button
-                android:id="@+id/showImePickerButton"
-                android:filterTouchesWhenObscured="true"
-                style="@style/SetupButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minHeight="48dp"
-                android:paddingHorizontal="6dp"
-                android:text="@string/setup_choose_keyboard"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <EditText
-            android:id="@+id/practiceField"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:minHeight="52dp"
-            android:hint="@string/setup_practice"
-            android:textColor="?attr/skinInk"
-            android:textColorHint="?attr/skinSecondary"
-            android:inputType="textMultiLine"
-            android:maxLines="3"
-            android:saveEnabled="false"
-            android:importantForAutofill="no"
-            android:imeOptions="flagNoPersonalizedLearning" />
-
-        <Button
-            android:id="@+id/tryAssistant"
-            style="@style/SetupButton.Assistant"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:minHeight="48dp"
-            android:text="@string/setup_assistant_try"
-            android:visibility="gone" />
-
-        <EditText
-            android:id="@+id/assistantPractice"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:minHeight="52dp"
-            android:hint="@string/setup_assistant_hint"
-            android:textColor="?attr/skinInk"
-            android:textColorHint="?attr/skinSecondary"
-            android:inputType="textMultiLine"
-            android:maxLines="3"
-            android:saveEnabled="false"
-            android:importantForAutofill="no"
-            android:visibility="gone" />
-
-        <Button
-            style="@style/SetupButton"
-            android:id="@+id/manageCredential"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:minHeight="48dp"
-            android:text="@string/credential_title" />
-
-        <include layout="@layout/keyboard_shortcuts" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:text="@string/setup_preferences_title"
-            android:textColor="?attr/skinInk"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <Switch
-            android:id="@+id/panelSettingsAutoCapitalization"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:minHeight="48dp"
-            android:text="@string/settings_auto_capitalization"
-            android:textColor="?attr/skinInk" />
-
-        <Switch
-            android:id="@+id/panelSettingsNumberRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/settings_number_row"
-            android:textColor="?attr/skinInk" />
-
-        <Switch
-            android:id="@+id/panelSettingsHapticFeedback"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/settings_haptic_feedback"
-            android:textColor="?attr/skinInk" />
-
-        <include layout="@layout/appearance_settings" />
-
-        <TextView
-            android:id="@+id/panelSettingsStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/setup_settings_loaded"
-            android:textColor="?attr/skinSecondary"
-            android:textSize="12sp" />
-
-        <Button
-            style="@style/SetupButton"
-            android:id="@+id/panelSettingsResetButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:minHeight="48dp"
-            android:text="@string/settings_reset" />
-
-        <LinearLayout
-            android:id="@+id/keyboardDetailsToggle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/tool_button_bg"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:minHeight="48dp"
-            android:orientation="horizontal"
-            android:paddingHorizontal="14dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/setup_details"
-                android:textColor="?attr/skinStrong"
-                android:textSize="15sp" />
-
-            <ImageView
-                android:id="@+id/keyboardDetailsArrow"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_ime_fold" />
-        </LinearLayout>
-
-        <TableLayout
-            android:id="@+id/keyboardDetails"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/gboard_compose_surface"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="8dp"
-            android:shrinkColumns="1"
-            android:stretchColumns="1"
-            android:visibility="gone">
-
-            <TableRow>
-                <TextView
-                    style="@style/DetailLabel"
-                    android:text="@string/details_version" />
-                <TextView
-                    android:id="@+id/detailVersion"
-                    style="@style/DetailValue" />
-            </TableRow>
-
-            <TableRow>
-                <TextView
-                    style="@style/DetailLabel"
-                    android:text="@string/details_engine" />
-                <TextView
-                    android:id="@+id/detailEngine"
-                    style="@style/DetailValue" />
-            </TableRow>
-
-            <TableRow>
-                <TextView
-                    style="@style/DetailLabel"
-                    android:text="@string/details_languages" />
-                <TextView
-                    android:id="@+id/detailLanguages"
-                    style="@style/DetailValue" />
-            </TableRow>
-
-            <TableRow>
-                <TextView
-                    style="@style/DetailLabel"
-                    android:text="@string/details_assistant" />
-                <TextView
-                    android:id="@+id/detailAssistant"
-                    style="@style/DetailValue" />
-            </TableRow>
-
-            <Button
-                android:id="@+id/manageKeyboards"
-                style="@style/SetupButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:importantForAccessibility="no"
+                    android:src="?attr/skinEmblem" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/appTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:text="@string/app_name"
+                        android:textColor="?attr/skinInk"
+                        android:textSize="23sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/setupStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/setup_status_disabled"
+                        android:textColor="?attr/skinStrong"
+                        android:textSize="14sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/setupHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingExtra="3dp"
+                android:text="@string/setup_intro"
+                android:textColor="?attr/skinSecondary"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/openImeSettingsButton"
+                    style="@style/SetupButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:text="@string/setup_open_system_settings" />
+
+                <Button
+                    android:id="@+id/restoreKeyboard"
+                    android:filterTouchesWhenObscured="true"
+                    style="@style/SetupButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="@string/setup_restore_keyboard"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/showImePickerButton"
+                    android:filterTouchesWhenObscured="true"
+                    style="@style/SetupButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="@string/setup_choose_keyboard"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/GuideGroup.Card"
+                android:id="@+id/smartHome">
+
+                <TextView
+                    android:id="@+id/smartHomeTitle"
+                    style="@style/GuideText.Heading"
+                    android:drawableStart="@drawable/ic_smart_spark"
+                    android:drawablePadding="6dp"
+                    android:text="@string/byok_title" />
+                <TextView
+                    android:id="@+id/smartHomeStatus"
+                    style="@style/GuideText"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/byok_home_off" />
+                <Button
+                    android:id="@+id/manageCredential"
+                    style="@style/GuideButton.Main"
+                    android:text="@string/byok_home_start" />
+                <Button
+                    android:id="@+id/tryAssistant"
+                    style="@style/GuideButton"
+                    android:text="@string/setup_assistant_try"
+                    android:visibility="gone" />
+                <TextView
+                    android:id="@+id/smartHomeTip"
+                    style="@style/GuideText"
+                    android:text="@string/byok_home_tip"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/assistantPractice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:minHeight="52dp"
+                    android:hint="@string/setup_assistant_hint"
+                    android:textColor="?attr/skinInk"
+                    android:textColorHint="?attr/skinSecondary"
+                    android:inputType="textMultiLine"
+                    android:maxLines="3"
+                    android:saveEnabled="false"
+                    android:importantForAutofill="no"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/practiceField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="52dp"
+                android:hint="@string/setup_practice"
+                android:textColor="?attr/skinInk"
+                android:textColorHint="?attr/skinSecondary"
+                android:inputType="textMultiLine"
+                android:maxLines="3"
+                android:saveEnabled="false"
+                android:importantForAutofill="no"
+                android:imeOptions="flagNoPersonalizedLearning" />
+        </LinearLayout>
+    </ScrollView>
+
+    <ScrollView
+        android:id="@+id/typingScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+
+        <LinearLayout
+            style="@style/GuideGroup"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/setup_preferences_title"
+                android:textColor="?attr/skinInk"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Switch
+                android:id="@+id/panelSettingsAutoCapitalization"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:minHeight="48dp"
-                android:text="@string/setup_open_system_settings" />
-        </TableLayout>
-    </LinearLayout>
-</ScrollView>
+                android:text="@string/settings_auto_capitalization"
+                android:textColor="?attr/skinInk" />
+
+            <Switch
+                android:id="@+id/panelSettingsNumberRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/settings_number_row"
+                android:textColor="?attr/skinInk" />
+
+            <Switch
+                android:id="@+id/panelSettingsHapticFeedback"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/settings_haptic_feedback"
+                android:textColor="?attr/skinInk" />
+
+            <TextView
+                android:id="@+id/panelSettingsStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/setup_settings_loaded"
+                android:textColor="?attr/skinSecondary"
+                android:textSize="12sp" />
+
+            <Button
+                style="@style/SetupButton"
+                android:id="@+id/panelSettingsResetButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:text="@string/settings_reset" />
+
+            <include layout="@layout/voice_setup" />
+        </LinearLayout>
+    </ScrollView>
+
+    <ScrollView
+        android:id="@+id/themeScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+
+        <LinearLayout
+            style="@style/GuideGroup"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="12dp">
+
+            <include layout="@layout/appearance_settings" />
+        </LinearLayout>
+    </ScrollView>
+
+    <ScrollView
+        android:id="@+id/toolsScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+
+        <LinearLayout
+            style="@style/GuideGroup"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="12dp">
+
+            <include layout="@layout/keyboard_shortcuts" />
+
+            <LinearLayout
+                android:id="@+id/keyboardDetailsToggle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/tool_button_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/setup_details"
+                    android:textColor="?attr/skinStrong"
+                    android:textSize="15sp" />
+
+                <ImageView
+                    android:id="@+id/keyboardDetailsArrow"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_ime_fold" />
+            </LinearLayout>
+
+            <TableLayout
+                android:id="@+id/keyboardDetails"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/gboard_compose_surface"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp"
+                android:shrinkColumns="1"
+                android:stretchColumns="1"
+                android:visibility="gone">
+
+                <TableRow>
+                    <TextView
+                        style="@style/DetailLabel"
+                        android:text="@string/details_version" />
+                    <TextView
+                        android:id="@+id/detailVersion"
+                        style="@style/DetailValue" />
+                </TableRow>
+
+                <TableRow>
+                    <TextView
+                        style="@style/DetailLabel"
+                        android:text="@string/details_engine" />
+                    <TextView
+                        android:id="@+id/detailEngine"
+                        style="@style/DetailValue" />
+                </TableRow>
+
+                <TableRow>
+                    <TextView
+                        style="@style/DetailLabel"
+                        android:text="@string/details_languages" />
+                    <TextView
+                        android:id="@+id/detailLanguages"
+                        style="@style/DetailValue" />
+                </TableRow>
+
+                <TableRow>
+                    <TextView
+                        style="@style/DetailLabel"
+                        android:text="@string/details_assistant" />
+                    <TextView
+                        android:id="@+id/detailAssistant"
+                        style="@style/DetailValue" />
+                </TableRow>
+
+                <Button
+                    android:id="@+id/manageKeyboards"
+                    style="@style/SetupButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="6dp"
+                    android:minHeight="48dp"
+                    android:text="@string/setup_open_system_settings" />
+            </TableLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

@@ -17,6 +17,46 @@ fn optical(frame: &str) -> String {
 }
 
 #[test]
+fn dense_rotated_symbols_survive_orientation_dependent_grid_detection() {
+    // Deterministic, synthetic luminance fixtures. Each pattern used to fail
+    // after the camera's quarter turn, including a false 85-module grid.
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    for mut seed in [19_u32, 26, 76, 89, 190, 199] {
+        let mut symbol = String::from(RESPONSE);
+        for _ in 0..1430 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            symbol.push(ALPHABET[(seed >> 26) as usize] as char);
+        }
+        assert_eq!(optical(&symbol), symbol);
+    }
+}
+
+#[test]
+fn a_camera_frame_with_two_suzaku_codes_remains_ambiguous() {
+    let modules = qr::modules("suzaku-pair:1:sample").unwrap();
+    let size = modules.len().isqrt();
+    let height = size * 4;
+    let width = height * 2;
+    let frame: Vec<_> = (0..width * height)
+        .map(|i| modules[i / width / 4 * size + i % height / 4])
+        .collect();
+    assert!(qr::scan(width, height, &frame).is_none());
+    assert_eq!(
+        qr::scan(
+            width,
+            height,
+            &frame
+                .iter()
+                .enumerate()
+                .map(|(i, &pixel)| { if i % width < height { pixel } else { 255 } })
+                .collect::<Vec<_>>()
+        )
+        .as_deref(),
+        Some("suzaku-pair:1:sample"),
+    );
+}
+
+#[test]
 fn two_rotated_scans_move_the_bound_credential_to_just_one_session() {
     let receiver = Receiver::begin().unwrap();
     let invitation = Invitation::parse(&optical(receiver.invitation().frame())).unwrap();

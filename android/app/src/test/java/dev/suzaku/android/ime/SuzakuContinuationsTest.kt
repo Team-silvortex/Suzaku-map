@@ -80,6 +80,25 @@ class SuzakuContinuationsTest {
         }
     }
 
+    @Test fun innerRailFollowsTheSameStopsWithoutStealingTheHubOrChattering() {
+        for (count in 2..6) {
+            val ring = FanArc(150f, 96f, count).apply { railWidth = 24f }
+            assertEquals(84f, ring.track, 0f)
+            assertNull(ring.slot(0f, -71f))
+            assertNull(ring.slot(0f, 83f))
+            fun along(sectors: Double, hold: Int? = null): Int? {
+                val a = Math.PI * sectors / count
+                return ring.slot((-ring.track * cos(a)).toFloat(), (-ring.track * sin(a)).toFloat(), hold)
+            }
+            for (i in 0 until count) assertEquals(i, along(i + 0.5))
+            assertEquals(1, along(1.01))
+            assertEquals(0, along(1.01, 0))
+            assertEquals(1, along(0.99, 1))
+            assertEquals(1, along(1.10, 0))
+            assertEquals(0, along(0.90, 1))
+        }
+    }
+
     @Test fun theThumbMayScrubOnlyTheUpperRing() {
         for (n in 2..6) {
             val ring = FanArc(150f, 90f, n)

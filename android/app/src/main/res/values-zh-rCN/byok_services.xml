@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="byok_simple">常规</string>
+    <string name="byok_advanced">高级</string>
+    <string name="byok_advanced_help">管理多个服务，分别为补全和助手指定模型。确认后才会生效。</string>
+    <string name="byok_select">选择服务</string>
+    <string name="byok_add">添加服务</string>
+    <string name="byok_service">服务 %1$d · %2$s</string>
+    <string name="byok_picker">选择要配置的服务</string>
+    <string name="byok_full">已保存 %1$d 个服务。删除不用的密钥后可再添加。</string>
+    <string name="byok_new">选择要连接的服务。</string>
+    <string name="byok_fresh">新服务 · 可以保存密钥，也可以选回已有服务。</string>
+    <string name="byok_deepseek">DeepSeek</string>
+    <string name="byok_deepseek_help">1. 在 DeepSeek 开放平台确认模型和计费。\n2. 确认允许后，为本机单独创建密钥。\n3. 使用可信键盘，只填密钥本身。</string>
+    <string name="byok_deepseek_console">打开 DeepSeek 开放平台 ↗</string>
+    <string name="byok_deepseek_models">查看 DeepSeek 接入指南 ↗</string>
+    <string name="byok_compat_none">兼容 · 关闭推理</string>
+    <string name="byok_compat_low">兼容 · 低推理</string>
+    <string name="byok_compat_high">兼容 · 高推理</string>
+    <string name="tune_compat">三档分别请求关闭、低、高推理。推理越深，用量可能越高。</string>
+    <string name="tune_user">自定义</string>
+    <plurals name="tune_plain">
+        <item quantity="other">%1$s · 最长 %2$d 秒 · 最多 %3$d 条 · %4$s</item>
+    </plurals>
+    <string name="tune_count">%1$d</string>
+    <string name="tune_no_effort">此格式只改变等待时间和条数。</string>
+    <string name="tune_guidance">回消息用快写，写长句可试深思。深思可能更慢、用量更高。</string>
+    <string name="byok_simple_model">模型 · %1$s</string>
+    <string name="byok_model_from_service">服务商提供的模型名称</string>
+    <string name="byok_reload_smart">载入补全配置</string>
+    <string name="byok_reload_chat">载入助手配置</string>
+    <string name="service_both">补全和助手</string>
+    <string name="service_typing">智能补全</string>
+    <string name="service_chat">助手对话</string>
+    <string name="service_unused">尚未分配</string>
+    <string name="service_other_smart">智能补全使用服务 %1$d · %2$s</string>
+    <string name="service_other_chat">助手对话使用服务 %1$d · %2$s</string>
+    <string name="service_move_smart">改用此服务补全</string>
+    <string name="service_move_chat">改用此服务对话</string>
+    <string name="service_confirm_move">将%1$s从服务 %2$d 切换到服务 %3$d？只会更改这一项。</string>
+    <string name="byok_home_saved">已保存密钥 · 补全和对话均未开启</string>
+    <string name="byok_home_chat">对话已开启 · %1$s\n智能补全未开启</string>
+</resources>

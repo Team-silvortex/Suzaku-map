@@ -1,9 +1,16 @@
 package dev.suzaku.android.ime
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 
-/** A view of one immutable native page. Only the original slots may be committed. */
+/** Wheel rendering never turns a model choice into a native candidate index. */
+internal interface FanSource {
+    val labels: List<String>
+    val selectedIndex: Int
+}
+
+/** A view of one immutable source. Only its original slots may be committed. */
 internal data class CandidateItem(val label: String, val slots: List<Int>, val preview: Boolean) {
     val grouped get() = slots.size > 1
     val anchor get() = if (grouped) "group:$label" else "text:$label"
@@ -43,6 +50,15 @@ internal object SuzakuContinuations {
     private fun extendsCharacter(c: Char) = c == '\u200d' || c in '\ufe00'..'\ufe0f' ||
         c.category == CharCategory.NON_SPACING_MARK || c.category == CharCategory.COMBINING_SPACING_MARK ||
         c.category == CharCategory.ENCLOSING_MARK
+
+    // Model responses already form one small set. Keep even alternatives
+    // with no common opening reachable from the same preview.
+    fun alternatives(labels: List<String>): CandidateItem {
+        require(labels.isNotEmpty())
+        val first = labels.first()
+        val prefix = labels.drop(1).map { stem(first, it) }.minByOrNull { it.length }.orEmpty()
+        return CandidateItem(prefix, labels.indices.toList(), preview = true)
+    }
 
     fun items(state: CandidateRenderState): List<CandidateItem> {
         if (state.mode != CandidateRenderMode.NATIVE) return emptyList()
@@ -87,12 +103,27 @@ internal object SuzakuContinuations {
 
 /** Angle increases left to right across an upright semicircle. */
 internal class FanArc(var radius: Float, var inner: Float, val count: Int) {
+    // The guide has its own hit band, between the sector labels and the
+    // scrollable sentence. Both bands share exactly the same angular stops.
+    var railWidth = 0f
+    val track get() = inner - railWidth / 2
+    val hub get() = (inner - railWidth).coerceAtLeast(1f)
     fun angle(index: Int) = PI * (index + 0.5) / count
 
-    fun slot(dx: Float, dy: Float): Int? {
+    fun direction(dx: Float, dy: Float): Double? {
         val squared = dx * dx + dy * dy
-        if (count < 2 || radius <= inner || dy > 0 || squared !in inner * inner..radius * radius) return null
+        if (count < 2 || radius <= inner || dy > 0 || squared !in hub * hub..radius * radius) return null
         val angle = atan2(-dy.toDouble(), -dx.toDouble())
-        return ((if (angle < 0) PI else angle) * count / PI).toInt().coerceIn(0, count - 1)
+        return if (angle < 0) PI else angle
+    }
+
+    fun slot(dx: Float, dy: Float, holding: Int? = null): Int? {
+        val angle = direction(dx, dy) ?: return null
+        // A few degrees of hysteresis on a drag prevent alternating haptics
+        // when a thumb comes to rest directly over a sector boundary.
+        if (holding != null && holding in 0 until count &&
+            abs(angle - this.angle(holding)) < PI * 0.57 / count
+        ) return holding
+        return (angle * count / PI).toInt().coerceIn(0, count - 1)
     }
 }

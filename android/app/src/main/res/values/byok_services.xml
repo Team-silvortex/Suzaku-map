@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="byok_simple">General</string>
+    <string name="byok_advanced">Advanced</string>
+    <string name="byok_advanced_help">Manage services and choose a model for each task. Changes need confirmation.</string>
+    <string name="byok_select">Switch service</string>
+    <string name="byok_add">Add service</string>
+    <string name="byok_service">Service %1$d · %2$s</string>
+    <string name="byok_picker">Choose a service to edit</string>
+    <string name="byok_full">Service limit reached (%1$d). Remove an unused key to make room.</string>
+    <string name="byok_new">Choose where to get suggestions.</string>
+    <string name="byok_fresh">New service · Save a key here, or return to a saved service.</string>
+    <string name="byok_deepseek">DeepSeek</string>
+    <string name="byok_deepseek_help">1. Open the DeepSeek API console and check available models and billing.\n2. If permitted, create a key for this device.\n3. Paste only the key using a trusted keyboard.</string>
+    <string name="byok_deepseek_console">Open DeepSeek console ↗</string>
+    <string name="byok_deepseek_models">DeepSeek API guide ↗</string>
+    <string name="byok_compat_none">Compatible · reasoning off</string>
+    <string name="byok_compat_low">Compatible · low reasoning</string>
+    <string name="byok_compat_high">Compatible · high reasoning</string>
+    <string name="tune_compat">These levels request no, low or high reasoning. More reasoning may cost more.</string>
+    <string name="tune_user">Custom</string>
+    <plurals name="tune_plain">
+        <item quantity="one">%1$s · up to %2$d s · %3$d suggestion max · %4$s</item>
+        <item quantity="other">%1$s · up to %2$d s · %3$d suggestions max · %4$s</item>
+    </plurals>
+    <string name="tune_count">%1$d</string>
+    <string name="tune_no_effort">Adjusts the time and number of suggestions only.</string>
+    <string name="tune_guidance">Quick for replies, Deep for longer thoughts. Deeper reasoning may take longer and cost more.</string>
+    <string name="byok_simple_model">Model · %1$s</string>
+    <string name="byok_model_from_service">Model name from your provider</string>
+    <string name="byok_reload_smart">Use typing settings</string>
+    <string name="byok_reload_chat">Use chat settings</string>
+    <string name="service_both">Typing + chat</string>
+    <string name="service_typing">Typing</string>
+    <string name="service_chat">Chat</string>
+    <string name="service_unused">Not assigned</string>
+    <string name="service_other_smart">Typing uses service %1$d · %2$s</string>
+    <string name="service_other_chat">Chat uses service %1$d · %2$s</string>
+    <string name="service_move_smart">Use this service for typing</string>
+    <string name="service_move_chat">Use this service for chat</string>
+    <string name="service_confirm_move">Switch %1$s from service %2$d to service %3$d? Only this task will change.</string>
+    <string name="byok_home_saved">Key saved · Typing and chat are off</string>
+    <string name="byok_home_chat">Chat on · %1$s\nSmart completion is off</string>
+</resources>

@@ -12,6 +12,70 @@ class SuzakuChatTest {
         stop = { stopped.add(it) },
     )
 
+    @Test fun voiceIsDraftOnlyByDefaultAndExistingTextNeverAutoSends() {
+        for (grant in listOf(null, recipient, recipient.copy(directVoice = true))) {
+            val chat = session().apply { this.grant = grant }
+            if (grant?.directVoice == true) chat.type("Write")
+            val before = chat.text
+            val turn = checkNotNull(chat.listen({}, {}))
+            assertFalse(chat.hear(turn, VoiceUpdate(SuzakuVoicePhase.HEARING, "a frag")))
+            assertEquals(before, chat.text)
+            chat.send { _, _ -> error("never send a partial") }
+            assertFalse(chat.hear(turn, VoiceUpdate(SuzakuVoicePhase.READY, "a greeting")))
+            assertEquals(if (before.isNotEmpty()) "Write a greeting" else "a greeting", chat.text)
+            assertNull(chat.dictation)
+            assertNull(chat.plan)
+        }
+    }
+
+    @Test fun directSpeechOnlyAcceptsOneFinalFromTheSameGrantAndConversation() {
+        val chat = session().apply { grant = recipient.copy(directVoice = true) }
+        repeat(4) { i ->
+            val turn = checkNotNull(chat.listen({}, {}))
+            assertFalse(chat.hear(turn, VoiceUpdate(SuzakuVoicePhase.PROCESSING)))
+            assertTrue(chat.hear(turn, VoiceUpdate(SuzakuVoicePhase.READY, "question $i")))
+            assertFalse(chat.hear(turn, VoiceUpdate(SuzakuVoicePhase.READY, "duplicate")))
+            chat.send { who, turns ->
+                assertEquals(chat.grant, who)
+                val expected = ((i - 2).coerceAtLeast(0) until i).flatMap { listOf("question $it", "answer $it") }
+                assertEquals(expected + "question $i", turns.toList())
+                42L
+            }
+            assertNull(chat.listen({}, {}))
+            assertTrue(chat.receive(42L, arrayOf("ok", "answer $i")))
+            assertEquals("", chat.text)
+        }
+        chat.reviewText(checkNotNull(chat.answer))
+        assertEquals("answer 3", (chat.plan as ChatPlan.Replace).text)
+    }
+
+    @Test fun oldSpeechNeverReappearsAfterAnEditCancelSwitchOrError() {
+        val chat = session().apply { grant = recipient.copy(directVoice = true) }
+        var cancelled = 0
+        for (edit in listOf<() -> Unit>(
+            { chat.type("x"); chat.backspace() }, { chat.switchLanguage(SuzakuInputLanguage.CHINESE) },
+            { chat.stopDictation() }, { chat.clear() }, { chat.grant = recipient.copy(epoch = "new") },
+        )) {
+            val old = checkNotNull(chat.listen({}, { cancelled++ }))
+            edit()
+            assertFalse(chat.hear(old, VoiceUpdate(SuzakuVoicePhase.READY, "late")))
+            assertEquals("", chat.text)
+        }
+        assertEquals(5, cancelled)
+        chat.grant = recipient.copy(directVoice = true)
+        for (value in listOf("/clear", " /input en", "too long".repeat(155), " ", "a\nb")) {
+            val turn = checkNotNull(chat.listen({}, {}))
+            assertFalse(chat.hear(turn, VoiceUpdate(SuzakuVoicePhase.READY, value)))
+            assertEquals("", chat.text)
+            assertNull(chat.plan)
+        }
+        val failed = checkNotNull(chat.listen({}, {}))
+        assertFalse(chat.hear(failed, VoiceUpdate(SuzakuVoicePhase.ERROR)))
+        val fresh = checkNotNull(chat.listen({}, {}))
+        assertFalse(chat.hear(failed, VoiceUpdate(SuzakuVoicePhase.READY, "stale")))
+        assertSame(fresh, chat.dictation)
+    }
+
     @Test fun allCommandsStayLocalAndManualDraftNeedsReview() {
         val chat = session()
         for (value in listOf("hello", "  /unknown", "/clear")) {
@@ -80,12 +144,39 @@ class SuzakuChatTest {
         assertNull(chat.plan)
     }
 
+    @Test fun tuningOnlyPreviewsTheExistingTypingGrant() {
+        val chat = session().apply { grant = recipient }
+        val manual = recipient.copy(model = "different", slot = 1, protocol = "compatible-low",
+            typing = TypingOptions(5000, 3, false))
+        for (level in SmartLevel.entries) {
+            chat.clear()
+            chat.typing = null
+            chat.type("please change the level")
+            chat.send { _, turns -> assertEquals(listOf("please change the level"), turns.toList()); 9 }
+            assertTrue(chat.receive(9, arrayOf("ok", "review", "tune", level.code)))
+            val plan = chat.plan as ChatPlan.Tune
+            assertEquals(level, plan.level)
+            assertNull(chat.tuning(plan))
+            chat.typing = manual
+            val next = checkNotNull(chat.tuning(plan))
+            assertEquals("different", next.model)
+            assertEquals(ByokFormat.Family.COMPAT, next.format?.family)
+            assertFalse(next.typing.automatic)
+            assertEquals(level, next.level)
+            chat.type("wait")
+            assertNull(chat.plan)
+            assertEquals(manual, chat.typing)
+            assertEquals(recipient, chat.grant)
+        }
+    }
+
     @Test fun invalidRepliesAndFailuresNeverDiscardOrResendInput() {
         val chat = session().apply { grant = recipient }
         chat.type("本人")
         val replies = listOf(arrayOf("timeout"), arrayOf("denied"), arrayOf("rate"), arrayOf("quota"),
             arrayOf("unavailable"), arrayOf("ok"), arrayOf("ok", "bad", "commit", "unsolicited"),
-            arrayOf("ok", "bad", "language", "bad"), arrayOf("config"))
+            arrayOf("ok", "bad", "language", "bad"), arrayOf("ok", "bad", "tune", "auto"),
+            arrayOf("ok", "bad", "tune", "quick", "slot"), arrayOf("config"))
         replies.forEachIndexed { i, data ->
             chat.send { _, turns ->
                 assertEquals(listOf("本人"), turns.toList())

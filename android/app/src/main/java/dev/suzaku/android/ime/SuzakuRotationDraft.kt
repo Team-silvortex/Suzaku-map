@@ -1,7 +1,7 @@
 package dev.suzaku.android.ime
 
 /**
- * Android can close a TextView's connection after an orientation change,
+ * Android can restart a TextView's connection with or without a rotation,
  * losing the composing span but leaving the letters and caret in place.
  * Keep only the IME's own spelling and page for that immediate restart.
  * Never keep the EditorInfo, its surrounding text, or any input connection.

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_local">本地\n控制台</string>
+    <string name="keyboard_auto">AI 自动\n%1$s</string>
+    <string name="keyboard_tap">AI 点按\n%1$s</string>
+    <string name="keyboard_request">请求中\nAI %1$s</string>
+    <string name="keyboard_pause">AI\n已暂停</string>
+    <string name="keyboard_issue">AI\n需检查</string>
+    <string name="keyboard_chat">AI 对话\n控制台</string>
+    <string name="keyboard_chat_busy">AI 对话\n请求中</string>
+    <string name="keyboard_custom">自定</string>
+    <string name="smart_ranked">预览第 %1$d 条，共 %2$d 条。%3$s</string>
+    <string name="keyboard_panel">%1$s。打开 suzaku-map 控制台</string>
+    <string name="keyboard_panel_failed">无法打开 suzaku-map，请从应用列表打开。</string>
+    <string name="smart_private">这段草稿只在本机处理</string>
+    <string name="smart_idle">停顿后补全</string>
+    <string name="smart_now">轻触立即续写</string>
+    <string name="smart_wait">正在续写… 轻触取消</string>
+    <string name="smart_pause">暂停智能补全</string>
+    <string name="smart_resume">恢复智能补全</string>
+    <string name="smart_paused">智能补全已暂停 · 轻触恢复</string>
+    <string name="smart_count">×%1$d  ›</string>
+    <plurals name="smart_review">
+        <item quantity="other">查看 %1$d 条续写。第一条为%2$s</item>
+    </plurals>
+    <string name="smart_config">请检查保存的密钥和模型</string>
+    <string name="smart_denied">请检查 API 密钥和模型访问权限</string>
+    <string name="smart_rate">请检查额度或稍后再试</string>
+    <string name="smart_profile">请检查地址、模型和接口格式</string>
+    <string name="smart_timeout">请求超时 · 轻触重试</string>
+    <string name="smart_unavailable">请检查网络 · 轻触重试</string>
+    <string name="smart_invalid">回复格式不符 · 请检查接口格式</string>
+    <string name="smart_empty">还没有合适的续写 · 继续输入</string>
+    <string name="smart_busy">上一条请求正在结束 · 请稍后重试</string>
+    <string name="smart_cancelled">已取消等待</string>
+    <string name="smart_slide">沿弧滑选 · 松手预览</string>
+    <string name="smart_fold">查看整句 · 轻触收起</string>
+    <string name="smart_manual">含暂停文字 · 点按才发送</string>
+    <string name="round_write">接着写</string>
+    <string name="round_timeout">已超时 · 点「接着写」再试</string>
+    <string name="round_offline">请检查网络 · 已保留所选内容</string>
+    <string name="round_empty">没有新后续 · 已保留所选内容</string>
+    <string name="round_reason">让模型接着当前选项写 · 第 %1$d 轮</string>
+    <string name="round_reason_full">结合整份草稿续写当前选项 · 第 %1$d 轮</string>
+    <string name="round_back">上一轮</string>
+    <string name="round_stop">停止续写</string>
+    <string name="round_wait">正在写第 %1$d 轮…</string>
+    <string name="round_number">第 %1$d 轮 · 选择后续</string>
+    <string name="round_added">第 %1$d 轮 · 已续写</string>
+    <string name="round_limit">已到草稿长度上限，可以采用或退回上一轮。</string>
+    <string name="writing_title">长文</string>
+    <string name="writing_saved">继续</string>
+    <string name="writing_open">随打模式。点按在键盘内编辑长文</string>
+    <string name="writing_hint">先在这里写，完成后点「写入」</string>
+    <string name="writing_hint_short">在此输入</string>
+    <string name="writing_short">回到随打</string>
+    <string name="writing_undo">撤销</string>
+    <string name="writing_insert">写入</string>
+    <string name="writing_expand">展开草稿并查看 AI 上下文</string>
+    <string name="writing_collapse">返回键盘</string>
+    <string name="writing_clear">清空</string>
+    <string name="writing_resume">继续本输入框的长文</string>
+    <string name="writing_replace">替换拼写</string>
+    <string name="writing_replace_spelling">用这份长文替换当前未上屏的拼写</string>
+    <string name="writing_notice">草稿仅在本输入框保留</string>
+    <string name="writing_share">AI 可见</string>
+    <string name="writing_recent">最近一段</string>
+    <string name="writing_whole">整份草稿</string>
+    <plurals name="writing_continue">
+        <item quantity="other">续写 · %1$d 字</item>
+    </plurals>
+    <plurals name="writing_convert">
+        <item quantity="other">转换 · %1$d 字</item>
+    </plurals>
+    <plurals name="writing_full_request">
+        <item quantity="other">整稿 · %1$d 字</item>
+    </plurals>
+    <string name="writing_full_review">将结合整份草稿续写</string>
+    <string name="writing_all">整稿</string>
+    <string name="writing_limit">长文最多可写 4096 个字。</string>
+    <plurals name="writing_room">
+        <item quantity="other">余 %1$d</item>
+    </plurals>
+    <string name="writing_no_room">建议太长 · 先写入</string>
+    <string name="writing_refused">写入失败，长文仍保留在键盘里。</string>
+</resources>

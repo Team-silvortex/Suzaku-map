@@ -34,6 +34,7 @@ impl LlmCompletionProvider for HttpModelProvider {
         self.generate_completion(
             &crate::prediction::PredictionRequest::new(0, request.clone()),
             cancellation,
+            None,
         )
         .map(|candidates| candidates.into_iter().map(Into::into).collect())
     }

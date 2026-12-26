@@ -462,6 +462,31 @@ impl XRTabletImeEngine {
         self.rebuild(Some(input));
     }
 
+    /// A field requesting conversion without prediction must bypass the
+    /// mixed candidate pool, including the long-draft and context paths.
+    pub(super) fn edit_offline_conversion(
+        &mut self,
+        edit: OfflineEdit<'_>,
+        convert: impl FnOnce(&str, &str, f32) -> Vec<Candidate>,
+    ) {
+        debug_assert!(self.prediction.is_none());
+        match edit {
+            OfflineEdit::Spelling(input) => input.clone_into(&mut self.state.seed_text),
+            OfflineEdit::Language(language) => {
+                self.activate_language(language.id());
+            }
+        }
+        self.state.mode = Mode::Composing;
+        self.selection_locked = false;
+        self.state.selected_index = 0;
+        self.state.candidates = convert(
+            &self.state.active_language,
+            &self.state.seed_text,
+            self.state.confidence,
+        );
+        self.render_draft();
+    }
+
     /// Refine the offline list in place so the labels, selection and
     /// commit gate all use the same indices. The first row stays authoritative.
     pub(crate) fn edit_offline_input(

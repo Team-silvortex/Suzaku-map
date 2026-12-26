@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sticker_open">Stickers and emoji</string>
+    <string name="sticker_pack">Suzaku</string>
+    <string name="sticker_emoji">Emoji</string>
+    <string name="sticker_back">All stickers</string>
+    <string name="sticker_send">Use sticker</string>
+    <string name="sticker_alt">Insert as text · %1$s</string>
+    <string name="sticker_warn">Some apps send stickers immediately.</string>
+    <string name="sticker_text_only">Text only here. Tap below to insert.</string>
+    <string name="sticker_failed">Image declined. You can still insert text.</string>
+    <string name="sticker_wave">Hello</string>
+    <string name="sticker_heart">Sending love</string>
+    <string name="sticker_cheer">Hooray</string>
+    <string name="sticker_think">Thinking</string>
+    <string name="sticker_tears">Crying</string>
+    <string name="sticker_fire">Fired up</string>
+    <string name="sticker_nap">Sleepy</string>
+    <string name="sticker_holiday">Merry Christmas</string>
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_setup">语音输入 · 去设置</string>
+    <string name="voice_setup_auto">语音输入 · 说完即问</string>
+    <string name="voice_setup_review">语音输入 · 先看转写</string>
+    <string name="voice_permission_button">允许使用麦克风</string>
+    <string name="voice_direct">说完即问 AI</string>
+    <string name="voice_disclosure">点键盘麦克风只听一句。系统识别服务可能联网处理语音，Suzaku 不保存录音。授予权限不会开始录音或开启 AI 对话。</string>
+    <string name="voice_instructions">切到要说的语言，点键盘 AI → 麦克风写作或追问。只想转写时点更多 → 语音。系统语音识别可能联网。</string>
+    <string name="voice_needs_chat">要用模型写作，请先到智能模式开启助手对话。智能补全和助手可分别开关。</string>
+    <string name="voice_direct_on">每点一次麦克风向 %1$s 问一句。已手打部分消息时仍需点发送。插入原输入框前始终由你预览确认。</string>
+    <string name="voice_review_on">默认先看转写，改好再点发送。打开后，可点麦克风直接说一句，接着改上一版。</string>
+    <string name="voice_confirm">说完就把这句话发给 AI 吗？</string>
+    <string name="voice_consent">服务 %1$d · %2$s\n\n助手草稿为空时，每点一次「即问」会把最终转写和此前最多两轮对话发给该模型，可能计费。系统识别服务可能联网处理语音。\n\n每次只听一句，回复需要你确认后才写入原输入框。更换助手授权后，此选项会关闭。</string>
+    <string name="voice_enable">开启说完即问</string>
+    <string name="voice_permission_needed">请先到 suzaku-map 首页 → 语音输入允许麦克风，再点一次。</string>
+    <string name="voice_save_failed">未能确认更改，请检查助手授权。</string>
+    <string name="voice_denied">未获得麦克风权限，仍可打字。若系统不再询问，请在本应用的权限中允许麦克风。系统识别服务可能联网处理语音。</string>
+    <string name="voice_missing">没有可用的系统语音识别服务，请检查语音输入设置，或继续打字。</string>
+    <string name="voice_failed">未能识别，请再试一次或打字。</string>
+    <string name="voice_private">此输入框不使用语音识别。</string>
+    <string name="voice_network">语音识别服务离线，仍可打字。</string>
+    <string name="voice_busy">麦克风正忙，请稍后再试。</string>
+    <string name="voice_no_match">没听清，请再说一次。</string>
+    <string name="voice_language_missing">系统暂不支持该语种的语音，请切换语言或打字。</string>
+    <string name="voice_timeout">识别超时，可以重新点按再说。</string>
+    <string name="voice_invalid">请说短一些，不要包含斜杠指令或换行。</string>
+    <string name="voice_processing">转写中…</string>
+    <string name="voice_asking">正在听 · 说完即问</string>
+    <string name="voice_drafting">正在听 · 先转写再确认</string>
+    <string name="voice_mic_ask">即问</string>
+    <string name="voice_mic">说话</string>
+    <string name="voice_mic_hint">听写到助手草稿，先确认再发送</string>
+    <string name="voice_mic_ask_hint">点一次说一句，结束时发送给 AI</string>
+    <string name="voice_done">说完了</string>
+    <string name="voice_done_ask">结束并提问</string>
+</resources>

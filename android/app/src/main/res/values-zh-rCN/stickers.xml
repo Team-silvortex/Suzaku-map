@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sticker_open">表情包和 Emoji</string>
+    <string name="sticker_pack">朱雀表情包</string>
+    <string name="sticker_emoji">Emoji</string>
+    <string name="sticker_back">全部贴纸</string>
+    <string name="sticker_send">使用图片</string>
+    <string name="sticker_alt">插入文字表情 · %1$s</string>
+    <string name="sticker_warn">部分应用会直接发出图片。</string>
+    <string name="sticker_text_only">这里仅可用文字表情，点下方插入。</string>
+    <string name="sticker_failed">未接收图片，可选择文字表情。</string>
+    <string name="sticker_wave">嗨</string>
+    <string name="sticker_heart">比心</string>
+    <string name="sticker_cheer">好耶</string>
+    <string name="sticker_think">让我想想</string>
+    <string name="sticker_tears">呜呜</string>
+    <string name="sticker_fire">燃起来了</string>
+    <string name="sticker_nap">晚安</string>
+    <string name="sticker_holiday">圣诞快乐</string>
+</resources>

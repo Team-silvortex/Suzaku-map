@@ -319,6 +319,28 @@ To manage another connection or an old entry, append
 `--endpoint FULL_HTTPS_GENERATION_URL --keyring NAME` to a set, status, clear
 or share command. This leaves the active IME and Assistant settings unchanged.
 
+### Android smart mode
+
+The [phone setup guide](../android/README.md#smart-mode-with-your-own-api-key)
+walks through saving a key, trying one fixed completion and authorizing
+automatic or tap-only typing suggestions and explicit chat separately.
+The online build supports [up to eight services](../android/README.md#use-different-services-for-typing-and-chat).
+Each task can use its own key, destination, model and wire format. The
+[three typing levels](../android/README.md#choose-a-typing-level) affect
+the wait, number of endings and optional reasoning effort. OpenAI and
+DeepSeek are editable examples. Any other compatible service needs an
+HTTPS endpoint and model ID. Desktop profiles and permissions do not
+transfer to the phone. See [what gets sent](privacy.md#keyboard-assistant-on-android).
+
+In [Write](../android/README.md#choose-how-much-to-share), the phone can send
+the author's earlier words as `workspace_before` in the request data. This
+optional field is separate from `raw_composition`. The two together fit
+within 256 Unicode code points by default or 4,096 when the user selects
+the whole draft. The provider should use the earlier text to resolve
+meaning and return candidates for the active suffix alone. Quick typing
+and the setup example omit the field. The host's `committed_context`
+stays empty on Android.
+
 ### Offline pairing
 
 Use this only for a credential the operator explicitly allows you to provision
@@ -330,9 +352,12 @@ address cannot establish authorization.
 
 | Action | Ubuntu | Android |
 | --- | --- | --- |
-| Receive | `suzaku-tool model credential receive --keyring guest` | Model API credential → Receive |
-| Share the configured entry | `suzaku-tool model credential share` | Model API credential → Share by QR |
-| Review codes issued | `suzaku-tool model credential history` | Model API credential → Sharing history |
+| Receive | `suzaku-tool model credential receive --keyring guest` | Advanced → Receive |
+| Share the configured entry | `suzaku-tool model credential share` | Advanced → Share by QR |
+| Review codes issued | `suzaku-tool model credential history` | Advanced → Sharing history |
+
+On Android, select the intended service first. The offline build shows
+these tools directly under credential settings.
 
 Ubuntu uses Python 3, PyGObject, GTK 3 and a local GStreamer V4L2 camera
 source. Use an unlocked desktop. Close screen sharing and recordings.

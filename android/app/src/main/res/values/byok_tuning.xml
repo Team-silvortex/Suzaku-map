@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tune_key_cleared">The address changed. Enter the key for this service.</string>
+    <string name="byok_provider">Chat · Provider default</string>
+    <string name="byok_medium">Chat · Medium reasoning</string>
+    <string name="byok_high">Chat · High reasoning</string>
+    <string name="byok_extra">Chat · Extra high (xhigh)</string>
+    <string name="tune_title">Completion preset</string>
+    <string name="tune_quick">Quick</string>
+    <string name="tune_balanced">Balanced</string>
+    <string name="tune_deep">Deep</string>
+    <string name="tune_summary">%1$s · %2$d s · ≤ %3$d · %4$s</string>
+    <string name="tune_fixed">Presets adjust wait and count only. Select a supported reasoning level under Advanced settings to adjust effort too.</string>
+    <string name="tune_adjustable">Quick and Balanced both use low reasoning. Balanced gives the model more time and one more choice. Deep uses high reasoning.</string>
+    <string name="tune_custom">Custom settings. A preset changes effort, wait and count together.</string>
+    <string name="tune_deadline">Maximum wait for completion</string>
+    <string name="tune_seconds">%1$d s</string>
+    <string name="tune_limit">Maximum suggestions</string>
+    <string name="tune_max_count">Suggestion limit %1$d</string>
+    <string name="tune_trigger">When to request a completion</string>
+    <string name="tune_auto">On pause</string>
+    <string name="tune_tap">Tap only</string>
+    <string name="tune_boundary">You can keep typing. Editing cancels the preview. Chat has its own model approval and a 30 s limit.</string>
+    <string name="tune_tap_intro">Tap the star to ask. Use inserts in quick typing. In Write, it updates the draft until you tap Insert.</string>
+    <string name="tune_tap_warning">Enable tap-only completion?\n\n%1$s\n%2$s · %3$s\n\nTap the star to send your spelling and language. Write and Continue send up to 256 recent characters per tap. In Write you can choose the whole draft (up to 4,096). Each request may cost money. No app text, clipboard or chat history. Private fields stay local.</string>
+    <string name="tune_tap_tip">Type we can, mingtianxiawu or ashitaha in the matching language. Tap the star to request a suggestion. Tap again to review. Use inserts it.</string>
+    <string name="tune_tap_hint">Tap the star to send this draft</string>
+    <string name="smart_tap_idle">Type, then tap</string>
+</resources>

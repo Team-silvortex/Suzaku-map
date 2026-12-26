@@ -118,6 +118,47 @@ class SuzakuEditorPolicyTest {
     }
 
     @Test
+    fun ordinaryNoSuggestionsAllowsConversionWithoutPredictions() {
+        // A multiline editor may supply AUTO_CORRECT and NO_SUGGESTIONS together.
+        val type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val options = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        assertEquals(0xac001, type)
+        assertEquals(0x40000006, options)
+        val limited = SuzakuEditorPolicy.from(type, options)
+        assertTrue(limited.compositionEnabled)
+        assertTrue(limited.conversionOnly)
+        assertFalse(limited.suggestionsEnabled)
+        assertFalse(limited.editorCompletionsEnabled)
+        assertEquals(SuzakuEnterKey.ENTER, limited.enterKey)
+        val normal = SuzakuEditorPolicy.from(type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS.inv(), options)
+        assertTrue(normal.compositionEnabled)
+        assertTrue(normal.suggestionsEnabled)
+        assertFalse(normal.conversionOnly)
+    }
+
+    @Test
+    fun conversionNeverTakesOverProtectedStructuredOrAppCompletedInput() {
+        val text = InputType.TYPE_CLASS_TEXT
+        listOf(
+            InputType.TYPE_NULL, InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE,
+            InputType.TYPE_CLASS_DATETIME, text or InputType.TYPE_TEXT_VARIATION_URI,
+            text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            text or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            text or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            text or InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE,
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+        ).forEach { type ->
+            val policy = SuzakuEditorPolicy.from(type or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            assertFalse("type=$type", policy.compositionEnabled)
+            assertFalse("type=$type", policy.conversionOnly)
+        }
+    }
+
+    @Test
     fun mapsEditorActionsAndHonorsNoEnterActionFlag() {
         val actions = mapOf(
             EditorInfo.IME_ACTION_GO to SuzakuEnterKey.GO,

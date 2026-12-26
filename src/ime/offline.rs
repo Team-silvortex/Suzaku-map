@@ -22,6 +22,7 @@
 
 mod typo;
 
+use super::LanguagePlugin;
 pub use super::presentation::CandidatePage;
 use super::{
     Candidate, CommitOptions, EngineConfig, OfflineEdit, XRTabletImeEngine,
@@ -29,7 +30,7 @@ use super::{
         CandidateChoice, CandidateKind, CandidateNavigation, PAGE_SIZE, page_offset, page_range,
     },
 };
-use crate::languages::BuiltinLanguage;
+use crate::languages::{BuiltinLanguage, chinese, japanese::JapaneseLanguagePlugin};
 
 /// Keyboard-specific corrections are opt-in. Neither mode edits the spelling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +59,7 @@ pub fn warm_language(language: BuiltinLanguage) -> bool {
 pub struct OfflineSession {
     engine: XRTabletImeEngine,
     corrections: CorrectionMode,
+    conversion_only: bool,
     // Browsing is independent of the engine's explicit selection lock.
     page: usize,
     // Only catalog references survive a CJK choice. Never scan the catalog
@@ -76,6 +78,7 @@ impl OfflineSession {
         Self {
             engine,
             corrections,
+            conversion_only: false,
             page: 0,
             continuations: None,
         }
@@ -86,6 +89,15 @@ impl OfflineSession {
         self.page = 0;
         self.continuations = None;
         self.engine.clear_session_context();
+    }
+
+    pub(super) fn set_conversion_only(&mut self, enabled: bool) -> bool {
+        if self.conversion_only == enabled {
+            return false;
+        }
+        self.clear();
+        self.conversion_only = enabled;
+        true
     }
 
     /// Recompute the same spelling if the language changes. A repeated request
@@ -117,6 +129,10 @@ impl OfflineSession {
 
     fn edit(&mut self, edit: OfflineEdit<'_>, adjacent: bool) {
         self.page = 0;
+        if self.conversion_only {
+            self.engine.edit_offline_conversion(edit, conversions);
+            return;
+        }
         self.engine
             .edit_offline_input(edit, |language, text, old, rows| {
                 if self.corrections == CorrectionMode::EnglishQwerty
@@ -227,7 +243,7 @@ impl OfflineSession {
         }
         let text = selection.unwrap_or_else(|| self.engine.marked_text());
         let language = self.engine.active_language();
-        let remember = selection.is_some() && text.len() <= 96;
+        let remember = !self.conversion_only && selection.is_some() && text.len() <= 96;
         self.continuations = (remember && language != "en")
             .then(|| crate::lexicon::active(language))
             .flatten()
@@ -253,6 +269,33 @@ impl OfflineSession {
         }
         Some(committed)
     }
+}
+
+/// Never extend a reading or apply an English correction. Keep the original
+/// spelling reachable even if there are many exact homophones.
+fn conversions(language: &str, text: &str, confidence: f32) -> Vec<Candidate> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let mut rows = if text
+        .chars()
+        .nth(crate::languages::draft::LOCAL_TAIL_CHARS)
+        .is_some()
+    {
+        Vec::new()
+    } else {
+        match language {
+            "zh-Hans" => chinese::pinyin_conversions(text, confidence),
+            "ja" => JapaneseLanguagePlugin
+                .direct_candidates(text, confidence)
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    };
+    rows.retain(|row| row.text != text);
+    rows.truncate(2 * PAGE_SIZE - 1);
+    rows.push(suggestion(text.to_owned(), CandidateKind::Literal));
+    rows
 }
 
 fn suggestion(text: String, kind: CandidateKind) -> Candidate {

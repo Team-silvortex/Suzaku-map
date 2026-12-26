@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_setup">Voice input · Set up</string>
+    <string name="voice_setup_auto">Voice input · Ask on finish</string>
+    <string name="voice_setup_review">Voice input · Review first</string>
+    <string name="voice_permission_button">Allow microphone</string>
+    <string name="voice_direct">Ask AI when I finish speaking</string>
+    <string name="voice_disclosure">Tap the microphone on the keyboard for one utterance. Android speech recognition may send audio to its service. Suzaku does not store audio. Allowing the microphone does not enable chat or start recording.</string>
+    <string name="voice_instructions">Choose a keyboard language, then tap AI → mic to write or revise. For simple dictation, use More → Voice. Android speech recognition may use the network.</string>
+    <string name="voice_needs_chat">To ask a model, enable Chat in Smart mode. Typing suggestions have a separate switch.</string>
+    <string name="voice_direct_on">Each tap asks %1$s one question. If you have already typed part of a message, review it and tap Send. Always preview before inserting.</string>
+    <string name="voice_review_on">By default, check or edit the transcript, then tap Send. Turn this on for spoken follow-ups without that extra tap.</string>
+    <string name="voice_confirm">Send each spoken question as soon as you finish?</string>
+    <string name="voice_consent">Service %1$d · %2$s\n\nWith an empty assistant draft, each tap on Ask sends the final transcript and up to two previous exchanges. Your provider may charge you. Android speech recognition may process audio online.\n\nNo continuous listening. Replies always need your approval before insertion. Changing the chat approval resets this option.</string>
+    <string name="voice_enable">Enable Ask on finish</string>
+    <string name="voice_permission_needed">Allow the microphone in suzaku-map → Voice input, then tap again.</string>
+    <string name="voice_save_failed">Could not confirm this change. Check your chat settings.</string>
+    <string name="voice_denied">The microphone is off. You can still type. If Android stops prompting, check Microphone in the app permissions. The system speech service may process audio online.</string>
+    <string name="voice_missing">No speech service available. Check Android voice input or keep typing.</string>
+    <string name="voice_failed">Could not hear you. Try again or type.</string>
+    <string name="voice_private">Voice is off for this field.</string>
+    <string name="voice_network">Speech service offline. You can still type.</string>
+    <string name="voice_busy">Microphone busy. Try again in a moment.</string>
+    <string name="voice_no_match">No words recognized. Try again.</string>
+    <string name="voice_language_missing">Speech unavailable for this language. Switch languages or type.</string>
+    <string name="voice_timeout">Speech timed out. Tap to try again.</string>
+    <string name="voice_invalid">Try a short sentence without commands or line breaks.</string>
+    <string name="voice_processing">Transcribing…</string>
+    <string name="voice_asking">Listening · Asks AI when you finish</string>
+    <string name="voice_drafting">Listening · Review before sending</string>
+    <string name="voice_mic_ask">Ask</string>
+    <string name="voice_mic">Speak</string>
+    <string name="voice_mic_hint">Dictate an assistant draft for review</string>
+    <string name="voice_mic_ask_hint">Speak one question and send it to AI when you finish</string>
+    <string name="voice_done">Finish</string>
+    <string name="voice_done_ask">Finish and ask</string>
+</resources>

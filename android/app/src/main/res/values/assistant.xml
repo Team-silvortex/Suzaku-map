@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_assistant_try">Try AI Assistant</string>
-    <string name="setup_assistant_finish">Finish and clear assistant practice</string>
     <string name="setup_assistant_hint">Tap AI on the keyboard. Try a sample phrase.</string>
     <string name="assistant_home">AI Assistant</string>
     <string name="assistant_short">AI</string>
     <string name="assistant_back">Back</string>
     <string name="assistant_close">Close the assistant and return to your original draft</string>
     <string name="assistant_compose">Ask here…</string>
-    <string name="assistant_local">Local · Try /input zh or type a message to insert.</string>
-    <string name="assistant_off">Chat is off. Open suzaku-map → Model API credential. Local commands still work.</string>
+    <string name="assistant_local">Local · Tap Commands or write text to insert.</string>
+    <string name="assistant_off">Chat is off. Open suzaku-map → Smart mode to enable chat. Local commands still work.</string>
     <string name="assistant_help">Local commands\n/input en · /input zh · /input ja\n/page next · /page previous\n/append text · /replace text · /clear\nReview before applying. No commands go to the model.</string>
     <string name="assistant_more">Commands</string>
+    <string name="assistant_local_commands">Local commands</string>
+    <string name="assistant_command_hint">%1$s\nTap to preview. Swipe for more.</string>
+    <string name="assistant_show_help">Help</string>
+    <string name="assistant_hide_help">Hide help</string>
+    <string name="assistant_clear_draft">Clear draft</string>
     <string name="assistant_erase">Clear chat</string>
     <string name="assistant_prepare">Preview</string>
     <string name="assistant_send">Send</string>
@@ -19,7 +23,7 @@
     <string name="assistant_use">Insert</string>
     <string name="assistant_apply">Apply</string>
     <string name="assistant_overwrite">Replace draft</string>
-    <string name="assistant_ready">%1$s · Type a question or tap Commands</string>
+    <string name="assistant_ready">%1$s · Type or tap the mic. Ask again to revise.</string>
     <string name="assistant_reply">%1$s\n%2$s</string>
     <string name="assistant_review_language">Change keyboard language to %1$s</string>
     <string name="assistant_review_next">Show the next page of the original candidates</string>
@@ -41,17 +45,13 @@
     <string name="assistant_review_long">Read the reply here. It is too long for a single draft.</string>
     <string name="assistant_loading">Checking local settings…</string>
     <string name="assistant_insert_voice">Add to chat</string>
-    <string name="assistant_consent">Online assistant</string>
-    <string name="assistant_consent_hint">Save a credential above, choose a model and enable chat. Model requests are independent of typing. Replacing a credential turns chat off.</string>
-    <string name="assistant_model">Model ID</string>
-    <string name="assistant_protocol">Chat API format</string>
     <string name="assistant_enable">Enable chat</string>
     <string name="assistant_disable">Turn off chat</string>
     <string name="assistant_update">Update chat settings</string>
     <string name="assistant_active">Chat enabled · %1$s</string>
     <string name="assistant_inactive">Online assistant is off</string>
     <string name="assistant_model_invalid">Enter a model ID and save any changes to the credential first.</string>
-    <string name="assistant_warning">Send chat messages to this service?\n\n%1$s\nModel · %2$s\nFormat · %3$s\n\nOnly Send transmits your assistant message and up to two previous chat exchanges. The model provider can process them and may charge you. Normal typing and local commands stay on this device. Closing chat forgets the conversation.</string>
+    <string name="assistant_warning">Send assistant messages to this service?\n\n%1$s\n%2$s · %3$s\n\nSend shares your assistant message and up to two previous exchanges. Your provider may charge for them. Voice auto-send needs separate approval. Local commands stay on the phone. Chat does not enable smart completion.</string>
     <string name="assistant_voice_hint">Speech uses the system recognizer. It may use a network service.</string>
     <string name="assistant_answer_for">You · %1$s\n\n%2$s</string>
     <string name="assistant_command_unknown">Unknown local command. Tap Commands for examples.</string>

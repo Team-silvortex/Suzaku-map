@@ -1161,6 +1161,16 @@ pub fn pinyin_candidates(seed: &str) -> Vec<String> {
         .collect()
 }
 
+/// Conversions consuming the entire reading, including homophones. Prefix
+/// completions are appended after the decoder's finished paths.
+pub(crate) fn pinyin_conversions(seed: &str, confidence: f32) -> Vec<Candidate> {
+    let decoded = pinyin_choices_with_provenance(seed);
+    ranked_typed_candidates(
+        decoded.choices.into_iter().take(decoded.finished_count),
+        confidence,
+    )
+}
+
 fn pinyin_choices(seed: &str) -> Vec<(String, CandidateKind)> {
     pinyin_choices_with_provenance(seed).choices
 }

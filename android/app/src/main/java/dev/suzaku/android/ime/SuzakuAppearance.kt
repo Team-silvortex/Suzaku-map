@@ -1,8 +1,11 @@
 package dev.suzaku.android.ime
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 
 internal enum class SuzakuSkin(val code: String, val label: Int, val style: Int) {
     SUZAKU("suzaku", R.string.skin_suzaku, R.style.Theme_SuzakuIme),
@@ -34,4 +37,17 @@ internal fun Context.skinColor(attribute: Int): Int {
     val value = TypedValue()
     check(theme.resolveAttribute(attribute, value, true))
     return value.data
+}
+
+/** Android may give IME and overlay windows the system locale even when
+ * setup uses a per-app language. Keep their display, insets and density. */
+internal fun Context.keyboardTheme(skin: SuzakuSkin): ContextThemeWrapper {
+    val themed = ContextThemeWrapper(this, skin.style)
+    if (Build.VERSION.SDK_INT >= 33) {
+        val selected = getSystemService(LocaleManager::class.java)?.applicationLocales
+        if (selected != null && !selected.isEmpty) {
+            themed.applyOverrideConfiguration(Configuration().apply { setLocales(selected) })
+        }
+    }
+    return themed
 }

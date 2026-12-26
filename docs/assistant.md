@@ -11,6 +11,23 @@ keyboard. A compact toolbar shows the guardian and **AI**. On desktop this
 opens the same window as the tray and F6. Ordinary typing never opens it
 automatically. The [Android keyboard assistant](../android/README.md#keyboard-assistant)
 opens above the keys and has its own smaller set of available operations.
+[Smart completion](../android/README.md#smart-mode-with-your-own-api-key)
+has its own service, model and permission. On Android, try `/tune quick`,
+`/tune balanced` or `/tune deep` to preview an adjustment to enabled
+smart completion. The keyboard accepts the same three levels from an
+explicit chat proposal. Use **AI → Commands** for local previews without
+chat. Review **Details**, then apply the proposed level or choose **Keep
+current**. Neither action sends the draft. The phone keeps the service,
+model and trigger. This keyboard-only operation is
+separate from the desktop completion mode. Neither task enables the other.
+
+For a [spoken draft](../android/README.md#write-and-revise-by-voice), tap
+**AI → Speak**. Review the transcript and tap **Send**, then ask for edits
+in the same keyboard. **Ask on finish** is a separate opt-in for an empty
+assistant draft. It covers one utterance per tap. You still choose whether
+to insert the reply. To extend a typing suggestion instead, open the
+smart strip and choose **Continue** on the wheel. This uses the typing
+approval and never borrows the assistant conversation.
 
 On the standalone desktop panel, open Assistant, return with F6 and use
 the on-screen keys, handwriting or the available voice tool to compose a

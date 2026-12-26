@@ -37,6 +37,12 @@ impl AndroidSession {
     }
 
     pub(super) fn activate(&mut self) {
+        self.editor.set_conversion_only(false);
+        self.editor.dispatch(EditorEvent::Activate);
+    }
+
+    pub(super) fn activate_conversion_only(&mut self) {
+        self.editor.set_conversion_only(true);
         self.editor.dispatch(EditorEvent::Activate);
     }
 

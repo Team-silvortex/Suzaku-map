@@ -122,7 +122,11 @@ class OfflinePairingTest {
                 android.os.SystemClock.sleep(25)
             }
             instrumentation.runOnMainSync {
-                assertTrue(receive.isEnabled)
+                if (BuildConfig.ASSISTANT_ONLINE) {
+                    assertFalse(receive.isShown)
+                    assertTrue(view.findViewById<Button>(R.id.advancedToggle).performClick())
+                }
+                assertTrue(receive.isShown && receive.isEnabled)
                 assertEquals(buttonId == R.id.credentialShare, view.findViewById<Button>(R.id.credentialShare).isEnabled)
                 assertTrue(view.findViewById<EditText>(R.id.credentialToken).text.isEmpty())
                 view.findViewById<Button>(buttonId).performClick()

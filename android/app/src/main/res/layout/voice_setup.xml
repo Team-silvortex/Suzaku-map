@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="12dp"
+    android:orientation="vertical">
+
+    <Button
+        android:id="@+id/voiceSetup"
+        style="@style/GuideButton"
+        android:drawableStart="@drawable/ic_ime_voice"
+        android:drawablePadding="6dp"
+        android:filterTouchesWhenObscured="true"
+        android:text="@string/voice_setup" />
+
+    <LinearLayout
+        android:id="@+id/voiceOptions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/voiceSetupHint"
+            style="@style/GuideText"
+            android:accessibilityLiveRegion="polite" />
+
+        <Button
+            android:id="@+id/allowVoice"
+            style="@style/GuideButton.Main"
+            android:filterTouchesWhenObscured="true"
+            android:text="@string/voice_permission_button" />
+
+        <Switch
+            android:id="@+id/directVoice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:filterTouchesWhenObscured="true"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:switchPadding="8dp"
+            android:text="@string/voice_direct"
+            android:textColor="?attr/skinInk" />
+
+        <TextView
+            android:id="@+id/voiceModeHint"
+            style="@style/GuideText" />
+    </LinearLayout>
+</LinearLayout>

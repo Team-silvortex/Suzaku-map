@@ -10,6 +10,7 @@ import android.widget.TextView
 /** Owned by one inflated keyboard. No references survive a configuration rebuild. */
 internal class SuzakuDrawerViews(val root: View) {
     val voiceDrawer: View = root.findViewById(R.id.voiceDrawer)
+    val stickerDrawer: LinearLayout = root.findViewById(R.id.stickerDrawer)
     val handwriteDrawer: View = root.findViewById(R.id.handwriteDrawer)
     val clipboardDrawer: View = root.findViewById(R.id.clipboardDrawer)
     val settingsDrawer: View = root.findViewById(R.id.settingsDrawer)

@@ -1,11 +1,10 @@
 package dev.suzaku.android.ime
 
-/** One outstanding physical call per process. Cancellation retires the result
+/** One outstanding physical call per task. Cancellation retires the result
  * immediately. Only the returning worker can release the slot. The callbacks
  * below only operate on native cancellation tickets, never on model I/O. */
 internal class AssistantFlight(
     private val clock: () -> Long,
-    private val start: (Long) -> Boolean,
     private val stop: (Long) -> Unit,
 ) {
     enum class Outcome { RESULT, STOPPED, TIMEOUT, IGNORE }
@@ -14,12 +13,14 @@ internal class AssistantFlight(
     private var valid = false
     private var reported = false
     private var started = 0L
+    private var timeout = 0L
 
     @Synchronized
-    fun begin(id: Long): Boolean {
-        if (id <= 0 || executing != 0L) return false
+    fun begin(id: Long, timeoutMs: Long, start: (Long) -> Boolean): Boolean {
+        if (id <= 0 || executing != 0L || timeoutMs <= 0) return false
         started = clock()
         if (!start(id)) return false
+        timeout = timeoutMs
         executing = id
         valid = true
         reported = false
@@ -27,7 +28,7 @@ internal class AssistantFlight(
     }
 
     @Synchronized
-    fun current(id: Long) = id == executing && valid && clock() - started < TIMEOUT_MS
+    fun current(id: Long) = id == executing && valid && clock() - started < timeout
 
     @Synchronized
     fun cancel(id: Long = executing) {
@@ -45,7 +46,7 @@ internal class AssistantFlight(
         val outcome = when {
             reported -> Outcome.IGNORE
             !valid -> Outcome.STOPPED
-            clock() - started >= TIMEOUT_MS -> Outcome.TIMEOUT
+            clock() - started >= timeout -> Outcome.TIMEOUT
             completed -> Outcome.RESULT
             else -> return Outcome.IGNORE
         }

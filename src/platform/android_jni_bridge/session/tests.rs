@@ -2,6 +2,94 @@ use super::*;
 use crate::ime::candidate_mix::PAGE_SIZE;
 
 #[test]
+fn conversion_only_uses_complete_readings_and_never_follows_a_choice() {
+    let mut host = AndroidSession::default();
+    host.activate_conversion_only();
+    assert!(host.set_language("zh"));
+    assert!(host.replace("ni"));
+    let rows = host.render_page();
+    assert!(rows[4..].iter().any(|text| text == "你"), "{rows:?}");
+    assert!(
+        !rows[4..]
+            .iter()
+            .any(|text| text == "你好" || text == "你们"),
+        "{rows:?}"
+    );
+    assert!(!host.commit_candidate("zh", "ni", 0, 0, "你好"));
+    assert!(host.replace("nihao"));
+    let rows = host.render_page();
+    assert_eq!(rows[4], "你好");
+    assert!(rows[4..].iter().any(|text| text == "nihao"));
+    assert!(host.commit_candidate("zh", "nihao", 0, 0, "你好"));
+    assert_eq!(host.take_last_commit().as_deref(), Some("你好"));
+    assert_eq!(host.take_last_commit(), None);
+    assert!(host.input().candidates().is_empty());
+    assert!(host.set_language("ja"));
+    assert!(host.replace("nihongo"));
+    let rows = host.render_page();
+    for expected in ["日本語", "にほんご", "ニホンゴ", "nihongo"] {
+        assert!(rows[4..].iter().any(|text| text == expected), "{rows:?}");
+    }
+    assert!(host.set_language("en"));
+    assert_eq!(&host.render_page()[4..], &["nihongo"]);
+    assert!(host.replace("teh"));
+    assert_eq!(&host.render_page()[4..], &["teh"]);
+    assert!(host.replace("  hello  "));
+    assert!(host.commit_selected(true));
+    assert_eq!(host.take_last_commit().as_deref(), Some("  hello  "));
+}
+
+#[test]
+fn restricted_choices_do_not_seed_the_next_reading_or_expand_a_long_draft() {
+    for (language, reading, converted, next, predicted) in [
+        ("zh", "qingwen", "请问", "xianzai", "现在方便吗？"),
+        ("ja", "nihongo", "日本語", "wo", "を勉強しています。"),
+    ] {
+        let mut host = AndroidSession::default();
+        host.activate_conversion_only();
+        assert!(host.set_language(language));
+        assert!(host.replace(next));
+        let fresh = host.render_page();
+        assert!(!fresh[4..].iter().any(|text| text == predicted));
+        assert!(host.replace(reading));
+        host.activate_conversion_only();
+        choose(&mut host, converted);
+        assert!(host.replace(next));
+        assert_eq!(host.render_page(), fresh);
+
+        let long = format!(
+            "{} {reading}",
+            "あ".repeat(crate::languages::draft::LOCAL_TAIL_CHARS)
+        );
+        assert!(host.replace(&long));
+        assert_eq!(&host.render_page()[4..], &[long.as_str()]);
+        assert!(host.commit_selected(true));
+        assert_eq!(host.take_last_commit(), Some(long));
+    }
+}
+
+#[test]
+fn conversion_mode_changes_discard_old_pages_spelling_and_unclaimed_output() {
+    let mut host = AndroidSession::default();
+    host.activate();
+    assert!(host.set_language("zh"));
+    assert!(host.replace("ni"));
+    assert!(host.page_candidates(1));
+    host.activate_conversion_only();
+    assert!(host.input().spelling().is_empty());
+    assert!(!host.commit_candidate("zh", "ni", 1, 0, "你们"));
+    assert!(host.replace("ni"));
+    assert!(!host.page_candidates(1));
+    assert!(host.commit_selected(true));
+    host.activate();
+    assert_eq!(host.take_last_commit(), None);
+    assert!(host.replace("ni"));
+    assert!(host.page_candidates(1));
+    host.deactivate();
+    assert!(!host.replace("nihao"));
+}
+
+#[test]
 fn only_the_exact_visible_choice_can_prepare_a_commit() {
     let mut host = AndroidSession::default();
     host.activate();
