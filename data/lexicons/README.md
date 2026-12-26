@@ -15,6 +15,7 @@ candidate preferences:
 | --- | --- | ---: | ---: | ---: |
 | English | [en.json](en.json) | 6,216 normalized indexed forms | 968 | 1,900 |
 | Simplified Chinese | [zh-Hans.json](zh-Hans.json) | 3,442 reading records | 959 | 1,916 |
+| Chinese whole phrases | [zh-Hans-phrases.json](zh-Hans-phrases.json) | 24 complete readings | 0 | 0 |
 | Japanese | [ja.json](ja.json) | 638 reading records | 447 | 893 |
 
 The English count deduplicates forms projected from words, next-word choices and sentences;
@@ -22,6 +23,13 @@ it is not the sum of `words` array lengths. Chinese/Japanese counts are reading 
 not distinct characters; different texts with the same reading retain their order.
 These finite original presets do not constitute a full dictionary, automatic correction
 or coverage of arbitrary sentences.
+
+The [Chinese decoder](../../src/languages/chinese/whole.rs) derives 1,873
+initial spellings from 1,948 aligned readings across both Chinese resources.
+The 68 ambiguous spellings keep multiple choices. Write full syllables in
+the data so full Pinyin and initials share the same text and order. The
+whole-phrase layer matches complete readings only. It supplies no partial
+prefixes or segments for composing other words.
 
 ## Resource format and order
 

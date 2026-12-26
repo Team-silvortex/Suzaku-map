@@ -1,11 +1,24 @@
 # Privacy boundaries
 
-An active input method necessarily processes keystrokes, preedit and selected candidates.
-These are implementation boundaries, not a security certification.
+English source · [简体中文参考](zh-CN/privacy.md) · [Everyday use](users/README.md) · [Advanced use](advanced/README.md)
+
+An active input method processes keystrokes, unfinished text and selections.
+To try it offline, leave Linux model suggestions off or use **Local practice**
+on Android. Use sample text and keep another keyboard available.
+
+| What are you using? | Check before you start |
+| --- | --- |
+| Linux input and data | [Local preferences and backups](#local-data) · [Models and explicit translation](#optional-providers) |
+| Desktop Assistant | [What goes into a request](#assistant-conversation) · [Saved connection and consent](assistant.md#configure-and-save) |
+| Android keyboard | [Typing, Write, chat and speech](#keyboard-assistant-on-android) · [Change the visible context](../android/smart-mode.md#choose-how-much-to-share) |
+| Moving a credential | [Independent copies and revocation](#model-credentials-and-offline-transfer) |
+
+These limits describe Suzaku's behavior. A provider or system speech service
+may have its own retention policy. They have separate controls.
 
 ## Local data
 
-Drafts, candidate lists, translations, handwriting/voice drafts and short committed context remain
+On Linux, drafts, candidate lists, translations, handwriting/voice drafts and short committed context remain
 in memory. Suzaku does not persist verbatim input history, but the candidate preferences described
 below are sensitive learned data. Backups include recognized settings and key-variable
 names, not key values, drafts, model weights or transcripts. Backups are unencrypted and may reveal
@@ -93,20 +106,21 @@ handled, its native context changes or the process ends.
 
 ## Optional providers
 
-Suggestions require opt-in. Requests include language, raw draft, local conversion and up to 160
+Linux suggestions require opt-in. Requests include language, raw draft, local conversion and up to 160
 characters of committed context within the current focus session. Explicit translation uses the
 source draft and language choices. Providers may log, retain or forward data under their own policies,
 including through a local gateway.
 
 Local discovery checks fixed loopback endpoints without downloading models, reading model files or
-scanning the network. Cloud use requires an explicit HTTPS endpoint/model and consent. Credentials
-come from named process environment variables; never put values in URLs, settings or CLI arguments.
+scanning the network. Cloud use requires an explicit HTTPS endpoint, model and consent. Linux reads a named
+environment variable or, in [newer source builds](model-providers.md#ubuntu-keyring), an endpoint-bound
+keyring entry. Keep secret values out of URLs, settings and CLI arguments.
 Changing provider identity through the CLI or restoring a backup revokes cloud consent. Disabling
 requests cannot retract data already sent. See [provider configuration](model-providers.md).
 
 ## Assistant conversation
 
-The [assistant](assistant.md) uses separate enablement, connection and cloud
+The [desktop assistant](assistant.md) uses separate enablement, connection and cloud
 consent. Copying the input model's identity does not copy that consent. Its
 background requests contain only explicit assistant messages and its bounded
 RAM conversation, not the IME draft, candidate list, surrounding text or native
@@ -124,13 +138,16 @@ for saving errors, paths and the effect of an unsaved consent revocation.
 
 ## Keyboard assistant on Android
 
-Both [personal builds](../android/#personal-preview-and-model-credentials)
+Both [personal builds](../android/README.md#personal-preview-and-model-credentials)
 start with local typing and suggestions. The **suzaku-map** build has
 Internet permission. Smart completion and assistant chat each start off. The optional
 **suzaku-map · Offline** build omits Internet permission.
 Saving, importing or replacing a credential does not authorize sending.
-Confirm the recipient, model and format separately for each task in
-[Smart mode](../android/smart-mode.md#smart-mode-with-your-own-api-key).
+Review the service and model separately for each task. You can enable
+typing directly from the [AI typing key](../android/smart-mode.md#start-on-the-keyboard)
+with one configured service. The keyboard asks for confirmation first.
+Use [Smart mode](../android/smart-mode.md#smart-mode-with-your-own-api-key)
+to choose a service, change the format or approve chat.
 Replacing or deleting a credential revokes only the grants bound to it.
 Viewing a different service does not redirect a task. **Try one
 completion** sends the fixed English example only after confirmation,
@@ -152,7 +169,7 @@ Choose **Local** before typing something private or turn off completion
 in setup. The source switch saves a single preference across restarts.
 It stores no draft or model response. Switching to **Local**, editing,
 changing editors or revoking access retires the result. After switching
-back to **AI**, the current spelling still requires an explicit request,
+back to **AI typing**, the current spelling still requires an explicit request,
 even after more typing. Finish or clear it for a fresh start.
 
 A tap can accept a fully visible short conversion. With a live spelling,
@@ -194,7 +211,13 @@ change the typing level needs review and a tap. It preserves the service,
 model and trigger, and cannot grant permission. The system speech service can
 use its own network connection, even on the offline build. Suzaku does
 not store audio. **Voice input** requests microphone permission separately.
-Only a tap on the microphone starts an utterance. **Ask AI when I finish
+**Local practice** blocks both the mic and chat. Opening the
+[dictation exercise](../android/assistant.md#dictate-a-sentence) or
+granting permission leaves the microphone off. In an eligible editor,
+tapping the keyboard microphone starts one utterance. Dictation waits for
+**Insert text** or **Append to draft**. It sends no question to a model.
+
+In the assistant, **Ask AI when I finish
 speaking** requires separate consent for the current chat configuration.
 With this option on and an empty assistant draft, the final transcript
 goes to the approved model as one question. Partial transcripts and failed

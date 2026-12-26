@@ -1,19 +1,15 @@
 # Suzaku 接入 Silvortex 共享服务需求
 
-[English source](../../development/silvortex-service-integration.md) · 简体中文参考
-
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
+[English source](../../development/silvortex-service-integration.md) · 简体中文参考 · [开发手册](README.md#接入与集成) · [应用接口](silvortex-service-interface.md) · [局域网登记](silvortex-lan-handoff.md)
 
 
 提交方为 Suzaku 应用，接收方为 Team Silvortex 共享服务。负责人是同一维护者
 chiharu-kiryu。首阶段接通统一登录和可选云候选、显式翻译，云不可用时保持本地输入。
 词库包分发列为 P1，个人词库、偏好、草稿和设置暂不云同步。
 
-更新日期为 2026-12-02。本文的 P0 是待联调目标，不表示现有安装包已接入平台。
-本轮应用内接口及其边界见[接线说明](silvortex-service-interface.md)；服务域名、协议细节
-和客户端登记项未确认前，不启用生产接线，也不向现有用户索取或发送凭据。
-本地平台地址、任务 OpenAPI 和精确回调已在[局域网联调回执](silvortex-lan-handoff.md)更新；
-该回执区分只读 HTTPS 验证、身份核心和仍待登记的真实登录。
+需求基线为 2026-12-02。P0 列出待联调的验收目标。
+[局域网联调回执](silvortex-lan-handoff.md)已记录公开客户端登记、固定回调、任务 OpenAPI 和只读 HTTPS 检查。
+真实登录、分任务授权与模型推理仍需分别验收。面板与 IBus 日常输入尚未接入平台预览接口。
 
 ## 1 应用信息
 
@@ -23,7 +19,8 @@ chiharu-kiryu。首阶段接通统一登录和可选云候选、显式翻译，�
 | 用途 | 本地优先的连续写作输入法，英文补全、中文拼音、基础日文罗马音候选及显式文本翻译 |
 | 仓库 | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
 | 需求编写基线 | 0.10.6，build 56，Linux Alpha；后续源码版本见[版本目录](../releases/README.md)，不因此替换已发布包 |
-| 接入开发基线 | `5b5d292`；本轮新增的准备接口尚未发布 |
+| 当前源码 | [0.12.4，构建 73](../../releases/0.12.4.md)。公开下载另见[版本目录](../releases/README.md)。 |
+| 接入开发基线 | `5b5d292`，应用侧接口在此之后加入 |
 | 负责人 | Team Silvortex / chiharu-kiryu，应用与平台负责人；联调渠道待填写 |
 
 现有模型入口是 [PredictionProvider](../../../src/prediction/mod.rs) 和独立的

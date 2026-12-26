@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mounted on the existing IME surface. The editor keeps its InputConnection
+     and the two actions stay reachable even at large font sizes. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/smartApproval"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="true"
+    android:focusable="true"
+    android:filterTouchesWhenObscured="true"
+    android:importantForAutofill="noExcludeDescendants"
+    android:orientation="vertical"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="6dp"
+    android:saveEnabled="false">
+
+    <ScrollView
+        android:id="@+id/smartApprovalScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:saveEnabled="false">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/smartApprovalTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:drawableStart="@drawable/ic_smart_spark"
+                android:drawablePadding="6dp"
+                android:gravity="center_vertical"
+                android:paddingVertical="2dp"
+                android:text="@string/byok_smart_enable"
+                android:textColor="?attr/skinStrong"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/smartApprovalMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:paddingVertical="2dp"
+                android:saveEnabled="false"
+                android:text="@string/credential_busy"
+                android:textColor="?attr/skinInk"
+                android:textSize="14sp" />
+            <TextView
+                android:id="@+id/smartApprovalService"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingVertical="2dp"
+                android:saveEnabled="false"
+                android:textColor="?attr/skinStrong"
+                android:textDirection="ltr"
+                android:textSize="14sp"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/smartApprovalScope"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingVertical="2dp"
+                android:text="@string/smart_start_scope"
+                android:textColor="?attr/skinInk"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        style="?android:attr/buttonBarStyle"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="4dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="0dp">
+        <Button
+            android:id="@+id/smartApprovalCancel"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp"
+            android:autoSizeStepGranularity="1sp"
+            android:background="@drawable/ime_choice"
+            android:filterTouchesWhenObscured="true"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:text="@android:string/cancel"
+            android:textAllCaps="false"
+            android:textColor="?attr/skinStrong" />
+        <Button
+            android:id="@+id/smartApprovalConfirm"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1.5"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp"
+            android:autoSizeStepGranularity="1sp"
+            android:background="@drawable/assistant_button"
+            android:filterTouchesWhenObscured="true"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:textAllCaps="false"
+            android:textColor="?attr/skinOnAccent"
+            android:textStyle="bold"
+            android:visibility="invisible" />
+    </LinearLayout>
+</LinearLayout>

@@ -23,6 +23,10 @@ internal fun View.excludeContentCapture() {
 /** Personal BYOK setup. The secure form never restores, displays or passes
  * an existing bearer to a view, an Intent or an external browser. */
 class ModelCredentialActivity : Activity() {
+    internal companion object {
+        const val SET_UP_TYPING = "dev.suzaku.android.ime.SET_UP_TYPING"
+    }
+
     private val endpoint by lazy { findViewById<EditText>(R.id.credentialEndpoint) }
     private val token by lazy { findViewById<EditText>(R.id.credentialToken) }
     private val status by lazy { findViewById<TextView>(R.id.credentialStatus) }
@@ -400,8 +404,18 @@ class ModelCredentialActivity : Activity() {
                 done.isEnabled = true
                 Page.entries.forEach { button(it.tab).isEnabled = true }
                 showEditor(result.isSuccess && (saved == null || (!changed && editing)))
-                if (!ok || result.isFailure || success == R.string.credential_deleted) selectPage(Page.SERVICE)
+                val forTyping = intent.action == SET_UP_TYPING && tasks != null
+                if (forTyping && requested == null && services.slots.size > 1) {
+                    // The user tapped Choose service in the keyboard. Do not
+                    // silently route typing to the currently selected chat slot.
+                    selectPage(Page.SERVICE)
+                    navigation?.chooseForTyping()
+                } else if (!ok || result.isFailure || success == R.string.credential_deleted) selectPage(Page.SERVICE)
                 else if (success == R.string.credential_saved && tasks != null) selectPage(Page.MODEL)
+                else if (forTyping && pagesAvailable && (focus == R.id.keyStep || requested == null)) {
+                    val proposed = services.typingProposal(checkNotNull(saved), remembered)
+                    selectPage(if (proposed.valid) Page.TYPING else Page.MODEL)
+                }
                 save.setText(if (saved == null) R.string.credential_save else R.string.credential_replace)
                 save.isEnabled = result.isSuccess
                 remove.isEnabled = result.isFailure || saved != null

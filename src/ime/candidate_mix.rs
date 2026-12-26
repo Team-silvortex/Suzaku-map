@@ -100,8 +100,9 @@ pub fn offline(
     if seed.chars().count() > MAX_PREDICTION_SEED_CHARS {
         return vec![candidate(seed.into(), CandidateKind::Literal, 100.0)];
     }
+    let builtin = BuiltinLanguage::resolve(language);
     let is_cjk = matches!(
-        BuiltinLanguage::resolve(language),
+        builtin,
         Some(BuiltinLanguage::ChineseSimplified | BuiltinLanguage::Japanese)
     );
     let mut pool: Vec<_> = base
@@ -117,7 +118,11 @@ pub fn offline(
                 100.0
             } else if kind == CandidateKind::Literal {
                 55.0
-            } else if is_cjk && kind == CandidateKind::Sentence {
+            } else if is_cjk
+                && kind == CandidateKind::Sentence
+                && !(builtin == Some(BuiltinLanguage::ChineseSimplified)
+                    && chinese::is_initial_conversion(seed, &item.text))
+            {
                 // Alternative Pinyin paths or Japanese script variants are
                 // conversions, not authored continuations. Keep them below
                 // explicit local/model sentences without displacing the primary
@@ -129,7 +134,7 @@ pub fn offline(
             candidate(item.text, kind, weight)
         })
         .collect();
-    let additions = match BuiltinLanguage::resolve(language) {
+    let additions = match builtin {
         Some(BuiltinLanguage::English) => english::mixed_candidates(seed, context),
         Some(BuiltinLanguage::ChineseSimplified) => chinese::mixed_candidates(seed),
         Some(BuiltinLanguage::Japanese) => japanese::mixed_candidates(seed),
@@ -505,6 +510,19 @@ fn balance_for_seed(
     pinned: usize,
     limit: usize,
 ) -> Vec<Candidate> {
+    // An abbreviation is intentionally ambiguous. Keep the raw letters on
+    // the first page even if several readings each supply full sentences.
+    if limit >= PAGE_SIZE
+        && pool.len() > PAGE_SIZE
+        && BuiltinLanguage::resolve(language) == Some(BuiltinLanguage::ChineseSimplified)
+        && pool.first().is_some_and(|anchor| {
+            anchor.source == CandidateSource::Local
+                && chinese::is_initial_conversion(seed, &anchor.text)
+        })
+    {
+        return balance_with_page_literal(pool, pinned, limit, false, true);
+    }
+
     // Recompute from original decoder choices on every balancing stage. An
     // already sorted page cannot establish whether a word was the immediate
     // decoder fallback or appeared only after many ambiguous conversions.

@@ -1,6 +1,6 @@
 # Everyday typing on Android
 
-[Android start](README.md) · [Smart mode](smart-mode.md) · [Assistant](assistant.md)
+[简体中文参考](../docs/zh-CN/android/typing.md) · [Android start](README.md) · [Smart mode](smart-mode.md) · [Assistant](assistant.md)
 
 Start with **Local practice** in suzaku-map. Use an ordinary text field to test
 editor behavior. For an app that suppresses predictions, see
@@ -8,7 +8,9 @@ editor behavior. For an app that suppresses predictions, see
 
 ## Try the keyboard
 
-Select **suzaku-map** and return to an ordinary text field. The keyboard
+Use **Local practice** for these examples. In an ordinary text field, tap
+**Local** if AI typing is active. If you see the [**AI typing** star](smart-mode.md#start-on-the-keyboard),
+local suggestions are already selected. The keyboard
 opens expanded. The arrow folds it into a [draggable bubble](#switching-keyboards-and-moving-the-bubble).
 On small phones the four-square icon opens the tools. Tap the keyboard icon
 to return. For the first examples, start in English.
@@ -19,6 +21,7 @@ to return. For the first examples, start in English.
 | After choosing **hello**, type a space and `w` | **world** follows the spelling. Tap it to complete **hello world**. |
 | Type `Hlelo` | Tap **Hello** to correct it, or press Enter to keep **Hlelo**. |
 | Type `nihao`, hold **EN** and choose **中** | The spelling stays in place. Tap **你好** to convert it. |
+| In **中**, choose **Local** and type `wyzg` | Choose **我要这个** or **无欲则刚**. Press Enter without choosing to keep the letters. |
 | Hold **中**, choose **日** and type `sumimasen` | Choose **すみません** or a longer suggestion. |
 | Tap **日** once, then tap **中** | The keyboard switches to Pinyin and back to Romaji. Hold to select English again. |
 | Type a phrase with spaces | Spaces stay in the draft. Scroll the candidate row to see more choices. |
@@ -27,7 +30,7 @@ to return. For the first examples, start in English.
 | In Pinyin, type `ni` and tap the right arrow next to **1/2** | The second page starts with **你们**. Tap it to replace `ni` once. |
 | Tap the width icon beside the fold arrow | Cycle through full width, left hand and right hand. The setting survives switching fields. |
 | In a one-handed layout with room beside the keys | Use the two side buttons to switch hands or restore full width in one tap. |
-| Press Enter with a draft | Accept the spelling. Press again for the editor's action, such as Send. |
+| Press Enter with a local draft | Accept the spelling. A second press can trigger the editor's action, such as Send. [AI typing has different rules](smart-mode.md#try-a-sentence). |
 | Delete the final draft character | The composition disappears from the app and keyboard. |
 
 Each page shows up to six local suggestions. Scroll to an edge, then
@@ -84,6 +87,12 @@ prefix or a shortened sector label. Private fields and app-supplied
 completions do not enter this path.
 
 ### Local suggestions while typing
+
+For a familiar Chinese phrase, try one lowercase letter per syllable.
+For example, `mtxw` gives **明天下午** and `mtzj` offers **明天再见** and
+**明天再交** before longer suggestions. This works for phrases in the
+dictionary with 3–12 syllables. Use full Pinyin for short words and for
+readings that require a separator, such as `xi'an`.
 
 An explicit tap can guide the next spelling in the same field. English
 requires a space after the choice. Pinyin and Romaji use the next conversion
@@ -155,8 +164,9 @@ pending results. The keyboard does not move drafts between apps.
 The offline candidate engine runs locally alongside optional
 [smart completion](smart-mode.md#smart-mode-with-your-own-api-key). It does not load a desktop model
 configuration, store candidate preferences or require an account. The optional
-clipboard drawer reads the current clip when opened. Voice input is a separate
-experiment using the device's speech service, which may use the network.
+clipboard drawer reads the current clip when opened. To [try dictation](assistant.md#dictate-a-sentence),
+open **Home → Voice input**. Local practice keeps the mic off. The device's
+speech service may use the network.
 Speech, handwriting and physical keyboards have separate acceptance requirements.
 
 ## Switching keyboards and moving the bubble

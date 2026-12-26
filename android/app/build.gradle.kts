@@ -34,8 +34,8 @@ android {
         applicationId = "dev.suzaku.android.ime"
         minSdk = 29
         targetSdk = 35
-        versionCode = 72
-        versionName = "0.12.3"
+        versionCode = 73
+        versionName = "0.12.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += selectedAbis }
     }

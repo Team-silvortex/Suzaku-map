@@ -1092,6 +1092,30 @@ mod tests {
         for (language, spelling, ranked, wire, before, whole) in [
             (
                 ChineseSimplified,
+                "wyzg",
+                ["我要这个", "无欲则刚", "我也在搞"],
+                "chat-completions-low",
+                "",
+                false,
+            ),
+            (
+                ChineseSimplified,
+                "wyzg",
+                ["无欲则刚", "我要这个", "我也在搞"],
+                "openai-compatible",
+                "壁立千仞，",
+                false,
+            ),
+            (
+                ChineseSimplified,
+                "mingtianzj",
+                ["明天再见", "明天再讲", "明天再交"],
+                "compatible-low",
+                "",
+                false,
+            ),
+            (
+                ChineseSimplified,
                 "lilunshangbuxing",
                 ["理论上不行", "理论上步行", "理论上不行，得再看看。"],
                 "chat-completions-low",

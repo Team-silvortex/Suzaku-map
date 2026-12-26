@@ -1,6 +1,6 @@
 # LeseLang application operations
 
-English source · [简体中文参考](../zh-CN/development/leselang-integration.md)
+English source · [简体中文参考](../zh-CN/development/leselang-integration.md) · [Developer handbook](README.md#integrations) · [Desktop Assistant](../assistant.md) · [Phone settings](../../android/assistant.md#keyboard-settings-with-the-assistant)
 
 `suzaku_tool leselang` runs bounded scripts on Linux through LeseLang's official `lese.operations` protocol. Each run owns either a temporary draft or a fresh settings preview. CLI scripts have no access to your everyday IBus session, panel, model services, cloud accounts or personal configuration through Suzaku.
 
@@ -39,10 +39,18 @@ target/debug/suzaku_tool leselang describe --target settings
 target/debug/suzaku_tool leselang describe --target keyboard
 ```
 
-### Prepare the 0.5.0 worker
+<a id="prepare-the-050-worker"></a>
 
-Use a trusted local clone containing both the [0.5.0 candidate registration](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/project/version.json)
-and its [designated source](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/hosts/registered/Cargo.toml) (`dea5b4e52addb7aa17a43eb6b439f91d85c13aae`).
+### Prepare the 0.5.1 worker
+
+The Linux CLI uses a separate worker. Existing scalar v4 grants and settings
+still apply. To switch an existing script, change its explicit `--worker`
+path after verifying the new build. The Android assistant uses Suzaku's
+[shared operation definitions](../../android/assistant.md#keyboard-settings-with-the-assistant)
+and its own confirmation UI. It does not run this Linux executable.
+
+Use a trusted local clone containing both the [0.5.1 candidate registration](https://github.com/Team-silvortex/leselang/blob/63c0223d32d64af430a1527d7ad850bbd96cd617/project/version.json)
+and its [designated source](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/hosts/registered/Cargo.toml) (`8452f423459db66140f47a055ff5073d23055693`).
 The source commit still carries the previous registration. The [Suzaku pin](../../scripts/leselang-worker.json)
 identifies both commits and the two upstream locks.
 
@@ -56,7 +64,7 @@ designated source. Run the following from the Suzaku repository.
 ```sh
 python3 -B scripts/prepare-leselang.py --checkout /path/to/leselang \
   --tool "$PWD/target/debug/suzaku_tool"
-worker="$PWD/target/leselang/0.5.0/leselang-agent-worker"
+worker="$PWD/target/leselang/0.5.1/leselang-agent-worker"
 "$worker" --version
 target/debug/suzaku_tool leselang worker-check --worker "$worker"
 ```
@@ -158,7 +166,7 @@ lacks discovery. A run with an optional feature requires a successful check.
 ### Call a read-only task by ID
 
 The [interface](../../src/leselang/interface.rs) projects the same typed
-registry into [Lese interface v1](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operation-interface.md).
+registry into [Lese interface v1](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/docs/operation-interface.md).
 `interface` lists operation signatures, effects and task steps. `tasks` returns
 the `lese.tasks` catalog. Neither command needs an executable or a grant.
 
@@ -483,7 +491,7 @@ but does not rebuild the draft, move the page or finish an active handwriting
 stroke. Unchanged idle polls do not invalidate the presented scene. See the
 [completion-state regression record](../history/2026-12/assistant-candidate-busy.md).
 
-The assistant uses the current theme, font and UI language. Bottom layout reserves space for the grant strip and hides it on short screens to keep the keyboard visible. Native grants are available only through the Linux path that supports a main panel without taking focus. A model may propose one of the 31 supported operations with literal arguments. The owner supplies the revision and requires the same target-specific confirmation as a local command. Multistep Lese scripts, cloud account control and automatic commits remain outside this interface.
+The assistant uses the current theme, font and UI language. Bottom layout reserves space for the grant strip and hides it on short screens to keep the keyboard visible. Native grants are available only through the Linux path that supports a main panel without taking focus. The desktop model can propose one of 33 supported operations with literal arguments. The owner supplies the revision and requires the same target-specific confirmation as a local command. Multistep Lese scripts, cloud account control and automatic commits remain outside this interface.
 
 ## Execution and failure boundaries
 
@@ -515,7 +523,7 @@ Each task uses a fresh process with an explicit absolute path and an empty
 environment. Ordinary execution uses `--serve`. Profiling uses
 `--profile-operations=v1 --serve` after discovery. A single deadline covers
 discovery, handshake, command exchange, EOF and exit. On Linux an exclusive
-local stream lets the 0.5.0 worker send a full frame directly. If setup fails,
+local stream lets the 0.5.1 worker send a full frame directly. If setup fails,
 Suzaku selects a pipe before starting the process. Both paths keep bounded,
 nonblocking reads. On failure Suzaku closes its descriptors, stops the
 process group and reaps the child. No shell, PATH lookup, automatic download,
@@ -537,8 +545,9 @@ cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 
 CI also runs strict Clippy, library and tool regressions, and the tool build with `--no-default-features`, retaining the existing full-feature gates. Shared theme, font, and speech state need no GPU; existing GPU type paths remain compatible.
 
-The [0.5.0 qualification](../history/2026-12/leselang-050.md) records the
-current pin and comparison with [0.3.7](../history/2026-12/leselang-037-highlighted-candidate.md).
+The [0.5.1 check](../history/2026-12/leselang-051.md) compares both workers
+on the same Suzaku tree. The [earlier run](../history/2026-12/leselang-050.md)
+preserves the comparison with [0.3.7](../history/2026-12/leselang-037-highlighted-candidate.md).
 The following release-specific trial expects the exact version and discovery
 digest. Every [shipped program](../../examples/leselang) must have a case.
 The trial compares ordinary execution with both diagnostic versions under
@@ -590,11 +599,11 @@ The [13 December consumer report](../history/2026-12/leselang-consumer-feedback-
 shows how to read five rows with typed helpers and reproduce two compiler
 limits with a single read-only meter operation.
 
-See the [scalar protocol](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operations-host-protocol.md),
-[upgrade guide](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/docs/versioning.md#upgrade-from-049-to-050),
+See the [scalar protocol](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/docs/operations-host-protocol.md),
+[upgrade guide](https://github.com/Team-silvortex/leselang/blob/63c0223d32d64af430a1527d7ad850bbd96cd617/docs/versioning.md#upgrade-from-050-to-051),
 [Suzaku host](../../src/leselang.rs) and [CLI](../../src/bin/suzaku_tool/leselang.rs).
 
-Suzaku uses Serde `^1.0.229` and serde_json `^1.0.151`. LeseLang 0.5.0 pins
+Suzaku uses Serde `^1.0.229` and serde_json `^1.0.151`. LeseLang 0.5.1 pins
 `=1.0.228` and `=1.0.150` respectively. Separate processes keep each project's
 lockfile intact. Assistant proposes typed operations, and the owner retains
 approval and receipt checks. Native CLI scripts remain unavailable.

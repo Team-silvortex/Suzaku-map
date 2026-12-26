@@ -41,6 +41,146 @@ fn select_and_commit(engine: &mut XRTabletImeEngine, expected: &str) {
 }
 
 #[test]
+fn local_initials_offer_distinct_whole_phrases_without_forcing_a_choice() {
+    use suzaku_map::ime::offline::{CorrectionMode, OfflineSession};
+    use suzaku_map::languages::BuiltinLanguage;
+
+    let mut session =
+        OfflineSession::new(BuiltinLanguage::ChineseSimplified, CorrectionMode::Disabled);
+    for (seed, wanted) in [
+        ("wyzg", &["我要这个", "无欲则刚"][..]),
+        ("mtzj", &["明天再见", "明天再交"]),
+        ("xxtx", &["谢谢提醒", "消息提醒"]),
+        ("jdcf", &["几点出发", "记得吃饭"]),
+        ("wxqryx", &["我想确认一下", "我先确认一下"]),
+        ("tyc", &["同音词", "同义词", "同一侧"]),
+        ("mtxw", &["明天下午"]),
+        ("wsm", &["为什么"]),
+        ("yzsbx", &["原则上不行"]),
+    ] {
+        for (i, choice) in wanted.iter().enumerate() {
+            for end in 1..=seed.len() {
+                session.replace(&seed[..end]);
+            }
+            let page = session.page();
+            assert_eq!(
+                page.text(i),
+                Some(*choice),
+                "{seed}: {:?}",
+                session.candidates()
+            );
+            assert!(page.candidates.iter().any(|row| row.text == seed));
+            assert_eq!(session.spelling(), seed);
+            assert_eq!(session.explicit_selection(), None);
+            assert!(session.select(i));
+            assert_eq!(
+                session.commit(CommitOptions { force: true }).as_deref(),
+                Some(*choice)
+            );
+        }
+        session.replace(seed);
+        assert_eq!(
+            session.commit(CommitOptions { force: true }).as_deref(),
+            Some(seed)
+        );
+        let mut desktop = engine("zh-Hans", seed);
+        for (i, choice) in wanted.iter().enumerate() {
+            assert_eq!(desktop.candidates()[i].text, *choice, "{seed}");
+        }
+        select_and_commit(&mut desktop, wanted.last().unwrap());
+    }
+}
+
+#[test]
+fn local_initials_keep_their_slots_and_literal_after_written_text() {
+    use suzaku_map::ime::offline::{CorrectionMode, OfflineSession};
+    use suzaku_map::languages::BuiltinLanguage;
+
+    let mut session =
+        OfflineSession::new(BuiltinLanguage::ChineseSimplified, CorrectionMode::Disabled);
+    for (prefix, tail, first, second) in [
+        ("那就，", "mtzj", "明天再见", "明天再交"),
+        ("好的，", "bkq", "不客气", "别客气"),
+        ("前文。🙂好", "bkq", "不客气", "别客气"),
+        ("壁立千仞，", "wyzg", "我要这个", "无欲则刚"),
+    ] {
+        let seed = format!("{prefix}{tail}");
+        let first = format!("{prefix}{first}");
+        let second = format!("{prefix}{second}");
+        session.clear();
+        for end in 0..=tail.len() {
+            session.replace(&seed[..prefix.len() + end]);
+        }
+        let page = session.page();
+        assert_eq!(page.text(0), Some(first.as_str()), "{seed}");
+        assert_eq!(page.text(1), Some(second.as_str()), "{seed}");
+        assert!(
+            page.candidates.iter().any(|item| item.text == seed),
+            "{seed}"
+        );
+        assert_eq!(session.spelling(), seed);
+        assert!(session.select(1));
+        assert_eq!(
+            session.commit(CommitOptions { force: true }),
+            Some(second.clone())
+        );
+
+        let mut desktop = engine("zh-Hans", &seed);
+        assert_eq!(desktop.candidates()[0].text, first);
+        assert_eq!(desktop.candidates()[1].text, second);
+        assert_on_first_page(&desktop, &seed, CandidateKind::Literal);
+        select_and_commit(&mut desktop, &second);
+    }
+}
+
+#[test]
+fn local_initials_leave_identifiers_prefixes_and_explicit_syllables_alone() {
+    use suzaku_map::languages::chinese::pinyin_candidates;
+    for seed in [
+        "WYZG",
+        "wYzg",
+        "w'yzg",
+        "wy zg",
+        "wyzg9",
+        "wyzg.com",
+        "foo_wyzg",
+        "x/wyzg",
+        "user@wyzg",
+        "https://example.org/wyzg",
+        "https://example.org/字wyzg",
+        "user@字wyzg",
+        "记录_好bkq",
+        "wyzg!",
+        "wyzg\n",
+        "wyzg ",
+    ] {
+        assert_eq!(pinyin_candidates(seed), [seed], "{seed}");
+    }
+    for (seed, choice) in [
+        ("wu'yu'ze'gang", "无欲则刚"),
+        ("wuyuzegang", "无欲则刚"),
+        ("wu2 yu4 ze2 gang1", "无欲则刚"),
+        ("WO YAO ZHE GE", "我要这个"),
+        ("yuanzeshangbuxing", "原则上不行"),
+        ("nihao", "你好"),
+        ("xi'an", "西安"),
+    ] {
+        assert_eq!(pinyin_candidates(seed)[0], choice, "{seed}");
+    }
+    for (seed, absent) in [
+        ("nh", "你好"),
+        ("xa", "西安"),
+        ("wyz", "我要这个"),
+        ("wyzge", "我要这个"),
+    ] {
+        assert!(
+            !pinyin_candidates(seed).iter().any(|v| v == absent),
+            "{seed}"
+        );
+    }
+}
+
+#[test]
 fn everyday_english_vocabulary_includes_common_nouns_and_explicit_word_forms() {
     for (seed, expected) in [
         ("breakf", "breakfast"),

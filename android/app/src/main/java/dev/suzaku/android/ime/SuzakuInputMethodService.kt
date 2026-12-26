@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -200,7 +201,14 @@ class SuzakuInputMethodService : InputMethodService() {
                 cancelCandidatePresses()
             }, {
                 if (fan?.target is SmartChoices) closeFan()
-            }, ::tap, ::refreshImeUi)
+            }, ::tap, ::refreshImeUi, {
+                isInputViewShown && imePanelExpanded && drawerMode == DrawerMode.KEYBOARD &&
+                    chat == null && canOpenChat() && currentInputConnection != null
+            }, { openPanel(ModelCredentialActivity.SET_UP_TYPING) }, {
+                if (isInputViewShown && inLocalPractice()) {
+                    currentInputConnection?.performPrivateCommand(LocalPracticeField.TRY_AI, null)
+                }
+            })
         }
         settingsStore = SuzakuImeSettingsStore(this)
         imeSettings = settingsStore.load()
@@ -494,6 +502,23 @@ class SuzakuInputMethodService : InputMethodService() {
         SuzakuBubbleService.folded(this, keepFolded)
         refreshPanelVisibility()
         refreshImeUi()
+        showRequestedPracticeTool()
+    }
+
+    override fun onAppPrivateCommand(action: String?, data: Bundle?) {
+        if (action != PracticeTool.SHOW) return super.onAppPrivateCommand(action, data)
+        if (isInputViewShown) showRequestedPracticeTool()
+    }
+
+    private fun showRequestedPracticeTool() {
+        val tool = PracticeTool.take(currentInputEditorInfo, packageName) ?: return
+        if (!canOpenChat() || currentInputConnection == null || workspace != null) return
+        if (!imePanelExpanded) expandIme(DrawerMode.KEYBOARD)
+        when (tool) {
+            PracticeTool.ASSISTANT -> openChat()
+            // App navigation is never a microphone tap. Wait for Listen.
+            PracticeTool.VOICE -> expandIme(DrawerMode.VOICE)
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -709,7 +734,9 @@ class SuzakuInputMethodService : InputMethodService() {
             if (choiceUpdates.consume(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
                 return
             }
-            if (stickers != null && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+            if ((stickers != null || drawerMode == DrawerMode.VOICE) &&
+                (oldSelStart != newSelStart || oldSelEnd != newSelEnd)
+            ) {
                 expandIme(DrawerMode.KEYBOARD)
             }
             if (chat != null && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) dismissChat()
@@ -834,7 +861,10 @@ class SuzakuInputMethodService : InputMethodService() {
             // stopListening can leave a final result pending after isListening turns false.
             DrawerMode.VOICE -> {
                 voiceRecognizer?.cancel()
-                drawers?.voiceTranscriptInput?.setHint(R.string.voice_sample_hint)
+                drawers?.voiceTranscriptInput?.apply {
+                    text.clear()
+                    setHint(R.string.voice_sample_hint)
+                }
                 voicePhase = SuzakuVoicePhase.IDLE
             }
             DrawerMode.HANDWRITE -> drawers?.handwriteCanvas?.cancelPendingStroke()
@@ -843,6 +873,12 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun tap(view: View) = SuzakuTouchFeedback.tap(view, imeSettings.hapticFeedback)
+
+    private fun inLocalPractice() = imePanelExpanded && drawerMode == DrawerMode.KEYBOARD &&
+        !editorPolicy.secureInput && currentInputEditorInfo?.let {
+            it.packageName == packageName && it.fieldId == R.id.practiceField &&
+                it.imeOptions.and(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        } == true
 
     private fun canOpenChat() = nativeActive && editorPolicy.suggestionsEnabled &&
         !editorPolicy.secureInput && currentInputEditorInfo?.let {
@@ -1177,11 +1213,15 @@ class SuzakuInputMethodService : InputMethodService() {
 
     // Navigation only. A launch never carries a draft, model, proposal
     // or grant. The receiving activity reads its own preferences.
-    private fun openPanel(typing: Boolean = false) {
-        val intent = Intent(this, SuzakuPanelActivity::class.java).addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP,
-        )
-        if (typing) intent.action = Intent.ACTION_APPLICATION_PREFERENCES
+    private fun openPanel(action: String? = null) {
+        val intent = if (action == ModelCredentialActivity.SET_UP_TYPING) {
+            Intent(this, ModelCredentialActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(this, SuzakuPanelActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+        }
+        intent.action = action
         try {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
@@ -1226,13 +1266,24 @@ class SuzakuInputMethodService : InputMethodService() {
                 expandIme(DrawerMode.STICKERS)
             }
         }
-        tool(toolVoice) { expandIme(DrawerMode.VOICE) }
+        val mic = toolVoice
+        mic.filterTouchesWhenObscured = true
+        tool(mic) {
+            if (mic === toolVoice && mic.isShown && !editorPolicy.secureInput &&
+                isInputViewShown && imePanelExpanded) {
+                expandIme(DrawerMode.VOICE)
+                // Only the actual mic gesture starts listening. Rebuilding a
+                // drawer, returning from permission setup or changing fields
+                // never retries an utterance.
+                if (canOpenChat() && voiceReady()) listenOrStop()
+            }
+        }
         tool(toolHandwrite) { expandIme(DrawerMode.HANDWRITE) }
         tool(toolClipboard) { expandIme(DrawerMode.CLIPBOARD) }
         val settings = toolSettings
         tool(settings) {
             if (settings === toolSettings && settings.isShown && isInputViewShown && imePanelExpanded && chat == null) {
-                openPanel(typing = true)
+                openPanel(Intent.ACTION_APPLICATION_PREFERENCES)
             }
         }
         tool(toolCollapse) { collapseIme() }
@@ -1302,14 +1353,31 @@ class SuzakuInputMethodService : InputMethodService() {
         panel.open()
     }
 
+    private fun voiceReady() = canUseMicrophone() || previewSpeech() != null
+
+    private fun listenOrStop() {
+        val recognizer = voiceRecognizer ?: return
+        if (!ownsDrawer(aux, DrawerMode.VOICE) || !canOpenChat() || !isInputViewShown) return
+        if (recognizer.isListening) recognizer.stop() else recognizer.start(typingLanguage)
+    }
+
     private fun configureVoiceDrawer() {
         val owner = aux
-        listOf(owner.voiceListenButton, owner.voiceUseTranscriptButton, owner.voiceCommitButton, owner.voiceClearButton)
+        // Other tools can scroll the entire drawer. Keep the voice actions at
+        // the same height from Listen through review, even on a short phone.
+        owner.voiceDrawer.layoutParams.height = owner.root.layoutParams.height
+        listOf(owner.voiceListenButton, owner.voiceUseTranscriptButton, owner.voiceClearButton)
             .forEach(::styleDrawerAction)
+        owner.voiceUseTranscriptButton.apply {
+            setBackgroundResource(R.drawable.assistant_button)
+            setTextColor(context.skinColor(R.attr.skinOnAccent))
+            filterTouchesWhenObscured = true
+        }
         val recognizer = SuzakuVoiceRecognizer(this) { event ->
             if (ownsDrawer(owner, DrawerMode.VOICE)) {
                 voicePhase = event.phase
                 val input = owner.voiceTranscriptInput
+                if (event.phase == SuzakuVoicePhase.STARTING) input.text.clear()
                 if (event.phase == SuzakuVoicePhase.READY) {
                     input.setText(event.transcript)
                     input.setSelection(event.transcript.length)
@@ -1327,58 +1395,60 @@ class SuzakuInputMethodService : InputMethodService() {
         }
 
         voiceRecognizer = recognizer
+        owner.voiceTranscriptInput.onInput {
+            if (ownsDrawer(owner, DrawerMode.VOICE)) updateVoiceActions()
+        }
         aux.voiceListenButton.filterTouchesWhenObscured = true
         aux.voiceListenButton.setOnClickListener {
-            if (!ownsDrawer(owner, DrawerMode.VOICE) || !canOpenChat() || !isInputViewShown) return@setOnClickListener
-            if (recognizer.isListening) recognizer.stop() else recognizer.start(typingLanguage)
+            if (!ownsDrawer(owner, DrawerMode.VOICE) || !isInputViewShown || !it.isShown) return@setOnClickListener
+            if (canOpenChat() && !recognizer.active && !voiceReady()) {
+                openPanel(VoiceSetup.ACTION)
+            } else listenOrStop()
         }
-        aux.voiceUseTranscriptButton.setOnClickListener {
-            if (!ownsDrawer(owner, DrawerMode.VOICE)) return@setOnClickListener
-            if (recognizer.active) return@setOnClickListener
-            val transcript = aux.voiceTranscriptInput.text?.toString()?.trim().orEmpty()
-            if (transcript.isNotEmpty()) {
-                if (editorPolicy.compositionEnabled) {
-                    val ownerChat = chat
-                    if (ownerChat != null) {
-                        if (!ownsChat(ownerChat) || !ownerChat.type(transcript)) {
-                            refreshImeUi()
-                            return@setOnClickListener
-                        }
-                    } else replaceDraft(transcript)
-                } else {
-                    currentInputConnection?.commitText(transcript, 1)
-                }
-                if (chat != null) {
-                    chat?.finishSegment()
-                    expandIme(DrawerMode.KEYBOARD)
-                    return@setOnClickListener
-                }
-                aux.voiceStatus.text = captions.getString(R.string.voice_status_applied)
-                refreshImeUi()
-            }
+        owner.voiceUseTranscriptButton.setOnClickListener {
+            if (it.isShown && it.isEnabled && !recognizer.active) insertDictation(owner)
         }
-        aux.voiceCommitButton.setOnClickListener {
-            if (!ownsDrawer(owner, DrawerMode.VOICE)) return@setOnClickListener
-            if (chat != null) return@setOnClickListener
-            if (commitSelected(force = true)) {
-                aux.voiceStatus.text = captions.getString(R.string.voice_status_committed)
-                refreshImeUi()
-            }
-        }
-        aux.voiceClearButton.setOnClickListener {
-            if (!ownsDrawer(owner, DrawerMode.VOICE)) return@setOnClickListener
-            voiceRecognizer?.cancel()
-            aux.voiceTranscriptInput.setText("")
-            aux.voiceTranscriptInput.setHint(R.string.voice_sample_hint)
-            voicePhase = SuzakuVoicePhase.IDLE
-            syncVoiceStatusFromPhase()
-            updateVoiceListenButton()
-            refreshVoiceLevelMeter()
-            refreshImeUi()
+        owner.voiceClearButton.setOnClickListener {
+            if (ownsDrawer(owner, DrawerMode.VOICE) && it.isShown) expandIme(DrawerMode.KEYBOARD)
         }
         syncVoiceStatusFromPhase()
         updateVoiceListenButton()
         refreshVoiceLevelMeter()
+    }
+
+    private fun voicePrefix(): String =
+        if (chat == null && nextWord == null && nativeActive && editorPolicy.compositionEnabled)
+            SuzakuNativeBridge.nativeDisplayText() else ""
+
+    private fun insertDictation(owner: SuzakuDrawerViews) {
+        if (!ownsDrawer(owner, DrawerMode.VOICE) || !isInputViewShown || !canOpenChat()) return
+        val transcript = owner.voiceTranscriptInput.text.toString().trim()
+        if (transcript.isEmpty()) return
+        val field = editor.generation
+        val connection = currentInputConnection ?: return
+        val assistant = chat
+        if (assistant != null) {
+            if (!ownsChat(assistant)) return
+            if (!assistant.type(transcript) || !assistant.finishSegment()) {
+                refreshImeUi()
+                return
+            }
+        } else {
+            // A commit replaces the composing span. Preserve its literal spelling
+            // in the same write, without accepting a candidate or pressing Enter.
+            // A next-word suggestion belongs to text already committed.
+            val text = voicePrefix() + transcript
+            forgetRotation()
+            val written = connection.commitText(text, 1)
+            if (!editor.owns(field, connection) || !ownsDrawer(owner, DrawerMode.VOICE) || chat != null) return
+            if (!written) {
+                owner.voiceStatus.setText(R.string.voice_insert_failed)
+                return
+            }
+            nextWord = null
+            finishSmartDraft()
+        }
+        expandIme(DrawerMode.KEYBOARD)
     }
 
     private fun configureHandwriteDrawer() {
@@ -1892,6 +1962,7 @@ class SuzakuInputMethodService : InputMethodService() {
             imePanelExpanded && owner == null && drawerMode == DrawerMode.KEYBOARD && canOpenChat(),
             owner,
             (panel?.draft?.text ?: spelling).isNotEmpty(), panel?.draft, panel?.connection,
+            practice = inLocalPractice(),
         )
         panel?.render()
         chatPanel?.render()
@@ -1975,15 +2046,19 @@ class SuzakuInputMethodService : InputMethodService() {
             if (chatPanel?.expanded == true) View.GONE else View.VISIBLE
     }
 
+    private fun handlesBack() = smart?.starting == true || languagePicker != null ||
+        fan != null || chat != null || stickers != null || workspace != null
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_BACK || (languagePicker == null && fan == null && chat == null && stickers == null && workspace == null)) return super.onKeyDown(keyCode, event)
+        if (keyCode != KeyEvent.KEYCODE_BACK || !handlesBack()) return super.onKeyDown(keyCode, event)
         if (event.repeatCount == 0) event.startTracking()
         return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_BACK || (languagePicker == null && fan == null && chat == null && stickers == null && workspace == null)) return super.onKeyUp(keyCode, event)
+        if (keyCode != KeyEvent.KEYCODE_BACK || !handlesBack()) return super.onKeyUp(keyCode, event)
         if (!event.isCanceled) when {
+            smart?.starting == true -> smart?.dismissApproval()
             languagePicker != null -> closeLanguagePicker()
             fan != null -> fan?.back()
             workspace != null -> workspace?.back()
@@ -2195,6 +2270,7 @@ class SuzakuInputMethodService : InputMethodService() {
             handwriteStatus = nextHandwriteStatus,
         )
         if (state == lastDrawerRenderState) {
+            if (drawerMode == DrawerMode.VOICE) updateVoiceActions()
             return
         }
         if (state.mode != lastDrawerRenderState?.mode) aux.root.scrollTo(0, 0)
@@ -2219,44 +2295,67 @@ class SuzakuInputMethodService : InputMethodService() {
             multimodalInputEnabled && clipboardSnapshot.canPaste,
             disabledAlpha = 0.45f,
         )
-        setVisibilityIfChanged(aux.voiceCommitButton, if (chat == null) View.VISIBLE else View.GONE)
-        setTextIfChanged(aux.voiceUseTranscriptButton,
-            captions.getString(if (chat == null) R.string.voice_use_transcript else R.string.assistant_insert_voice))
         setTextIfChanged(aux.handwriteApplyButton,
             captions.getString(if (chat == null) R.string.handwrite_use_seed else R.string.assistant_insert_voice))
         setEnabledState(aux.handwriteCanvas, multimodalInputEnabled)
         setEnabledState(aux.handwriteApplyButton, multimodalInputEnabled)
         setEnabledState(aux.handwriteClearButton, multimodalInputEnabled)
-        setEnabledState(
-            aux.voiceCommitButton,
-            multimodalInputEnabled && editorPolicy.compositionEnabled,
-        )
         syncVoiceStatusFromPhase()
         updateVoiceListenButton()
         refreshVoiceLevelMeter()
         setTextIfChanged(aux.handwriteStatus, nextHandwriteStatus)
     }
 
+    private fun updateVoiceActions() {
+        // The notice and the transcript share the space between the status
+        // and actions. Long results scroll inside the preview alone.
+        val preview = aux.voiceTranscriptInput
+        val hasWords = preview.text.isNotBlank()
+        val showPreview = hasWords || voicePhase == SuzakuVoicePhase.HEARING ||
+            voicePhase == SuzakuVoicePhase.PROCESSING || voicePhase == SuzakuVoicePhase.READY
+        aux.voicePrivacyHint.visible(!showPreview)
+        preview.visible(showPreview)
+        val action = when {
+            chat != null -> R.string.assistant_insert_voice
+            voicePrefix().isNotEmpty() -> R.string.voice_append
+            else -> R.string.voice_use_transcript
+        }
+        setTextIfChanged(aux.voiceUseTranscriptButton, captions.getString(action))
+        setEnabledState(
+            aux.voiceUseTranscriptButton,
+            canOpenChat() && voiceRecognizer?.active != true && hasWords,
+            disabledAlpha = 0.45f,
+        )
+    }
+
     private fun updateVoiceListenButton() {
         val recognizer = voiceRecognizer ?: return
-        setTextIfChanged(
-            aux.voiceListenButton,
-            captions.getString(
-                if (recognizer.isListening) R.string.voice_stop else R.string.voice_listen
-            ),
-        )
+        val eligible = canOpenChat()
+        val setup = eligible && !recognizer.active && !voiceReady()
+        aux.voiceLevelRow.visible(recognizer.active)
+        val label = when {
+            recognizer.isListening -> R.string.voice_stop
+            setup -> R.string.voice_setup_action
+            aux.voiceTranscriptInput.text.isNotBlank() -> R.string.voice_retry
+            else -> R.string.voice_listen
+        }
+        setTextIfChanged(aux.voiceListenButton, captions.getString(label))
         setEnabledState(
             aux.voiceListenButton,
-            canOpenChat() && voicePhase != SuzakuVoicePhase.PROCESSING,
+            eligible && voicePhase != SuzakuVoicePhase.PROCESSING,
+            disabledAlpha = 0.45f,
         )
-        setEnabledState(aux.voiceUseTranscriptButton, !editorPolicy.secureInput && !recognizer.active)
-        setEnabledState(aux.voiceCommitButton, !recognizer.active && editorPolicy.compositionEnabled)
-        val hint = aux.root.findViewById<TextView>(R.id.voicePrivacyHint)
-        hint.setText(when {
-            !canOpenChat() -> R.string.voice_private
-            !canUseMicrophone() -> R.string.voice_permission_needed
+        updateVoiceActions()
+        aux.voicePrivacyHint.setText(when {
+            !eligible && currentInputEditorInfo?.let {
+                it.packageName == packageName && it.fieldId == R.id.practiceField
+            } == true -> R.string.voice_local_practice
+            !eligible -> R.string.voice_private
+            setup -> R.string.voice_permission_needed
             else -> R.string.assistant_voice_hint
         })
+        if (!eligible) aux.voiceStatus.setText(R.string.voice_status_blocked)
+        else if (setup) aux.voiceStatus.setText(R.string.voice_status_permission)
     }
 
     private fun cancelCandidatePresses() {

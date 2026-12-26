@@ -13,7 +13,7 @@ Write new records in English.
 
 | Area | Investigations and measurements |
 | --- | --- |
-| Android | [First use and rotation](2026-12/android-trials.md) · [Everyday typing](2026-12/android-everyday-input.md) · [Spoken and typed settings](2026-12/lese-keyboard-settings.md) |
+| Android | [K50 live input and local initials](2026-12/android-live-input.md) · [Assistant entry and dictation on the K50](2026-12/android-voice-entry.md) · [First use and rotation](2026-12/android-trials.md) · [Everyday typing](2026-12/android-everyday-input.md) · [Spoken and typed settings](2026-12/lese-keyboard-settings.md) |
 | Desktop input | [Window and input measurements](2026-12/input-performance-0.11.6.md) · [GTK3 and IBus latency](2026-12/candidate-latency-0.11.7.md) · [F6 and draft handoff](2026-12/assistant-window-handoff.md) |
 | Assistant setup | [Task contract](2026-12/assistant-task-contract.md) · [Model window](2026-12/assistant-model-window.md) · [Persistence](2026-12/assistant-persistence.md) · [Storage recovery](2026-12/assistant-storage-recovery.md) |
 | Assistant editing | [Same-field focus](2026-12/assistant-composer-refocus.md) · [Composition during settings changes](2026-12/assistant-composition-ownership.md) · [Form replacement](2026-12/assistant-explicit-form-reset.md) |
@@ -21,12 +21,12 @@ Write new records in English.
 | Assistant choices | [Candidate availability](2026-12/assistant-candidate-busy.md) · [Languages, pages and translation](2026-12/assistant-language-pages-translation.md) |
 | Model setup | [API configuration](2026-11/model-api-configuration.md) · [Fixed drafts and timing](2026-12/cloud-completion-0.11.8.md) · [Adoption and GTK3 replay](2026-12/cloud-adoption-0.11.8.md) |
 | Sentence completion | [Continuation](2026-12/prediction-sentence-continuation.md) · [IBus and panel dispatch](2026-12/panel-prediction-ownership-0.11.8.md) · [Long sentences](2026-12/long-completion-0.11.9.md) |
-| LeseLang compatibility | [Upstream refresh](2026-12/leselang-upstream-refresh.md) · [0.3.7 highlighted choices](2026-12/leselang-037-highlighted-candidate.md) · [0.5.0 worker and schema](2026-12/leselang-050.md) |
+| LeseLang compatibility | [Upstream refresh](2026-12/leselang-upstream-refresh.md) · [0.3.7 highlighted choices](2026-12/leselang-037-highlighted-candidate.md) · [0.5.0 worker and schema](2026-12/leselang-050.md) · [0.5.1 worker comparison](2026-12/leselang-051.md) |
 | LeseLang operations | [Candidate metadata](2026-12/leselang-candidate-metadata.md) · [Revision checks](2026-12/leselang-revision-fenced-reads.md) · [Undo and review](2026-12/leselang-undo-adoption.md) · [Completion settings](2026-12/leselang-completion-settings.md) |
 | LeseLang feedback | [Named inputs](2026-12/leselang-consumer-feedback.md) · [Discovery](2026-12/leselang-consumer-feedback-2026-12-07.md) · [Task limits](2026-12/leselang-consumer-feedback-2026-12-13.md) |
 | Interface | [Localization](2026-10/interface-localization.md) · [Diagnostics](2026-10/interface-diagnostics.md) · [Settings and floating button](2026-10/feedback-usability.md) · [Read-only reports](2026-10/report-details.md) |
-| Architecture | [HTTP and IPC](2026-11/architecture-boundaries.md) · [Feature map](2026-12/functional-network-recalibration.md) · [Admission and disk use](2026-12/architecture-and-disk.md) · [Test and UI organization](2026-12/project-maintenance.md) |
-| Documentation | [October migration](2026-10/documentation-reorganization.md) · [Earlier validation matrix](2026-12/contributing-before-english-default.md) · [English source guides](2026-12/documentation-english-default.md) |
+| Architecture | [0.12.3 input contracts and evidence](2026-12/input-contracts-0.12.3.md) · [HTTP and IPC](2026-11/architecture-boundaries.md) · [Feature map](2026-12/functional-network-recalibration.md) · [Admission and disk use](2026-12/architecture-and-disk.md) · [Test and UI organization](2026-12/project-maintenance.md) |
+| Documentation | [Reader guides and language coverage](2026-12/documentation-by-audience.md) · [October migration](2026-10/documentation-reorganization.md) · [Earlier validation matrix](2026-12/contributing-before-english-default.md) · [English source guides](2026-12/documentation-english-default.md) |
 
 ## Version checks
 
@@ -35,6 +35,7 @@ Each entry describes the checks for that version. Use the
 
 | Record | Scope |
 | --- | --- |
+| [0.12.4 source preparation](2026-12/release-0.12.4.md) | Android typing and dictation, local Pinyin initials, LeseLang 0.5.1 and the documentation index |
 | [0.12.3 source preparation](2026-12/release-0.12.3.md) | Android candidate sources, Lese keyboard settings, assistant history and regression coverage |
 | [0.12.2 source preparation](2026-12/release-0.12.2.md) | Smart completion, spoken revisions, local conversion and sticker delivery on Android |
 | [0.12.1 source preparation](2026-12/release-0.12.1.md) | Android keyboard switching, Assistant, credentials and desktop checks |

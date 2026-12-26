@@ -1,6 +1,6 @@
 # 开始使用 Suzaku
 
-[English source](../../users/getting-started.md) · 简体中文参考
+[English source](../../users/getting-started.md) · 简体中文参考 · [普通用户](README.md) · [Android 试用](../android/README.md)
 
 在文本编辑器里把 `hel` 补成 `hello`，撤回这次补全，再写完 `hello world`。
 这次练习只用内置词库，无需账号、模型或 API 密钥。已经在用 Suzaku？
@@ -8,7 +8,7 @@
 
 本页适用于 **Linux Alpha** 安装包，适用环境为 Ubuntu 24.04 amd64
 （glibc 2.39）、IBus 和 X11 或 GNOME/XWayland。先保留一个可切回的输入法。
-原生 Wayland 和其他平台的[测试覆盖](../../known-limitations.md)相对有限。
+原生 Wayland 和其他平台的[测试覆盖](../known-limitations.md)相对有限。
 
 使用源码构建版时，可以先[试用独立面板](#试用独立面板)，无需注册 IBus。
 
@@ -136,7 +136,7 @@ Linux 默认在本机保存候选偏好摘要和计数。文件里没有草稿�
 以后的选词仍会形成新偏好。
 
 对于应用明确标记为密码、PIN、数字、小数或电话的输入框，Suzaku 会跳过候选处理。
-只显示掩码的输入框可能没有这些标记。测试请只用示例文字，并阅读[隐私说明](../../privacy.md)。
+只显示掩码的输入框可能没有这些标记。测试请只用示例文字，并阅读[隐私说明](../privacy.md)。
 
 ## 遇到问题时
 

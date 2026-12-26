@@ -5,6 +5,34 @@ import org.junit.Test
 
 /** No socket, model credential or application text is required. */
 class AssistantBridgeTest {
+    @Test fun localWritingDraftKeepsThePrefixWhenChoosingAndUndoingInitials() {
+        for ((prefix, spelling, expected) in listOf(
+            Triple("那就，", "mtzj", listOf("明天再见", "明天再交")),
+            Triple("好的，", "bkq", listOf("不客气", "别客气")),
+        )) {
+            val draft = WritingDraft(
+                7L, SuzakuLanguagePair(SuzakuInputLanguage.CHINESE),
+                numberRow = false, original = prefix, canShareOriginal = false,
+            )
+            for (letter in spelling) assertTrue(draft.type(letter.toString()))
+            val labels = draft.snapshot.candidateLabels
+            assertEquals(expected.map { prefix + it }, labels.take(2))
+            assertTrue(prefix + spelling in labels)
+            assertNull(draft.seed)
+            val page = CandidateRenderState.present(
+                draft.snapshot, draft.field, draft.language.code, secure = false,
+                compositionEnabled = true, editorLabels = null,
+            )
+            assertTrue(draft.candidate(checkNotNull(page.choose(1))))
+            assertEquals(prefix + expected[1], draft.text)
+            assertNull(draft.seed)
+            assertTrue(draft.undo())
+            assertEquals(prefix + spelling, draft.text)
+            assertEquals(labels, draft.snapshot.candidateLabels)
+            assertNull(draft.seed)
+        }
+    }
+
     @Test fun everyKeyboardSettingRoundTripsThroughTheShippedRustParser() {
         val cases = buildList<KeyboardChange> {
             SuzakuHand.entries.forEach { add(KeyboardChange.Hand(it)) }

@@ -2,14 +2,13 @@
 
 [English source](../functional-network.md) · 简体中文参考
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
-
+[开发手册](development/README.md) · [操作目录与目标](development/leselang-integration.md#操作目录与目标) · [按关系查询](#查询与维护)
 
 这里用于定位功能的状态拥有者、实现路径和验证入口；完整评分与证据以
 [functional-tensor.json](../functional-tensor.json) 为准。模块依赖详见
 [架构手册](development/architecture.md)，运行验证见[测试手册](development/testing.md)。
 
-本次交付记录见 [0.12.0 发布说明](../releases/0.12.0.md)。
+源码变化见[版本目录](releases/README.md)，当前 Linux 下载见 [0.12.0 发布说明](../releases/0.12.0.md)。
 [0.11.0](../releases/0.11.0.md) 是直接回退版本，也是张量中 R16 所记录的历史样例。
 逐批词库扩充、旧测试结果和早期网络快照已归入
 [重整前完整记录](../history/2026-10/pre-reorganization/functional-network.md)，不作为当前状态说明。
@@ -22,9 +21,9 @@
 
 ## 当前能力索引
 
-当前数据包含 **10 个架构域、70 个功能、50 个实现切片、80 条有效关联**，
-每条关联有四个评分槽位，展开为 **320 条 COO 记录**，不是 320 个独立功能。
-功能 F 编号保持稳定；同一功能可以由多个架构和实现共同承担。
+当前数据包含 **10 个架构域、90 个功能、75 个实现切片、105 条有效关联**。
+每条关联有四个评分槽位，展开为 **420 条 COO 记录**。另有 37 条契约关系和 315 条证据记录，包含 [LeseLang 0.5.1 对照](../history/2026-12/leselang-051.md)及本轮 [K50 真机模型与本地输入对照](../history/2026-12/android-live-input.md)。
+[本次校准](../history/2026-12/input-contracts-0.12.3.md)保留原有 87 条关联。F56 仍是 Android 总入口，F76–F90 可以按具体操作定位。
 
 ### 四个轴如何读
 
@@ -40,8 +39,19 @@ JSON 按 `(a,f,i)` 分组，`m=[I,T,V,O]`；实现记录平台范围、源码和
 
 评分是人工序数评估，不是概率或完成百分比；不取平均，也不用 I/T 抵消 V/O 缺口。
 缺失坐标表示未枚举或不适用，不能补 0；已有坐标的 `null` 表示未知，不是失败。
-`parents` 表示功能拆分，不是调用次序。schema v1 尚不能验证精确快照验收，
-因此禁止 I4、T4、V>0、O≥3；发布完成也不会自动提高评分。
+`parents` 表示功能拆分。schema v2 增加契约关系，仍无法单凭这些记录确认精确快照的验收。
+继续禁止 I4、T4、V>0、O≥3。版本发布不会自动提高评分。
+
+### 如何看契约关系
+
+R 编号记录提供方、使用方和依赖边界。`implemented`、`preview`、`planned` 描述关系状态，
+不代表成熟度或运行许可。`hard`、`soft`、`research` 描述依赖类型。
+证据分 D 设计、I 实现、R 回归、A 产物、X 联调、F 现场验证，各有自己的范围。
+`prerequisites` 描述计划前置条件，运行时可以有循环。详见[关系与证据](../functional-network.md#relationships-evidence-and-selected-work)。
+
+先从[重新校准记录](../history/2026-12/functional-network-recalibration.md)了解 v2，
+再看[手机设置提议](../history/2026-12/lese-keyboard-settings.md)和[版本回归](../history/README.md#version-checks)。
+桌面和手机的操作集合有重叠，实际支持范围按[各目标清单](development/leselang-integration.md#操作目录与目标)核对。
 
 ### 架构切片
 
@@ -50,13 +60,13 @@ JSON 按 `(a,f,i)` 分组，`m=[I,T,V,O]`；实现记录平台范围、源码和
 | A01 Linux 原生输入与宿主 | 事件、用途分流、草稿、提交与宿主确认 | F08–F15、F42、F69 |
 | A02 引擎、状态与候选策略 | 组合、混排、预算、偏好、快捷键 | F20–F21、F65–F66、F68–F69 |
 | A03 语言与离线词库 | EN/ZH/JA、有界长稿、词库与扩展包 | F15–F19、F57–F59、F64、F67 |
-| A04 模型与异步任务 | 配置/授权、发现、取消、校验与回退 | F22–F28、F34 |
-| A05 IPC 与伴随一致性 | 快照、动作、ACK、目标版本与显示租约 | F14、F29–F30、F65 |
-| A06 面板交互与工具 | 独立编辑、手写、语音与回填、LeseLang 离线脚本 | F31–F35、F70 |
+| A04 模型与异步任务 | 配置、授权、发现、取消、校验、回退与独立助手连接 | F22–F28、F34、F71、F74、F81、F90 |
+| A05 IPC 与伴随一致性 | 快照、动作、ACK、目标版本、显示租约与原生操作回执 | F14、F29–F30、F65、F72 |
+| A06 面板交互与工具 | 独立编辑、手写、语音、LeseLang 脚本、助手提议与 worker 发现 | F31–F35、F70–F71、F75、F88–F89 |
 | A07 呈现、窗口与本地化 | 窗口、外观、分页、定位与底部模式 | F05、F13、F36–F41、F60–F62 |
-| A08 配置、数据与持久化 | 异步保存、路径、备份、恢复和锁 | F42–F49 |
-| A09 生命周期、运维与交付 | 单实例、激活/释放、退出、诊断与分发 | F01–F04、F06–F07、F50–F53 |
-| A10 跨平台适配 | IMK、TSF、Android 和自动布局策略 | F54–F56、F63 |
+| A08 配置、数据与持久化 | 异步保存、路径、备份、恢复、锁和独立助手配置 | F42–F49、F71、F79–F80 |
+| A09 生命周期、运维与交付 | 单实例、激活、释放、退出、诊断、分发和平台身份预览 | F01–F04、F06–F07、F50–F53、F73 |
+| A10 跨平台适配 | IMK、TSF、Android 和自动布局策略 | F54–F56、F63、F76–F78、F81–F87 |
 
 ## 当前 Rust 模块与职责
 
@@ -112,108 +122,87 @@ CI 保留 `--all-features` 门禁，并额外检查无 GPU 组合；它不替代
 
 ## 运行时路由
 
-核心闭环是输入事件 → 连续草稿 → 本地候选 → 可选模型补充 → 采用后继续写或明确提交。
-本地候选同步生成，不等网络失败才加载；模型结果须通过请求关联、取消、保护文本和预算检查。
-原生草稿归宿主，独立草稿归面板；显示租约只协调候选呈现，不转移草稿所有权。
+Linux 先显示本地候选，再按授权加入经校验的模型结果。Android 一次只显示一种来源，等候期间可以保留拼写转到本地。
+IBus 原生草稿归宿主，独立草稿归面板。Android 的写作工作区和助手问题也各自持有内容。
+显示租约只协调候选呈现。请求能否显示、任务是否结束、资源何时释放和目标是否已写入各有自己的依据，见[异步生命周期表](../history/2026-12/input-contracts-0.12.3.md#asynchronous-work-and-editor-ownership)。
 
-实线表示实现中的逻辑路径，虚线表示可选模型请求，不是完整调用图。
-[独立图源](../functional-network.mmd)与下图保持一致。
+下图与[英文图源](../functional-network.mmd)采用相同的节点和连接。虚线仅表示尚未接入产品的共享平台预览。
 
 ```mermaid
 flowchart TB
-    APP["目标应用 / 实体键盘"]
-    INPUT["IBus 宿主：事件、隐私门控、连续草稿"]
-    CORE["宿主引擎：中英日插件、词句候选、排序"]
-    PREF["F66 内存偏好：有界指纹频率与衰减"]
-    PREFIO["F69 Linux 宿主：后台偏好存储与清除确认"]
-    PREFFILE["本机偏好文件：指纹、计数与 key；仍属敏感数据"]
-    CAND["IBus 候选区草稿与候选条"]
-    IPC["本用户 Unix 通道：快照、动作、确认"]
-    PANEL["浮动面板 / 屏幕键盘 / 悬浮球"]
-    LOCAL["面板独立编辑：另一引擎实例与候选"]
-    TOOLS["翻译 / 有限手写 / 模拟语音"]
-    MODEL["可选 HTTP 模型适配：本地或已授权云端"]
-    TRAY["托盘 / 生命周期控制器"]
-    SERVICE["已注册的用户服务"]
-    IMESET["输入语言与模型设置"]
-    UISET["外观、交互与界面语言设置"]
-    DATA["配置备份 / 预览恢复"]
-    PACKAGE["Linux 分发包：只提供程序文件"]
-    PACKSDK["25 个可选语言/主题包 + 纯数据制包 SDK"]
-    PACKSTORE["离线包 CLI：校验、启停、原子注册表"]
-    PACKSNAP["启动冻结词表：内置 + 有界扩展；坏包隔离"]
-    LONG["F64 局部长稿续写，精确保留字面前缀"]
-    BUDGET["F65 候选真实列表：单项 / 整帧字节预算"]
-    LEASE["F29 已绘制版本租约；失效恢复系统候选"]
-    PAGING["F60 自绘六槽分页与完整候选操作"]
-    PLACE["F61 光标定位 / F62 底部覆盖布局"]
-    AUTO["F63 启动平台探测；显式选择优先"]
-
-    APP -->|输入事件| INPUT
-    INPUT -->|当前草稿| CORE
-    CORE -->|已确认且保留的选择| PREF
-    PREF -->|只给现有候选加权；隐私字段禁用| CORE
-    PREF -->|有界快照；后台保存| PREFIO
-    PREFIO -->|启动恢复 / 内存清除| PREF
-    PREFIO -->|异步原子保存 / 文件清除| PREFFILE
-    PREFFILE -->|有界读取；错误回退内存| PREFIO
-    INPUT -->|启动、退出与状态确认| PREFIO
-    TRAY -->|请求清除；完成 ACK 后确认| PREFIO
-    CORE -->|候选与选中状态| CAND
-    CORE -->|超过短稿窗口| LONG
-    LONG -->|安全尾部生成后拼回前缀| CORE
-    CORE -->|本地与模型偏好排序后| BUDGET
-    BUDGET -->|真实列表与完整载荷一致| IPC
-    CAND -->|采用后继续写| INPUT
-    CAND -->|回车或主按钮点击请求提交| INPUT
-    INPUT -->|明确提交完整载荷| APP
-    INPUT -->|当前公开快照| IPC
-    IPC -->|镜像| PANEL
-    PANEL -->|实际绘制的版本| LEASE
-    LEASE -->|仅展示互斥，不改草稿| CAND
-    PANEL -->|当前页与忙态| PAGING
-    PAGING -->|页内映射到带版本的真实索引| IPC
-    IPC -->|公开光标矩形，不读周边文本| PLACE
-    AUTO -->|跟随或底部的默认建议| PLACE
-    UISET -->|手动布局覆盖| PLACE
-    PLACE -->|窗口几何，不是输入状态| PANEL
-    PANEL -->|带版本的动作或独立文本发送| IPC
-    IPC -->|校验后执行并确认| INPUT
-    PANEL -->|进入独立编辑| LOCAL
-    LOCAL -->|确认目标后发送候选| IPC
-    PANEL -->|显式使用工具| TOOLS
-    TOOLS -->|回填草稿而非自动提交| PANEL
-    CORE -.->|PredictionProvider：启用预测| MODEL
-    LOCAL -.->|PredictionProvider：启用预测| MODEL
-    TOOLS -.->|TranslationProvider：显式翻译| MODEL
-    PANEL -->|启动与退出事件| TRAY
-    TRAY -->|启动就绪 / 安全停止| SERVICE
-    SERVICE -->|运行宿主| INPUT
-    TRAY -->|同总线宿主替换后仅修复空输入源| INPUT
-    TRAY -->|语言或联想设置| IMESET
-    INPUT -->|Ctrl+Shift+Space 中英切换| IMESET
-    IMESET -->|加载 / 异步保存后应用| CORE
-    IMESET -->|模型配置| MODEL
-    IMESET -->|独立编辑配置| LOCAL
-    UISET -->|布局、主题、字体、本地化| PANEL
-    DATA -->|备份 / 显式恢复| IMESET
-    DATA -->|备份 / 显式恢复| UISET
-    PACKAGE -->|提供宿主文件，不自动注册或启动| INPUT
-    PACKAGE -->|提供启动器| PANEL
-    PACKAGE -->|附带 SDK 和示例，不自动安装个人包| PACKSDK
-    PACKSDK -->|用户显式安装| PACKSTORE
-    PACKSTORE -->|下一次启动读取；不是热更新| PACKSNAP
-    PACKSNAP -->|宿主进程快照| CORE
-    PACKSNAP -->|面板进程独立快照| LOCAL
+    subgraph DESKTOP["Linux 输入"]
+        APP["目标编辑器"] -->|R01 和 R04 输入边界| HOST["IBus 草稿"]
+        DATA["R14 偏好与 R15 词库包"] -->|本地策略| MIX
+        HOST -->|R02| MIX["本地候选"]
+        MIX -->|R03 按需启用| PREDICT["桌面预测"]
+        PREDICT -->|R33 有效结果| MIX
+        MIX -->|R05 显示租约| PANEL["面板或系统候选条"]
+        PANEL -->|采纳或撤销| HOST
+        HOST -->|R17 明确上屏| APP
+        PANEL -->|独立草稿| STANDALONE["独立编辑器"]
+        STANDALONE -->|独立请求| PREDICT
+        PREDICT -->|对应结果| STANDALONE
+        STANDALONE -->|核对目标| HOST
+    end
+    subgraph PHONE["Android 个人试用"]
+        FIELD["当前输入框"] -->|R18 输入策略| IME["键盘"]
+        IME -->|R20 本地| ROW["单一候选来源"]
+        IME -->|R22 输入授权| AI["R24 模型请求"]
+        AI -->|有效结果| ROW
+        ROW -->|R25 可见选项| IME
+        ROW -->|R26 预览| FAN["轮盘"]
+        FAN -->|随打采纳| IME
+        IME -->|打开写作| WRITE["R27 工作区"]
+        FAN -->|采纳到工作稿| WRITE
+        WRITE -->|选好范围后点按| AI
+        WRITE -->|插入| FIELD
+        IME -->|用户选择| FIELD
+        IME -->|R28 独立会话| CHAT["键盘助手"]
+        CHAT -->|R30 审阅后应用| PREFS["本机设置"]
+    end
+    STANDALONE <-->|R32 只移交焦点| DESKCHAT["R06 桌面助手"]
+    DESKCHAT -->|R07 保存设置| STORE["私有配置"]
+    DESKCHAT -->|R08 审阅| PLAN["单项提案"]
+    PLAN -->|R09 单次授权与回执| HOST
+    CLI["Linux 命令行"] -->|R11 检查| CAPS["worker 能力"]
+    CLI -->|R10 本次授权| WORKER["Lese worker"]
+    WORKER -->|R31 仅预览| TEMP["隔离状态"]
+    LOGIN["R12 登录预览"] -.->|独立任务授权| GATE["R13 网关预览"]
 ```
 
-数字选词和 Space 用于采用/继续编辑，Enter 或候选主按钮请求提交；完整文本由宿主发送，
-不能从截断标签重建。动作入队、ACK 或模型返回均不等于目标应用已经保存正文。
+IBus 按本页数字采纳，空格继续编辑，回车提交。直接点击系统候选可立即上屏。Android 随打要核对回车按下和松开时的选项。
+在写作区点选只修改工作稿，点「插入」才请求写入原框。宿主回执和接收应用保存正文是两个阶段。
 Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感，清除须等完成确认。
+
+### 按契约查找
+
+37 条契约中，33 条有对应实现，R12–R13 处于预览，R36–R37 仍属规划。R35 记录的是门禁正确阻止放行。
+
+| 契约 | 操作与完成条件 |
+| --- | --- |
+| R01–R02 | IBus 检查输入用途与目标。语言引擎为当前草稿生成本地候选。 |
+| R03–R04 | 模型结果必须匹配原请求和当前草稿。进入私密框即撤销旧结果的显示资格。 |
+| R05 | 原生候选窗实际绘制有效版本后才持有显示租约。 |
+| R06–R07 | 助手回复和配置落盘有各自的时限、状态和回执。 |
+| R08–R09 | 操作提案需要审阅，原生编辑还要单次授权和同一连接的回执。 |
+| R10–R11 | 兼容性检查不授予操作权限。脚本需核对最终报告、两个输出流结束和进程退出。 |
+| R12–R13 | 平台登录与候选、翻译的授权分别核对。应用助手未接入该网关。 |
+| R14–R15 | 清除本地偏好要等待对应回执。词库包变化在各进程下次启动时生效。 |
+| R16 | 保留 0.11.0 的独立交付回执。 |
+| R17 | 核对完整候选与当前目标后才能提交。 |
+| R18–R20 | 输入框准入、切换与有效按键共同保护拼写。跨编辑器不移交草稿。 |
+| R21–R23 | 桌面密钥环、手机任务授权和离线导入分别确认。生成分享码不能证明已导入。 |
+| R24–R25 | 候选只属于当前草稿。回车按下后才到达的答案不能被该次按键采纳。 |
+| R26–R27 | 轮盘比较分支。写作区内采纳只改工作稿，插入才写回原框。 |
+| R28–R29 | 聊天和贴纸分别确认。接收应用可能立即发送已接受的图片。 |
+| R30–R31 | 手机只接受当前提案的确认。Linux 脚本预览只改临时状态。 |
+| R32–R33 | 桌面焦点返回与长句采纳都会复核候选身份。 |
+| R34–R35 | [0.12.0](../releases/0.12.0.md) 有发布回执。[0.12.3](../history/2026-12/input-contracts-0.12.3.md#build-and-evidence-boundaries) 汇总失败。 |
+| R36–R37 | [AI Tune 与词库分发](../history/2026-12/input-contracts-0.12.3.md#decisions-still-open) 各自需要明确授权，目前只有设计记录。 |
 
 ## 功能分组与实现入口
 
-下表完整覆盖 F01–F69。分组用于导航，不是架构轴的一对一划分；
+下表覆盖 F01–F90。同一个功能可能涉及多个架构模块。
 具体实现范围、各格评分和证据用 `--slice F编号` 查询。
 
 | 分组 | 功能 | 实现入口与边界 |
@@ -235,7 +224,7 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | 语言与候选 | F15 输入语言注册与切换 | [语言注册](../../src/languages/mod.rs)；输入/UI/翻译语言独立 |
 | | F16 英文词前缀补全 | [english](../../src/languages/english.rs)；有限词库，保护原文 |
 | | F17 英文下一词与句子续写 | 同上；固定语境不是通用语法分析 |
-| | F18 中文拼音与已转换前缀续写 | [chinese](../../src/languages/chinese.rs)；有限拼音词表与续写 |
+| | F18 中文拼音与已转换前缀续写 | [中文转换](../../src/languages/chinese.rs) · 有限词库内的全拼、[整词与简拼](../../src/languages/chinese/whole.rs)及续写 |
 | | F19 日文罗马音与假名转换 | [japanese](../../src/languages/japanese.rs)；无完整形态分析器 |
 | | F20 词句混排、权重与来源 | [candidate_mix](../../src/ime/candidate_mix.rs)；IBus 最多 12 项，每页 6 项 |
 | | F21 信号降级与确认门控 | [core_engine](../../src/ime/core_engine.rs)；不表示已接入 XR 设备 |
@@ -245,7 +234,7 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F25 显式本地模型预热 | 同上；用户显式触发 |
 | | F26 异步防抖与过期任务取消 | [预测线程](../../src/ime/prediction.rs)采用[自动或固定等待](model-providers.md#调整等待时间)，排队过期的草稿不再发送。[独立面板](../history/2026-12/panel-prediction-ownership-0.11.8.md)自行请求联想，立即撤销可[复用已完成的候选](../../src/ime/core_engine.rs)。 |
 | | F27 模型结果验证与候选合并 | [协议](../../src/prediction/mod.rs)和[草稿规则](../../src/prediction/policy.rs)约束前缀和新增文字。[中日文采纳](../../src/ime/adoption.rs)保留已选文字。引用内容仍需核对。 |
-| | F28 模型失败、关闭与隐私回退 | [传输](../../src/model/transport.rs)失败、[深度续写只补标点](../history/2026-12/cloud-adoption-0.11.8.md)时仍可使用本地候选。 |
+| | F28 模型失败、关闭与隐私回退 | Linux 的[传输](../../src/model/transport.rs)失败、[深度续写只补标点](../history/2026-12/cloud-adoption-0.11.8.md)时仍可使用本地候选。 |
 | 面板与工具 | F29 原生镜像与系统候选回退 | [显示租约](../../src/bin/panel/native_presentation.rs)；失效恢复系统显示 |
 | | F30 屏幕键盘续写与ACK屏障 | [native_typing](../../src/bin/panel/native_typing.rs)；等完整宿主结果再续写 |
 | | F31 独立编辑与确认发送 | [controller](../../src/bin/panel/controller.rs)；失败保留草稿 |
@@ -273,7 +262,7 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F53 分层CI与发行门禁 | [CI](../../.github/workflows/ci.yml)；精确提交、分层验收 |
 | | F54 macOS原生IMK实验 | [macOS](../../src/platform/macos_ime.rs)；原生运行须单独验收 |
 | | F55 Windows TSF预留 | [Windows](../../src/platform/windows_ime.rs)；尚无原生提交闭环 |
-| | F56 Android原生IME实验 | [Android 键盘](../../android/README.md)，[离线编辑器](../../src/ime/editor.rs)、[共享会话](../../src/ime/offline.rs)、JNI 适配、预编辑与设备测试 |
+| | F56 Android原生IME实验 | [Android 键盘](android/README.md)、[离线编辑器](../../src/ime/editor.rs)、[共享会话](../../src/ime/offline.rs)、[JNI 和设备验证](android/development.md)、[单一来源的候选](android/smart-mode.md) |
 | 离线包 | F57 离线包契约与小型SDK | [SDK](../../sdk/offline-packs/suzaku_pack.py)；仅纯数据 |
 | | F58 离线包安装和注册表事务 | [pack CLI](../../src/bin/suzaku_tool/pack.rs)；显式启停与原子持久化 |
 | | F59 启动冻结扩展词库 | [packs/runtime](../../src/lexicon/packs/runtime.rs)；需各进程重启 |
@@ -287,6 +276,27 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F67 词库数据与算法解耦 | [lexicon](../../src/lexicon.rs)；有限 fallback，不是模型质量证明 |
 | | F68 人机工程学快捷键方案与组合配置 | [快捷键](shortcuts.md)跟随焦点，在[独立面板](shortcuts.md#独立面板候选键盘操作)按 ↓ 可进入数字选词。 |
 | | F69 输入偏好文件存储与恢复 | [persistence](../../src/ime_host/persistence.rs)；Linux 默认持久化，其他宿主仍内存 |
+| LeseLang | F70 独立草稿和设置预演 | [操作与任务](development/leselang-integration.md#操作目录与目标) |
+| 助手 | F71 模型无关的对话和提议 | [桌面助手](assistant.md)和[手机助手](android/assistant.md)各自管理授权与确认 |
+| 原生操作 | F72 原生 Lese 操作与回执 | [原生会话](../../src/leselang/native_session.rs)检查目标和结果 |
+| 平台预览 | F73 平台身份与登录预览 | [固定回调与联调](development/silvortex-lan-handoff.md) |
+| | F74 平台任务授权与网关预览 | [独立权限](development/silvortex-service-interface.md) |
+| worker | F75 显式检查 worker 的兼容性 | [核对 worker](development/leselang-integration.md#核对-worker-契约) |
+| Android | F76 输入框准入与重启 | `android_field` · R18 区分隐私、直输、仅本地转换和普通文本。 |
+| | F77 键盘与悬浮球交接 | `android_handoff` · R19 核对原输入法与光标。折叠不要求悬浮窗权限。 |
+| | F78 语言、分页和按键 | `android_keys` · R20 拒绝页面或语言变化前遗留的按压。 |
+| 服务 | F79 凭证与授权 | `ubuntu_slots` · `android_access` · R21–R22 分开核对存储、服务地址与任务授权。 |
+| | F80 可信设备间导入 | `ubuntu_pair` · `android_pair` · R23 区分生成、确认导入和后续使用。 |
+| 智能输入 | F81 候选来源和请求时限 | `android_source` · `mobile_prediction` · R24 让旧结果失效，远端是否停止另计。[K50 实测](../history/2026-12/android-live-input.md#fixed-cases)分别记录本地、均衡和深入档。 |
+| | F82 可见短首选 | `android_choice` · R25 要求按下与松开回车时首选一致且完整可见。 |
+| | F83 轮盘与分支 | `android_wheel` · R26 回到上一轮不重新请求。 |
+| | F84 写作工作区 | `android_write` · R27 区分上下文预览、采纳和插入。 |
+| 手机工具 | F85 助手和语音 | `android_assistant` · R28 分开处理听写、对话和批准操作。[K50 试用](../history/2026-12/android-voice-entry.md)验证了听写插入和助手入口。[真机 API 测试](../history/2026-12/android-live-input.md#typing-with-the-regular-prompt)覆盖三组三轮对话和三次设置预览。 |
+| | F86 贴纸与文字 | `android_stickers` · R29 图片被拒后不自动补发文字。 |
+| | F87 设置审阅 | `android_settings` · R30 只在原设置修订号仍有效时一次应用。 |
+| Linux | F88 键盘预览 | `keyboard_preview` · R31 只更新临时修订号，不连接手机。 |
+| | F89 从助手返回 | `panel_return` · R32 核对原候选后才能恢复数字选择。 |
+| | F90 长句候选 | `desktop_continuation` · R33 使用完整替换内容，不从预览标签反推。 |
 
 ## 交汇风险与验证边界
 
@@ -300,7 +310,7 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | 偏好与文件锁 | 指纹仍敏感；进程所有权、fork、清除和关闭路径单独验证 |
 | 安装与运行状态 | 包文件、用户注册、自启偏好及运行锁分开检查；不把安装视作激活 |
 
-支持范围和未完成能力见[已知限制](../known-limitations.md)。
+支持范围和未完成能力见[已知限制](known-limitations.md)。
 Linux/IBus 的 X11、GNOME/XWayland 路径不等于原生 Wayland、Fcitx 或任意桌面兼容。
 八语 UI/翻译不代表八套输入法；有限词库、手写和模拟语音也不代表通用语言或识别能力。
 Android 另有显式剪贴板抽屉，不能把桌面“不读取选区/剪贴板”的边界推广到整个仓库。
@@ -312,7 +322,7 @@ Android 另有显式剪贴板抽屉，不能把桌面“不读取选区/剪贴�
 
 | 层次 | 入口 | 检查什么 |
 | --- | --- | --- |
-| 引擎、语言与协议 | [tests](../../tests)、模块单测 | 候选、前缀、采用/撤回、预算与取消 |
+| 引擎、语言与协议 | [Rust 测试目录](tests/README.md)、模块单测 | 候选、前缀、采用/撤回、预算与取消 |
 | 原生 IBus 与面板 | [test-linux-ci.sh](../../scripts/test-linux-ci.sh) | 私有 D-Bus/Xvfb 的事件、镜像、租约和 UI |
 | 实际应用与恢复 | [test-linux-apps.sh](../../scripts/test-linux-apps.sh) | GTK、浏览器、Qt、编辑器、焦点和重启 |
 | 用户服务 | [test-linux-service.sh](../../scripts/test-linux-service.sh) | 容器内真实用户管理器、重试与停止 |
@@ -323,21 +333,25 @@ Android 另有显式剪贴板抽屉，不能把桌面“不读取选区/剪贴�
 
 ## 查询与维护
 
-在仓库根目录运行：
+在仓库根目录运行下列命令。`--trace F81` 同时显示设备来源开关和模型请求，`--trace R24` 只返回该契约的直接证据。前置依赖单列，规划项不会继承实现分数。
 
 ```bash
 python3 scripts/functional-tensor.py --check
 python3 scripts/functional-tensor.py --slice F60
 python3 scripts/functional-tensor.py --slice A05
 python3 scripts/functional-tensor.py --slice chinese
+python3 scripts/functional-tensor.py --relations
+python3 scripts/functional-tensor.py --relation R09
+python3 scripts/functional-tensor.py --trace F81
+python3 scripts/functional-tensor.py --trace R24
 python3 scripts/functional-tensor.py --coo
 python3 scripts/test-functional-tensor.py
 ```
 
-`--check` 校验引用、坐标、分数、路径和源码摘要，不运行产品测试，也不判断人工评分是否合理。
+`--check` 校验引用、关系、坐标、分数、路径和源码摘要，不运行产品测试，也不判断人工评分是否合理。
 修改源码后先复核受影响的实现、限制和证据，再用 `--digest` 更新 `snapshot.source_sha256`，
 不要盲刷摘要。摘要仅覆盖已登记实现/测试路径，不是整个仓库或 Git 干净状态的证明。
 
 维护时保留已有 F 编号与历史失败记录；新能力优先复用现有编号，必要时在尾部追加。
 图只记录逻辑路由，运行历史进入[历史归档](../history/2026-10/pre-reorganization/functional-network.md)，
-版本交付进入[发布说明](../releases/0.10.2.md)，不再把逐批日志追加到本页。
+版本交付进入[发布说明](releases/README.md)，不再把逐批日志追加到本页。

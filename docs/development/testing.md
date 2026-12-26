@@ -1,10 +1,10 @@
 # Build and test Suzaku
 
-English source · [简体中文参考](../zh-CN/development/testing.md)
+English source · [简体中文参考](../zh-CN/development/testing.md) · [Developer handbook](README.md)
 
-Run these commands from the repository root. Linux is the runtime acceptance platform
-for native input and distribution packages. The standard development checks use private
-sessions; they do not register a personal input method, switch desktop engines or require a model.
+Run these Linux and Rust checks from the repository root. The private sessions leave
+your input method and model account alone. For Android, use the separate
+[variant, JNI and emulator checks](../../android/development.md).
 
 ## Prepare the build environment
 
@@ -197,4 +197,4 @@ asset verification described in [Linux packaging and data management](../linux-p
 
 - Synthetic HTTP tests cover transport and interaction. Report real model quality and latency separately, with the selected model and service.
 - Windows and macOS desktop CI covers compilation. Native input, windows and installation still require platform tests.
-- Keep earlier results in the [release records](../releases/) and [history index](../history/README.md). Verify each new commit independently.
+- Keep earlier results in the [release records](../releases/README.md) and [history index](../history/README.md). Verify each new commit independently.

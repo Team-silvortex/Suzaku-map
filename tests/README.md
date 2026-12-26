@@ -1,6 +1,6 @@
 # Rust integration tests
 
-[Build and test](../docs/development/testing.md) · [Architecture](../docs/development/architecture.md) · [Android instrumentation](../android/development.md#validate-with-an-isolated-emulator)
+[简体中文参考](../docs/zh-CN/tests/README.md) · [Build and test](../docs/development/testing.md) · [Architecture](../docs/development/architecture.md) · [Android instrumentation](../android/development.md#validate-with-an-isolated-emulator)
 
 Cargo builds one executable per top-level test file or subdirectory with a
 `main.rs`. Put related in-process fixtures beside the entry point and add a

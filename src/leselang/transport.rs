@@ -90,7 +90,7 @@ mod linux {
             args: &[&str],
             stream: Option<(UnixStream, UnixStream)>,
         ) -> Result<Self, String> {
-            // 0.5.0 can send complete frames directly on an exclusive local
+            // The worker can send complete frames directly on an exclusive local
             // stream. Hand off its endpoint exactly once. If socket pairs are
             // unavailable choose the bounded pipe path *before* launching.
             let (output, stdout) = match stream {

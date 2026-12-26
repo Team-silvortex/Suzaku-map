@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_assistant_try">Try AI Assistant</string>
-    <string name="setup_assistant_hint">Tap AI on the keyboard. Try a sample phrase.</string>
+    <string name="setup_assistant_try">Try typing</string>
+    <string name="setup_assistant_hint">Open the assistant on the keyboard to try a local command.</string>
     <string name="assistant_home">AI Assistant</string>
-    <string name="assistant_short">AI</string>
+    <string name="setup_select_for_tools">Choose suzaku-map as your keyboard to try AI Assistant or Voice input.</string>
+    <string name="assistant_short">Chat</string>
     <string name="assistant_back">Back</string>
     <string name="assistant_close_commands">Close commands</string>
     <string name="assistant_hide_details">Hide details</string>

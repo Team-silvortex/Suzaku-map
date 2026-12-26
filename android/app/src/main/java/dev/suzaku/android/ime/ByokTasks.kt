@@ -87,11 +87,7 @@ internal class ByokTasks(private val screen: ModelCredentialActivity) {
         view<View>(R.id.modelForm).visible(saved != null)
         if (newBinding) {
             resetSample()
-            val profile = hereSmart?.let(ByokProfile::from) ?: remembered
-                ?: hereChat?.let(ByokProfile::from) ?: template.initial
-            // Moving tasks should never upgrade a tap-only trigger by default.
-            val manual = smart?.typing?.automatic == false
-            select(if (manual) profile.copy(typing = profile.typing.copy(automatic = false)) else profile)
+            select(saved?.let { services.typingProposal(it, remembered) } ?: template.initial)
         }
         changed()
         lock(false)

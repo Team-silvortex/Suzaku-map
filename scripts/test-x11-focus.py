@@ -1,11 +1,30 @@
 #!/usr/bin/env python3
 """Deterministic focus-ownership checks; no display, bus or input required."""
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
 sys.dont_write_bytecode = True
-from fixtures.x11_focus import focus_ancestry
+from fixtures.x11_focus import focus_ancestry, last_input_observations
+
+
+class FailureObservationTests(unittest.TestCase):
+    def test_failure_before_display_or_panel_startup(self):
+        self.assertEqual(last_input_observations(None, [], "/test/panel"),
+                         {"panel_exit_codes": {}, "last_focus": None})
+
+    def test_reports_last_focus_and_panel_status_without_resampling_either(self):
+        editor = SimpleNamespace(args=["gnome-text-editor", "sample"])
+        panel = SimpleNamespace(args=["/test/panel"], returncode=None)
+        display = SimpleNamespace(last_focus=91)
+        before = last_input_observations(display, [editor, panel], "/test/panel")
+        display.last_focus = 23
+        for status in (0, -11):
+            panel.returncode = status
+            self.assertEqual(last_input_observations(display, [editor, panel], "/test/panel"),
+                             {"panel_exit_codes": {1: status}, "last_focus": 23})
+        self.assertEqual(before, {"panel_exit_codes": {1: None}, "last_focus": 91})
 
 
 class FocusAncestryTests(unittest.TestCase):

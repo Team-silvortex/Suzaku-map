@@ -17,12 +17,18 @@ internal class SmartKeyboard(
     private val closeReview: () -> Unit,
     private val feedback: (View) -> Unit,
     private val refreshKeyboard: () -> Unit,
+    private val canStart: () -> Boolean,
+    private val setup: () -> Unit,
+    private val tryTyping: () -> Unit,
 ) {
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private var dock: SuzakuKeyboardDock? = null
     private var strip: Strip? = null
+    private var approval: SmartApproval? = null
+    val starting get() = approval != null
     private var allowed = false
+    private var localPractice = false
     private var version = -1L
     private var sourceRevision = 0L
     val writingGrant: Long? get() = version.takeIf {
@@ -40,6 +46,8 @@ internal class SmartKeyboard(
     private var applying = false
     private val reload: (TypingRetune?, Long) -> Unit = ::accessChanged
     private fun accessChanged(tuning: TypingRetune?, generation: Long) {
+        val startingHere = starting && allowed && !state.enabled
+        dismissApproval()
         val owner = connection
         val spelling = typed
         if (tuning != null && version + 2 == generation && allowed && owner != null && spelling != null &&
@@ -52,7 +60,7 @@ internal class SmartKeyboard(
                 return
             }
         }
-        clear()
+        if (!startingHere) clear()
         state.configure(null)
         if (allowed || writing) refreshKeyboard()
         load()
@@ -84,10 +92,17 @@ internal class SmartKeyboard(
         SmartRequests.configured(app) { access, generation ->
             if (!destroyed) {
                 version = generation
+                // The first tap may race the initial read of an existing grant.
+                if (access != null) dismissApproval()
                 state.configure(access)
                 if (access != null && state.paused != SmartRequests.localSelected(app)) state.togglePause()
-                if (access != null && writing && allowed) typed?.let { state.edit(it, automatic = false) }
+                if (access != null && allowed) typed?.let {
+                    // The current local spelling already existed at opt-in.
+                    // Restoring it is not permission to dispatch on the next key.
+                    state.resume(it, SmartCompletions.Preview(null, true))
+                }
                 if (allowed || writing) refreshKeyboard()
+                render()
             }
         }
     }
@@ -95,11 +110,55 @@ internal class SmartKeyboard(
     fun bind(dock: SuzakuKeyboardDock) {
         clear()
         allowed = false
+        localPractice = false
         hasSpelling = false
         chatMode = 0
         writing = false
         this.dock = dock
         strip = null
+        dock.findViewById<View>(R.id.smartPause).setOnClickListener { source ->
+            if (this.dock !== dock || applying || destroyed || starting ||
+                !source.isShown || !source.isAttachedToWindow
+            ) return@setOnClickListener
+            if (localPractice) {
+                feedback(source)
+                tryTyping()
+                return@setOnClickListener
+            }
+            if (!allowed || !canStart()) return@setOnClickListener
+            feedback(source)
+            closeReview()
+            cancelPresses()
+            when {
+                !state.enabled -> {
+                    val review = SmartApproval(dock, { this.dock === dock && allowed && !destroyed && canStart() },
+                        ::dismissApproval, setup) {
+                        // Publication and the worker result can arrive in either order.
+                        if (!destroyed && state.enabled && state.paused) {
+                            state.togglePause()
+                            refreshKeyboard()
+                        }
+                    }
+                    approval = review
+                    review.show()
+                }
+                version != SmartRequests.version -> Unit
+                !state.paused && localOnly() -> android.widget.Toast.makeText(
+                    app, R.string.smart_start_protected, android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                else -> {
+                    sourceRevision++
+                    state.togglePause()
+                    SmartRequests.selectLocal(app, state.paused)
+                    refreshKeyboard()
+                }
+            }
+        }
+    }
+
+    fun dismissApproval() {
+        approval?.dismiss()
+        approval = null
     }
 
     fun canCarry(field: Long, editor: InputConnection, value: String): Boolean =
@@ -126,7 +185,7 @@ internal class SmartKeyboard(
 
     fun show(
         eligible: Boolean, chat: SuzakuChat? = null, spelling: Boolean = false,
-        workspace: WritingDraft? = null, editor: InputConnection? = null,
+        workspace: WritingDraft? = null, editor: InputConnection? = null, practice: Boolean = false,
     ) {
         val mode = when {
             chat == null -> 0
@@ -138,10 +197,13 @@ internal class SmartKeyboard(
             else -> R.string.keyboard_local
         }
         val changed = writing != (workspace != null) || (workspace != null && typed !== workspace.seed)
-        if (!changed && allowed == eligible && mode == chatMode && spelling == hasSpelling) return
+        if (!changed && allowed == eligible && mode == chatMode && spelling == hasSpelling &&
+            practice == localPractice) return
+        localPractice = practice
         chatMode = mode
         hasSpelling = spelling
         val stop = allowed && !eligible
+        if (stop || changed) dismissApproval()
         allowed = eligible
         writing = workspace != null
         if (changed) {
@@ -197,17 +259,20 @@ internal class SmartKeyboard(
         // accessChanged checks the new grant and the live field together.
         val generation = SmartRequests.version
         val awaitingTune = applying && generation - version in 1L..2L
-        if (!state.enabled || !allowed || text.isEmpty() || (version != generation && !awaitingTune) ||
+        if (!allowed || text.isEmpty() || (state.enabled && version != generation && !awaitingTune) ||
             (previous.isNotEmpty() && (connection !== owner || typed?.field != field || typed?.spelling != previous))
         ) return clear()
         closeReview()
         connection = owner
         val value = SmartDraft(field, language, text)
         typed = value
-        state.edit(value, automatic = insert && !applying)
+        // Unapproved typing stays in this editor only. Nothing reaches the
+        // request scheduler until a grant exists.
+        if (state.enabled) state.edit(value, automatic = insert && !applying)
     }
 
     fun clear() {
+        dismissApproval()
         closeReview()
         val wasLocal = typed != null && !state.canSend
         connection = null
@@ -274,6 +339,17 @@ internal class SmartKeyboard(
             }
         }
         if (allowed && state.enabled && strip == null) dock?.let { strip = Strip(it) }
+        dock?.let { host ->
+            val action = when {
+                localPractice -> R.string.smart_try_description
+                !state.enabled -> R.string.smart_start
+                state.paused -> R.string.smart_resume
+                localOnly() -> R.string.smart_start_protected
+                else -> R.string.smart_pause
+            }
+            host.showCandidateSource(usesModel, allowed || localPractice, action)
+            host.findViewById<View>(R.id.smartPause).isEnabled = !applying
+        }
         strip?.bind()
     }
 
@@ -287,7 +363,6 @@ internal class SmartKeyboard(
 
     private inner class Strip(private val host: SuzakuKeyboardDock) {
         val root = host.findViewById<ViewStub>(R.id.smartStripStub).inflate() as SmartCandidateRail
-        private val switch = host.findViewById<View>(R.id.smartPause)
         private var lastAction: Any? = null
         private var lastDraft: SmartDraft? = null
         private var lastVersion = -1L
@@ -307,17 +382,6 @@ internal class SmartKeyboard(
                     } else if (page === reviewing && state.accepts(page)) closeReview()
                 }
             }
-            switch.setOnClickListener { source ->
-                if (current(source) && allowed && state.enabled) {
-                    feedback(source)
-                    closeReview()
-                    cancelPresses()
-                    sourceRevision++
-                    state.togglePause()
-                    SmartRequests.selectLocal(app, state.paused)
-                    refreshKeyboard()
-                }
-            }
         }
 
         private fun current(source: View) = strip === this && !applying && !destroyed &&
@@ -325,9 +389,7 @@ internal class SmartKeyboard(
 
         fun bind() {
             val show = usesModel
-            host.showCandidateSource(show, allowed && state.enabled && (show || state.paused))
             root.visibility = if (show) View.VISIBLE else View.GONE
-            switch.isEnabled = !applying
             val result = state.choices.takeIf { show }
             val expanded = result != null && result === reviewing
             val label = when {

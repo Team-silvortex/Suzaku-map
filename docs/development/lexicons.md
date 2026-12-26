@@ -1,12 +1,10 @@
 # Maintain lexicons and offline packs
 
-English source · [简体中文参考](../zh-CN/development/lexicons.md)
+English source · [简体中文参考](../zh-CN/development/lexicons.md) · [Developer handbook](README.md)
 
-Built-in lexicons provide a finite set of local candidates when a model is disabled,
-missing, failing or late. Vocabulary data is independent of language conversion, platform
-hosts and model services. Adding words or sentences does not require a particular LLaMA
-model. See [built-in resources](../../data/lexicons/README.md) for current counts and the
-[optional pack catalog](../../data/offline-packs/README.md) for topic collections.
+Linux keeps local candidates available during prediction. On Android, switching
+from [AI to Local](../../android/smart-mode.md#try-a-sentence) preserves the spelling.
+See [built-in counts](../../data/lexicons/README.md) and [optional topics](../../data/offline-packs/README.md).
 
 ## Locate the implementation
 
@@ -14,24 +12,19 @@ model. See [built-in resources](../../data/lexicons/README.md) for current count
 - [en.json](../../data/lexicons/en.json), [zh-Hans.json](../../data/lexicons/zh-Hans.json) and [ja.json](../../data/lexicons/ja.json) contain built-in data.
 - [english.rs](../../src/languages/english.rs), [chinese.rs](../../src/languages/chinese.rs) and [japanese.rs](../../src/languages/japanese.rs) implement indexing, matching and conversion.
 - [The packs module](../../src/lexicon/packs.rs) implements pack formats, registries, merging and startup snapshots.
-- [The pack SDK](../../sdk/offline-packs/README.md) is a Python standard-library authoring tool, not another converter.
+- [The pack SDK](../../sdk/offline-packs/README.md) uses the Python standard library to author data.
 
-Source and test links require a source checkout; the package documentation tree does
-not ship those files.
+Source and test links require a source checkout.
 
 ## Language packs and AI Tune (product direction)
 
-This is a proposal. The current keyboard neither learns vocabulary from AI
-replies nor publishes it. It uses the resources and optional v1 packs below.
+**Proposed only.** Today the keyboard uses built-in data and optional v1 packs.
+It does not learn from AI replies or publish vocabulary. One official offline
+download per language could bundle several independently bounded topic layers.
 
-Offer one official pack per language. Choosing Chinese, English or Japanese
-should be enough to type offline. A single download may contain many topic
-layers with their own authoring and indexing limits.
-
-AI Tune would be off by default. With permission, it could learn from
-accepted suggestions. A personal Chinese pack might favor 实践 for `shijian`
-when discussing theory and 时间 when scheduling meetings. This should work
-offline without keeping entire prompts or retraining a model.
+With explicit consent, AI Tune could learn from accepted choices offline.
+For `shijian` a personal pack might favor 实践 in a discussion of theory and
+时间 when scheduling meetings, without storing prompts or retraining a model.
 
 | User goal | Everyday control | Optional detail |
 | --- | --- | --- |
@@ -40,22 +33,14 @@ offline without keeping entire prompts or retraining a model.
 | Save a change | Create a personal pack or update a named local pack | Review additions, replacements and conflicts, compare revisions or restore the previous one |
 | Share a pack | Prepare a separate edition for publication | Review every included entry, attribution, license and visibility before uploading |
 
-The proposal keeps the original release recoverable. An update applies only
-to the chosen target and version. If that version changes during review,
-show the differences again. Turning on AI completion, signing in or
-downloading a pack never authorizes learning, overwriting or publishing.
-Exclude private fields, drafts and rejected suggestions from learning.
-Keep local feedback separate from exportable entries. Let people pause
-learning or erase its history without deleting approved packs. Local input
-must still work after logout or loss of network.
+Learning starts off. Sign-in, AI completion and downloads never authorize learning, overwrites or publication.
+Exclude private fields, drafts and rejected suggestions. Separate local feedback from exportable data.
+Pausing or clearing learning must preserve approved packs. Local input must work offline and after logout.
 
-Manual controls and [Lese operations](leselang-integration.md) should share
-validation, previews and permissions. Show the exact target and the equivalent
-setting so people can learn as they go. “Make a Chinese work pack from my
-accepted phrases and keep my current pack” should preview a new local pack.
-Cancelling leaves the vocabulary and ranking unchanged. Publishing to a future
-Silvortex marketplace requires separate approval and goes beyond the signed
-catalog in the [current service plan](silvortex-service-integration.md).
+Manual controls and [Lese operations](leselang-integration.md) should share checks, previews and permissions.
+Show the equivalent setting and target version. Recheck any change during review and keep the original recoverable.
+“Make a Chinese work pack and keep my current one” should preview a new pack. Cancelling changes nothing.
+A future marketplace needs separate publication approval beyond the [planned catalog](silvortex-service-integration.md).
 
 ## Author a v1 resource
 
@@ -105,6 +90,19 @@ Chinese uses lowercase Pinyin with ASCII apostrophes between syllables and `v` f
 Japanese resources use full Hiragana readings, not Romaji. `require_separators` defaults
 to `false` and is interpreted by the converter; Japanese packs do not support it.
 Every continuation value is a full sentence beginning with the literal context.
+
+### Chinese whole readings and initials
+
+Use the [whole-phrase layer](../../data/lexicons/zh-Hans-phrases.json) for exact spellings that outrank shorter pieces.
+It adds no decoder segments. Base readings and enabled packs still control incremental completion.
+
+Write `wu'yu'ze'gang` so the [index](../../src/languages/chinese/whole.rs) can derive `wyzg`.
+Use 3–12 syllables with one Han character each. Mandatory separators exclude a reading.
+Initials apply only to a complete lowercase input without a normal full or prefix match.
+
+Run `cargo test --lib languages::chinese::whole` and the vocabulary and pack suites below.
+Check both readings, the literal spelling and the position of longer continuations.
+Android shares the decoder but does not load the Linux user's installed packs.
 
 ## Preserve ordering and compatibility
 

@@ -2,9 +2,9 @@
 
 English source · [简体中文参考](docs/zh-CN/DEVELOPMENT.md)
 
-Suzaku prioritizes continuous input on Linux and IBus. Native hosts and the panel
-share a Rust engine but own separate input contexts. Start with the relevant owner
-and use isolated tests before trying a personal desktop installation.
+Start here to build from a checkout. Use the [developer handbook](docs/development/README.md)
+to locate the component that owns an edit. The Linux panel, IBus host and Android keyboard
+share Rust code and have separate tests for focus, delivery and settings.
 
 ## Find the right guide
 

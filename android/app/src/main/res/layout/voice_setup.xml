@@ -31,6 +31,12 @@
             android:filterTouchesWhenObscured="true"
             android:text="@string/voice_permission_button" />
 
+        <Button
+            android:id="@+id/tryVoice"
+            style="@style/GuideButton.Main"
+            android:text="@string/voice_try"
+            android:visibility="gone" />
+
         <Switch
             android:id="@+id/directVoice"
             android:layout_width="match_parent"

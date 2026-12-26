@@ -1,0 +1,30 @@
+{
+  "format_version": 1,
+  "language": "zh-Hans",
+  "readings": [
+    {"reading": "wo'yao'zhe'ge", "text": "我要这个", "kind": "sentence"},
+    {"reading": "wu'yu'ze'gang", "text": "无欲则刚", "kind": "sentence"},
+    {"reading": "wo'yao'na'ge", "text": "我要那个", "kind": "sentence"},
+    {"reading": "hai'na'bai'chuan", "text": "海纳百川", "kind": "sentence"},
+    {"reading": "you'rong'nai'da", "text": "有容乃大", "kind": "sentence"},
+    {"reading": "bi'li'qian'ren", "text": "壁立千仞", "kind": "sentence"},
+    {"reading": "ming'tian'zai'jian", "text": "明天再见", "kind": "sentence"},
+    {"reading": "ming'tian'zai'jiao", "text": "明天再交", "kind": "sentence"},
+    {"reading": "yuan'ze'shang'bu'xing", "text": "原则上不行", "kind": "sentence"},
+    {"reading": "yuan'ze'shang'ke'yi", "text": "原则上可以", "kind": "sentence"},
+    {"reading": "wo'wan'dian'hui'ni", "text": "我晚点回你", "kind": "sentence"},
+    {"reading": "wo'deng'ni'xiao'xi", "text": "我等你消息", "kind": "sentence"},
+    {"reading": "wo'qu'kan'yi'xia", "text": "我去看一下", "kind": "sentence"},
+    {"reading": "wo'xian'kan'yi'xia", "text": "我先看一下", "kind": "sentence"},
+    {"reading": "bu'jian'bu'san", "text": "不见不散", "kind": "sentence"},
+    {"reading": "yi'yan'wei'ding", "text": "一言为定", "kind": "sentence"},
+    {"reading": "shui'dao'qu'cheng", "text": "水到渠成", "kind": "sentence"},
+    {"reading": "xun'xu'jian'jin", "text": "循序渐进", "kind": "sentence"},
+    {"reading": "shun'qi'zi'ran", "text": "顺其自然", "kind": "sentence"},
+    {"reading": "shi'ban'gong'bei", "text": "事半功倍", "kind": "sentence"},
+    {"reading": "shi'bei'gong'ban", "text": "事倍功半", "kind": "sentence"},
+    {"reading": "gong'zuo'shun'li", "text": "工作顺利", "kind": "sentence"},
+    {"reading": "yi'qie'shun'li", "text": "一切顺利", "kind": "sentence"},
+    {"reading": "ma'dao'cheng'gong", "text": "马到成功", "kind": "sentence"}
+  ]
+}

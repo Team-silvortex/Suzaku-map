@@ -1,10 +1,26 @@
 # Set up smart completion on Android
 
-[Android start](README.md) · [Typing](typing.md) · [Assistant](assistant.md)
+[简体中文参考](../docs/zh-CN/android/smart-mode.md) · [Android start](README.md) · [Advanced use](../docs/advanced/README.md) · [Typing](typing.md) · [Assistant](assistant.md)
 
 Use this guide for the online trial. To try an edit before committing it,
 see [Write](#write-a-longer-draft). To limit what leaves the keyboard,
 check the [context controls](#choose-how-much-to-share).
+
+## Start on the keyboard
+
+Tap the **AI typing** star at the edge of the suggestion row in an ordinary
+text field. With one saved service and a proposed model, check the address,
+model and trigger, then tap **Enable completion**. No request goes out on
+confirmation. The current spelling needs a tap, even if you keep typing.
+New spellings follow the trigger you approved. Requests can cost money.
+
+With multiple saved services, tap **Choose service** to open the picker.
+With no key or a missing model, tap **Set up in app** to finish setup.
+The **AI Assistant** button opens chat separately.
+Password, private and suggestions-off fields keep AI typing off.
+
+In **Local practice**, **Try AI** opens a separate trial field and leaves
+your local text behind. You can also open **Home → Try smart mode**.
 
 ## Smart mode with your own API key
 
@@ -68,7 +84,11 @@ before changing the format. **Compatible** uses `max_tokens` and **Chat**
 uses `max_completion_tokens`. Plain Compatible and the Chat provider
 default omit `reasoning_effort`. The model name never determines the destination.
 
-If the sample times out, try a faster model or allow more time in **Advanced**.
+If the sample times out, check the phone's connection to the provider first.
+If you use a VPN with per-app rules, check the route for the installed
+suzaku-map app. A browser on the same phone can take a different route.
+Check provider usage before retrying. Once the service is reachable,
+try a faster model or allow more time in **Advanced**.
 If your provider supports it, try **Chat · reasoning off**. Test the sample
 before updating typing. Chat keeps its own approval and model.
 
@@ -93,22 +113,28 @@ Use **Try smart mode** on the home screen. Hold the language key and
 try **EN** with `we can`, **中** with `mingtianxiawu`, or **日** with
 `ashitaha`. The private practice field always stays local.
 
+For an ambiguous abbreviation like `wyzg`, tap **Local** to compare
+[dictionary readings](typing.md#local-suggestions-while-typing). If you
+misspelled a syllable or want the model to use the preceding sentence,
+try **AI typing**. Only [Write](#write-a-longer-draft) supplies the preceding
+workspace text for the current reading.
+
 The same row shows one source at a time. The panel label shows the
 current mode. Tap the opposite edge to switch sources.
 
-- **AI** keeps the spelling visible while the model works. Tap the prompt
+- **AI typing** keeps the spelling visible while the model works. Tap the prompt
   to request now or tap the busy indicator to stop waiting. The model
   handles intent, misspellings and ranking. Suzaku keeps usable, distinct
   answers in that order. Nothing is inserted on arrival.
 - **Local** stops the request and shows the local choices for the same
-  spelling. This selection survives a restart. Switching back to **AI**
+  spelling. This selection survives a restart. Switching back to **AI typing**
   leaves the current spelling manual, even after another keystroke.
   Tap to request it, or finish or clear it to start fresh. To revoke
   access, choose **Manage model & key → Turn off smart completion**.
 
 Tap a fully visible short conversion to use it, or hold to preview.
-The keyboard allows a direct tap for up to eight letters in a reading
-result when the full label fits. Long or clipped results, English
+The keyboard allows a direct tap for a reading result of up to eight
+Unicode code points when the full label fits. Long or clipped results, English
 continuations and further rounds open the wheel. Tap the count to see
 all choices. Slide along the [inner arc](typing.md#compare-long-continuations).
 **Continue** requests another ending for the selected branch. **Previous**
@@ -116,8 +142,8 @@ goes back without another request. **Use** replaces the spelling.
 **Cancel** keeps it.
 
 With an active spelling in ordinary AI typing, **Enter** takes the first
-short conversion only if already visible when pressed. Otherwise it
-finishes the literal spelling. Neither action submits the host form.
+short conversion only if visible at key-down and still current at release.
+Otherwise it finishes the literal spelling. Neither action submits the host form.
 
 Automatic completion waits 360–720 ms after ordinary eligible edits.
 Two or three Latin letters in Chinese or Japanese wait one second.
@@ -199,15 +225,17 @@ separate steps. A wider toolbar can make a route shorter.
 | --- | --- | --- |
 | Previous language | Tap the language key | 1 |
 | Another language | Hold the language key, choose a language | 2 |
-| Assistant, Write or control panel | Tap **AI**, the spelling area or the mode label | 1 |
-| Candidate source in an eligible field | Tap the switch at the edge of the suggestion row | 1 |
+| Assistant, Write or control panel | Tap **AI Assistant**, the spelling area or the mode label | 1 |
+| First activation with one configured service | Tap **AI typing**, review, tap **Enable completion** | 2 |
+| Candidate source after activation | Tap **Local** or **AI typing** on the suggestion row | 1 |
 | Writing context | Open **Write**, expand the draft, choose a scope | 3 |
-| Assistant microphone or command list | Tap **AI**, then the microphone or commands | 2 |
+| Assistant microphone or command list | Tap **AI Assistant**, then the microphone or commands | 2 |
 | Collapse | Tap the collapse key | 1 |
 | Handedness | Tap the width key. Below 300 dp, open tools first | 1–2 |
-| Voice, handwriting, stickers, clipboard or settings | Open tools if folded, tap the tool | 1–2 |
+| [Dictate one sentence](assistant.md#dictate-a-sentence) after microphone setup | In an eligible field, open tools if folded and tap the microphone. Review the words before inserting | 1–2 |
+| Handwriting, stickers, clipboard or settings | Open tools if folded, tap the tool | 1–2 |
 | Automatic capitalization, number row or key vibration | Open settings, then toggle the switch | 2–3 |
-| Emoji or the voice recording control | Open the appropriate tool and use its control | 2–3 |
+| Emoji | Open stickers and choose emoji | 2–3 |
 | Keyboard home, typing, theme or tools tab | Tap the mode label, then the tab if needed | 1–2 |
 | API configuration | Tap the mode label, **Home** if needed, then manage the model and key | 2–3 |
 

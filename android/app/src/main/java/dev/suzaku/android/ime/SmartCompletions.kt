@@ -171,11 +171,14 @@ internal class SmartCompletions(
     fun preview() = Preview(choices?.labels, paused || manualOnly)
 
     fun resume(value: SmartDraft, preview: Preview) {
-        if (!enabled || !value.allowed() || !owns(value)) return
+        if (!enabled || !owns(value)) return
         retire()
-        draft = value
+        // An existing composition can become eligible on the next key (for
+        // example, a number followed by a letter). Keep its tap-only boundary
+        // even while the spelling itself is ineligible for model requests.
+        draft = value.takeIf { it.allowed() }
         manualOnly = paused || preview.manual
-        if (!paused && preview.labels != null) choices = SmartChoices(value, preview.labels)
+        if (draft != null && !paused && preview.labels != null) choices = SmartChoices(value, preview.labels)
         changed()
     }
 

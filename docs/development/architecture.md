@@ -1,6 +1,6 @@
 # Architecture and module boundaries
 
-English source · [简体中文参考](../zh-CN/development/architecture.md)
+English source · [简体中文参考](../zh-CN/development/architecture.md) · [Developer handbook](README.md)
 
 Suzaku uses a shared Rust engine for editable drafts, language conversion, and candidates. The platform host owns the final commit to an application. The panel handles input and presentation; model providers return predictions without owning keyboard events or commit authority.
 
@@ -85,21 +85,29 @@ each mutation owner, so revision-fenced reads remain valid at `u64::MAX`.
 The session queue still owns background I/O and its absolute deadline. Sharing
 the policy does not share drafts, attach CLI scripts to IBus or grant authority.
 
-The platform checks field identity before dispatching a callback. Repeated activation preserves a draft. Deactivate before changing fields to discard context and any unclaimed commit. Each host collects a prepared chunk once and handles delivery to the application. The [Android adapter](../../src/platform/android_jni_bridge/session.rs) maps language codes and encodes candidate pages. Load optional packs before creating or warming sessions. The [mobile chat lifecycle](../../android/development.md#mobile-chat-lifetime) has separate draft and network owners. Linux remains the release target.
+## Android input path
+
+The [service](../../android/development.md#view-and-editor-ownership) owns the field, connection and delivery.
+Repeated activation keeps the draft. Deactivation discards any unclaimed commit.
+The [JNI adapter](../../src/platform/android_jni_bridge/session.rs) maps languages and pages.
+Load optional packs before creating or warming the offline session. Collect a prepared chunk once.
+
+| Path | Who decides |
+| --- | --- |
+| [Typing](../../android/development.md#smart-completion-and-settings) | Editor policy determines whether suggestions are allowed. The keyboard displays one source and rejects results for an old field or spelling. |
+| [Assistant](../../android/development.md#mobile-chat-lifetime) | Chat has a separate message and grant. The phone validates a proposed group and checks the preference revision again when the user approves it. |
+| [Keyboard CLI](leselang-integration.md#operation-catalog-and-targets) | The CLI previews a change against isolated state. Test actual persistence on Android. |
 
 ## Assistant conversation and model configuration
 
-Prediction supplies editable candidates. The assistant returns bounded dialogue and at most one untrusted proposal for a native operation or completion setting.
-The panel sends ordinary messages to its independent model worker and handles
-[slash commands](../assistant.md#review-input-completion-on-linux) locally.
-`coverage` reports the compiled assistant adapter as `assistant_model=true`, not
-an enabled service or runtime acceptance. `native_cli_scripts` remains false.
+The desktop panel routes conversation to an independent model worker and [slash commands](../assistant.md#review-input-completion-on-linux) locally.
+Each reply can propose at most one operation. Approval stays with the owner.
+In `coverage`, `assistant_model=true` describes the compiled adapter. Check configuration and runtime acceptance separately. `native_cli_scripts` remains false.
 
-`ModelConnection` shares only recipient identity: local/cloud scope, protocol,
-endpoint, model ID and credential environment-variable reference. Converting an
-input-model configuration copies none of its prompt, cloud consent or task
-budgets. The existing model validation uses the same pure connection rules.
-No credential value is stored or read by connection/configuration validation.
+`ModelConnection` shares only recipient identity, including local or cloud scope, protocol,
+endpoint, model ID and a credential reference (environment variable or Linux keyring slot).
+Converting input settings leaves out the prompt, consent and task budgets.
+Pure validation reads no credential values.
 
 `AssistantConfig` independently controls enablement, cloud consent and request
 policy. Its default is disabled, no connection and no consent. Policy defaults
@@ -109,28 +117,23 @@ consent. Sharing a service never means sharing a conversation or granting a
 second task permission. Silvortex's existing candidate/translation permissions
 do not authorize a future assistant gateway request.
 
-The offline CLI exposes configuration syntax without applying it:
+Check a desktop assistant file offline from the repository root.
 
 ```sh
 target/debug/suzaku_tool assistant template
 target/debug/suzaku_tool assistant check /absolute/path/to/assistant.json
 ```
 
-`template` prints disabled defaults without reading configuration. `check`
-reads only the explicitly selected bounded UTF-8 regular file. It rejects
-duplicate/unknown fields, raw-key fields and invalid connections, and reports
-no connection details or file contents. It does not save settings, authenticate,
-probe a service, read a keyring/environment credential or connect the GUI.
+`template` prints disabled defaults. `check` reads only the selected bounded UTF-8 regular file.
+It rejects duplicate, unknown and raw-key fields or invalid connections. Neither command prints
+connection details, reads credentials, contacts a service, saves settings or configures the GUI.
 
-`AssistantSession` owns a single pending task and its own RAM conversation,
-not the prediction worker or IME draft. A single-use `AssistantTask::run` calls
-an explicitly supplied `AssistantProvider` with the selected connection identity.
-This entry is synchronous; `AssistantRuntime` schedules it on a single background
-thread with bounded job/completion channels. Provider construction and HTTP I/O
-never run on the UI/IBus thread. Cancelled tasks retain their slot until drained;
-closing and reopening the window reuses that runtime rather than spawning more
-workers. Shutdown revokes the lease and disconnects the queue without blocking
-the UI on a noncooperative provider.
+`AssistantSession` owns one pending task and a RAM conversation separate from the IME.
+Each single-use `AssistantTask::run` calls the supplied `AssistantProvider` synchronously
+with the chosen connection. `AssistantRuntime` runs construction and HTTP I/O on one
+background thread with bounded job and completion channels. Reopening reuses the worker.
+Cancelled tasks occupy their slot until drained. Shutdown revokes the lease and disconnects
+the queue without making the UI wait for an unresponsive provider.
 
 `HttpAssistantProvider` adapts the existing local/cloud HTTP transport to the
 assistant contract. It requires an explicit model, performs no discovery or
@@ -145,28 +148,23 @@ the applied, displayed recipient; unsaved changes must first be applied.
 The [controller](../../src/bin/panel/assistant_view.rs) clears the proposal and [transcript](../../src/bin/panel/assistant_view/history.rs) on configuration changes.
 Closing clears the conversation and keeps the storage worker. The [scene](../../src/bin/panel/assistant_view/scene.rs) owns layout and painting.
 
-`AssistantConfigStore` persists strict version-1 JSON, limited to 16 KiB, beside
-the selected IME settings in a separate `assistant.json`. It uses a cooperative
-lock and an observed-byte version to reject external changes, private atomic
-replacement and directory synchronization. Invalid small JSON can be explicitly
-cleared but not silently saved over; unsafe, unreadable and oversized files are
-not treated as absent. The file contains no conversation or credential values.
-Existing backup/restore still handles only IME/panel settings. The panel's
-single-flight settings worker loads on first opening, saves explicit
-configuration changes and acknowledges durability separately from model status.
-File I/O does not run on the active UI/input thread. Reload/clear cancel old
-dialogue and proposals even for an unchanged identity, and fail closed to disabled
-defaults while loading. Busy storage keeps the event loop polling even if the
-assistant window closes. Shutdown allows at most two seconds for an outstanding
-operation, with an unconfirmed-durability warning on failure or timeout; this is
-not a power-loss or forced-exit guarantee.
+`AssistantConfigStore` saves version-1 JSON up to 16 KiB in `assistant.json` beside the
+IME settings. A cooperative lock and a comparison against the bytes last read protect
+external edits. Writes use private atomic replacement and directory synchronization.
+Explicitly clear malformed small files before saving. Unsafe, unreadable and oversized
+files block loading. Conversation and credential values stay out of the file.
+Backup and restore cover only IME and panel settings.
 
-The original deadline includes queue wait. Cancellation is checked before and
-after the provider and again before accepting a completion. Clear, close/drop,
-configuration changes and revocation invalidate old results; foreign session
-completions cannot replace current pending work. Noncooperative provider code
-cannot be preempted by this contract, and timeout/cancellation does not establish
-that a request was unexecuted or unbilled. There is no automatic retry.
+The settings worker handles one operation at a time. It loads on first open, saves
+explicit changes and reports durability separately from model status. Reload and clear
+invalidate dialogue and proposals even for the same recipient. Loading starts disabled.
+The event loop polls pending storage after the window closes. Shutdown waits up to two
+seconds and warns if durability is unconfirmed. Forced exit or power loss can lose a save.
+
+Queue time counts toward the deadline. Check cancellation before and after the provider
+and before accepting a reply. Clear, close, configuration changes and revocation invalidate
+old results. Foreign replies cannot replace pending work. A provider may ignore cancellation.
+The service may still execute or bill a timed-out request. There is no automatic retry.
 
 Requests contain only explicitly supplied assistant messages, with at most 16
 messages and 16 KiB of text. User messages allow 1024 Unicode scalars/4096 bytes;

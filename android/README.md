@@ -1,32 +1,31 @@
 # suzaku-map for Android
 
-An experimental system keyboard for Android 10 and newer. The app includes
-an Android input method service, a setup screen and the same Rust offline
-word and sentence engine used by the desktop project. Linux remains the
-release platform.
+English source · [简体中文参考](../docs/zh-CN/android/README.md) · [Everyday use](../docs/users/README.md) · [All guides](../docs/README.md)
+
+The **Android 10+** keyboard shares its offline Rust engine with Linux.
+[Build either Android variant](#development) for personal use. The
+[public downloads](../docs/releases/README.md) cover Linux.
+
+**Already installed?** Keep another keyboard enabled. No shortcut permissions are required.
+
+1. In **suzaku-map**, open **Keyboard settings in Android** and enable the keyboard.
+2. Return to the app, tap **Choose keyboard** and select your build.
+3. Tap **Local practice**. Hold the language key, choose **中**, type `nihao` and tap **你好**.
+4. Tap the globe to switch back, or hold it to open Android's keyboard picker.
+
+**Want AI suggestions?** In the online build, tap the [**AI typing** star](smart-mode.md#start-on-the-keyboard)
+on the suggestion row in an ordinary text field. In **Local practice**, tap **Try AI** first.
+It opens a separate empty field and leaves your practice text behind.
 
 ## Personal preview and model credentials
 
-Install **suzaku-map** for the normal trial. The optional offline build
-can coexist with it. Each has its own keyboard, local settings and Android
-Keystore storage. Credentials and consent stay separate.
+Both builds can coexist. Each has its own settings, permissions and Keystore-protected credentials.
 
-| App | Gradle task | Application ID suffix | Internet permission |
-| --- | --- | --- | --- |
-| suzaku-map | `:app:assembleOnline` | `.online` | Smart completion and assistant chat each require consent |
-| suzaku-map · Offline | `:app:assemblePreview` | `.preview` | Absent |
+**suzaku-map** can contact a model service after you set up and approve a task.
+**suzaku-map · Offline** has no internet permission. Android's speech service
+can have its own network access. Use the keys for an offline exercise.
 
-From this directory run
-`SUZAKU_ANDROID_ABIS=arm64-v8a,x86_64 ./gradlew :app:assembleOnline`.
-Find the APK in `app/build/outputs/apk/online/`. For a second, offline APK,
-run the preview task and look in `app/build/outputs/apk/preview/`.
-Both use the source version and a local development certificate and exclude
-debugging and test editors. Keep that certificate for updates. These are
-personal trials. Do not present them as store releases.
-
-Keep another keyboard enabled while testing. Open suzaku-map, enable it
-in Android's keyboard settings, select it, then try the unsaved practice
-field. Tap the language key to swap the last two languages. Hold it to
+Tap the language key to swap the last two languages. Hold it to
 choose **EN**, **中** or **日**. Changing languages preserves the spelling
 and cancels held keys, including a repeating Backspace. The assistant
 keeps a separate language pair while it is open.
@@ -43,11 +42,13 @@ changes the interface, leaving the keyboard's input language alone.
 | Type, switch keyboards or recover a local conversion | [Everyday typing](typing.md) |
 | Set up a provider or continue a longer draft | [Smart mode](smart-mode.md) |
 | Change settings, revise by voice or use stickers | [Keyboard assistant](assistant.md) |
+| Find a missing suggestion or hide a second bubble | [Android troubleshooting](../docs/known-limitations.md#android-keyboard) |
 | Build an APK or test an editor change | [Android development](development.md) |
 
-The unsaved **Local practice** field lets you try the keys without a model.
-Smart completion and chat have independent controls in the online trial.
-See [privacy](../docs/privacy.md) for the boundaries of each feature.
+Open **Home → AI Assistant** to chat or **Home → Voice input** to dictate.
+**Local practice** keeps the assistant and microphone off.
+[Typing and chat](smart-mode.md#use-different-services-for-typing-and-chat) have
+separate permissions. Check [privacy](../docs/privacy.md) before enabling either.
 
 ## Typing and layout
 
@@ -79,6 +80,24 @@ See [privacy](../docs/privacy.md) for the boundaries of each feature.
 - <a id="stickers-and-emoji"></a>[Stickers and emoji](assistant.md#stickers-and-emoji)
 
 ## Development
+
+| App | Gradle task | Application ID suffix | Internet permission |
+| --- | --- | --- | --- |
+| suzaku-map | `:app:assembleOnline` | `.online` | Smart completion and assistant chat each require consent |
+| suzaku-map · Offline | `:app:assemblePreview` | `.preview` | Absent |
+
+Follow [Build on Linux](development.md#build-on-linux) for the SDK and Rust targets.
+With both ARM64 and x86-64 targets installed, run this command from `android/`.
+
+```sh
+SUZAKU_ANDROID_ABIS=arm64-v8a,x86_64 ./gradlew :app:assembleOnline
+```
+
+Find the APK in `app/build/outputs/apk/online/`. For a second, offline APK,
+run the preview task and look in `app/build/outputs/apk/preview/`.
+Both use the source version and a local development certificate and exclude
+debugging and test editors. Keep that certificate for updates. These are
+personal trials. Do not present them as store releases.
 
 - <a id="build-on-linux"></a>[Build on Linux](development.md#build-on-linux)
 - <a id="check-android-specific-rust-code"></a>[Check Android-specific Rust code](development.md#check-android-specific-rust-code)

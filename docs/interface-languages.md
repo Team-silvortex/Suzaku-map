@@ -1,6 +1,8 @@
 # Interface languages
 
-English source · [简体中文参考](zh-CN/interface-languages.md)
+English source · [简体中文参考](zh-CN/interface-languages.md) · [Everyday use](users/README.md) · [Translation](translation.md)
+
+This page covers the desktop interface. The [Android app](../android/README.md#personal-preview-and-model-credentials) offers English and Simplified Chinese.
 
 Choose **Settings → Appearance → Interface** to change Suzaku's buttons, labels, and messages. Available languages are English, Simplified Chinese, Japanese, Korean, Spanish, French, German, and Portuguese. Language buttons keep their own language names so you can find your way back.
 

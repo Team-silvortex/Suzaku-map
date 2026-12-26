@@ -1,19 +1,18 @@
 # Documentation policy
 
-English source · [简体中文参考](../zh-CN/development/documentation.md)
+English source · [简体中文参考](../zh-CN/development/documentation.md) · [Developer handbook](README.md)
 
-English is the maintained source language for current documentation.
-Write an English original first; translations are separate pages, not a second
-source of behavioral truth. This changes documentation defaults, not the
-application's interface-language selection.
+Write the English source first. Give each task a single home and link to it from
+the relevant guides. Chinese references help readers follow the same paths.
 
 ## Content ownership
 
 | Content | Location |
 | --- | --- |
 | Overview, representative download and shortest start path | Root README |
-| Task-oriented navigation | docs/README.md |
-| Current user workflows | docs/users/ and the existing user guides |
+| Three direct paths in each language | Project home and [documentation index](../README.md) |
+| First sentence, switching and recovery | [Everyday use](../users/README.md) |
+| Optional services, consent, customization and data | [Advanced use](../advanced/README.md) |
 | Architecture, testing, formats and integration contracts | docs/development/ |
 | Mobile workflows and isolated emulator checks | [Android guides](../../android/README.md) |
 | Cargo integration targets and moved test files | [Test index](../../tests/README.md) |
@@ -22,9 +21,7 @@ application's interface-language selection.
 | Dated investigations, failures and acceptance runs | docs/history/year-month/ |
 
 Each fact has one owning page. Other entry points link to it.
-Keep the README and navigation pages below 120 lines; put detailed commands and
-evidence in the relevant guide. Do not append vocabulary batches or release hashes
-to overview pages.
+Keep the entry pages within 120 lines. Put commands, data batches and audit results in their owning guides.
 
 ## English sources and translations
 
@@ -41,17 +38,15 @@ stay stable; Chinese references live under `docs/zh-CN/`, with a root
   as references rather than claiming line-for-line parity or current acceptance.
 - Update English when behavior changes, then update or flag affected translations.
   Translation work must not silently alter commands, limits, consent or failure semantics.
-- Add new current guides to the manifest and the appropriate task index.
-  A language label alone is not evidence of a correct translation.
+- Add a current guide and its reference to the manifest, [language index](../languages.md)
+  and relevant reader guides. Only the shared language index has no separate translation.
 - Existing release notes, audits and immutable snapshots retain their original
   language. New release notes and investigations should be authored in English.
   Preserve exact source identities, failures and verification boundaries.
 - Functional tensor identifiers, evidence and legacy human labels remain stable.
   The English functional-network guide explains them; language cleanup does not raise scores.
 
-The first migration preserves complete Chinese source references, including older
-batch records, while English guides separate current behavior from historical evidence.
-Existing Chinese heading fragments remain compatibility aliases where linked.
+Preserve older heading links and the original evidence inside any collapsed history.
 
 ## Editing and review
 
@@ -62,9 +57,9 @@ Existing Chinese heading fragments remain compatibility aliases where linked.
 5. Publish download changes only after publication is actually verified.
 6. Check English/Chinese links, old fragments, package copies and evidence paths.
 
-The [release index](../releases/README.md) lists the primary download and
-rollback tag first, in that order. Keep both languages' README and first-run
-guides aligned with those tags. The documentation check compares the download
+The [English](../releases/README.md) and [Chinese](../zh-CN/releases/README.md) indexes must link every version note,
+including source-only versions. List the primary and rollback download tags first, in that order.
+Keep both project home pages and first-run guides aligned with those tags. The documentation check compares the download
 links and install commands with the primary release's asset names. A source-only
 version bump leaves them unchanged. Label any demo with its recording version.
 
@@ -93,7 +88,7 @@ package use the same checked-in files.
 
 ## Checks
 
-Run from the repository root:
+Run these checks from the repository root.
 
 ```sh
 python3 -B scripts/check-documentation.py
@@ -105,11 +100,10 @@ python3 -B scripts/functional-tensor.py --check
 python3 -B scripts/test-functional-tensor.py
 ```
 
-The documentation check validates the language manifest, current navigation,
-translation links and legacy fragments as well as the original reversible archive.
-Package-documentation tests exercise nested language trees and relocated portable
-guides without installing or executing the application. These checks do not
-replace real package installation or runtime acceptance.
+The checker follows direct links from each home and index to all three reader guides,
+then back to that language's index. Tests follow local links to each guide in the same language,
+match each row of the bilingual index and check both release indexes. The archive check
+verifies old fragments and reverses the archived link changes. Package tests cover both offline layouts. Test actual installations separately.
 
 ## Historical records
 

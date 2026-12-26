@@ -415,6 +415,45 @@ def relation(data, identifier):
     raise TensorError(f"relation: unknown relation id {identifier!r}")
 
 
+def trace(data, identifier):
+    """Join one feature or contract to its direct evidence, without inheriting scores."""
+    edges = {item["id"]: item for item in data.get("relations", [])}
+    features = {item["id"]: item for item in data["functions"]}
+    if identifier in features:
+        selected = [features[identifier]]
+        cells = [cell for cell in data["cells"] if cell["f"] == identifier]
+        direct = [edge for edge in edges.values() if identifier in edge["functions"]]
+    elif identifier in edges:
+        direct = [edges[identifier]]
+        selected = [features[key] for key in direct[0]["functions"]]
+        # A planned edge can refer to an existing, working feature. Its
+        # implementation score and evidence belong to the feature alone.
+        cells = []
+    else:
+        raise TensorError(f"trace: unknown feature or relation id {identifier!r}")
+
+    # Validation already checked the DAG. Do not mix upstream observations
+    # into the selected evidence, even when several routes share a prerequisite.
+    pending = [key for edge in direct for key in edge["prerequisites"]]
+    upstream = set()
+    while pending:
+        key = pending.pop()
+        if key not in upstream:
+            upstream.add(key)
+            pending.extend(edges[key]["prerequisites"])
+    upstream.difference_update(edge["id"] for edge in direct)
+    refs = {key for cell in cells for key in cell["evidence"]}
+    refs.update(binding["ref"] for edge in direct for binding in edge["evidence"])
+    return {
+        "query": identifier,
+        "features": selected,
+        "cells": cells,
+        "relations": direct,
+        "prerequisite_ids": [key for key in edges if key in upstream],
+        "evidence": [item for item in data["evidence"] if item["id"] in refs],
+    }
+
+
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -434,6 +473,7 @@ def main(argv=None):
     mode.add_argument("--coo", action="store_true", help="emit one JSON coordinate per criterion, including null")
     mode.add_argument("--relations", action="store_true", help="show declared functional relations (empty for v1)")
     mode.add_argument("--relation", metavar="ID", help="show one declared functional relation")
+    mode.add_argument("--trace", metavar="ID", help="join a feature or relation to direct evidence and prerequisite IDs")
     args = parser.parse_args(argv)
     try:
         root = args.root.resolve()
@@ -451,6 +491,8 @@ def main(argv=None):
             print(json.dumps(data.get("relations", []), ensure_ascii=False, indent=2))
         elif args.relation:
             print(json.dumps(relation(data, args.relation), ensure_ascii=False, indent=2))
+        elif args.trace is not None:
+            print(json.dumps(trace(data, args.trace), ensure_ascii=False, indent=2))
         else:
             print(f"OK: {len(data['functions'])} functions, {len(data['cells'])} cells; "
                   f"source_sha256={digest}; snapshot dirty={data['snapshot']['dirty']}")

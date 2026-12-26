@@ -1,6 +1,10 @@
 # Contributing
 
-Suzaku currently targets Linux/IBus on Ubuntu 24.04 amd64. Read the
+English source · [简体中文参考](docs/zh-CN/CONTRIBUTING.md) · [Developer handbook](docs/development/README.md)
+
+The public target is Linux/IBus on Ubuntu 24.04 amd64. For the Android
+personal trials, start with [typing](android/typing.md) and [isolated tests](android/development.md).
+For desktop changes, read the
 [input rules](docs/ibus-candidates.md), [privacy boundaries](docs/privacy.md)
 and [limitations](docs/known-limitations.md) before changing input behavior.
 English and Simplified Chinese are the core input-quality targets; Japanese

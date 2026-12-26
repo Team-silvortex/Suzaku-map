@@ -1,9 +1,15 @@
 # Linux packaging and data management
 
-English source · [简体中文参考](zh-CN/linux-packaging-data.md)
+English source · [简体中文参考](zh-CN/linux-packaging-data.md) · [Advanced use](advanced/README.md) · [Developers](development/README.md)
 
-Use this guide to build a Linux distribution, install or register Suzaku, manage local
-data and understand release acceptance. The published download is
+| Task | Jump to |
+| --- | --- |
+| Manage the input method | [First install or upgrade](users/getting-started.md) · [Registration](#install-and-register-suzaku) · [Service lifetime](#understand-panel-and-service-lifetime) · [Uninstall](#unregister-and-uninstall) |
+| Keep or move local data | [Backup](#locate-and-back-up-configuration) · [Preferences](#manage-candidate-preferences) · [Preview a restore](#preview-and-apply-a-restore) |
+| Extend offline input | [Choose and install packs](#choose-and-manage-offline-packs) · [Format and limits](#pack-format-and-budgets) · [SDK](#author-packs-with-the-sdk) |
+| Prepare a release | [Build](#build-distribution-packages) · [Verify](#verify-a-package-you-built) · [Publication requirements](#accept-and-publish-a-linux-release) |
+
+The published download is
 [0.12.0 / build 69](releases/0.12.0.md), a **Linux Alpha prerelease** for **Ubuntu 24.04
 amd64, glibc 2.39 and IBus**, with the panel on X11 or GNOME/XWayland.
 [0.11.0](releases/0.11.0.md) is the direct rollback. See the [release index](releases/README.md)

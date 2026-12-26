@@ -1,6 +1,7 @@
 package dev.suzaku.android.ime
 
 import android.app.Activity
+import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +11,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CompoundButton
@@ -17,6 +19,60 @@ import android.widget.EditText
 import android.widget.TextView
 
 private const val MODEL_SETUP = 71
+
+/** The local exercise never changes its policy. Its keyboard can ask the
+ * foreground activity to focus the separate trial field, with no payload. */
+class LocalPracticeField(context: Context, attrs: android.util.AttributeSet?) : EditText(context, attrs) {
+    internal companion object {
+        const val TRY_AI = "dev.suzaku.android.ime.TRY_AI"
+    }
+
+    internal var tryTyping: (() -> Unit)? = null
+
+    override fun onPrivateIMECommand(action: String, data: Bundle?): Boolean {
+        if (action != TRY_AI) return super.onPrivateIMECommand(action, data)
+        if (!BuildConfig.ASSISTANT_ONLINE || !isShown || !hasFocus() || !hasWindowFocus()) return false
+        val open = tryTyping ?: return false
+        open()
+        return true
+    }
+}
+
+/** Navigation between two surfaces in this process. A tap requests one empty
+ * tool, never a microphone start or a send. Rebinding the same exercise must
+ * not replay it. No view, editor content or connection survives here. */
+internal enum class PracticeTool {
+    ASSISTANT, VOICE;
+
+    companion object {
+        const val SHOW = "dev.suzaku.android.ime.SHOW_PRACTICE_TOOL"
+        private var instance = 0L
+        private var request: Pair<String, PracticeTool>? = null
+
+        fun bind(editor: EditText) {
+            editor.privateImeOptions = "$SHOW.${++instance}"
+            editor.setOnFocusChangeListener { _, focused -> if (!focused) cancel(editor) }
+        }
+
+        fun request(editor: EditText, tool: PracticeTool?) {
+            request = tool?.let { checkNotNull(editor.privateImeOptions) to it }
+        }
+
+        fun pending(editor: EditText) = request?.first?.let { it == editor.privateImeOptions } == true
+
+        fun cancel(editor: EditText) {
+            if (pending(editor)) request = null
+        }
+
+        fun take(info: EditorInfo?, app: String): PracticeTool? {
+            val (owner, tool) = request ?: return null
+            if (info?.packageName != app || info.fieldId != R.id.assistantPractice ||
+                info.privateImeOptions != owner) return null
+            request = null
+            return tool
+        }
+    }
+}
 
 class SuzakuPanelActivity : Activity() {
     private enum class Section(val tab: Int, val body: Int) {
@@ -51,6 +107,7 @@ class SuzakuPanelActivity : Activity() {
     private val modelStatus: () -> Unit = ::refreshModelCard
     private lateinit var shortcuts: SuzakuShortcutControls
     private lateinit var speech: VoiceSetup
+    private lateinit var practice: EditText
     private val refreshShortcuts: () -> Unit = {
         shortcuts.refresh()
         refreshSetupStatus()
@@ -59,6 +116,7 @@ class SuzakuPanelActivity : Activity() {
     private val keyboardObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             refreshSetupStatus()
+            speech.refresh()
         }
     }
 
@@ -94,6 +152,11 @@ class SuzakuPanelActivity : Activity() {
         setContentView(R.layout.activity_panel)
         excludeContentCapture()
         bindViews()
+        practice = findViewById(R.id.assistantPractice)
+        PracticeTool.bind(practice)
+        findViewById<LocalPracticeField>(R.id.practiceField).tryTyping = {
+            if (section == Section.HOME && imeSetupStatus().selected) setAssistantPractice(true)
+        }
         shortcuts = SuzakuShortcutControls(this)
         speech = VoiceSetup(this, ::refreshModelCard)
         configureSetupActions()
@@ -102,15 +165,30 @@ class SuzakuPanelActivity : Activity() {
             findViewById<Button>(page.tab).setOnClickListener { select(page) }
         }
         val restored = Section.entries.firstOrNull { it.name == savedInstanceState?.getString("section") }
-        select(restored ?: if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) Section.TYPING else Section.HOME)
+        if (restored != null) select(restored) else navigate(intent, initial = true)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) select(Section.TYPING)
+        navigate(intent)
+    }
+
+    private fun navigate(intent: Intent, initial: Boolean = false) {
+        when (intent.action) {
+            VoiceSetup.ACTION -> showVoiceSetup()
+            Intent.ACTION_APPLICATION_PREFERENCES -> select(Section.TYPING)
+            else -> if (initial) select(Section.HOME)
+        }
+    }
+
+    private fun showVoiceSetup() {
+        select(Section.TYPING)
+        speech.open()
     }
 
     override fun onPause() {
+        practiceKeyboardPending = false
+        PracticeTool.cancel(practice)
         examples.close()
         super.onPause()
     }
@@ -169,8 +247,33 @@ class SuzakuPanelActivity : Activity() {
         panelSettingsStatus = findViewById(R.id.panelSettingsStatus)
     }
 
+    // A switch back to another keyboard must not make these features disappear.
+    // Let Android ask the user to select the keyboard. Do not grant anything
+    // or carry a pending editor or tool across that selection.
+    private fun openPracticeTool(tool: PracticeTool) {
+        val status = imeSetupStatus()
+        when {
+            !status.selected -> SuzakuImeHandoff.perform(
+                this, if (status.enabled) KeyboardAction.PICK else KeyboardAction.SETUP,
+            )
+            tool == PracticeTool.VOICE && !speech.ready() -> showVoiceSetup()
+            else -> {
+                if (section != Section.HOME) select(Section.HOME)
+                setAssistantPractice(true, tool)
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun configureSetupActions() {
+        findViewById<Button>(R.id.homeAssistant).setOnClickListener {
+            if (it.isShown) openPracticeTool(PracticeTool.ASSISTANT)
+        }
+        for (button in listOf(R.id.homeVoice, R.id.tryVoice)) {
+            findViewById<Button>(button).setOnClickListener {
+                if (it.isShown) openPracticeTool(PracticeTool.VOICE)
+            }
+        }
         findViewById<Button>(R.id.tryAssistant).setOnClickListener {
             val editor = findViewById<EditText>(R.id.assistantPractice)
             setAssistantPractice(editor.visibility != View.VISIBLE)
@@ -260,7 +363,7 @@ class SuzakuPanelActivity : Activity() {
         val open = editor.visibility == View.VISIBLE
         findViewById<Button>(R.id.tryAssistant).setText(when {
             open -> R.string.byok_home_finish
-            smartEnabled -> R.string.byok_home_practice
+            BuildConfig.ASSISTANT_ONLINE -> R.string.byok_home_practice
             else -> R.string.setup_assistant_try
         })
         findViewById<TextView>(R.id.smartHomeTip).apply {
@@ -272,6 +375,7 @@ class SuzakuPanelActivity : Activity() {
             visible(open && smartEnabled)
         }
         editor.setHint(when {
+            !smartEnabled && BuildConfig.ASSISTANT_ONLINE -> R.string.byok_first_hint
             !smartEnabled -> R.string.setup_assistant_hint
             localSelected -> R.string.byok_local_hint
             tapOnly -> R.string.tune_tap_hint
@@ -279,8 +383,9 @@ class SuzakuPanelActivity : Activity() {
         })
     }
 
-    private fun setAssistantPractice(open: Boolean) {
-        val editor = findViewById<EditText>(R.id.assistantPractice)
+    private fun setAssistantPractice(open: Boolean, tool: PracticeTool? = null) {
+        val editor = practice
+        PracticeTool.cancel(editor)
         if (!open) {
             practiceKeyboardPending = false
             if (editor.hasFocus()) {
@@ -294,14 +399,19 @@ class SuzakuPanelActivity : Activity() {
         }
         editor.visibility = View.VISIBLE
         practiceLabels()
+        PracticeTool.request(editor, tool)
         practiceKeyboardPending = editor.requestFocus()
+        if (!practiceKeyboardPending) PracticeTool.cancel(editor)
         showPracticeKeyboardIfReady()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) showPracticeKeyboardIfReady()
-        else if (::examples.isInitialized) examples.interruptTurn()
+        else if (::examples.isInitialized) {
+            PracticeTool.cancel(practice)
+            examples.interruptTurn()
+        }
     }
 
     // Returning from setup can focus the editor before Android serves our
@@ -317,6 +427,11 @@ class SuzakuPanelActivity : Activity() {
                 editor.windowInsetsController?.show(WindowInsets.Type.ime())
             } else {
                 getSystemService(InputMethodManager::class.java)?.showSoftInput(editor, 0)
+            }
+            // A second tap in the same editor does not start a new input view.
+            // The IME checks the local one-shot request for both paths.
+            if (PracticeTool.pending(editor) && imeSetupStatus().selected) {
+                getSystemService(InputMethodManager::class.java)?.sendAppPrivateCommand(editor, PracticeTool.SHOW, null)
             }
         }
     }
@@ -379,9 +494,15 @@ class SuzakuPanelActivity : Activity() {
 
     private fun refreshSetupStatus() {
         val status = imeSetupStatus()
-        findViewById<TextView>(R.id.setupHint).setText(
-            if (status.state == SuzakuImeSetupState.DISABLED) R.string.setup_intro else R.string.setup_hint_ready
-        )
+        if (!status.selected) {
+            practiceKeyboardPending = false
+            PracticeTool.cancel(practice)
+        }
+        findViewById<TextView>(R.id.setupHint).setText(when (status.state) {
+            SuzakuImeSetupState.DISABLED -> R.string.setup_intro
+            SuzakuImeSetupState.ENABLED -> R.string.setup_select_for_tools
+            SuzakuImeSetupState.ACTIVE -> R.string.setup_hint_ready
+        })
         findViewById<View>(R.id.openImeSettingsButton).visibility =
             if (status.state == SuzakuImeSetupState.DISABLED) View.VISIBLE else View.GONE
         findViewById<View>(R.id.restoreKeyboard).visibility = if (status.selected) View.VISIBLE else View.GONE

@@ -1,42 +1,31 @@
 # Assistant conversation
 
+English source · [简体中文参考](zh-CN/assistant.md) · [Advanced use](advanced/README.md) · [Android assistant](../android/assistant.md)
+
+**Linux Alpha 0.12.0.** Press **F6** in the expanded standalone panel, then
+**Tab** to edit a message. Press **F6** to [return to your draft](#switch-windows-and-resume-a-draft).
+Try a [local command](#quick-actions) without a model or [configure chat](#configure-and-save).
+The virtual keyboard button and keyring support arrived in [later source builds](releases/0.12.1.md).
+
 The Assistant window has its own model connection and conversation. Input
 prediction keeps its existing configuration and consent. Both tasks can use the
 same service, but neither inherits the other's permissions or text.
 
 ## Open the assistant while typing
 
-In a build from this source tree, select **AI Assistant** on the virtual
-keyboard. A compact toolbar shows the guardian and **AI**. On desktop this
-opens the same window as the tray and F6. Ordinary typing never opens it
-automatically. The [Android keyboard assistant](../android/assistant.md#keyboard-assistant)
-opens above the keys. Try `/hand right` and tap **Preview**. For
-[layout, number row, vibration, auto caps and themes](../android/assistant.md#keyboard-settings-with-the-assistant),
-open **Typing** or **Theme** in the app and tap **Ask AI**. With chat
-enabled, speak or type “Right hand, show numbers, no vibration.” Check all
-three changes together. Try “Left instead, keep the rest” before tapping
-**Apply**. Local examples also work without a model. Only the keyboard
-assistant can propose edits to a draft.
+On newer desktop builds, select **AI Assistant** on the virtual keyboard.
+A compact toolbar shows the guardian and **AI**. This opens the same window as
+the tray and F6. Ordinary typing never opens it automatically.
 
-Android offers 13 operations and desktop offers 33.
-They share six. The phone keeps control over saving local preferences.
-[Smart completion](../android/smart-mode.md#smart-mode-with-your-own-api-key)
-has its own service, model and permission. On Android, try `/tune quick`,
-`/tune balanced` or `/tune deep` to preview an adjustment to enabled
-smart completion. The keyboard accepts the same three levels from an
-explicit chat proposal. Use **AI → Commands** for local previews without
-chat. Review **Details**, then apply the proposed level or choose **Keep
-current**. Neither action sends the draft. The phone keeps the service,
-model and trigger. This keyboard-only operation is
-separate from the desktop completion mode. Neither task enables the other.
+On a phone, start with the [Android keyboard assistant](../android/assistant.md).
+You can [review a group of settings](../android/assistant.md#keyboard-settings-with-the-assistant),
+[revise by voice](../android/assistant.md#write-and-revise-by-voice) or use a
+[local command](../android/assistant.md#keyboard-assistant). **Continue** on
+the candidate wheel uses the typing service. The conversation stays separate.
 
-For a [spoken draft](../android/assistant.md#write-and-revise-by-voice), tap
-**AI → Speak**. Review the transcript and tap **Send**, then ask for edits
-in the same keyboard. **Ask on finish** is a separate opt-in for an empty
-assistant draft. It covers one utterance per tap. You still choose whether
-to insert the reply. To extend a typing suggestion instead, open the
-smart strip and choose **Continue** on the wheel. This uses the typing
-approval and never borrows the assistant conversation.
+The [operation catalog](development/leselang-integration.md) distinguishes 33 desktop
+proposals and 13 Android proposals, with six in common. The following controls
+describe the desktop window.
 
 On the standalone desktop panel, open Assistant, return with F6 and use
 the on-screen keys, handwriting or the available voice tool to compose a
@@ -55,7 +44,8 @@ with no connection.
 
 1. Copy the input connection's identity, or choose a scope and protocol and enter
    the full endpoint, an explicit model ID and an optional credential reference.
-   Use the **name** of a variable available to the panel process, or on Linux
+   Use the **name** of a variable available to the panel process. Newer Linux
+   source builds also accept
    `keyring:assistant` for an [endpoint-bound desktop entry](model-providers.md#ubuntu-keyring).
    Never type a secret into this field. Set an independent entry with
    `suzaku-tool model credential set --endpoint FULL_HTTPS_URL --keyring assistant`.

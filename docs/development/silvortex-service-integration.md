@@ -1,6 +1,6 @@
 # Silvortex shared service integration requirements
 
-English source · [简体中文参考](../zh-CN/development/silvortex-service-integration.md)
+English source · [简体中文参考](../zh-CN/development/silvortex-service-integration.md) · [Developer handbook](README.md)
 
 Suzaku submits these requirements to Team Silvortex shared services. The maintainer for both sides is chiharu-kiryu. The first phase targets unified login, optional cloud candidates, and explicit translation while preserving local input during cloud failures. Lexicon distribution is P1; personal lexicons, preferences, drafts, and settings are outside cloud synchronization scope.
 
@@ -14,7 +14,7 @@ The requirements baseline is 2026-12-02. P0 describes acceptance targets, not fe
 | Purpose | Local-first continuous writing with English completion, Chinese pinyin, basic Japanese romaji candidates, and explicit text translation |
 | Repository | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
 | Requirements baseline | 0.10.6, build 56, Linux Alpha; later source versions appear in the [release index](../releases/README.md) and do not replace published artifacts |
-| Current source | [0.12.3, build 72](../releases/0.12.3.md). See the [release index](../releases/README.md) for accepted Linux downloads. Platform login, inference acceptance and production input wiring require separate verification. |
+| Current source | [0.12.4, build 73](../releases/0.12.4.md). See the [release index](../releases/README.md) for accepted Linux downloads. Platform login, inference acceptance and production input wiring require separate verification. |
 | Initial integration baseline | `5b5d292`; preparation interfaces were added after it |
 | Owner | Team Silvortex / chiharu-kiryu, application and platform maintainer; coordination channel pending |
 

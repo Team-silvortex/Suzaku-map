@@ -2,32 +2,19 @@
 
 English source · [简体中文参考](zh-CN/functional-network.md)
 
-Use this index to find a capability's owner, implementation, contract relationships and verification gaps. [functional-tensor.json](functional-tensor.json) holds maturity coordinates, typed relations and scoped evidence. The [architecture guide](development/architecture.md) explains module boundaries, and the [testing guide](development/testing.md) explains runtime checks.
+Find the [owner](development/architecture.md), follow a route and [choose a test](development/testing.md). [Setup](development/README.md) · [Features](#feature-groups-and-implementation-entry-points) · [Modules](#rust-modules-and-ownership) · [Contracts](#contract-relation-lookup) · [Queries](#querying-and-maintenance)
+Both languages refer to the same [tensor](functional-tensor.json). Start with the affected action, then check its owner and [recorded environment](#scope-of-earlier-checks). For example, `--trace F81` finds the source switch and request worker. `--trace R24` shows the cancellation rule and its evidence.
 
-This English guide provides the canonical schema-v2 interpretation; the Chinese reference retains the earlier inventory. The tensor retains legacy-language labels and evidence strings for traceability; stable A, F, implementation and R IDs connect it to the English descriptions here. Translation does not change scores or historical evidence.
+## Trace a change
 
-The [R03 sentence continuation snapshot](history/2026-12/prediction-sentence-continuation.md) records working-tree changes based on [0.11.2 / build 61](history/2026-12/release-0.11.2.md) at `ebde9a2700605dc8b96a6ff7121dba33260b2f14`. Its source digest covers registered implementation and test files. The [0.12.0 publication receipt](releases/0.12.0.md) covers build 69 from `b3cdd1eec03988772aaab3fbbb14071a406c2b1f`. [0.11.0](releases/0.11.0.md) is the direct rollback. The R16 example in the tensor retains its original 0.11.0 evidence. Older runs and snapshots remain in the [network archive](history/2026-10/pre-reorganization/functional-network.md) and [historical tensor](history/2026-10/pre-reorganization/functional-tensor.json).
+### Android keyboard and assistant
 
-See [interface languages](interface-languages.md) for eight-language UI behavior. Historical coverage is recorded in [localization](history/2026-10/interface-localization.md), [input diagnostics](history/2026-10/interface-diagnostics.md), [feedback usability](history/2026-10/feedback-usability.md), and [report details](history/2026-10/report-details.md). More translations or automation do not automatically raise maturity scores.
-
-The [completion settings record](history/2026-12/leselang-completion-settings.md)
-and [assistant workflow checks](history/2026-12/assistant-language-pages-translation.md)
-extend R08–R11 with isolated previews, per-action review, draft-preserving
-language changes and page selection. Maturity scores remain unchanged.
-
-The [assistant editing and acknowledgement checks](history/2026-12/assistant-editing-and-receipts.md)
-cover R06–R08 on the 0.11.3-based working tree. They distinguish a presented
-editor from a pending redraw and a settings readback from a write receipt.
-
-The [LeseLang 0.5.0 checks](history/2026-12/leselang-050.md) cover R10–R11. See also [keyboard proposals and Android review](history/2026-12/lese-keyboard-settings.md).
-A fixed read verifies its steps and returned value. Optional diagnosis and
-timing share the task deadline. [Earlier adoption checks](history/2026-12/leselang-037-highlighted-candidate.md)
-cover editable drafts and native ownership on R08–R11.
-
-The [adoption undo checks](history/2026-12/leselang-undo-adoption.md)
-cover independent one-step undo on isolated drafts and native IBus,
-one-based candidate review, and the full paginated read result. The native
-host owns the previous spelling and decides whether it can still be restored.
+| Starting point | Implementation or check |
+| --- | --- |
+| R18 · A field switches to direct input | Compare [field policy](../android/typing.md#when-an-app-turns-off-suggestions) with [K50 and emulator checks](history/2026-12/android-trials.md#conversion-checks-on-2026-12-24). |
+| R19, R21–R23 · The user switches keyboards or services | Verify [switching](../android/typing.md#switching-keyboards-and-moving-the-bubble) in both [trials](../android/README.md#personal-preview-and-model-credentials). Online [typing](../android/smart-mode.md#smart-mode-with-your-own-api-key) and [chat](../android/assistant.md#keyboard-assistant) each need a [service and grant](../android/smart-mode.md#use-different-services-for-typing-and-chat). |
+| R24–R27 · A long result is selected | The [wheel](../android/typing.md#compare-long-continuations) previews both sources. **Continue** follows one AI branch. [Write](../android/smart-mode.md#write-a-longer-draft) holds text in memory. Compare insertion and field changes with [everyday input checks](history/2026-12/android-everyday-input.md). |
+| R28–R31 · An assistant action is proposed | Both builds have local commands and [stickers](../android/assistant.md#stickers-and-emoji). [Spoken revisions](../android/assistant.md#write-and-revise-by-voice) require chat. Check the [gesture count](../android/smart-mode.md#how-many-gestures) for a [typing level](../android/smart-mode.md#choose-a-typing-level) or [settings group](history/2026-12/lese-keyboard-settings.md). |
 
 ### Follow a candidate across surfaces
 
@@ -35,7 +22,7 @@ Use the [first row on page two](ibus-candidates.md#candidate-display-and-focus) 
 
 ### Keep local choices available during prediction
 
-Follow [prediction status](model-providers.md#read-prediction-status) through R03 and R05. In a version 1 subscription, the optional `prediction` field can refresh the title of the same public draft without advancing its revision, moving a click target or acknowledging an edit. Missing or unknown status leaves the draft usable.
+Linux keeps local choices visible while predicting. [Android](../android/smart-mode.md#try-a-sentence) shows one source at a time and keeps the spelling when the user switches. Follow [prediction status](model-providers.md#read-prediction-status) through R03 and R05. In a version 1 subscription, the optional `prediction` field can refresh the title of the same public draft without advancing its revision, moving a click target or acknowledging an edit. Missing or unknown status leaves the draft usable.
 
 Test timeouts, late replies, focus changes and a mode switch after an explicit choice. During [provider changes](history/2026-12/input-performance-0.11.6.md#seventh-pass-on-prediction-workers-and-sustained-input), local choices must remain usable and only the latest eligible draft may run next. The independent editor requires the selected card to be visible before adopting it with a number or Space. Record the source snapshot and outstanding desktop checks separately.
 
@@ -47,9 +34,9 @@ Follow [Assistant settings](assistant.md#configure-and-save) through R06–R08. 
 
 ## Current capability index
 
-The tensor contains 10 architecture domains, 75 features, 57 implementation slices, and 87 populated associations. Each association has four maturity slots, producing 348 COO records, not 348 separate features. Feature IDs remain stable; several architectures and implementations can contribute to one feature. Schema v2 adds contract relationships without promoting the previous 81 maturity vectors; six new scoped associations use `[2,2,null,null]`. The [recalibration record](history/2026-12/functional-network-recalibration.md) records the change and structural verification without new runtime acceptance.
+The tensor contains 10 architecture domains, 90 features, 75 implementation slices, and 105 populated associations. Each association has four maturity slots, producing 420 COO records, not 420 separate features. The [initial v2 review](history/2026-12/functional-network-recalibration.md) separated contracts from scores. The [0.12.3 review](history/2026-12/input-contracts-0.12.3.md) preserves all 87 earlier associations and adds 18 scoped views. The 315 evidence records include the [LeseLang 0.5.1 comparison](history/2026-12/leselang-051.md), [K50 model and local typing trials](history/2026-12/android-live-input.md), historical results and design proposals.
 
-Subsequent scoped corrections cover [R06 deadline and keyboard retry admission](history/2026-12/assistant-deadline-and-retry.md), [R06 same-composer IME ownership](history/2026-12/assistant-composer-refocus.md), and [R07 explicit settings-form replacement](history/2026-12/assistant-explicit-form-reset.md). They add runtime evidence without changing scores. Endpoint revisions changed in the pre-commit preparation snapshot remain null rather than borrowing the baseline commit as an identity for modified code.
+Read the [lifecycle table](history/2026-12/input-contracts-0.12.3.md#asynchronous-work-and-editor-ownership) alongside the original [R06 deadline](history/2026-12/assistant-deadline-and-retry.md), [R06 focus](history/2026-12/assistant-composer-refocus.md) and [R07 settings reset](history/2026-12/assistant-explicit-form-reset.md) cases. Cancelling a result can leave a worker busy. A write may have taken effect before its receipt arrives.
 
 ### Reading the four axes
 
@@ -79,13 +66,13 @@ Evidence bindings are typed, not ordered levels: D design; I implementation; R r
 | A01 Linux native input and host | Events, input-purpose routing, drafts, commits, host confirmation | F08–F15, F42, F69 |
 | A02 Engine, state, and candidate policy | Composition, mixing, budgets, preferences, shortcuts | F20–F21, F65–F66, F68–F69 |
 | A03 Languages and offline lexicons | EN/ZH/JA, bounded long drafts, lexicons, packs | F15–F19, F57–F59, F64, F67 |
-| A04 Models and asynchronous tasks | Configuration/consent, discovery, cancellation, validation, fallback and separate assistant transport | F22–F28, F34, F71, F74 |
+| A04 Models and asynchronous tasks | Configuration/consent, discovery, cancellation, validation, fallback and separate assistant transport | F22–F28, F34, F71, F74, F81, F90 |
 | A05 IPC and companion consistency | Snapshots, actions, ACKs, target revisions, display leases and typed native receipts | F14, F29–F30, F65, F72 |
-| A06 Panel interactions and tools | Standalone editing, handwriting, speech, result adoption, isolated Lese workflows, assistant preparation and explicit worker discovery | F31–F35, F70–F71, F75 |
+| A06 Panel interactions and tools | Standalone editing, handwriting, speech, result adoption, isolated Lese workflows, assistant preparation and explicit worker discovery | F31–F35, F70–F71, F75, F88–F89 |
 | A07 Presentation, windows, and localization | Windows, appearance, pagination, placement, bottom layout | F05, F13, F36–F41, F60–F62 |
-| A08 Configuration, data, and persistence | Asynchronous saves, paths, backup, restore, locks and independent assistant storage | F42–F49, F71 |
+| A08 Configuration, data, and persistence | Asynchronous saves, paths, backup, restore, locks and independent assistant storage | F42–F49, F71, F79–F80 |
 | A09 Lifecycle, operations, and delivery | Single instance, activation/release, exit, diagnostics, distribution and platform identity preview | F01–F04, F06–F07, F50–F53, F73 |
-| A10 Platform adapters | IMK, TSF, Android, automatic layout policy | F54–F56, F63 |
+| A10 Platform adapters | IMK, TSF, Android, automatic layout policy | F54–F56, F63, F76–F78, F81–F87 |
 
 <a id="当前-rust-模块与职责"></a>
 
@@ -107,7 +94,7 @@ The application is one Rust crate, with an explicit LeseLang entry point that ca
 | [panel](../src/bin/panel.rs) / [GPU](../src/ime/gpu/mod.rs) | Native mirror, standalone editing, tools, presentation | Panel and host have separate engine instances |
 | [preferences](../src/preferences.rs) / [data](../src/data.rs) | Frequency, file worker, configuration backup, safe file operations | Preferences, personal packs, and backups are distinct data sets |
 | [shared_services](../src/shared_services.rs) | In-memory cloud session gate and task wrappers | [Preparation](development/silvortex-service-interface.md), with no production login or task-provider wiring |
-| [leselang](../src/leselang.rs) | LeseLang 0.5.0 scalar v4, [portable task catalogs](../src/leselang/interface.rs), isolated scripts and a typed native bridge | [Explicit integration](development/leselang-integration.md); [admission and execution stay separate](development/architecture.md#lese-operation-admission-and-execution), CLI scripts stay isolated, and panel commands require a one-time native grant |
+| [leselang](../src/leselang.rs) | LeseLang 0.5.1 scalar v4, [portable task catalogs](../src/leselang/interface.rs), isolated scripts and a typed native bridge | [Explicit integration](development/leselang-integration.md); [admission and execution stay separate](development/architecture.md#lese-operation-admission-and-execution), CLI scripts stay isolated, and panel commands require a one-time native grant |
 
 `suzaku_map::model` is the canonical model API. `languages::model` is a compatibility re-export; private [model/legacy.rs](../src/model/legacy.rs) supports the old association interface and English factory. `model/translation.rs` implements HTTP translation. Shared deployment does not merge the prediction and translation task contracts.
 
@@ -125,86 +112,57 @@ Offline packs remain under `lexicon::packs`: `format` validates, `catalog` merge
 
 ## Runtime routes
 
-The main cycle is input events → continuous draft → local candidates → optional model additions → adopt and continue, or explicitly commit. Local candidates are synchronous, not loaded only after network failure. Model results must pass request correlation, cancellation, protected-text, and budget checks. The host owns native drafts; the panel owns standalone drafts. Display leases coordinate presentation without transferring draft ownership.
-
-The overview shows the main state owners and contracts, not every module or call. Solid arrows show implemented conditional routes; their labels retain explicit enablement, consent and grant requirements. Dotted arrows are preparation boundaries inside the disconnected Silvortex preview. They do not connect it to an installed provider factory or grant assistant permission. The [standalone graph](functional-network.mmd) is identical to the embedded graph; relation records provide the detailed lookup.
+Linux shows local choices immediately and can add a validated model result. Android shows one source at a time. A local conversion, an approved model request and a decision to insert text have different owners. The [standalone graph](functional-network.mmd) matches the diagram below. Dotted arrows mark the disconnected platform preview.
 
 ```mermaid
 flowchart TB
-    subgraph INPUT["Input and presentation: separate draft owners"]
-        APP["Target application / physical keyboard"]
-        HOST["IBus host: focus, privacy, native draft"]
-        CORE["Host engine: EN/ZH/JA local candidates and ranking"]
-        CAND["Full candidates: budgets, indices, adoption and commit"]
-        PANEL["Panel mirror: revision actions and rendered display lease"]
-        LOCAL["Standalone panel: separate engine and draft"]
-        DATA["Frozen startup lexicons and bounded preferences"]
+    subgraph DESKTOP["Linux input"]
+        APP["Editor"] -->|R01 and R04 field policy| HOST["IBus draft"]
+        DATA["R14 preferences and R15 packs"] -->|Local policy| MIX
+        HOST -->|R02| MIX["Local choices"]
+        MIX -->|R03 if enabled| PREDICT["Desktop prediction"]
+        PREDICT -->|R33 current result| MIX
+        MIX -->|R05 display lease| PANEL["Panel or IBus row"]
+        PANEL -->|Adopt or undo| HOST
+        HOST -->|R17 explicit commit| APP
+        PANEL -->|Separate draft| STANDALONE["Standalone editor"]
+        STANDALONE -->|Own request| PREDICT
+        PREDICT -->|Own result| STANDALONE
+        STANDALONE -->|Confirm target| HOST
     end
-    HTTP["Local or explicitly authorized cloud HTTP; separate task contracts"]
-    subgraph ASSISTANT["Assistant: independent conversation and authority"]
-        CONFIG["Assistant connection, policy and consent"]
-        STORE["Separate assistant.json and storage worker"]
-        CHAT["RAM conversation and bounded model worker"]
-        PROPOSAL["Prepared one-operation proposal; no authority"]
-        GRANT["Presented one-time native grant"]
-        NATIVE["Native owner: frame reads, edit queue and typed receipts"]
+    subgraph PHONE["Android personal trial"]
+        FIELD["Field"] -->|R18 policy| IME["Keyboard"]
+        IME -->|R20 Local| ROW["One source"]
+        IME -->|R22 typing approval| AI["R24 AI request"]
+        AI -->|Current result| ROW
+        ROW -->|R25 visible choice| IME
+        ROW -->|R26 review| FAN["Wheel"]
+        FAN -->|Use in quick typing| IME
+        IME -->|Open Write| WRITE["R27 workspace"]
+        FAN -->|Use in Write| WRITE
+        WRITE -->|Explicit scope and tap| AI
+        WRITE -->|Insert| FIELD
+        IME -->|User choice| FIELD
+        IME -->|R28 separate turn| CHAT["Keyboard assistant"]
+        CHAT -->|R30 review and Apply| PREFS["Device settings"]
     end
-    subgraph LESE["Explicit Linux Lese workflow"]
-        CLI["Scripts or fixed read tasks with explicit grants"]
-        CHECK["Worker features and catalog capacity"]
-        WORKER["Trusted scalar v4 worker, one task per process"]
-        ISOLATED["Isolated draft or settings preview with shared admission"]
-    end
-    subgraph PREVIEW["Silvortex preview: no application factory wiring or assistant permission"]
-        IDENTITY["Registered LAN identity/login helpers"]
-        GATE["Session gate and separate prediction/translation consent"]
-        WIRE["Task wire/HTTPS helpers and read-only commissioning"]
-    end
-
-    APP -->|Events and input purpose| HOST
-    HOST -->|Public current draft| CORE
-    DATA -->|Process-local snapshot and preference policy| CORE
-    DATA -->|Independent process snapshot| LOCAL
-    CORE -->|Synchronous local results| CAND
-    CORE -->|Optional PredictionProvider request| HTTP
-    HTTP -->|Validated replacement; current request and revision| CORE
-    CAND -->|Adopt and continue editing| HOST
-    CAND -->|Explicit full-payload commit request| HOST
-    HOST -->|Commit text; application save is separate| APP
-    HOST -->|Public snapshots through per-user IPC| PANEL
-    PANEL -->|Revision-bound actions; display-only lease| HOST
-    PANEL -->|Enter standalone editing| LOCAL
-    LOCAL -->|Optional prediction; separate worker| HTTP
-    HTTP -->|Validated result for the standalone revision| LOCAL
-    LOCAL -->|Explicit send with target confirmation| HOST
-    CONFIG -->|Independent enablement and recipient consent| CHAT
-    CONFIG -->|Explicit save| STORE
-    STORE -->|Load or durability receipt| CONFIG
-    CHAT -->|Assistant task; explicit messages only| HTTP
-    HTTP -->|Validated reply and untrusted proposal| CHAT
-    CHAT -->|Local command or model proposal| PROPOSAL
-    PROPOSAL -->|Preview literal operation| GRANT
-    PANEL -->|Displayed host, context, revision and fresh gesture| GRANT
-    GRANT -->|One capability once| NATIVE
-    NATIVE -->|Typed non-Commit J edit| HOST
-    HOST -->|Authoritative receipt on the same connection| NATIVE
-    NATIVE -->|Drain completion and reconcile candidate busy state| PANEL
-    CLI -->|worker-check or requested extension, no task data| CHECK
-    CLI -->|run or invoke under one deadline| WORKER
-    WORKER -->|Catalog requests checked against grants and revision| ISOLATED
-    ISOLATED -->|Scalar operation result| WORKER
-    WORKER -->|Final report, EOF and actual exit success| CLI
-    IDENTITY -.->|Preview boundary; login grants no task consent| GATE
-    GATE -.->|Preview task wrappers; production binding pending| WIRE
+    STANDALONE <-->|R32 focus only| DESKCHAT["R06 desktop assistant"]
+    DESKCHAT -->|R07 save settings| STORE["Private store"]
+    DESKCHAT -->|R08 review| PLAN["One proposal"]
+    PLAN -->|R09 one grant and receipt| HOST
+    CLI["Linux CLI"] -->|R11 check| CAPS["Worker capabilities"]
+    CLI -->|R10 grants| WORKER["Lese worker"]
+    WORKER -->|R31 preview only| TEMP["Isolated state"]
+    LOGIN["R12 login preview"] -.->|Task consent| GATE["R13 gateway preview"]
 ```
 
-Numeric selection and Space adopt or continue editing. Enter or the primary candidate button requests a commit. The host sends full text, never reconstructed truncated labels. Enqueueing, ACKs, typed native receipts and model results do not establish that the target application saved the text. Focus, privacy, disconnects and revision changes revoke stale work and grants; display leases never transfer draft ownership.
+In IBus, page digits adopt a full candidate, Space continues the draft and Enter commits. A direct click on the system candidate can commit immediately. Android Enter checks the choice at press and release. Only Insert writes a Write draft to its original editor. A provider reply, an IPC receipt and a receiving app saving a message are separate events.
 
 Assistant storage, model execution and native operations have separate workers, deadlines and completion conditions. Closing clears RAM conversation and proposals while process-owned model/storage workers remain; cancelled work can remain busy until drained. Its `assistant.json`, sensitive preference fingerprints and installed packs are separate data sets, all excluded from the IME/panel configuration backup. Lese CLI runs own isolated drafts; worker discovery proves compatibility only. Neither path automatically attaches scripts to native input.
 
 ### Contract relation lookup
 
-The 17 relations cover these boundaries. The JSON records the exact endpoints, source revisions, contract paths, scoped evidence and remaining gate. R12/R13 are preview relations; the other 15 are implemented within their declared scope, without implying current acceptance. No X or F evidence is claimed by this recalibration.
+Of 37 contracts, 33 have a scoped implementation, R12–R13 are previews and R36–R37 are plans. R35 records a working gate that blocked publication. The source and target of each claim matter. The [evidence review](history/2026-12/input-contracts-0.12.3.md) distinguishes the local Debug APKs from public Linux downloads. No X or F qualification is inferred.
 
 | Relations | Boundary and completion condition |
 | --- | --- |
@@ -216,12 +174,21 @@ The 17 relations cover these boundaries. The JSON records the exact endpoints, s
 | R10–R11 | Isolated Lese execution and explicit worker discovery: script completion requires report/EOF/exit; compatibility discovery supplies no execution authority |
 | R12–R13 | Platform identity and task gateway preview: login, capability consent and provider installation are separate; no assistant gateway permission exists |
 | R14–R15 | Preference persistence and frozen pack snapshots: clear needs its exact receipt; installed pack changes take effect on each process restart |
-| R16 | Exact-revision delivery/publication: release receipts belong to their exact artifacts and do not qualify later source changes |
+| R16 | The [0.11.0 rollback](releases/0.11.0.md) has its own exact source and delivery receipt. |
 | R17 | Explicit commit: full text follows the host's commit path; application saving remains outside host confirmation |
+| R18–R20 | Android field policy, optional switching and live keys protect the current spelling across restarts, folds and page changes. |
+| R21–R23 | A desktop slot, a phone task grant and a permitted offline import have separate owners. Issuance cannot prove receipt. |
+| R24–R25 | Only an eligible draft may display a result. Enter cannot accept a choice first seen after key-down. |
+| R26–R27 | The wheel compares branches. In Write, Use edits the workspace and Insert requests a write to the original field. |
+| R28–R29 | Chat and sticker review require separate gestures. A receiving app can act immediately on accepted content. |
+| R30–R31 | Only a current phone card can apply the proposed settings. A Linux keyboard preview is isolated. |
+| R32–R33 | Desktop focus return and long suggestions both recheck candidate identity before adoption. |
+| R34–R35 | [0.12.0](releases/0.12.0.md) has a publication receipt. The [0.12.3 gate](history/2026-12/input-contracts-0.12.3.md#build-and-evidence-boundaries) denied promotion. |
+| R36–R37 | [AI Tune and pack distribution](history/2026-12/input-contracts-0.12.3.md#decisions-still-open) are independent design proposals. Neither has implementation evidence. |
 
 ## Feature groups and implementation entry points
 
-The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping to the architecture axis. Query `--slice F<number>` for exact implementation scope, scores and evidence. F70 retains its original isolated-workflow assessment; F72 now identifies native ownership separately. F71 retains its historical assistant-window cell and adds independent transport and storage associations. These new source/regression assessments establish no real-model, personal-input or delivery acceptance.
+F01–F90 retain stable IDs. `--slice F56` gives the Android inventory. Use F76–F90 to narrow a change to a specific owner. F70 and F71 keep the original desktop assessments. F72, F87 and F88 distinguish native edits, device settings and isolated previews.
 
 | Group | Feature | Entry and boundary |
 | --- | --- | --- |
@@ -242,7 +209,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | Languages and candidates | F15 Input language registration/switch | [languages](../src/languages/mod.rs); input, UI, and translation languages are independent |
 | | F16 English prefix completion | [english](../src/languages/english.rs); finite lexicon and protected input |
 | | F17 English next word and phrase | Same module; fixed contexts, not general grammar analysis |
-| | F18 Chinese pinyin and converted-prefix continuation | [chinese](../src/languages/chinese.rs); finite pinyin data and continuation |
+| | F18 Chinese pinyin and converted-prefix continuation | [Chinese](../src/languages/chinese.rs) · Full Pinyin, [whole phrases and initials](../src/languages/chinese/whole.rs) from a bounded vocabulary, and continuation |
 | | F19 Japanese romaji/kana conversion | [japanese](../src/languages/japanese.rs); no complete morphological analyzer |
 | | F20 Word/phrase mixing, weights, sources | [candidate_mix](../src/ime/candidate_mix.rs); IBus maximum 12, six per page |
 | | F21 Signal degradation and confirmation | [core_engine](../src/ime/core_engine.rs); no established XR hardware integration |
@@ -280,7 +247,7 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | | F53 Layered CI and release gates | [CI](../.github/workflows/ci.yml); exact commits and scoped acceptance |
 | | F54 Experimental macOS IMK | [macOS](../src/platform/macos_ime.rs); separate native acceptance required |
 | | F55 Windows TSF placeholder | [Windows](../src/platform/windows_ime.rs); no complete native commit path |
-| | F56 Experimental Android IME | [Android keyboard](../android/README.md) · [offline editor](../src/ime/editor.rs) · [shared session](../src/ime/offline.rs) · [Conversion when suggestions are disabled](../android/typing.md#when-an-app-turns-off-suggestions) · [K50 and emulator checks](../android/../docs/history/2026-12/android-trials.md#conversion-checks-on-2026-12-24) · [Everyday input checks](history/2026-12/android-everyday-input.md). Both [trial packages](../android/#personal-preview-and-model-credentials) support local commands and [keyboard switching](../android/typing.md#switching-keyboards-and-moving-the-bubble). Only the online Android trial can request [smart continuations](../android/smart-mode.md#smart-mode-with-your-own-api-key) and send an [assistant message](../android/assistant.md#keyboard-assistant). Each task has an independent [service and grant](../android/smart-mode.md#use-different-services-for-typing-and-chat). Reviewed assistant proposals can change an enabled [typing level](../android/smart-mode.md#choose-a-typing-level). [Write](../android/smart-mode.md#write-a-longer-draft) keeps a draft in memory until you insert it or leave the field. The [gesture guide](../android/smart-mode.md#how-many-gestures) covers common paths and longer setup flows. The [wheel](../android/typing.md#compare-long-continuations) reviews local and model results. On an AI suggestion, **Continue** extends just the selected branch. [Spoken revisions](../android/assistant.md#write-and-revise-by-voice) use the chat grant. [Stickers and emoji](../android/assistant.md#stickers-and-emoji) work locally in both builds. |
+| | F56 Experimental Android IME | [Android keyboard](../android/README.md) · [offline editor](../src/ime/editor.rs) · [shared session](../src/ime/offline.rs) · [Keyboard and assistant checks](#android-keyboard-and-assistant) |
 | Offline packs | F57 Pack contract and small SDK | [SDK](../sdk/offline-packs/suzaku_pack.py); data only |
 | | F58 Pack installation and registry transactions | [pack CLI](../src/bin/suzaku_tool/pack.rs); explicit enablement and atomic persistence |
 | | F59 Frozen startup extensions | [packs/runtime](../src/lexicon/packs/runtime.rs); restart each process |
@@ -300,6 +267,21 @@ The table covers F01–F75. Groups are navigation aids, not a one-to-one mapping
 | Platform preview | F73 Platform identity/login preview | [identity and login](development/silvortex-lan-handoff.md); `platform_identity_preview` has explicit registration and identity helpers; production login and host/panel wiring remain pending |
 | | F74 Platform task consent/gateway preview | [service boundary](development/silvortex-service-interface.md); `shared_gate` separates session, prediction/translation consent and task wire contracts; no assistant permission or installed provider selection |
 | Worker discovery | F75 Explicit worker compatibility discovery | [Worker check](development/leselang-integration.md#check-an-explicitly-selected-worker) checks capabilities without a script or grant. [Optional features](development/leselang-integration.md#request-compiler-reasons-or-timing) require a compatible reply. |
+| Android | F76 Field eligibility and restart | `android_field` · R18 separates private, direct, local conversion and ordinary text fields. |
+| | F77 Keyboard and bubble handoff | `android_handoff` · R19 checks the previous IME and caret. Folding requires no overlay permission. |
+| | F78 Current language, page and key | `android_keys` · R20 retires stale presses on a page or language change. |
+| Services | F79 Credentials and approvals | `ubuntu_slots` · `android_access` · R21–R22 separate storage, destination and permission. [First use on the keyboard](../android/smart-mode.md#start-on-the-keyboard) starts with typing and chat off. |
+| | F80 Trusted-device pairing | `ubuntu_pair` · `android_pair` · R23 distinguishes code issuance, import and later use. |
+| Smart typing | F81 Source and request lifetime | `android_source` · `mobile_prediction` · An existing spelling needs a tap after first approval or a return from Local. R24 retires late results without assuming remote work stopped. The [K50 comparison](history/2026-12/android-live-input.md#fixed-cases) separates Local, Balanced and Deep. |
+| | F82 Visible short choice | `android_choice` · R25 binds Enter to the same fully visible first choice across press and release. |
+| | F83 Wheel and branches | `android_wheel` · R26 restores earlier rounds without sending a new request. |
+| | F84 Write workspace | `android_write` · R27 separates highlighted context, adoption and Insert. |
+| Phone tools | F85 Assistant and voice | `android_assistant` · R28 keeps dictation, chat and approval separate. The [K50 exercise](history/2026-12/android-voice-entry.md) covers insertion and the assistant entry. A [live trial](history/2026-12/android-live-input.md#typing-with-the-regular-prompt) covered three scripted conversations and three settings previews. |
+| | F86 Sticker and text | `android_stickers` · R29 never retries a declined image as text automatically. |
+| | F87 Preference review | `android_settings` · R30 applies one current review against the original revision. |
+| Linux | F88 Keyboard preview | `keyboard_preview` · R31 uses a temporary revision and never attaches a phone. |
+| | F89 Return from Assistant | `panel_return` · R32 checks the original cards before restoring digit selection. |
+| | F90 Long suggestions | `desktop_continuation` · R33 keeps the full replacement separate from the preview. |
 
 ## Shared risks and verification boundaries
 
@@ -321,7 +303,7 @@ The [testing guide](development/testing.md) specifies commands, dependencies, an
 
 | Layer | Entry | Coverage |
 | --- | --- | --- |
-| Engine, languages, protocols | [tests](../tests), module tests | Candidates, prefixes, adoption/undo, budgets, cancellation |
+| Engine, languages, protocols | [test index](../tests/README.md), module tests | Candidates, prefixes, adoption/undo, budgets, cancellation |
 | Native IBus and panel | [test-linux-ci.sh](../scripts/test-linux-ci.sh) | Private D-Bus/Xvfb events, mirrors, leases, UI |
 | Applications and recovery | [test-linux-apps.sh](../scripts/test-linux-apps.sh) | GTK, browsers, Qt, editors, focus, restart |
 | User services | [test-linux-service.sh](../scripts/test-linux-service.sh) | Real user manager in containers, retry, stop |
@@ -330,9 +312,20 @@ The [testing guide](development/testing.md) specifies commands, dependencies, an
 | Linux distribution | [package checks](../scripts/test-linux-package.sh), [install checks](../scripts/test-linux-install.sh) | Archives, manifests, clean install/upgrade/removal |
 | Model quality | [Live tests](../scripts/test-linux-model-live.py) and [long sentence comparison](history/2026-12/long-completion-0.11.9.md) | Check generation and adoption with provider calls. Replay delays and alternate selections offline. |
 
+## Scope of earlier checks
+
+| Scope | Evidence |
+| --- | --- |
+| R03 | [Sentence continuation](history/2026-12/prediction-sentence-continuation.md) used a working tree based on [0.11.2 / build 61](history/2026-12/release-0.11.2.md) at `ebde9a2700605dc8b96a6ff7121dba33260b2f14`. The digest covers registered implementation and test files. |
+| R06–R08 | [Editing and acknowledgements](history/2026-12/assistant-editing-and-receipts.md) on a 0.11.3-based checkout distinguish redraws from presentation and readbacks from write receipts. |
+| R08–R11 | [Completion settings](history/2026-12/leselang-completion-settings.md) · [Language and pages](history/2026-12/assistant-language-pages-translation.md) · [Editable adoption](history/2026-12/leselang-037-highlighted-candidate.md) · [Host-owned undo and one-based selection](history/2026-12/leselang-undo-adoption.md) |
+| R10–R11 | [LeseLang 0.5.1](history/2026-12/leselang-051.md) checks fixed read steps and values. The scalar v4 descriptor matches 0.5.0. Optional diagnostics and timing share the deadline. |
+| R16, R34 | The [0.12.0 receipt](releases/0.12.0.md) covers build 69 at `b3cdd1eec03988772aaab3fbbb14071a406c2b1f`. R16 retains the [0.11.0](releases/0.11.0.md) rollback example. [Archived network](history/2026-10/pre-reorganization/functional-network.md) · [Historical tensor](history/2026-10/pre-reorganization/functional-tensor.json) |
+| [Eight interface languages](interface-languages.md) | [Localization](history/2026-10/interface-localization.md) · [Diagnostics](history/2026-10/interface-diagnostics.md) · [Usability](history/2026-10/feedback-usability.md) · [Report details](history/2026-10/report-details.md) |
+
 ## Querying and maintenance
 
-Run from the repository root:
+Run from the repository root. `--trace` returns direct evidence and separate prerequisite IDs. Query a feature for its cells or a relation for its own contract without inheriting feature scores. Use `--slice` for the exact files and tests.
 
 ```bash
 python3 scripts/functional-tensor.py --check
@@ -341,6 +334,8 @@ python3 scripts/functional-tensor.py --slice A05
 python3 scripts/functional-tensor.py --slice chinese
 python3 scripts/functional-tensor.py --relations
 python3 scripts/functional-tensor.py --relation R09
+python3 scripts/functional-tensor.py --trace F81
+python3 scripts/functional-tensor.py --trace R24
 python3 scripts/functional-tensor.py --coo
 python3 scripts/test-functional-tensor.py
 ```

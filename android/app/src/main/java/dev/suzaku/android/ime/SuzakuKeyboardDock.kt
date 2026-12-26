@@ -3,6 +3,7 @@ package dev.suzaku.android.ime
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.text.Layout
 import android.text.SpannableString
@@ -160,11 +161,12 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         assistant = findViewById(R.id.toolAssistant)
         // Keep the badge and caption centered as one unit on a wide button.
         // A skin rebuild inflates a new dock and retires these three labels.
-        val symbol = checkNotNull(context.getDrawable(R.drawable.assistant_emblem)).apply {
-            setBounds(0, 0, px(24), px(24))
-        }
         captions = listOf(R.string.assistant_home, R.string.assistant_short, R.string.assistant_back)
             .associateWith { label ->
+                // A 64dp key still needs a readable action beside the badge.
+                val edge = px(if (label == R.string.assistant_short) 19 else 24)
+                val symbol = checkNotNull(context.getDrawable(R.drawable.assistant_emblem))
+                symbol.setBounds(0, 0, edge, edge)
                 SpannableString("\uFFFC " + context.getString(label)).apply {
                     setSpan(GuardianSpan(symbol), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
@@ -320,16 +322,32 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
 
     // Both sources use the same viewport, with the two controls anchored to
     // its edges. A reply, a retry or a source change never grows the keyboard.
-    internal fun showCandidateSource(ai: Boolean, canSwitch: Boolean) {
+    internal fun showCandidateSource(ai: Boolean, canSwitch: Boolean, action: Int) {
         localCandidates.visibility = if (ai) GONE else VISIBLE
         sourceSwitch.visibility = if (canSwitch) VISIBLE else GONE
         updatePageLayout()
         if (!canSwitch) return
-        val label = if (ai) R.string.smart_switch_local else R.string.smart_switch_ai
-        if (sourceSwitch.tag != label) {
-            sourceSwitch.tag = label
-            sourceSwitch.setText(label)
-            sourceSwitch.contentDescription = context.getString(if (ai) R.string.smart_pause else R.string.smart_resume)
+        if (sourceSwitch.tag != action) {
+            sourceSwitch.tag = action
+            sourceSwitch.setText(when {
+                ai -> R.string.smart_switch_local
+                action == R.string.smart_try_description -> R.string.smart_try_short
+                else -> R.string.smart_switch_ai
+            })
+            sourceSwitch.contentDescription = context.getString(action)
+            if (ai) sourceSwitch.setBackgroundResource(R.drawable.ime_tool)
+            else sourceSwitch.background = InsetDrawable(context.getDrawable(R.drawable.assistant_button),
+                px(1), px(3), px(1), px(3))
+            sourceSwitch.setTextColor(context.skinColor(if (ai) R.attr.skinStrong else R.attr.skinOnAccent))
+            // The approval heading and the active rail use the same vector in
+            // the opposite colour. Never tint its shared constant state.
+            val icon = checkNotNull(context.getDrawable(
+                if (ai) R.drawable.ic_ime_source else R.drawable.ic_smart_spark,
+            )).mutate()
+            if (!ai) icon.setTint(context.skinColor(R.attr.skinOnAccent))
+            icon.setBounds(0, 0, px(15), px(15))
+            sourceSwitch.setCompoundDrawables(null, icon, null, null)
+            sourceSwitch.setPadding(px(2), px(6), px(2), px(6))
         }
     }
 
@@ -409,9 +427,13 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         }
         // The language and assistant keys are fixed. Only the preview gets
         // flexible space. Paging and spelling must never move a pressed key.
-        val fullLabel = width >= 500 || (!geometry.compact && width >= 416)
+        // A 1080 px phone at 420 dpi has about 411 dp. Keep a readable
+        // assistant name there without paying the full tablet width.
+        val phoneLabel = !geometry.compact && width in 390..415 && badgedHomeWidth <= px(110)
+        val fullLabel = phoneLabel || width >= 500 || (!geometry.compact && width >= 416)
         val buttonWidth = when {
             assistant.visibility == GONE -> 0
+            phoneLabel -> if (badgedHomeWidth <= px(88)) 94 else 110
             fullLabel -> 130
             width >= 344 -> 72
             else -> 64

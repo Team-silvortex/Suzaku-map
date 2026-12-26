@@ -1,66 +1,39 @@
 flowchart TB
-    subgraph INPUT["Input and presentation: separate draft owners"]
-        APP["Target application / physical keyboard"]
-        HOST["IBus host: focus, privacy, native draft"]
-        CORE["Host engine: EN/ZH/JA local candidates and ranking"]
-        CAND["Full candidates: budgets, indices, adoption and commit"]
-        PANEL["Panel mirror: revision actions and rendered display lease"]
-        LOCAL["Standalone panel: separate engine and draft"]
-        DATA["Frozen startup lexicons and bounded preferences"]
+    subgraph DESKTOP["Linux input"]
+        APP["Editor"] -->|R01 and R04 field policy| HOST["IBus draft"]
+        DATA["R14 preferences and R15 packs"] -->|Local policy| MIX
+        HOST -->|R02| MIX["Local choices"]
+        MIX -->|R03 if enabled| PREDICT["Desktop prediction"]
+        PREDICT -->|R33 current result| MIX
+        MIX -->|R05 display lease| PANEL["Panel or IBus row"]
+        PANEL -->|Adopt or undo| HOST
+        HOST -->|R17 explicit commit| APP
+        PANEL -->|Separate draft| STANDALONE["Standalone editor"]
+        STANDALONE -->|Own request| PREDICT
+        PREDICT -->|Own result| STANDALONE
+        STANDALONE -->|Confirm target| HOST
     end
-    HTTP["Local or explicitly authorized cloud HTTP; separate task contracts"]
-    subgraph ASSISTANT["Assistant: independent conversation and authority"]
-        CONFIG["Assistant connection, policy and consent"]
-        STORE["Separate assistant.json and storage worker"]
-        CHAT["RAM conversation and bounded model worker"]
-        PROPOSAL["Prepared one-operation proposal; no authority"]
-        GRANT["Presented one-time native grant"]
-        NATIVE["Native owner: frame reads, edit queue and typed receipts"]
+    subgraph PHONE["Android personal trial"]
+        FIELD["Field"] -->|R18 policy| IME["Keyboard"]
+        IME -->|R20 Local| ROW["One source"]
+        IME -->|R22 typing approval| AI["R24 AI request"]
+        AI -->|Current result| ROW
+        ROW -->|R25 visible choice| IME
+        ROW -->|R26 review| FAN["Wheel"]
+        FAN -->|Use in quick typing| IME
+        IME -->|Open Write| WRITE["R27 workspace"]
+        FAN -->|Use in Write| WRITE
+        WRITE -->|Explicit scope and tap| AI
+        WRITE -->|Insert| FIELD
+        IME -->|User choice| FIELD
+        IME -->|R28 separate turn| CHAT["Keyboard assistant"]
+        CHAT -->|R30 review and Apply| PREFS["Device settings"]
     end
-    subgraph LESE["Explicit Linux Lese workflow"]
-        CLI["Scripts or fixed read tasks with explicit grants"]
-        CHECK["Worker features and catalog capacity"]
-        WORKER["Trusted scalar v4 worker, one task per process"]
-        ISOLATED["Isolated draft or settings preview with shared admission"]
-    end
-    subgraph PREVIEW["Silvortex preview: no application factory wiring or assistant permission"]
-        IDENTITY["Registered LAN identity/login helpers"]
-        GATE["Session gate and separate prediction/translation consent"]
-        WIRE["Task wire/HTTPS helpers and read-only commissioning"]
-    end
-
-    APP -->|Events and input purpose| HOST
-    HOST -->|Public current draft| CORE
-    DATA -->|Process-local snapshot and preference policy| CORE
-    DATA -->|Independent process snapshot| LOCAL
-    CORE -->|Synchronous local results| CAND
-    CORE -->|Optional PredictionProvider request| HTTP
-    HTTP -->|Validated replacement; current request and revision| CORE
-    CAND -->|Adopt and continue editing| HOST
-    CAND -->|Explicit full-payload commit request| HOST
-    HOST -->|Commit text; application save is separate| APP
-    HOST -->|Public snapshots through per-user IPC| PANEL
-    PANEL -->|Revision-bound actions; display-only lease| HOST
-    PANEL -->|Enter standalone editing| LOCAL
-    LOCAL -->|Optional prediction; separate worker| HTTP
-    HTTP -->|Validated result for the standalone revision| LOCAL
-    LOCAL -->|Explicit send with target confirmation| HOST
-    CONFIG -->|Independent enablement and recipient consent| CHAT
-    CONFIG -->|Explicit save| STORE
-    STORE -->|Load or durability receipt| CONFIG
-    CHAT -->|Assistant task; explicit messages only| HTTP
-    HTTP -->|Validated reply and untrusted proposal| CHAT
-    CHAT -->|Local command or model proposal| PROPOSAL
-    PROPOSAL -->|Preview literal operation| GRANT
-    PANEL -->|Displayed host, context, revision and fresh gesture| GRANT
-    GRANT -->|One capability once| NATIVE
-    NATIVE -->|Typed non-Commit J edit| HOST
-    HOST -->|Authoritative receipt on the same connection| NATIVE
-    NATIVE -->|Drain completion and reconcile candidate busy state| PANEL
-    CLI -->|worker-check or requested extension, no task data| CHECK
-    CLI -->|run or invoke under one deadline| WORKER
-    WORKER -->|Catalog requests checked against grants and revision| ISOLATED
-    ISOLATED -->|Scalar operation result| WORKER
-    WORKER -->|Final report, EOF and actual exit success| CLI
-    IDENTITY -.->|Preview boundary; login grants no task consent| GATE
-    GATE -.->|Preview task wrappers; production binding pending| WIRE
+    STANDALONE <-->|R32 focus only| DESKCHAT["R06 desktop assistant"]
+    DESKCHAT -->|R07 save settings| STORE["Private store"]
+    DESKCHAT -->|R08 review| PLAN["One proposal"]
+    PLAN -->|R09 one grant and receipt| HOST
+    CLI["Linux CLI"] -->|R11 check| CAPS["Worker capabilities"]
+    CLI -->|R10 grants| WORKER["Lese worker"]
+    WORKER -->|R31 preview only| TEMP["Isolated state"]
+    LOGIN["R12 login preview"] -.->|Task consent| GATE["R13 gateway preview"]

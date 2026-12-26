@@ -2,13 +2,21 @@
 
 [English source](../model-providers.md) · 简体中文参考
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
+[进阶用户](advanced/README.md) · [发送范围](privacy.md#发送范围) · [手机配置](android/smart-mode.md)
 
+| 任务 | 入口 |
+| --- | --- |
+| Linux 输入 | [发现本地服务](#本地发现) · [配置向导](#交互式配置向导) · [云端预检](#离线预检与单次测试) |
+| 等待、网络与额度 | [等待时间](#调整等待时间) · [VPN 或 TUN](#使用-vpn-或-tun) · [预测状态](#读取候选预测状态) |
+| 管理凭证 | [Ubuntu 密钥环](#ubuntu-密钥环) · [手机密钥](android/smart-mode.md#管理密钥) · [当面扫码](#当面双向扫码) |
+| 单独配置助手 | [Linux 桌面](assistant.md#配置与保存) · [Android](android/assistant.md#开启对话) |
+| 扩展模型适配 | [预测协议](#输入预测协议-v1开发版) · [手机请求范围](#android-两个试用包) |
 
-中、英、日文共用模型无关的 `prediction::PredictionProvider` 候选协议。
-`HttpModelProvider` 根据服务协议封装请求，不根据模型名称判断行为。
-旧 `LlmCompletionProvider`、`languages::llama` 与 `suzaku-tool llama` 保留兼容入口；
-新增适配器实现统一预测协议，不必改动键盘事件、离线词库或语言转换。
+Linux 先提供本地候选，再按设置合并异步模型结果。Android 的候选栏一次显示一种来源，
+等待中可以保留拼写切回本地。下面的命令在电脑上运行，手机请用[智能模式](android/smart-mode.md)。
+
+[显式翻译](translation.md)使用 Linux 输入服务和同一份云端授权，有独立时限。
+只想翻译时可以保持自动联想关闭。桌面助手另行授权。
 
 ## 从设置开始
 
@@ -127,97 +135,6 @@ HTTP 适配器最多保留两条续写。继续输入会让旧结果失效，超
 
 要恢复标准模式并保留当前等待策略，执行 `suzaku-tool model configure --completion-mode standard` 后重新加载。旧版可能拒绝带 `llm_completion_mode` 的备份，保存为标准模式时会省略该字段。
 
-## 源码入口与兼容边界
-
-模型适配器的规范入口是 `suzaku_map::model`：部署配置及提供器位于
-[`src/model.rs`](../../src/model.rs)，发现、传输、翻译适配与测试位于 `src/model/`。
-旧 [`languages::model`](../../src/languages/model.rs) 公开转导出同一实现，
-`languages::llm`、`languages::llama` 等兼容入口继续保留，不是第二套模型服务。
-
-旧 `LlmCompletionProvider` 实现与两个英文插件工厂集中在私有
-[`model/legacy.rs`](../../src/model/legacy.rs)；工厂继续由 `model` 公开转导出，
-既有模型路径和旧 trait 调用方式不变。模型核心、发现和传输直接使用
-`prediction::PredictionError` / `PredictionCancellation`，不再经旧错误/取消别名取用。
-旧别名本来就指向相同协议类型，因此这不是另一套错误/取消语义；兼容测试仍显式使用旧接口。
-
-输入预测协议仍由 `prediction::PredictionProvider` 拥有；显式翻译仍使用
-`languages::translation::TranslationProvider`，由
-[`model/translation.rs`](../../src/model/translation.rs) 实现 HTTP 适配，并将共享传输的
-`PredictionError` 映射为翻译错误。旧桥隔离不等于完全解耦：兼容层仍依赖旧联想接口和
-英文插件策略，模型核心仍经 `prediction/prompt` 间接依赖语言策略，预测链的
-`prediction/policy` 也仍包含语言策略，
-翻译接口也仍属于 `languages`。此次整理不代表独立 crate 或无语言依赖的纯协议层，
-也不改变配置、请求格式、错误检查顺序、发现/取消预算、候选排序或模型能力。
-
-## 输入预测协议 v1（开发版）
-
-实际调用链为：引擎 → 有界异步 worker → `PredictionProvider` → 后端适配器。
-Linux 宿主和独立面板都走此入口；本地发现、云端授权及传输仍由 HTTP 适配器负责。
-这是应用内可序列化的任务协议，**不是新增网络监听服务，也不是要求模型直接输出协议包**。
-它与配置中的 `llm_protocol` 不同：后者选择 Ollama 或 compatible 的 HTTP 外层格式。
-
-公开类型位于 [`src/prediction/mod.rs`](../../src/prediction/mod.rs)：
-
-| 类型 | 契约 |
-| --- | --- |
-| `PredictionRequest` | `version`、`request_id`、`input`、`output`、`limits` |
-| `PredictionInput` | 语言 ID、精确原始草稿、本地转换、会话提交上下文、置信度与降级状态 |
-| `PredictionOutput` | 默认 `complete_draft_replacement`，可选 `sentence_continuation`，均返回完整可编辑草稿 |
-| `PredictionResponse` | 对应版本和请求编号，以及候选列表；编号由适配器回传，不让语言模型生成 |
-| `PredictionCandidate` | 纯正文、相对排序提示、可选 `word` / `sentence` 类型；没有 UI 标签或原样输入类型 |
-| `PredictionCancellation` / `PredictionError` | 协作取消、结构错误和后端失败；失败保持离线输入可用 |
-
-`PredictionRequest::new(id, input)` 使用 v1 默认预算：最多 6 条候选，原始草稿最多
-256 个 Unicode 字符、会话提交上下文最多 160 字符；本地转换传入上限为 416 字符。
-候选默认最多新增 160 字符，只有精确匹配且不超过 256 字符的任务前缀才不计入
-新增预算。标准模式按本地转换计算。深度模式保留英文原稿，中日文可沿用已输入的文字或本地转换。
-没有本地转换的纯拼音或罗马音可由提供器转换。调用方可缩小候选数和新增字符预算，不能扩张
-全局上限。HTTP 适配器过滤超限项而不截断正文。权重不是概率，其影响仍由引擎限幅。
-
-在深度模式下，`chat-completions` 和 `chat-completions-low` 可用
-`{"continuations":["…"]}` 只要求模型返回句尾。使用默认提示、不带手写提示，
-且去除首尾空白后的前缀至少有 40 个 Unicode 标量时才启用。英文须以空白结尾，
-中文和日文须有已确定的文字结尾。适配器在本机拼回原前缀，再校验完整候选。
-仍可接受合规的 `candidates` 完整回复，未标明格式的片段不会自动拼接。
-请求的输入字段、预测协议 v1 和平台网关接口保持不变。
-
-请求和响应支持 Serde JSON 往返，保留 Unicode、缩进及连续空格。worker 在调用前
-验证请求、调用后验证版本/编号/数量/字符预算/控制字符/有限权重，同时保留自身的
-revision 屏障，不信任响应编号来替代本地过期判断。结构校验不是语言质量认证；
-语言前缀与补全规则、词句混排分别属于任务策略和引擎。
-
-2026-10-06 补齐了所有后端共用的草稿保护：结构校验后，worker 通过
-[`prediction/policy.rs`](../../src/prediction/policy.rs) 逐项过滤丢失英文前文/缩进、
-仅回显原稿或生成请求字段的候选，再交给面板/IBus 限额与混排。坏候选不会遮住同批
-有效候选，全无效时保留完整本地候选并报告 `NoCandidates`。
-英文以原始草稿为准，不强制采用本地首选词；有本地补全证据的半词如 `hel` 不能
-变成 `hel there`，但仅仅未收录本地词库的词不会因此禁止独立后端继续预测。
-拼音、罗马音与同音转换不受英文前缀规则约束。字段回显判断只检查生成段，保留用户
-已输入的 JSON、Unicode 前缀以及合法的中日文转换。HTTP 原有的转换前缀和短句策略仍
-独立保留；这些检查不代表对任意语言的正确性保证。
-
-新增后端只需实现 `PredictionProvider::predict`，并通过引擎的
-`configure_prediction_provider` 接入。深度模式使用 `configure_prediction_provider_with_output`
-和 `PredictionOutput::SentenceContinuation`。旧版输入接口无法区分任务，遇到深度模式返回 `UnsupportedProtocol`。
-宿主可通过 `configure_input_prediction_with_wait` 和 `config.prediction_wait()` 让排队与请求共用时限。
-用 `config.prediction_wait().timeout_ms(output)` 读取实际毫秒数。仅在 Rust 中用
-`ModelProviderConfig::AUTO_TIMEOUT_MS`（0）表示自动等待，设置文件不接受数值 0。
-未传入调度策略的旧接口沿用原有停顿，后台等待上限为 5000 毫秒，提供器可提前结束。
-适配器应先检查取消和请求有效性，限制自己的 I/O，返回 `PredictionResponse::new`
-关联的完整结果。端点、模型标识、认证、采样参数和发现缓存均不属于输入协议。
-旧 `configure_prediction` 通过 `LegacyPredictionAdapter` 桥接；旧实现不需新增方法，
-旧请求的字段与候选 struct literal 保留。旧候选列表的逐项过滤行为也保留。
-
-[`prediction/prompt.rs`](../../src/prediction/prompt.rs) 集中管理聊天模型的输入字段、
-语言提示、精简 schema 和候选内容解析；HTTP 模块只组合供应商 envelope 并处理
-传输及外层完成状态。当前仍发送原来的双字符串候选提示，不因分层改变小模型负担。
-v1 不增加桌面周边文本采集、不扩大上下文、不支持 token 流式展示、任意编辑范围或
-工具调用；这些需要后续明确协议扩展与独立验收，不能用此重构宣称预测质量已提升。
-
-显式[文本翻译](translation.md)使用独立的 `TranslationProvider` 接口和翻译提示，共用同一个
-`HttpModelProvider` 配置与安全传输。翻译总超时为 30 秒，不使用候选联想的 20–5000 ms
-低延迟预算；翻译本身不要求联想开关开启，但云端授权和凭据检查完全相同。
-
 ## 三个独立选项
 
 | 选项 | 可选值 | 默认值 |
@@ -246,44 +163,6 @@ v1 不增加桌面周边文本采集、不扩大上下文、不支持 token 流�
 官方 GPT-6 Astra 与 GPT-6.1 Sol 不支持 `none`，且启用推理时不应发送温度参数，
 因此测试它们时需明确选择这个档位；其他厂商须核对其参数兼容性。
 见[官方迁移参数说明](https://developers.openai.com/api/docs/guides/latest-model#migration-quickstart)。
-
-## 词与句子的统一输出
-
-0.6.6 把默认请求精简为 **2 条完整草稿**：一个词补全和一个短句续写，减少小型 CPU 模型
-反复生成字段名与分类标签的开销。Ollama 使用简单的双字符串数组 schema；compatible
-服务通过提示请求同样格式：
-
-```json
-{"candidates":["hello","hello world"]}
-```
-
-响应仍兼容最多 6 项的旧 `{text, kind}` 对象、最多 3 项的字符串数组，以及 compatible
-逐行纯文本；不要求现有服务同步换格式。分类、提取词候选和词句混排仍由语言层负责，
-不保证模型每次都给出两种类型。默认输出上限仍是 256 tokens；拒绝截断
-JSON、未知类型和控制字符。日语无类型的新模型候选可保守识别已知词干加名词后缀，
-以及“日本語入力”这类输入领域复合词。整体限 2–8 个汉字，完整词干须为现有日语 Word；
-多字词头还须为现有 Word，且词干限语言、文字、数字或音声类对象。不任意分词或递归推断，
-不把带助词、空格或标点的句子当成词。本地同文项和明确的模型类型保持原有分类；
-这不是完整日语词性分析器。开发版统一了长草稿的长度预算：完整候选可保留最多 256 字符的
-精确输入/转换前缀，再新增最多 160 字符（总长最多 416）；没有匹配前缀的转换结果仍限 160 字符。
-解析与引擎混排使用同一预算，不截断前文，不放宽响应体大小或控制字符校验；超过 256 字符的
-输入仍走有界本地回退。模型的排序提示经本地限幅，不能覆盖输入首项或把展示注解写进正文。
-具体混排与按键见 [IBus 候选体验](ibus-candidates.md)。
-英文候选从响应解析、混排到提交都保留已输入的精确前缀，包括缩进、连续空格和列表标记；
-仅清除前缀以外的响应留白，不补造模型漏掉的前缀。原样输入仍不会作为新联想接受。
-生成部分若包含至少两个不同的、带引号与冒号的请求字段键（例如 `local_conversion`
-与 `raw_composition`），也作为请求数据回显丢弃。即使外层 JSON 正常，它也不是输入联想。
-此保护只检查新增文本，不删除用户已经输入的字段名，也不充当通用语言质量判定器。
-
-开发版英文请求额外区分三种状态：未完成词 `complete_word`、已输入分隔空格等续写场景
-`next_word`，以及 `a` / `can` 等既可能是完整词又可能是词头的 `complete_or_continue`。
-请求保留 `raw_composition`、`local_conversion`、`committed_context` 和 `suggestion_mode`，
-不再重复发送 `word_prefix` / `text_before_word` 或要求 3+3 条候选；默认置信度、空手写提示
-也不再占用输入。非默认置信度、降级状态和显式手写提示仍保留。候选必须是完整草稿替换文本，
-不是仅返回末词。这个规则同时用于 Ollama 和 compatible 协议，不依据具体模型名称分支，
-也不覆盖调用方自定义系统提示、温度或生成预算。
-IBus 混排还能从有效英文句子中提取独立词候选，细节与回归范围见
-[英文补全质量回归](ibus-candidates.md)。
 
 ## 本地发现
 
@@ -505,74 +384,15 @@ suzaku-tool model check --credentials
 常规试用包 **suzaku-map** 有联网权限，智能补全和助手对话分别授权，初始都关闭。
 **suzaku-map · 离线** 可独立安装，没有联网权限。两个版本各自管理凭证。
 
-Android 13 及以上可在系统设置的应用语言中为 suzaku-map 选简体中文或英语。
-这只改变界面语言，打字时仍然可以在键盘上切换中、英、日。
+[手机试用指南](android/README.md)说明如何辨认试用包、切换界面语言和离线试打。
+在联网版中，[服务和模型](android/smart-mode.md#第一次配置)的选择与两项授权分开。
+补全和对话可以共用或分别使用服务。先核对[每项会发送什么](privacy.md#发送范围)。
 
-1. 在联网版首页选 **智能模式 → 配置自己的 API 密钥 → 常规**。
-   选择 [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/)、
-   [DeepSeek](https://api-docs.deepseek.com/) 或 **其他服务**，点 **如何获取 API 密钥？** 查看步骤。
-   前两项预填地址和示例模型，不会查询你的账号。其他兼容服务需要完整 HTTPS 接口和模型名。
-   以 `/v1` 结尾的新基址会补全为 `/v1/chat/completions`。请核对完整地址。
-2. 用可信键盘录入密钥，不加 `Bearer`。更改地址或服务商会清空尚未保存的密钥。
-   保存本身不会发请求。第一次可选 **均衡 → 试补一句**。确认后只用固定例句
-   `Could you send me the` 请求一次补全，查看结果和耗时。此请求可能计费，试用不授予后续权限。
-3. 核对目标后点 **开启智能补全 → 去练习输入**。长按语言键选择中、英、日，分别试打
-   `mingtianxiawu`、`we can` 或 `ashitaha`。自动模式下，停顿后可点星形栏查看结果。
-   沿内弧滑动比较，松手预览，点 **采用** 才会上屏。长按星形栏可临时暂停。
-   点 **接着写** 会把所选句子末尾最多 256 个 Unicode 标量值交给同一个补全模型。
-   可以逐轮续写、停止，也可以退回最近 12 个选择。滑动、回退和采用都不会请求模型。
-   若想逐次决定何时发送，请在开启前选 **高级 → 仅点按**。
-
-点键盘上的 **长文** 或当前拼写可以进入[长文工作区](../../android/smart-mode.md#choose-how-much-to-share)。
-展开草稿，在 **AI 可见** 下选择 **最近一段**（默认最多 256 字）或 **整份草稿**（最多 4,096 字）。
-高亮范围包含当前拼写和工作区内的前文。切换范围不会发请求，点按转换或续写才会发送。
-模型可以参考前文判断同音词，点 **采用** 只更新草稿，点 **写入** 才会送到原输入框。
-前文来自工作区里写下或采用的文字，不读取目标应用正文。清空草稿、换输入框或更换授权后恢复默认范围。
-
-草稿和最近 12 步撤销记录只保留在内存中。剩余不足 100 字时，草稿旁会显示还能写多少字。
-候选按模型顺序展示，只保留能完整放下的选项。若都放不下，可以删减草稿，或先写入再接着写。
-
-| 补全档位 | 最长等待 | 最多续写 | OpenAI 预设推理强度 | DeepSeek 预设推理强度 |
-| --- | --- | --- | --- | --- |
-| 快写 | 3 秒 | 2 条 | 低 | 关闭 |
-| 均衡 | 5 秒 | 3 条 | 低 | 低 |
-| 深思 | 12 秒 | 3 条 | 高 | 高 |
-
-档位影响等待时间、条数以及服务支持的推理参数，不保证响应时间或质量。
-地址、模型和发送方式保持原样。未指定推理参数的接口只调整等待和条数。
-常规页的 OpenAI 初始配置为均衡补全建议低推理，单独开启助手时建议中等推理。
-如果补全经常超时且账号支持，可以在高级页试用 Terra 和 **Chat · 关闭推理**，
-只更新补全，保留助手的模型。已有授权不会随升级自动切换。
-在 **高级** 中可以改模型 ID、请求格式、推理强度、条数、时限和触发方式。
-普通兼容模式用 `max_tokens`，Chat 用 `max_completion_tokens`。请按
-[服务商提供的参数说明](https://api-docs.deepseek.com/api/create-chat-completion)选择。
-
-**分开使用补全与助手**　联网版可保存最多 8 个服务。要让补全用 A、助手用 B，
-先在 A 开启智能补全，再到 **高级 → 添加服务** 保存 B，确认对 B **开启联网助手**。
-仅查看或编辑其他服务不会更换接收方。选回已经保存的服务时，会优先显示补全设置。
-两项任务共用服务时，可在高级页载入各自的配置。更换、导入或删除密钥只会关闭使用它的任务。
-
-**让助手帮忙调档**　已开启补全时，点键盘 **AI → 指令**，直接点快写、均衡或深思预览。
-横向滑动可找到语言和翻页指令。点 **帮助** 查看完整写法，点 **收起帮助** 回到键盘。也可以在助手中输入
-`/tune quick`、`/tune balanced` 或 `/tune deep`。本地指令不发给模型，不需要开启联网助手。
-
-已单独开启联网助手时，还可以直接说“补全快一点”。收到调档建议后，点 **详情** 对比设置。
-确认后持续生效，点 **保持原档** 则保留原设置和聊天回复。显示“正在应用补全档位”时可以继续打字。
-调档本身不会发送草稿，完成后仍可点星形栏为原来的拼写请求续写。
-助手不能借此更换服务、读出密钥或开启自动发送。暂不支持按句长自动切换档位。
-
-自动模式下，输入停顿可能把未上屏的键盘草稿和语言交给服务商，也可能产生费用。
-密码、隐私和禁用建议的输入框不会触发智能补全。私人内容请先暂停。取消或超时也可能已经计费。
-本地候选照常可用。**AI 助手** 默认点 **发送** 才提交本条助手消息和最近至多两轮完整对话。
-在首页 **语音输入** 允许麦克风后，可在键盘 **AI → 说话** 里口述问题，继续追问修改。
-另行确认 **说完即问 AI** 后，助手草稿为空时点 **即问**，只发送这一句的最终转写和相同范围的上下文。
-已有手打文字时仍需确认发送。更换助手授权会关闭即问。回复由你预览确认后才写入输入框。
-不会自动附带输入框正文或剪贴板。系统语音识别可能独立联网。
-
-键盘的笑脸按钮打开[朱雀表情包和 Emoji](../../android/assistant.md#stickers-and-emoji)。
-选图后先预览，输入框支持 PNG 且没有未完成的拼写时才有 **使用图片**。部分应用会立即发图。
-也可以选下方的颜文字。内置表情包不读取相册，也不请求模型。
-详见[手机操作说明](../../android/smart-mode.md#smart-mode-with-your-own-api-key)。
+- [智能随打](android/smart-mode.md#随打与切换)每次只显示一种候选来源。完整短转换可直接点选，长句先在轮盘预览。
+- [长文](android/smart-mode.md#写作区)只在点按后请求。`workspace_before` 提供工作区前文，
+  与 `raw_composition` 合计默认最多 256 个 Unicode 码点，选整份草稿时最多 4,096 个。
+  前文只帮助理解语义，返回结果用于当前片段。随打与固定样例省略该字段，`committed_context` 在手机上保持为空。
+- [手机助手](android/assistant.md)有单独的服务、模型和许可。语音提问和键盘设置提议有各自的确认步骤。
 
 ### 当面双向扫码
 
@@ -631,3 +451,137 @@ IBus 宿主的状态请查看托盘中的“输入法宿主上次报告”。这
 
 协议参考：[Ollama 模型清单](https://docs.ollama.com/api/tags)、
 [llama.cpp server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server)。
+
+## 源码入口与兼容边界
+
+中、英、日文共用模型无关的 `prediction::PredictionProvider` 候选协议。
+`HttpModelProvider` 根据服务协议封装请求，不根据模型名称判断行为。
+旧 `LlmCompletionProvider`、`languages::llama` 与 `suzaku-tool llama` 保留兼容入口；
+新增适配器实现统一预测协议，不必改动键盘事件、离线词库或语言转换。
+
+模型适配器的规范入口是 `suzaku_map::model`：部署配置及提供器位于
+[`src/model.rs`](../../src/model.rs)，发现、传输、翻译适配与测试位于 `src/model/`。
+旧 [`languages::model`](../../src/languages/model.rs) 公开转导出同一实现，
+`languages::llm`、`languages::llama` 等兼容入口继续保留，不是第二套模型服务。
+
+旧 `LlmCompletionProvider` 实现与两个英文插件工厂集中在私有
+[`model/legacy.rs`](../../src/model/legacy.rs)；工厂继续由 `model` 公开转导出，
+既有模型路径和旧 trait 调用方式不变。模型核心、发现和传输直接使用
+`prediction::PredictionError` / `PredictionCancellation`，不再经旧错误/取消别名取用。
+旧别名本来就指向相同协议类型，因此这不是另一套错误/取消语义；兼容测试仍显式使用旧接口。
+
+输入预测协议仍由 `prediction::PredictionProvider` 拥有；显式翻译仍使用
+`languages::translation::TranslationProvider`，由
+[`model/translation.rs`](../../src/model/translation.rs) 实现 HTTP 适配，并将共享传输的
+`PredictionError` 映射为翻译错误。旧桥隔离不等于完全解耦：兼容层仍依赖旧联想接口和
+英文插件策略，模型核心仍经 `prediction/prompt` 间接依赖语言策略，预测链的
+`prediction/policy` 也仍包含语言策略，
+翻译接口也仍属于 `languages`。此次整理不代表独立 crate 或无语言依赖的纯协议层，
+也不改变配置、请求格式、错误检查顺序、发现/取消预算、候选排序或模型能力。
+
+## 输入预测协议 v1（开发版）
+
+实际调用链为：引擎 → 有界异步 worker → `PredictionProvider` → 后端适配器。
+Linux 宿主和独立面板都走此入口；本地发现、云端授权及传输仍由 HTTP 适配器负责。
+这是应用内可序列化的任务协议，**不是新增网络监听服务，也不是要求模型直接输出协议包**。
+它与配置中的 `llm_protocol` 不同：后者选择 Ollama 或 compatible 的 HTTP 外层格式。
+
+公开类型位于 [`src/prediction/mod.rs`](../../src/prediction/mod.rs)：
+
+| 类型 | 契约 |
+| --- | --- |
+| `PredictionRequest` | `version`、`request_id`、`input`、`output`、`limits` |
+| `PredictionInput` | 语言 ID、精确原始草稿、本地转换、会话提交上下文、置信度与降级状态 |
+| `PredictionOutput` | 默认 `complete_draft_replacement`，可选 `sentence_continuation`，均返回完整可编辑草稿 |
+| `PredictionResponse` | 对应版本和请求编号，以及候选列表；编号由适配器回传，不让语言模型生成 |
+| `PredictionCandidate` | 纯正文、相对排序提示、可选 `word` / `sentence` 类型；没有 UI 标签或原样输入类型 |
+| `PredictionCancellation` / `PredictionError` | 协作取消、结构错误和后端失败；失败保持离线输入可用 |
+
+`PredictionRequest::new(id, input)` 使用 v1 默认预算：最多 6 条候选，原始草稿最多
+256 个 Unicode 字符、会话提交上下文最多 160 字符；本地转换传入上限为 416 字符。
+候选默认最多新增 160 字符，只有精确匹配且不超过 256 字符的任务前缀才不计入
+新增预算。标准模式按本地转换计算。深度模式保留英文原稿，中日文可沿用已输入的文字或本地转换。
+没有本地转换的纯拼音或罗马音可由提供器转换。调用方可缩小候选数和新增字符预算，不能扩张
+全局上限。HTTP 适配器过滤超限项而不截断正文。权重不是概率，其影响仍由引擎限幅。
+
+在深度模式下，`chat-completions` 和 `chat-completions-low` 可用
+`{"continuations":["…"]}` 只要求模型返回句尾。使用默认提示、不带手写提示，
+且去除首尾空白后的前缀至少有 40 个 Unicode 标量时才启用。英文须以空白结尾，
+中文和日文须有已确定的文字结尾。适配器在本机拼回原前缀，再校验完整候选。
+仍可接受合规的 `candidates` 完整回复，未标明格式的片段不会自动拼接。
+请求的输入字段、预测协议 v1 和平台网关接口保持不变。
+
+请求和响应支持 Serde JSON 往返，保留 Unicode、缩进及连续空格。worker 在调用前
+验证请求、调用后验证版本/编号/数量/字符预算/控制字符/有限权重，同时保留自身的
+revision 屏障，不信任响应编号来替代本地过期判断。结构校验不是语言质量认证；
+语言前缀与补全规则、词句混排分别属于任务策略和引擎。
+
+2026-10-06 补齐了所有后端共用的草稿保护：结构校验后，worker 通过
+[`prediction/policy.rs`](../../src/prediction/policy.rs) 逐项过滤丢失英文前文/缩进、
+仅回显原稿或生成请求字段的候选，再交给面板/IBus 限额与混排。坏候选不会遮住同批
+有效候选，全无效时保留完整本地候选并报告 `NoCandidates`。
+英文以原始草稿为准，不强制采用本地首选词；有本地补全证据的半词如 `hel` 不能
+变成 `hel there`，但仅仅未收录本地词库的词不会因此禁止独立后端继续预测。
+拼音、罗马音与同音转换不受英文前缀规则约束。字段回显判断只检查生成段，保留用户
+已输入的 JSON、Unicode 前缀以及合法的中日文转换。HTTP 原有的转换前缀和短句策略仍
+独立保留；这些检查不代表对任意语言的正确性保证。
+
+新增后端只需实现 `PredictionProvider::predict`，并通过引擎的
+`configure_prediction_provider` 接入。深度模式使用 `configure_prediction_provider_with_output`
+和 `PredictionOutput::SentenceContinuation`。旧版输入接口无法区分任务，遇到深度模式返回 `UnsupportedProtocol`。
+宿主可通过 `configure_input_prediction_with_wait` 和 `config.prediction_wait()` 让排队与请求共用时限。
+用 `config.prediction_wait().timeout_ms(output)` 读取实际毫秒数。仅在 Rust 中用
+`ModelProviderConfig::AUTO_TIMEOUT_MS`（0）表示自动等待，设置文件不接受数值 0。
+未传入调度策略的旧接口沿用原有停顿，后台等待上限为 5000 毫秒，提供器可提前结束。
+适配器应先检查取消和请求有效性，限制自己的 I/O，返回 `PredictionResponse::new`
+关联的完整结果。端点、模型标识、认证、采样参数和发现缓存均不属于输入协议。
+旧 `configure_prediction` 通过 `LegacyPredictionAdapter` 桥接；旧实现不需新增方法，
+旧请求的字段与候选 struct literal 保留。旧候选列表的逐项过滤行为也保留。
+
+[`prediction/prompt.rs`](../../src/prediction/prompt.rs) 集中管理聊天模型的输入字段、
+语言提示、精简 schema 和候选内容解析；HTTP 模块只组合供应商 envelope 并处理
+传输及外层完成状态。当前仍发送原来的双字符串候选提示，不因分层改变小模型负担。
+v1 不增加桌面周边文本采集、不扩大上下文、不支持 token 流式展示、任意编辑范围或
+工具调用；这些需要后续明确协议扩展与独立验收，不能用此重构宣称预测质量已提升。
+
+显式[文本翻译](translation.md)使用独立的 `TranslationProvider` 接口和翻译提示，共用同一个
+`HttpModelProvider` 配置与安全传输。翻译总超时为 30 秒，不使用候选联想的 20–5000 ms
+低延迟预算；翻译本身不要求联想开关开启，但云端授权和凭据检查完全相同。
+
+## 词与句子的统一输出
+
+0.6.6 把默认请求精简为 **2 条完整草稿**：一个词补全和一个短句续写，减少小型 CPU 模型
+反复生成字段名与分类标签的开销。Ollama 使用简单的双字符串数组 schema；compatible
+服务通过提示请求同样格式：
+
+```json
+{"candidates":["hello","hello world"]}
+```
+
+响应仍兼容最多 6 项的旧 `{text, kind}` 对象、最多 3 项的字符串数组，以及 compatible
+逐行纯文本；不要求现有服务同步换格式。分类、提取词候选和词句混排仍由语言层负责，
+不保证模型每次都给出两种类型。默认输出上限仍是 256 tokens；拒绝截断
+JSON、未知类型和控制字符。日语无类型的新模型候选可保守识别已知词干加名词后缀，
+以及“日本語入力”这类输入领域复合词。整体限 2–8 个汉字，完整词干须为现有日语 Word；
+多字词头还须为现有 Word，且词干限语言、文字、数字或音声类对象。不任意分词或递归推断，
+不把带助词、空格或标点的句子当成词。本地同文项和明确的模型类型保持原有分类；
+这不是完整日语词性分析器。开发版统一了长草稿的长度预算：完整候选可保留最多 256 字符的
+精确输入/转换前缀，再新增最多 160 字符（总长最多 416）；没有匹配前缀的转换结果仍限 160 字符。
+解析与引擎混排使用同一预算，不截断前文，不放宽响应体大小或控制字符校验；超过 256 字符的
+输入仍走有界本地回退。模型的排序提示经本地限幅，不能覆盖输入首项或把展示注解写进正文。
+具体混排与按键见 [IBus 候选体验](ibus-candidates.md)。
+英文候选从响应解析、混排到提交都保留已输入的精确前缀，包括缩进、连续空格和列表标记；
+仅清除前缀以外的响应留白，不补造模型漏掉的前缀。原样输入仍不会作为新联想接受。
+生成部分若包含至少两个不同的、带引号与冒号的请求字段键（例如 `local_conversion`
+与 `raw_composition`），也作为请求数据回显丢弃。即使外层 JSON 正常，它也不是输入联想。
+此保护只检查新增文本，不删除用户已经输入的字段名，也不充当通用语言质量判定器。
+
+开发版英文请求额外区分三种状态：未完成词 `complete_word`、已输入分隔空格等续写场景
+`next_word`，以及 `a` / `can` 等既可能是完整词又可能是词头的 `complete_or_continue`。
+请求保留 `raw_composition`、`local_conversion`、`committed_context` 和 `suggestion_mode`，
+不再重复发送 `word_prefix` / `text_before_word` 或要求 3+3 条候选；默认置信度、空手写提示
+也不再占用输入。非默认置信度、降级状态和显式手写提示仍保留。候选必须是完整草稿替换文本，
+不是仅返回末词。这个规则同时用于 Ollama 和 compatible 协议，不依据具体模型名称分支，
+也不覆盖调用方自定义系统提示、温度或生成预算。
+IBus 混排还能从有效英文句子中提取独立词候选，细节与回归范围见
+[英文补全质量回归](ibus-candidates.md)。

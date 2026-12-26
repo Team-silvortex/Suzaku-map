@@ -1,9 +1,8 @@
 # Suzaku 共享云服务应用侧接口
 
-[English source](../../development/silvortex-service-interface.md) · 简体中文参考
+[English source](../../development/silvortex-service-interface.md) · 简体中文参考 · [开发手册](README.md)
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
-
+这里记录平台预览接口。日常使用自己的模型服务，请走[桌面配置](../model-providers.md)或[手机配置](../android/smart-mode.md)。
 
 [`shared_services`](../../../src/shared_services.rs) 提供进程内会话门禁与两种 provider 包装器，
 用于准备 Silvortex 接入。门禁本身不创建账号、不验证 OAuth/OIDC、不读取令牌、不联网或落盘，

@@ -1,6 +1,6 @@
 # Ask the Android keyboard assistant
 
-[Android start](README.md) · [Typing](typing.md) · [Smart mode](smart-mode.md)
+[简体中文参考](../docs/zh-CN/android/assistant.md) · [Android start](README.md) · [Advanced use](../docs/advanced/README.md) · [Typing](typing.md) · [Smart mode](smart-mode.md)
 
 Use a [local command](#keyboard-assistant) or ask in your own words with
 [chat enabled](#enable-chat-in-suzaku-map). Review the proposed changes
@@ -8,15 +8,16 @@ before applying them. You can also [revise by voice](#write-and-revise-by-voice)
 
 ## Keyboard assistant
 
-For a first run, select this keyboard in Android, return to setup and tap
-**Try AI Assistant** or **Try smart mode**. An empty editor opens. Tap the
-keyboard's **AI** button to compose a message. **Finish & clear** clears
-only this editor. The original typing exercise requests no personalized
-learning, so the assistant stays hidden there. Password, private and
-suggestion-disabled editors also keep it hidden.
+Tap **Home → AI Assistant**. If a different keyboard is active, Android
+lets you enable or select suzaku-map. Tap the same shortcut again after
+the switch. The keyboard opens ready for a question. You can try local
+commands without a model. **Finish & clear** clears the trial editor.
+**Local practice** keeps both the assistant and microphone off. Its text
+never transfers to the trial. Password, private and suggestion-disabled
+fields also keep the assistant hidden.
 
-1. Tap **AI Assistant** on the home row. While typing, look for the guardian
-   and **AI**. The keyboard keeps the app's draft and candidate page separate.
+1. Tap **AI Assistant** on the home row. On narrow keyboards look for the guardian
+   and **Chat**. The keyboard keeps the app's draft and candidate page separate.
    Only ordinary suggestion-enabled fields can open the assistant.
 2. Write a message with the letter keys, switch EN / 中 / 日, or pick a
    word or sentence. Enter finishes a segment. Tap the result or the message
@@ -37,7 +38,7 @@ suggestion-disabled editors also keep it hidden.
    marks a validated proposal that still needs your approval. The IME never
    submits the app's form for you.
 
-With smart completion enabled, open **AI → Commands**. The first three
+With smart completion enabled, open **AI Assistant → Commands**. The first three
 buttons preview typing levels. The current preset is highlighted. Swipe
 for language and page commands. Tap **Help** for the full local command
 list, then **Hide help** to return to the keyboard. You can also enter `/tune quick`,
@@ -63,8 +64,11 @@ the layout and three switches. Theme, language pair and bubble position
 are independent. Returning to another app can end its
 composing span, so use the keyboard assistant to keep typing in place.
 
+The app's **Typing** page adjusts keyboard preferences. The **Typing**
+tab inside [Smart mode](smart-mode.md) controls model suggestions.
+
 With [chat enabled](#enable-chat-in-suzaku-map), open **Typing → Ask AI**
-or **Theme → Ask AI**. You can also stay in the keyboard and tap **AI**.
+or **Theme → Ask AI**. You can also stay in the keyboard and tap **AI Assistant**.
 
 1. Tap **Speak** and say “Move the keys to the right, show numbers and turn
    off vibration.” Check the words and tap **Send**. You can type the same
@@ -75,7 +79,8 @@ or **Theme → Ask AI**. You can also stay in the keyboard and tap **AI**.
    nothing.
 3. Tap **Apply** once to save everything shown on this device or **Keep
    current** to decline. The settings page can only propose the six
-   preferences below. Try “Use Baihu by day and Xuanwu at night.”
+   preferences below. A card holds up to five changes because a fixed theme
+   and a light/dark pair share one slot. Try “Use Baihu by day and Xuanwu at night.”
 
 Without chat, **Ask AI** offers local examples. Pick one to preview its
 command and effect. You can also type a command in the keyboard assistant
@@ -129,14 +134,12 @@ no automatic retry. Providers may still process or bill a stopped request.
 
 ### Write and revise by voice
 
-1. In **suzaku-map → Voice input**, read the speech disclosure and allow
+1. In **suzaku-map → Typing → Voice input**, read the speech disclosure and allow
    the microphone. This only grants permission. Android's [speech service](https://developer.android.com/reference/android/speech/SpeechRecognizer)
    may process audio online, including in the offline build. Suzaku stores
    no audio. Enable chat separately to ask a model.
-2. Open **Try AI Assistant** on the home screen. With smart completion
-   enabled this button reads **Try smart mode**. Tap **AI** in the trial
-   editor or an ordinary text field. The separate **Local practice** field
-   keeps the assistant off. Select **EN**, **中** or **日**
+2. Open **Home → AI Assistant**, or tap **AI Assistant** on the keyboard in an ordinary
+   text field. Select **EN**, **中** or **日**
    for the language you will speak. Tap **Speak** and ask “Write a short
    Christmas greeting for a friend.” Check or edit the transcript and
    tap **Send**. You can type if speech is unavailable.
@@ -150,6 +153,34 @@ no automatic retry. Providers may still process or bill a stopped request.
    already typed part of the question, use **Send** after reviewing the
    combined draft. Tap **Cancel** to discard an unfinished turn. Approving a
    new chat configuration resets this preference.
+
+### Dictate a sentence
+
+Choose **Home → Voice input**. For first use, read the disclosure, tap
+**Allow microphone**, grant permission in Android, then tap **Try dictation**.
+Pick your language and tap **Listen**. Opening the exercise and granting
+permission both leave the microphone off. Android's speech service may
+process audio online.
+
+In an ordinary text field, tap the grid if the tools are folded, then
+the microphone. With permission, it listens for one utterance. Otherwise,
+tap **Set up**. When the final words appear, check the preview. Swipe up
+or down inside a long transcript to read it. The buttons stay in place.
+
+- **Insert text** writes those words at the cursor and returns to the keys.
+  If you were composing, **Append to draft** keeps the spelling exactly as
+  typed and appends the words in one step. Choose a conversion before
+  dictating if you want it instead. The keyboard never presses Send.
+- **Redo** starts a new attempt. **Cancel** discards the preview and
+  leaves the field as it was. Moving the cursor or switching fields retires
+  the old recognition turn.
+- In the assistant's tools, **Add to chat** puts the words in the question
+  for review. The assistant's own **Speak** button has a separate
+  [Ask on finish](#write-and-revise-by-voice) option.
+
+If Android stops showing the permission prompt, open the app permissions
+from **Typing → Voice input**. If no recognizer is available, check
+the system speech service on the device.
 
 ### Stickers and emoji
 

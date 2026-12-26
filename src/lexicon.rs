@@ -228,6 +228,20 @@ pub fn builtin(language: &str) -> Option<&'static Lexicon> {
     }))
 }
 
+/// Whole utterances are a separate layer. They must never become beam
+/// segments or change the prefix order of the base and optional catalogs.
+pub(crate) fn chinese_phrases() -> &'static [Reading] {
+    static PHRASES: OnceLock<Lexicon> = OnceLock::new();
+    PHRASES
+        .get_or_init(|| {
+            let data = include_str!("../data/lexicons/zh-Hans-phrases.json");
+            let lexicon = Lexicon::from_json(data).expect("validated whole-phrase readings");
+            assert_eq!(lexicon.language(), "zh-Hans");
+            lexicon
+        })
+        .readings()
+}
+
 /// Resolve the startup snapshot. Without explicit initialization this freezes
 /// a built-in-only catalog, so library callers/tests never read personal files.
 pub fn active(language: &str) -> Option<&'static Lexicon> {

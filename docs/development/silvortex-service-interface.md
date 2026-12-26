@@ -1,6 +1,6 @@
 # Application interfaces for shared cloud services
 
-English source · [简体中文参考](../zh-CN/development/silvortex-service-interface.md)
+English source · [简体中文参考](../zh-CN/development/silvortex-service-interface.md) · [Developer handbook](README.md)
 
 [`shared_services`](../../src/shared_services.rs) provides an in-process session gate and two provider wrappers for Silvortex integration. The gate creates no account, verifies no OAuth/OIDC identity, reads no tokens, and performs no network or disk I/O. It is not connected to the existing panel or IBus host. A separate [platform preview](silvortex-lan-handoff.md) supplies identity helpers, task wire formats, bounded HTTPS, and read-only CLI diagnostics. The LAN public client is registered and bound, while a dedicated account, system trust, real login, and cloud input remain pending.
 

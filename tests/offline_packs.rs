@@ -364,6 +364,23 @@ fn cli_install_toggle_replace_remove_changes_fresh_process_candidates() {
 }
 
 #[test]
+fn chinese_initials_follow_the_active_pack_without_changing_the_base_dictionary() {
+    let f = Fixture::new();
+    let present = || contains(&f.preview("zh-Hans", "xkgc"), "星空观测", "Word");
+    assert!(!present());
+    let id = "org.suzaku.zh-hans.outdoors";
+    let pack = packs::recommended()
+        .into_iter()
+        .find(|p| p.manifest.id == id)
+        .unwrap();
+    f.store().install(pack, false).unwrap();
+    assert!(present());
+    f.store().set_enabled(id, false).unwrap();
+    assert!(!present());
+    assert!(contains(&f.preview("zh-Hans", "srf"), "输入法", "Word"));
+}
+
+#[test]
 fn chinese_and_japanese_packs_produce_words_and_sentences() {
     let f = Fixture::new();
     for pack in offline_pack_sets::historical_sixteen().into_iter().skip(1) {

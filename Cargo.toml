@@ -1,6 +1,6 @@
 [package]
 name = "suzaku-map"
-version = "0.12.3"
+version = "0.12.4"
 edition = "2024"
 license = "MIT"
 description = "Multilingual input method with Linux IBus, a desktop panel and an experimental Android keyboard"

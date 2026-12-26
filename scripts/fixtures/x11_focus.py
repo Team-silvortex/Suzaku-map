@@ -1,4 +1,13 @@
-"""Bounded, read-only X11 focus ancestry without a display dependency."""
+"""Read-only X11 focus checks and diagnostics without a display dependency."""
+
+
+def last_input_observations(display, processes, panel_path):
+    """Capture cached values before the failure handler samples focus again."""
+    # A panel exit short-circuits "panel.poll() is None and x.focused() ...".
+    # In that case the XID is from an earlier check. Do not poll either again.
+    panels = {index: process.returncode for index, process in enumerate(processes)
+              if process.args == [str(panel_path)]}
+    return {"panel_exit_codes": panels, "last_focus": getattr(display, "last_focus", None)}
 
 
 def focus_ancestry(current, parent_for, *, max_depth=16):

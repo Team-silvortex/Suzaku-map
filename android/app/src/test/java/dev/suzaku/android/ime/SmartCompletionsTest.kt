@@ -186,6 +186,20 @@ class SmartCompletionsTest {
         assertEquals(1, queue.size)
     }
 
+    @Test fun activatingOverAnIneligibleSpellingStillNeedsATapWhenItBecomesEligible() {
+        smart.configure(grant)
+        smart.resume(SmartDraft(1, "en", "1234"), SmartCompletions.Preview(null, true))
+        smart.trigger()
+        assertFalse(smart.canSend)
+        edit("1234 test")
+        assertTrue(smart.canSend && smart.manualOnly && queue.isEmpty() && replies.isEmpty())
+        smart.trigger()
+        assertEquals(1, replies.size)
+        smart.clear()
+        edit("fresh")
+        assertEquals(1, queue.size)
+    }
+
     @Test fun switchingSourceWithoutEditingStillRequiresOneExplicitRequestForThatSpelling() {
         smart.configure(grant)
         edit()

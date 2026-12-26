@@ -29,6 +29,9 @@ internal interface VoicePreview {
     fun voiceInput(): VoiceInput?
 }
 
+internal fun Context.previewSpeech(): VoiceInput? =
+    if (BuildConfig.DEBUG) (applicationContext as? VoicePreview)?.voiceInput() else null
+
 private class AndroidVoiceInput(context: Context) : VoiceInput {
     private val service = SpeechRecognizer.createSpeechRecognizer(context)
 
@@ -68,8 +71,7 @@ internal class SuzakuVoiceRecognizer(
 
     fun start(language: SuzakuInputLanguage) {
         if (active) return
-        val app = context.applicationContext
-        val preview = if (BuildConfig.DEBUG && app is VoicePreview) app.voiceInput() else null
+        val preview = context.previewSpeech()
         if (preview == null && !context.canUseMicrophone()) {
             update(VoiceUpdate(SuzakuVoicePhase.ERROR, error = R.string.voice_permission_needed))
             return

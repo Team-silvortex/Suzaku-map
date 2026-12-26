@@ -1,6 +1,6 @@
 # Getting started with Suzaku
 
-English source · [简体中文参考](../zh-CN/users/getting-started.md)
+English source · [简体中文参考](../zh-CN/users/getting-started.md) · [Everyday use](README.md) · [Android instead](../../android/README.md)
 
 Turn `hel` into `hello`, undo the completion, then finish `hello world` in a text
 editor. You can do this with the built-in vocabulary, without an account, a model
@@ -166,7 +166,7 @@ text for testing and review the [privacy boundaries](../privacy.md).
 - **No tray icon?** Check that GNOME has tray support and the panel is open.
 - **No candidates?** Check the active input method and language. Try a regular
   editor field, then run the read-only `linux-register verify` command above.
-  For `PENDING`, let the panel finish starting the host and check again. For
+  For `PENDING`, let the panel finish starting the host and check again.
   `INCOMPLETE` means a diagnostic query failed. For persistent warnings or
   `FAIL`, note which checks failed for your report.
 - **Unable to restore?** Choose your previous input source in the system menu

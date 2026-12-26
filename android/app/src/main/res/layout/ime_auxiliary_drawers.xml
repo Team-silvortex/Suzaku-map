@@ -42,6 +42,7 @@
 
                 <TextView
                     android:id="@+id/voiceStatus"
+                    android:accessibilityLiveRegion="polite"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -96,21 +97,48 @@
             <TextView
                 android:id="@+id/voicePrivacyHint"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical|start"
+                android:paddingHorizontal="6dp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp"
+                android:autoSizeMaxTextSize="14sp"
+                android:autoSizeStepGranularity="1sp"
                 android:text="@string/assistant_voice_hint"
-                android:textColor="?attr/skinSecondary"
-                android:textSize="12sp" />
+                android:textColor="?attr/skinSecondary" />
+
+            <EditText
+                android:id="@+id/voiceTranscriptInput"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="3dp"
+                android:background="@drawable/gboard_compose_surface"
+                android:gravity="top|start"
+                android:hint="@string/voice_sample_hint"
+                android:visibility="gone"
+                android:scrollbars="vertical"
+                android:importantForAutofill="no"
+                android:saveEnabled="false"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="4dp"
+                android:textSize="16sp"
+                android:textColor="?attr/skinInk"
+                android:textColorHint="?attr/skinSecondary"
+                tools:text="ni hao voice sample" />
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <Button
                     style="?android:attr/buttonBarButtonStyle"
-                    android:id="@+id/voiceListenButton"
+                    android:id="@+id/voiceClearButton"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -120,14 +148,14 @@
                     android:autoSizeMinTextSize="10sp"
                     android:autoSizeMaxTextSize="14sp"
                     android:autoSizeStepGranularity="1sp"
-                    android:text="@string/voice_listen" />
+                    android:text="@string/voice_clear" />
 
                 <Button
                     style="?android:attr/buttonBarButtonStyle"
                     android:id="@+id/voiceUseTranscriptButton"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1.55"
+                    android:layout_weight="1.75"
                     android:layout_marginStart="4dp"
                     android:minWidth="0dp"
                     android:maxLines="1"
@@ -139,22 +167,7 @@
 
                 <Button
                     style="?android:attr/buttonBarButtonStyle"
-                    android:id="@+id/voiceCommitButton"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1.15"
-                    android:layout_marginStart="4dp"
-                    android:minWidth="0dp"
-                    android:maxLines="1"
-                    android:autoSizeTextType="uniform"
-                    android:autoSizeMinTextSize="10sp"
-                    android:autoSizeMaxTextSize="14sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:text="@string/voice_commit_selected" />
-
-                <Button
-                    style="?android:attr/buttonBarButtonStyle"
-                    android:id="@+id/voiceClearButton"
+                    android:id="@+id/voiceListenButton"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -165,26 +178,8 @@
                     android:autoSizeMinTextSize="10sp"
                     android:autoSizeMaxTextSize="14sp"
                     android:autoSizeStepGranularity="1sp"
-                    android:text="@string/voice_clear" />
+                    android:text="@string/voice_listen" />
             </LinearLayout>
-
-            <EditText
-                android:id="@+id/voiceTranscriptInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:background="@drawable/gboard_compose_surface"
-                android:gravity="top|start"
-                android:hint="@string/voice_sample_hint"
-                android:minHeight="42dp"
-                android:maxLines="2"
-                android:importantForAutofill="no"
-                android:saveEnabled="false"
-                android:inputType="textMultiLine|textNoSuggestions"
-                android:padding="6dp"
-                android:textColor="?attr/skinInk"
-                android:textColorHint="?attr/skinSecondary"
-                tools:text="ni hao voice sample" />
         </LinearLayout>
 
         <LinearLayout

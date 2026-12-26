@@ -23,27 +23,39 @@
     },
     {
       "source": "tests/README.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/tests/README.md"
+      }
     },
     {
       "source": "android/README.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/android/README.md"
+      }
     },
     {
       "source": "android/typing.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/android/typing.md"
+      }
     },
     {
       "source": "android/smart-mode.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/android/smart-mode.md"
+      }
     },
     {
       "source": "android/assistant.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/android/assistant.md"
+      }
     },
     {
       "source": "android/development.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/android/development.md"
+      }
     },
     {
       "source": "docs/README.md",
@@ -55,6 +67,12 @@
       "source": "docs/users/README.md",
       "translations": {
         "zh-CN": "docs/zh-CN/users/README.md"
+      }
+    },
+    {
+      "source": "docs/advanced/README.md",
+      "translations": {
+        "zh-CN": "docs/zh-CN/advanced/README.md"
       }
     },
     {
@@ -83,7 +101,9 @@
     },
     {
       "source": "docs/assistant.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/assistant.md"
+      }
     },
     {
       "source": "docs/translation.md",
@@ -197,19 +217,27 @@
     },
     {
       "source": "CONTRIBUTING.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/CONTRIBUTING.md"
+      }
     },
     {
       "source": "SECURITY.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/SECURITY.md"
+      }
     },
     {
       "source": "docs/privacy.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/privacy.md"
+      }
     },
     {
       "source": "docs/known-limitations.md",
-      "translations": {}
+      "translations": {
+        "zh-CN": "docs/zh-CN/known-limitations.md"
+      }
     },
     {
       "source": "docs/languages.md",

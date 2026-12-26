@@ -1,6 +1,8 @@
 # IBus input and candidates
 
-English source · [简体中文参考](zh-CN/ibus-candidates.md)
+English source · [简体中文参考](zh-CN/ibus-candidates.md) · [Everyday use](users/README.md) · [Android typing](../android/typing.md)
+
+[First draft](users/getting-started.md#write-a-first-draft) · [Keys](#write-and-choose-candidates) · [Long drafts](#continue-a-long-draft) · [Focus](#candidate-display-and-focus) · [Learned preferences](#learn-and-clear-candidate-preferences)
 
 Suzaku provides continuous draft input through Linux IBus. Choose English, Chinese Pinyin, or Japanese from the tray's **Input language** menu. The default `Ctrl+Shift+Space` shortcut switches between English and Chinese while preserving the draft; see [Keyboard shortcuts](shortcuts.md).
 

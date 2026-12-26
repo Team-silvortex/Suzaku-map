@@ -1,13 +1,11 @@
 # 词库维护
 
-[English source](../../development/lexicons.md) · 简体中文参考
+[English source](../../development/lexicons.md) · 简体中文参考 · [开发手册](README.md)
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
-
-
-内置词库提供模型关闭、缺失、失败或超时时仍可使用的有限候选。
-数据与语言转换、平台宿主和模型服务分开维护；补充词句不需要绑定某个 LLaMA 模型。
-当前数量与资源入口集中在 [内置词库](../data/lexicons/README.md)，可选主题见 [推荐词包](../data/offline-packs/README.md)。
+内置词库提供独立于模型的本地候选。Linux 在等待预测期间仍可选本地结果。
+Android [本地与 AI](../android/smart-mode.md)分开展示，切回本地会保留拼写。
+转换、排序和交付由各自模块处理，补词无需绑定模型。
+当前数量见[内置词库](../data/lexicons/README.md)，可选主题见[推荐词包](../data/offline-packs/README.md)。
 
 ## 代码与数据入口
 
@@ -16,6 +14,19 @@
 - [english.rs](../../../src/languages/english.rs)、[chinese.rs](../../../src/languages/chinese.rs)、[japanese.rs](../../../src/languages/japanese.rs)：索引、匹配与转换规则。
 - [packs](../../../src/lexicon/packs.rs)：数据包格式、注册表、合并与启动快照。
 - [制包 SDK](../sdk/offline-packs/README.md)：Python 标准库作者工具，不是另一套转换器。
+
+## 语言包与 AI Tune 设想
+
+目前可用的是内置资源与可选 v1 词包。下面是[产品方向](../../development/lexicons.md#language-packs-and-ai-tune-product-direction)。
+当前版本不会从 AI 回复自动造词包，也没有语言包商店。
+
+- 官方大包按语言选择，包内可以有多个主题层。日常用户只选语言，想细调时再看主题、术语和版本。
+- AI Tune 默认关闭，按语言单独授权。只考虑用户主动采纳的表达，排除隐私输入框、未采纳建议和原始草稿。
+  例如输入 `shijian` 时，讨论理论优先“实践”，约会安排优先“时间”。
+- 生成前选择新建个人包或更新指定版本。预览新增、替换与冲突，目标版本变化就重新确认。
+  保留原版可恢复，取消时排序不变。暂停学习或清除反馈不应删除已确认的包。
+- 手动操作和 Lese 提议共用同一套校验。登录、下载和使用 AI 补全不授权学习、覆盖或发布。
+  分享另建副本，复核条目、来源、许可与可见范围。断网或退出账号仍可本地输入。
 
 ## 资源格式 v1
 
@@ -61,6 +72,17 @@
 中文使用小写拼音与 ASCII 撇号分音节，`v` 表示 ü；日文资源使用完整平假名读音，不填写罗马音。
 `require_separators` 默认 `false`，由相应转换器解释；日文包不支持此标记。
 `continuations` 的每条值是保留语境前缀的完整句子，不要只写句尾。
+
+### 中文整句和简拼
+
+希望整句只在拼完后出现，且不拆进其他词时，可以把真实读音写进[整句层](../../../data/lexicons/zh-Hans-phrases.json)。
+全拼整句优先于零散拼接。前缀补全仍由基础词库和已启用的词包提供。
+
+[简拼索引](../../../src/languages/chinese/whole.rs)从每个音节取第一个字母，要求 3–12 个音节与汉字一一对应，跳过强制分隔的读音。
+例如应写 `wu'yu'ze'gang`。直接写 `wyzg` 会丢掉音节边界。只有连续的小写字母没有命中完整读音和前缀时，才查简拼。
+
+修改后运行 `cargo test --lib languages::chinese::whole` 和 `cargo test --test offline_vocabulary_quality --test offline_packs`。
+核对多种读法、原拼写和续写的顺序。安卓和桌面共用解码器，安卓不加载 Linux 上用户安装的词包。
 
 ## 顺序与兼容性
 

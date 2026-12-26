@@ -1,8 +1,22 @@
 # Configure model services
 
-English source · [简体中文参考](zh-CN/model-providers.md)
+English source · [简体中文参考](zh-CN/model-providers.md) · [Advanced use](advanced/README.md) · [Privacy](privacy.md)
 
-Suzaku uses local candidates immediately and can add asynchronous model predictions for English, Chinese, and Japanese. Local discovery is the default. Cloud input requires explicit authorization; a missing service, timeout, or invalid response leaves local input available. [Translation](translation.md) uses the same service configuration and consent with its own explicit request and longer deadline.
+| Goal | Start here |
+| --- | --- |
+| Set up Linux typing | [Local discovery](#use-a-local-service) · [Interactive setup](#configure-interactively) · [Cloud checks](#check-and-test-a-cloud-target) |
+| Adjust an existing Linux connection | [Pause and deadline](#choose-how-long-to-wait) · [VPN or TUN](#using-a-vpn-or-tun) · [Prediction status](#read-prediction-status) |
+| Use the Android keyboard | [Set up smart completion](../android/smart-mode.md) · [Choose a source](../android/smart-mode.md#try-a-sentence) · [Write](../android/smart-mode.md#write-a-longer-draft) |
+| Configure a separate assistant | [Desktop](assistant.md#configure-and-save) · [Android](../android/assistant.md#enable-chat-in-suzaku-map) |
+| Maintain an adapter | [Prediction protocol](#prediction-protocol-and-adapter-development) · [Android request context](#android-smart-mode) |
+
+**Linux** shows local choices first and can add model predictions for English, Chinese and Japanese.
+Discovery defaults to local services. Cloud input requires authorization. If the request fails,
+local choices remain available. [Translation](translation.md) shares the input connection and
+its consent. It requires an explicit request and has a separate deadline.
+
+**Android** shows one candidate source at a time. Choosing Local preserves the spelling.
+The commands below run on the desktop. Use [Smart mode](#android-smart-mode) for a phone.
 
 ## Find the configuration
 

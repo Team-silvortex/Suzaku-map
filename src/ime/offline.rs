@@ -45,7 +45,7 @@ pub fn warm_language(language: BuiltinLanguage) -> bool {
     let samples: &[&str] = match language {
         // Initials and three-letter prefixes have separate sentence indexes.
         BuiltinLanguage::English => &["h", "hel"],
-        BuiltinLanguage::ChineseSimplified => &["nihao"],
+        BuiltinLanguage::ChineseSimplified => &["srf", "nihao"],
         BuiltinLanguage::Japanese => &["nihongo"],
     };
     let mut scratch = OfflineSession::new(language, CorrectionMode::Disabled);

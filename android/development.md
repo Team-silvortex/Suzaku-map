@@ -1,6 +1,6 @@
 # Build and test the Android keyboard
 
-[Android start](README.md) · [Developer handbook](../docs/development/README.md) · [Dated checks](../docs/history/2026-12/android-trials.md)
+[简体中文参考](../docs/zh-CN/android/development.md) · [Android start](README.md) · [Developer handbook](../docs/development/README.md) · [Dated checks](../docs/history/2026-12/android-trials.md)
 
 Run Gradle from this directory. For code ownership, see
 [input boundaries](#input-boundaries) and [chat lifetime](#mobile-chat-lifetime).
@@ -159,10 +159,19 @@ while waiting and deliver a late response. The single-ending test checks
 the highlighted suffix on a draft longer than the request window.
 The assistant tests cover a separate composition, a private editor switch,
 voice transcript fixtures, handwriting, stale presses and typed commands.
+
+Check [first use of AI typing](smart-mode.md#start-on-the-keyboard) with a
+saved service and both tasks off. Starting with a test grant skips the
+discovery problem. Check that the star is visible before typing, Back
+preserves the keyboard, a replaced key invalidates the offer and the
+approval applies only to typing. An existing spelling needs a tap after
+activation. A fresh spelling can run after a pause. **Try AI** must leave
+the local exercise intact and the new editor empty on first use.
+
 For a compact layout check, use a 320 × 640 dp emulator with the font size
 set to 130%. Check English and Simplified Chinese. Look for all three emoji
-rows and both sticker choices without scrolling. Open chat and check the
-complete **Back** label. Android can wrap text outside a single-line
+rows and both sticker choices without scrolling. Check **AI typing** and
+**Chat**, then open chat and check the complete **Back** label. Android can wrap text outside a single-line
 button without displaying an ellipsis.
 Before typing a letter, check all four rows down to the bottom edge
 of the space bar. Open the gear and check the **Typing** tab. Run
@@ -213,6 +222,17 @@ change or deactivation. The service owns delivery and checks the original
 [field and connection](app/src/main/java/dev/suzaku/android/ime/SuzakuEditorCallbacks.kt)
 before a fallback write. Leaving the voice drawer invalidates late results.
 
+The two Home shortcuts share an opt-in editor. A request names that
+editor instance and one tool. The service consumes it once, on the first
+input view or in the already open field. The request carries no text.
+The dedicated [dictation exercise](assistant.md#dictate-a-sentence) waits
+for a tap before listening. The keyboard microphone in an eligible
+editor can start one turn on the original tap. A final transcript is
+a preview. Inserting it replaces only the composing span with its
+literal spelling plus the spoken words. The assistant uses its own
+message buffer instead. A cursor move, cancellation, or new editor
+invalidates the old turn. See the [handset and emulator checks](../docs/history/2026-12/android-voice-entry.md).
+
 The [Android adapter](../src/platform/android_jni_bridge/session.rs) maps the
 exact `en`, `zh` and `ja` codes and encodes off-page selection as `-1`
 in the paged format and `0` in the legacy format. The JNI dependency is
@@ -237,6 +257,25 @@ commit calls after the service rechecks the live page.
 - [Candidate chips](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt)
   bind labels, separators, hints and accessibility descriptions. A tap resolves
   through the current strip and page, even when the keyboard reuses a view.
+
+## Smart completion and settings
+
+[Editor policy](app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt)
+distinguishes direct input, local conversion and ordinary suggestions.
+[SmartCompletions](app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt)
+checks the active spelling and schedules predictions. [SmartRequests](app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt)
+persists the source choice separately from service permissions. The
+[candidate strip](app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt)
+presents a single source. [Short choices](app/src/main/java/dev/suzaku/android/ime/SmartChoiceLayout.kt)
+and [continuation rounds](app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt)
+share the same ordering. Test a result arriving between Enter down and up,
+a source change while waiting, and a field change with a wheel open.
+
+[KeyboardChange](app/src/main/java/dev/suzaku/android/ime/KeyboardChange.kt)
+checks a settings group before preparing its preview. A duplicate slot
+or an invalid value rejects the group. Recheck the local preferences revision
+before applying. The [LeseLang keyboard target](../docs/development/leselang-integration.md#operation-catalog-and-targets)
+exercises proposals in isolation. To test persistence, use the Android owner.
 
 ## Mobile chat lifetime
 

@@ -1,12 +1,9 @@
 # 构建与测试
 
-[English source](../../development/testing.md) · 简体中文参考
+[English source](../../development/testing.md) · 简体中文参考 · [开发手册](README.md)
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
-
-
-在仓库根目录运行以下命令。Linux 是当前原生输入与安装包验收的重点；
-默认开发检查不注册个人输入法、不切换桌面引擎，也不要求运行模型。
+以下 Linux 与 Rust 命令从仓库根目录运行。默认隔离测试不注册个人输入法，不切换桌面引擎，也不需要模型账号。
+Android 试用包、JNI 和模拟器另见[手机构建与测试](../android/development.md)。
 
 ## 环境与构建
 
@@ -187,4 +184,4 @@ bash scripts/test-linux-install.sh "$suzaku_package_output"
 合成 HTTP fixtures 能证明传输和交互契约，不能证明真实模型的语言质量或端到端延迟。
 真实模型专项需要显式选择已安装模型与服务，并与默认回归结果分开记录。
 Windows/macOS CI 的 desktop check 只证明对应目标的编译，不证明原生输入、窗口或安装链已运行。
-历史成绩留在 [版本记录](../../releases)与[归档](../history/README.md)，不抄成新提交的通过结果。
+历史成绩留在 [版本记录](../releases/README.md)与[归档](../history/README.md)，不抄成新提交的通过结果。

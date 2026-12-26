@@ -1,35 +1,34 @@
 # Suzaku 文档目录
 
-[English source](../README.md) · 简体中文参考
+[English source](../README.md) · 简体中文参考 · [项目首页](../../README.zh-CN.md)
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
-
-
-从任务选择入口。使用说明描述当前行为；开发手册解释实现与维护；历史记录保存当时的实验、失败和验收范围。
+| 从这里开始 | 你可以做什么 |
+| --- | --- |
+| **[普通用户](users/README.md)** | 试打第一句话，选词、撤回，切回常用输入法。 |
+| **[进阶用户](advanced/README.md)** | 选模型、控制发送范围、反复修改长文，按自己的习惯调键盘。 |
+| **[开发者](development/README.md)** | 构建和测试，追踪输入事件，接入模型、LeseLang 或平台服务。 |
 
 ## 使用 Suzaku
 
-- [开始使用](users/getting-started.md)：安装、注册、激活与第一段输入。
-- [使用指南目录](users/README.md)：快捷键、候选、面板、模型、翻译和隐私。
-- [已知限制](../known-limitations.md)：Linux Alpha 的支持范围和未完成能力。
+| 使用环境 | 第一步 | 遇到问题 |
+| --- | --- | --- |
+| **Linux Alpha** · Ubuntu 24.04 amd64 | [安装 0.12.0](users/getting-started.md#安装与升级)，可以先[在独立面板练习](users/getting-started.md#试用独立面板)再启用 IBus | [检查激活和恢复](users/getting-started.md#遇到问题时) |
+| **Android** · Android 10 及以上的个人试用版 | [选择试用包](android/README.md)，打开[本地试打](android/typing.md#试打与切换) | [没有候选或出现两个球](known-limitations.md#安卓键盘) |
+
+两端都可以先离线试用。准备使用模型时，先看[哪些内容会发出](privacy.md)，
+再[选择服务](advanced/README.md#选择模型)。其他环境的支持情况见[已知限制](known-limitations.md)。
 
 ## 开发 Suzaku
 
-- [开发手册目录](development/README.md)：按开发任务查找文档。
-- [架构与职责](development/architecture.md)：引擎、平台适配器、模型、数据和面板的边界。
-- [构建与测试](development/testing.md)：常规检查、私有输入会话和打包验收。
-- [词库维护](development/lexicons.md)：格式、顺序、预算和新增数据的回归要求。
-- [Silvortex 共享服务接入](development/silvortex-service-integration.md)：首阶段需求、应用侧接口与待定登记项。
-- [LeseLang 离线接入](development/leselang-integration.md)：受控脚本、独立草稿与真实 evaluator 验证。
-- [功能网络](functional-network.md)：当前功能、实现切片和成熟度证据。
-- [文档维护](development/documentation.md)：内容归属、归档和链接检查。
+- [准备开发环境](DEVELOPMENT.md) · [构建 Android 试用包](android/development.md) · [在独立环境测试](development/testing.md)
+- [定位负责状态的模块](development/architecture.md) · [模型、LeseLang 和 Silvortex 接口](development/README.md#接入与集成)
+- [维护文档](development/documentation.md) · [查找中英文对照](../languages.md)
 
 ## 查看版本与历史
 
-- [版本说明目录](releases/README.md)：源码版本、对外发行和发布回执。
-- [0.12.0](../releases/0.12.0.md) 是当前 Linux Alpha 预览版。
-- 需要回退时，请使用 [0.11.0](../releases/0.11.0.md)。更早的版本见[发布记录](releases/README.md)。
-- [历史与审计目录](history/README.md)：原始开发流水和问题调查。
+[版本目录](releases/README.md)区分源码更新和公开下载。[0.12.4](../releases/0.12.4.md)
+的 Android 新功能需要从源码构建。Linux 当前下载版是 [0.12.0](../releases/0.12.0.md)，
+回退版是 [0.11.0](../releases/0.11.0.md)。
 
-历史里的“当前”“未发布”和测试数量只代表记录当时的状态，不替代当前指南或新提交的验收结果。
-不要把记录中的临时路径、旧命令和个人安装情况当成操作步骤。
+[功能网络](functional-network.md)记录功能与实现的关系。[历史与审计](history/README.md)
+保留各次调查的原始结果，旧命令、临时路径和测试结论只适用于当时的版本。

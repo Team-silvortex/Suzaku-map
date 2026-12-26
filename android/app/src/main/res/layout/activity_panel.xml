@@ -138,6 +138,34 @@
                 style="@style/GuideGroup.Card"
                 android:id="@+id/smartHome">
 
+                <LinearLayout
+                    style="@style/GuideGroup.Row"
+                    android:layout_marginBottom="8dp">
+
+                    <Button
+                        android:id="@+id/homeAssistant"
+                        style="@style/GuideButton.Option"
+                        android:filterTouchesWhenObscured="true"
+                        android:layout_marginTop="0dp"
+                        android:layout_marginEnd="4dp"
+                        android:background="@drawable/assistant_button"
+                        android:drawableStart="@drawable/assistant_emblem"
+                        android:drawablePadding="2dp"
+                        android:text="@string/assistant_home"
+                        android:textColor="?attr/skinOnAccent"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/homeVoice"
+                        style="@style/GuideButton.Option"
+                        android:filterTouchesWhenObscured="true"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginTop="0dp"
+                        android:drawableStart="@drawable/ic_ime_voice"
+                        android:drawablePadding="2dp"
+                        android:text="@string/voice_input" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/smartHomeTitle"
                     style="@style/GuideText.Heading"
@@ -151,7 +179,7 @@
                     android:text="@string/byok_home_off" />
                 <Button
                     android:id="@+id/manageCredential"
-                    style="@style/GuideButton.Main"
+                    style="@style/GuideButton"
                     android:text="@string/byok_home_start" />
                 <Button
                     android:id="@+id/tryAssistant"
@@ -180,7 +208,7 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <EditText
+            <dev.suzaku.android.ime.LocalPracticeField
                 android:id="@+id/practiceField"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

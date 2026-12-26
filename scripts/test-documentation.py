@@ -220,10 +220,23 @@ class DocumentationTests(unittest.TestCase):
 
     def test_release_index_cannot_omit_source_notes(self):
         self.write("docs/releases/README.md", "# Versions\n")
+        self.write("docs/zh-CN/releases/README.md", "# 版本\n[x](../../releases/1.0.0.md)\n")
         self.write("docs/releases/1.0.0.md", "# Source version\n")
         with self.assertRaisesRegex(ValueError, "missing from index"):
             DOCS.check_release_index(self.root)
         self.write("docs/releases/README.md", "# Versions\n[x](1.0.0.md)\n")
+        DOCS.check_release_index(self.root)
+
+    def test_translated_index_must_also_reach_source_only_versions(self):
+        self.write("docs/releases/0.10.8.md", "# Source version\n")
+        self.write("docs/releases/README.md", "# Versions\n[Source](0.10.8.md)\n")
+        index = "docs/zh-CN/releases/README.md"
+        for link in ("", "[x](0.10.8.md)", "[x](https://example.com/0.10.8.md)"):
+            with self.subTest(link=link):
+                self.write(index, "# 版本\n" + link + "\n")
+                with self.assertRaisesRegex(ValueError, r"docs/zh-CN/releases/README.md.*0\.10\.8\.md"):
+                    DOCS.check_release_index(self.root)
+        self.write(index, "# 版本\n[仅源码](../../releases/0.10.8.md#source-version)\n")
         DOCS.check_release_index(self.root)
 
     def test_first_run_follows_published_assets_across_languages_even_with_newer_source(self):
@@ -257,6 +270,28 @@ class DocumentationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     DOCS.check_first_run_downloads(self.root)
                 self.write(path, pages[path])
+
+    def test_reader_routes_stay_direct_and_in_the_selected_language(self):
+        pages = {}
+        for home, tree in (("README.md", "docs"), ("README.zh-CN.md", "docs/zh-CN")):
+            for section in ("users", "advanced", "development"):
+                for path, target in ((home, f"{tree}/{section}/README.md"),
+                                     (f"{tree}/README.md", f"{section}/README.md"),
+                                     (f"{tree}/{section}/README.md", "../README.md")):
+                    pages[path] = pages.get(path, "") + f"[Guide]({target})\n"
+        for path, content in pages.items():
+            self.write(path, content)
+        DOCS.check_reader_routes(self.root)
+        for path, content in pages.items():
+            for line in content.splitlines(keepends=True):
+                with self.subTest(path=path, link=line):
+                    self.write(path, content.replace(line, "```md\n" + line + "```\n"))
+                    with self.assertRaisesRegex(ValueError, "Missing (reader route|documentation index backlink)"):
+                        DOCS.check_reader_routes(self.root)
+                    self.write(path, content)
+        self.write("README.zh-CN.md", pages["README.zh-CN.md"].replace("zh-CN/advanced/", "advanced/"))
+        with self.assertRaisesRegex(ValueError, "Missing reader route"):
+            DOCS.check_reader_routes(self.root)
 
     def test_older_guides_cannot_keep_removed_entry_anchors(self):
         self.write("docs/older.md", "[x](../DEVELOPMENT.md#old-heading)\n")
@@ -535,6 +570,27 @@ class LanguageManifestTests(unittest.TestCase):
                         self.check_manifest()
         self.write("docs/languages.md", original)
 
+    def test_language_manifest_requires_both_sides_of_nonportable_pairs_in_catalog(self):
+        original = (self.root / "docs/languages.md").read_text(encoding="utf-8")
+        for page in ("README.md", "README.zh-CN.md"):
+            with self.subTest(page=page):
+                self.write("docs/languages.md", original.replace(f"[Page](../{page})\n", ""))
+                with self.assertRaisesRegex(ValueError, "Language pair missing from catalog"):
+                    self.check_manifest()
+
+    def test_removing_both_a_required_translation_and_its_registration_fails(self):
+        self.manifest["pages"][0]["translations"] = {}
+        (self.root / "README.zh-CN.md").unlink()
+        self.write("README.md", '# English entry\n\n<a id="legacy-entry"></a>\n')
+        with self.assertRaisesRegex(ValueError, "Missing Chinese references"):
+            self.check_manifest()
+
+    def test_new_guide_in_manifest_needs_a_reference_even_before_it_is_required(self):
+        self.write("docs/new.md", "# Another guide\n")
+        self.manifest["pages"].append({"source": "docs/new.md", "translations": {}})
+        with self.assertRaisesRegex(ValueError, "Missing Chinese references.*docs/new.md"):
+            self.check_manifest()
+
     def test_language_manifest_requires_explicit_portable_navigation_exception(self):
         for value in (None, "other"):
             with self.subTest(value=value):
@@ -585,11 +641,36 @@ class LanguageManifestTests(unittest.TestCase):
 
 
 class ActualLanguageManifestTests(unittest.TestCase):
+    def setUp(self):
+        manifest = json.loads((ROOT / "docs/documentation.json").read_bytes())
+        self.pairs = [(page["source"], page["translations"]["zh-CN"])
+                      for page in manifest["pages"] if "zh-CN" in page["translations"]]
+
     def test_actual_language_manifest_and_navigation(self):
         sources, pairs, links = DOCS.check_language_manifest(ROOT)
         self.assertGreaterEqual(sources, len(DOCS.CURRENT_DOCUMENTS))
-        self.assertEqual(pairs, 26)
+        self.assertEqual(pairs, sources - 1)  # Only the shared language index stands alone.
+        self.assertIn("docs/advanced/README.md", DOCS.CURRENT_DOCUMENTS)
         self.assertGreater(links, 0)
+
+    def test_language_catalog_keeps_each_reference_beside_its_source(self):
+        catalog = "docs/languages.md"
+        rows = [tuple(DOCS.local_paths(line, catalog))
+                for line in (ROOT / catalog).read_bytes().splitlines() if line.startswith(b"|")]
+        self.assertCountEqual([row for row in rows if row], self.pairs)
+
+    def test_current_guides_are_reachable_without_switching_languages_or_using_the_catalog(self):
+        for index, pages in (("docs/README.md", {en for en, _ in self.pairs}),
+                             ("docs/zh-CN/README.md", {zh for _, zh in self.pairs})):
+            with self.subTest(index=index):
+                seen = set()
+                pending = {index}
+                while pending:
+                    page = pending.pop()
+                    seen.add(page)
+                    links = DOCS.local_paths((ROOT / page).read_bytes(), page)
+                    pending.update(target for target in links if target in pages and target not in seen)
+                self.assertEqual(pages, seen)
 
 
 if __name__ == "__main__":

@@ -78,7 +78,9 @@ internal class ByokServicePanel(
         dialog = null
     }
 
-    private fun picker() {
+    fun chooseForTyping() = picker(acceptCurrent = true)
+
+    private fun picker(acceptCurrent: Boolean = false) {
         val ticket = ++revision
         val app = screen.applicationContext
         val slots = directory.slots
@@ -97,7 +99,9 @@ internal class ByokServicePanel(
                 val adapter = android.widget.ArrayAdapter(builder.context, R.layout.byok_service_item, items)
                 dialog = builder
                     .setTitle(R.string.byok_picker)
-                    .setAdapter(adapter) { _, i -> if (ticket == revision && slots[i] != selected) select(slots[i]) }
+                    .setAdapter(adapter) { _, i ->
+                        if (ticket == revision && (acceptCurrent || slots[i] != selected)) select(slots[i])
+                    }
                     .setNegativeButton(android.R.string.cancel, null)
                     .create().apply {
                         window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)

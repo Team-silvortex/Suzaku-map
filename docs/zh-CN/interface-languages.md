@@ -2,8 +2,9 @@
 
 [English source](../interface-languages.md) · 简体中文参考
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
+[普通用户](users/README.md) · [键盘语言切换](shortcuts.md#快速切换中英文072) · [翻译](translation.md)
 
+本页的八种界面语言适用于桌面。Android 应用界面提供简体中文和英语，见[手机语言设置](android/README.md#启用和试打)。
 
 在 **Settings → Appearance → Interface**（设置 → 外观 → 界面语言）选择语言。
 支持英语、简体中文、日语、韩语、西班牙语、法语、德语和葡萄牙语。

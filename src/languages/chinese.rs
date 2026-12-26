@@ -10,6 +10,8 @@ use std::{
     sync::OnceLock,
 };
 
+mod whole;
+
 #[derive(Default)]
 pub struct ChineseLanguagePlugin;
 
@@ -45,6 +47,17 @@ struct PinyinEntry {
     text: &'static str,
     require_separators: bool,
     kind: EntryKind,
+}
+
+impl From<&'static crate::lexicon::Reading> for PinyinEntry {
+    fn from(entry: &'static crate::lexicon::Reading) -> Self {
+        Self {
+            reading: &entry.reading,
+            text: &entry.text,
+            require_separators: entry.require_separators,
+            kind: entry.kind,
+        }
+    }
 }
 
 impl PinyinEntry {
@@ -103,12 +116,7 @@ fn pinyin() -> &'static [PinyinEntry] {
         vocabulary()
             .readings()
             .iter()
-            .map(|entry| PinyinEntry {
-                reading: &entry.reading,
-                text: &entry.text,
-                require_separators: entry.require_separators,
-                kind: entry.kind,
-            })
+            .map(PinyinEntry::from)
             .collect()
     })
 }
@@ -1161,6 +1169,27 @@ pub fn pinyin_candidates(seed: &str) -> Vec<String> {
         .collect()
 }
 
+/// A completed abbreviation can denote an entire sentence. Keep its alternate
+/// readings together even when the first choice also has longer continuations.
+pub(crate) fn is_initial_conversion(seed: &str, text: &str) -> bool {
+    // The decoder can recover a reading after an already written prefix.
+    // Rank only the same suffix, and only if the prefix survived verbatim.
+    let (spelling, reading) = if seed.is_ascii() {
+        (seed, text)
+    } else {
+        let Some((prefix, tail)) = super::draft::chinese_boundary_tail(seed) else {
+            return false;
+        };
+        let Some(reading) = text.strip_prefix(prefix) else {
+            return false;
+        };
+        (tail, reading)
+    };
+    whole::lookup(spelling)
+        .iter()
+        .any(|&(_, value)| value == reading)
+}
+
 /// Conversions consuming the entire reading, including homophones. Prefix
 /// completions are appended after the decoder's finished paths.
 pub(crate) fn pinyin_conversions(seed: &str, confidence: f32) -> Vec<Candidate> {
@@ -1308,6 +1337,11 @@ fn decode_pinyin_choices(seed: &str) -> DecodedPinyin {
         }
         paths = next;
     }
+    // Only whole readings can become conversions. An abbreviation never
+    // splits a longer draft, takes over a prefix, or enters the beam.
+    let allow_initials = finished.is_empty() && completions.is_empty();
+    let whole = whole::matches(seed, &normalized, allow_initials);
+    finished.extend(whole.into_iter().map(|text| (text.to_owned(), 1)));
     finished.sort_by_key(|(_, segments)| *segments);
     let mut seen = std::collections::HashSet::new();
     let mut output: Vec<_> = finished

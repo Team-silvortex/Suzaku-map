@@ -1,8 +1,8 @@
 # Translate a draft
 
-English source · [简体中文参考](zh-CN/translation.md)
+English source · [简体中文参考](zh-CN/translation.md) · [Advanced use](advanced/README.md) · [Model setup](model-providers.md) · [Privacy](privacy.md#optional-providers)
 
-Open the panel's tool area and select the **文** icon to enter Translation. Translation uses the editable draft above the tools. With IBus active, this is the composition from the current nonprivate field. Suzaku does not read the clipboard, a text selection, or surrounding input history for this action.
+On Linux, open the panel's tool area and select the **文** icon to enter Translation. Translation uses the editable draft above the tools. With IBus active, this is the composition from the current nonprivate field. Suzaku does not read the clipboard, a text selection, or surrounding input history for this action.
 
 ## Request and use a translation
 

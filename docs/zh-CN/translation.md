@@ -2,8 +2,9 @@
 
 [English source](../translation.md) · 简体中文参考
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
+[进阶用户](advanced/README.md) · [桌面模型配置](model-providers.md) · [发送范围](privacy.md#发送范围)
 
+本页介绍 Linux 面板的翻译工具。手机使用独立的[键盘助手](android/assistant.md)，对话授权单独管理。
 
 展开面板工具区，点 **文** 图标进入 Translation。原文就是上方可编辑草稿，IBus 激活时
 来自当前非隐私输入框的组合文本，不读取剪贴板、选中文本或周边输入历史。

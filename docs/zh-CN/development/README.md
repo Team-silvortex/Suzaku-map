@@ -1,42 +1,47 @@
 # Suzaku 开发手册
 
-[English source](../../development/README.md) · 简体中文参考
-
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
-
-
-这里维护当前代码的职责、开发流程和验证入口。主线是 Linux 上的连续输入体验；
-英文补全、中文拼音和日文罗马音共用引擎，离线词库与模型适配器分别演进。
+[English source](../../development/README.md) · 简体中文参考 · [文档目录](../README.md) · [普通用户](../users/README.md) · [进阶用户](../advanced/README.md)
 
 ## 按任务阅读
 
-| 任务 | 入口 |
-| --- | --- |
-| 第一次构建和检查 | [构建与测试](testing.md) |
-| 找到输入或候选链的所有者 | [架构与模块边界](architecture.md) |
-| 扩充内置词句、维护旧排序 | [词库维护](lexicons.md) |
-| 制作可选主题包 | [离线包 SDK](../sdk/offline-packs/README.md)、[推荐目录](../data/offline-packs/README.md) |
-| 适配模型服务或预测后端 | [模型服务与预测协议](../model-providers.md) |
-| 接入 Silvortex 共享云服务 | [局域网联调回执](silvortex-lan-handoff.md)、[十项接入需求](silvortex-service-integration.md)、[应用侧接口](silvortex-service-interface.md) |
-| 接入 LeseLang 应用操作 | [worker 构建、只读任务、原生队列和助手](leselang-integration.md) |
-| 检查功能路由和已有证据 | [功能链条与成熟度](../functional-network.md) |
-| 准备 Linux 分发包或发布 | [打包与数据管理](../linux-packaging-data.md) |
+先用示例草稿在实际入口复现问题，再追到负责提交文本的组件。两端共用 Rust 引擎，
+输入框的生命周期和授权由各自宿主管理。
+
+| 准备改什么 | 从哪里看实现 | 先怎么验证 |
+| --- | --- | --- |
+| Linux 面板、按键、焦点或上屏 | [宿主与面板](architecture.md) | [准备 Linux 环境](../DEVELOPMENT.md#本机开发起步) · [隔离 IBus 与图形测试](testing.md) |
+| Android 键盘、候选页或输入连接 | [输入链路](architecture.md#android-输入链路) · [界面和编辑器](../android/development.md#定位问题) | [构建不同试用包](../android/development.md#构建试用包) · [隔离模拟器](../android/development.md#隔离验证) |
+| 预测、助手或待确认设置 | [模型与状态](architecture.md#预测与模型) · [手机请求](../android/development.md#定位问题) | [Rust 测试目录](../tests/README.md) · [Lese 验证](leselang-integration.md#验证入口) |
+| 词库和排序 | [内置数据](../data/lexicons/README.md) · [词库维护](lexicons.md) | [词库回归命令](lexicons.md#回归入口) |
+| 可选离线包 | [目录](../data/offline-packs/README.md) · [制包 SDK](../sdk/offline-packs/README.md) | [包格式与边界](../linux-packaging-data.md#包格式与边界) · [静态检查](testing.md) |
+| 指南、发布说明或翻译 | [文档约定](documentation.md) · [中英文对照](../../languages.md) | [链接、归档与打包检查](documentation.md#链接和归档) |
+
+完整环境与验证顺序见[构建测试手册](testing.md)。跨模块变更从[功能网络](../functional-network.md)追踪。
+按语言分发官方大包和 AI Tune 仍在[方案阶段](lexicons.md#语言包与-ai-tune-设想)。
+
+如果手机上的迟到候选替换了错误的拼写，先在仓库根目录运行
+`python3 scripts/functional-tensor.py --trace F81`，查看[哪一步还有权改动文字](../../history/2026-12/input-contracts-0.12.3.md#which-action-can-still-change-the-text)，
+再判断是否需要调整模型提示词。
+
+## 接入与集成
+
+| 接口 | 参考资料 | 关键边界 |
+| --- | --- | --- |
+| 直连模型 | [预测协议](../model-providers.md#输入预测协议-v1开发版) · [对话助手](../assistant.md) | 补全和对话单独授权。结果能否用于当前草稿由宿主判断。 |
+| LeseLang | [worker 与任务](leselang-integration.md) · [操作目标](leselang-integration.md#操作目录与目标) | CLI 的键盘目标使用独立预览状态。手机上的设置由[手机端](../android/assistant.md#一起调整多项设置)确认并应用。 |
+| Silvortex | [接入需求](silvortex-service-integration.md) · [应用接口](silvortex-service-interface.md) · [局域网联调](silvortex-lan-handoff.md) | 客户端登记、测试账号、分任务授权、模型可用和正式上线要分别验收。 |
 
 ## 先明确边界
 
-普通构建和静态测试不需要注册输入法、修改个人设置或运行模型。
-原生输入回归使用脚本创建的 Xvfb、D-Bus 和 XDG 目录；安装回归使用受控容器。
-个人桌面试用、实际模型请求和正式发布是单独的操作，不混入默认测试步骤。
-
-当前分发定位为 Linux Alpha。Windows 和 macOS 的 CI 编译检查不等于原生输入验收；
-Android、XR 和平板相关代码也不表示已有同等成熟度的发行版。
-具体支持范围见 [已知限制](../../known-limitations.md)。
+普通构建无需注册个人输入法或接入真实模型。原生输入回归使用独立的 Xvfb、D-Bus 和 XDG 目录，
+手机测试用临时模拟器和合成输入框，安装回归用受控容器。
+[Linux 打包与数据管理](../linux-packaging-data.md)和[验收步骤](testing.md#打包与干净安装)
+分别说明打包与安装检查。源码验证、对应提交的 CI 和公开资产分别记录。
+[支持范围](../known-limitations.md)区分 Linux Alpha、Android 试用包和其他桌面的编译检查。
 
 ## 保持文档可维护
 
-操作指南只保留当前方法，版本变化写入 `docs/releases/`。
-旧调查和每批扩充证据通过 [历史记录](../../history/2026-10/pre-reorganization/development.md)引用，
-不要再把同一批日志复制到 README、开发手册、词库说明和功能网络四处。
-新增事实应落在一个权威页面，其他入口只链接过去。
+当前方法写在操作指南，版本变化写在[发布说明](../releases/README.md)，原始失败与验收范围留在[历史记录](../history/README.md)。
+保留[早期开发记录](../../history/2026-10/pre-reorganization/development.md)的地址供复查。
 
-返回 [开发入口](../DEVELOPMENT.md)或[项目首页](../../../README.zh-CN.md)。
+[开发入口](../DEVELOPMENT.md) · [参与贡献](../CONTRIBUTING.md) · [私下反馈安全问题](../SECURITY.md) · [项目首页](../../../README.zh-CN.md)

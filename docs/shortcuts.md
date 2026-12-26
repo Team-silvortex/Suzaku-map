@@ -1,6 +1,8 @@
 # Keyboard shortcuts
 
-English source · [简体中文参考](zh-CN/shortcuts.md)
+English source · [简体中文参考](zh-CN/shortcuts.md) · [Everyday use](users/README.md) · [Advanced use](advanced/README.md)
+
+[Switch languages](#switch-between-english-and-chinese) · [Change a binding](#customize-a-binding) · [Panel numbers](#independent-panel-candidates) · [Return to your draft](#return-to-the-original-draft)
 
 Suzaku's Linux IBus shortcuts keep text editable until you explicitly commit it. Candidate adoption, a separator space, and punctuation continue the draft; Enter or a candidate click commits it to the application. See [IBus input and candidates](ibus-candidates.md) for the complete input rules.
 

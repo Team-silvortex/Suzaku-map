@@ -53,6 +53,16 @@ internal data class ByokServices(
         ?: slots.firstOrNull() ?: 0
     val free get() = ModelCredentialStore.slots.firstOrNull { it !in slots }
 
+    // The app and the keyboard must show the same proposal. Reading a
+    // remembered profile (including a tap-only trigger) never grants access.
+    fun typingProposal(entry: ModelCredentialStore.Entry, remembered: ByokProfile?): ByokProfile {
+        val profile = smart?.takeIf { it.matches(entry) }?.let(ByokProfile::from)
+            ?: remembered ?: chat?.takeIf { it.matches(entry) }?.let(ByokProfile::from)
+            ?: ByokTemplate.forEndpoint(entry.endpoint).initial
+        return if (smart?.typing?.automatic == false) profile.copy(typing = profile.typing.copy(automatic = false))
+        else profile
+    }
+
     fun role(slot: Int) = when {
         smart?.slot == slot && chat?.slot == slot -> R.string.service_both
         smart?.slot == slot -> R.string.service_typing

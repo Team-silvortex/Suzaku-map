@@ -1,6 +1,6 @@
 # Silvortex LAN integration handoff
 
-English source · [简体中文参考](../zh-CN/development/silvortex-lan-handoff.md)
+English source · [简体中文参考](../zh-CN/development/silvortex-lan-handoff.md) · [Developer handbook](README.md)
 
 At 2026-12-02 20:22:32 Asia/Shanghai, the platform registered and activated public client `svx_client_suzaku_map_desktop` for profile `suzaku_map_desktop`. Its only callback is `http://127.0.0.1:43821/oidc/callback`. Suzaku binds that exact IPv4 loopback address and fails on port conflict, without random fallback ports or wildcard callbacks.
 

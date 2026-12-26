@@ -1,9 +1,11 @@
 # <img src="src/assets/icons/suzaku-bird.svg" alt="" width="38" height="38" align="top"> Suzaku Map 朱雀
 
-**按数字选词，按回车整句上屏。** 朱雀是基于 IBus 的 Linux 输入法。
+**按数字选词，按回车整句上屏。** 朱雀支持 Linux 上的 IBus，也有供个人试用的 Android 键盘。
 选完词可以接着写，也可以一步撤回。英语、中文拼音和基础日语罗马音都能离线使用，无需账号或模型。
 
-**[下载 Linux Alpha](#下载与开始使用)** · [设置 IBus](docs/zh-CN/users/getting-started.md) · [隐私说明](#模型与隐私) · [English](README.md)
+**[下载 Linux Alpha](#下载与开始使用)** · [设置 IBus](docs/zh-CN/users/getting-started.md) · [Android 试用](docs/zh-CN/android/README.md) · [隐私说明](#模型与隐私) · [English](README.md)
+
+[普通用户](docs/zh-CN/users/README.md) · [进阶用户](docs/zh-CN/advanced/README.md) · [开发者](docs/zh-CN/development/README.md)
 
 <picture>
   <source media="(prefers-reduced-motion: no-preference)" srcset="docs/users/first-draft.webp">
@@ -29,10 +31,12 @@
 
 ## 下载与开始使用
 
+当前公开下载面向 **Linux**。**Android** 个人试用包可[从源码构建](docs/zh-CN/android/development.md#构建试用包)。
+
 **[0.12.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.12.0)** · [Ubuntu amd64 安装包](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb) · [SHA-256 校验文件](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb.sha256)
 
 适用环境为 **Ubuntu 24.04 amd64**（glibc 2.39）、**IBus** 和 **X11 或 GNOME/XWayland**。
-原生 Wayland 和其他平台仍属实验范围，请先看[已知限制](docs/known-limitations.md)。
+原生 Wayland 和其他平台仍属实验范围，请先看[已知限制](docs/zh-CN/known-limitations.md)。
 
 1. **安装。** 把两个文件放在同一目录，按指南[先校验再安装](docs/zh-CN/users/getting-started.md#安装与升级)。升级前先从托盘完全退出 Suzaku。
 2. **激活。** 用普通用户身份[向 IBus 注册](docs/zh-CN/users/getting-started.md#首次注册与激活)。首次注册会启动 systemd 用户服务并启用登录自启动。打开面板，从托盘选择**激活 Suzaku 输入法**。
@@ -41,9 +45,9 @@
 发布页另有二进制 tar 包。如需回退，请使用 [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) 的配套文件。
 查看 [0.12.0 的变化](docs/releases/0.12.0.md)或浏览[发布记录](docs/zh-CN/releases/README.md)。
 
-[0.12.3 源码版](docs/releases/0.12.3.md)支持在 Android 试用版中切换 AI 和本地候选，保留正在输入的拼写。
-还可以[请助手调整键盘](android/assistant.md#keyboard-settings-with-the-assistant)，例如“键盘靠右，打开数字行，关闭振动”，在一张卡片上核对后一次应用。
-可以[用自己的 API 密钥开启智能补全](docs/zh-CN/model-providers.md#android-两个试用包)，也可以为键盘补全和助手对话分开选择模型、单独授权。
+[0.12.4 源码版](docs/releases/0.12.4.md)支持本地简拼，输入 `wyzg` 就能选**我要这个**或**无欲则刚**。
+Android 联网试用版可以直接从候选栏[开启 AI 补全](docs/zh-CN/android/smart-mode.md#从键盘开启)。
+上排的 [AI 助手](docs/zh-CN/android/assistant.md)单独打开对话。两项功能可以分开选择模型、单独授权。
 在 Linux 上可以先[试用独立面板](docs/zh-CN/users/getting-started.md#试用独立面板)，再注册 IBus。
 
 ## 连续写作
@@ -68,26 +72,29 @@
 ## 模型与隐私
 
 内置词库离线可用。Linux 下默认在本机保存候选偏好的指纹和计数。
-这些属于敏感数据，可从托盘清除。[查看本地数据说明](docs/privacy.md#local-data)。
+这些属于敏感数据，可从托盘清除。[查看本地数据说明](docs/zh-CN/privacy.md#本地数据)。
 
-[模型联想](docs/zh-CN/model-providers.md)默认关闭。开启后，服务商会收到草稿、本地转换结果，
+Linux 的[模型联想](docs/zh-CN/model-providers.md)默认关闭。开启后，服务商会收到草稿、本地转换结果，
 以及本次聚焦期间最近上屏的最多 160 个字符。云端发送需要明确同意。
-[对话助手](docs/assistant.md)单独配置模型，执行操作前需要你确认。
-朱雀只在内存里保留对话，[服务商可能留存请求](docs/privacy.md#optional-providers)。
+[对话助手](docs/zh-CN/assistant.md)单独配置模型，执行操作前需要你确认。
+朱雀只在内存里保留对话，[服务商可能留存请求](docs/zh-CN/privacy.md#发送范围)。
+
+Android 的[智能补全](docs/zh-CN/android/smart-mode.md#随打与切换)和对话单独授权。
+[写作区](docs/zh-CN/android/smart-mode.md#写作区)可以在请求前预览将要发出的前文。
 
 ## 文档入口
 
-[中文使用指南](docs/zh-CN/users/README.md) · [中文目录](docs/zh-CN/README.md) · [英文原文](docs/README.md) · [开发手册](docs/zh-CN/development/README.md) · [功能网络](docs/zh-CN/functional-network.md)
+[中文目录](docs/zh-CN/README.md) · [英文原文](docs/README.md) · [常见问题](docs/zh-CN/known-limitations.md) · [接入与集成](docs/zh-CN/development/README.md#接入与集成) · [功能网络](docs/zh-CN/functional-network.md)
 
 **缺词，或者想选的词排得太靠后？** 欢迎[提交候选建议](https://github.com/Team-silvortex/Suzaku-map/issues/new?template=candidate_feedback.yml)。
 反馈公开可见，请用虚构的例子说明按了哪些键、希望看到什么结果。
 
 **在 Linux 上试用时遇到了问题？** 请在[问题反馈](https://github.com/Team-silvortex/Suzaku-map/issues/new?template=bug_report.yml)里说明卡在哪一步，
 附上版本、桌面环境、会话类型、IBus 和编辑器信息。请使用示例文字并隐去个人信息。
-安全问题按[安全政策](SECURITY.md)私下报告。
+安全问题按[安全政策](docs/zh-CN/SECURITY.md)私下报告。
 
 ## 构建与贡献
 
-[开发环境](docs/zh-CN/DEVELOPMENT.md) · [测试指南](docs/zh-CN/development/testing.md) · [参与贡献](CONTRIBUTING.md) · [文档维护](docs/zh-CN/development/documentation.md) · [历史记录](docs/zh-CN/history/README.md)
+[开发环境](docs/zh-CN/DEVELOPMENT.md) · [测试指南](docs/zh-CN/development/testing.md) · [参与贡献](docs/zh-CN/CONTRIBUTING.md) · [文档维护](docs/zh-CN/development/documentation.md) · [历史记录](docs/zh-CN/history/README.md)
 
 采用 [MIT 许可](LICENSE)。安装包包含依赖的许可声明，外部模型权重另有各自的许可。

@@ -1,10 +1,12 @@
 # <img src="src/assets/icons/suzaku-bird.svg" alt="" width="38" height="38" align="top"> Suzaku Map
 
 **Pick words with number keys. Press Enter to insert the sentence.**
-Suzaku is a Linux input method for IBus. English, Chinese (Pinyin) and basic Japanese (Romaji)
-work offline without an account or a model.
+Suzaku Map runs on Linux with IBus and has a personal Android keyboard trial.
+English, Chinese (Pinyin) and basic Japanese (Romaji) work offline without an account or a model.
 
-**[Download Linux Alpha](#download)** · [Set up IBus](docs/users/getting-started.md) · [Privacy](#models-and-privacy) · [简体中文](README.zh-CN.md)
+**[Download Linux Alpha](#download)** · [Set up IBus](docs/users/getting-started.md) · [Android trial](android/README.md) · [Privacy](#models-and-privacy) · [简体中文](README.zh-CN.md)
+
+[Everyday use](docs/users/README.md) · [Advanced use](docs/advanced/README.md) · [Developers](docs/development/README.md)
 
 <picture>
   <source media="(prefers-reduced-motion: no-preference)" srcset="docs/users/first-draft.webp">
@@ -31,6 +33,8 @@ For a literal digit in a draft, use <kbd>Alt</kbd> + digit or the numeric keypad
 
 ## Download
 
+**Linux** is the public download. For an **Android** trial, [build from source](android/development.md#check-both-trial-variants).
+
 **[0.12.0 Linux Alpha](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.12.0)** · [Ubuntu amd64 .deb](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb) · [SHA-256](https://github.com/Team-silvortex/Suzaku-map/releases/download/v0.12.0/suzaku_0.12.0_amd64.deb.sha256)
 
 The Alpha targets **Ubuntu 24.04 amd64** (glibc 2.39) with **IBus** and **X11 or GNOME/XWayland**.
@@ -43,11 +47,11 @@ Native Wayland and other platforms are experimental. [Check known limitations](d
 The release page includes a binary tar archive. [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) is the rollback release.
 See [what changed in 0.12.0](docs/releases/0.12.0.md) or browse the [release index](docs/releases/README.md).
 
-The [0.12.3 source update](docs/releases/0.12.3.md) lets you switch between
-[AI and local suggestions](android/smart-mode.md#try-a-sentence) without losing your spelling.
-In the Android trial, [ask the assistant](android/assistant.md#keyboard-settings-with-the-assistant)
-to move the keys to the right, show numbers and turn off vibration. Review all three changes together.
-Typing and chat have [separate model settings and permissions](android/smart-mode.md#use-different-services-for-typing-and-chat).
+In the [0.12.4 source update](docs/releases/0.12.4.md), try `wyzg` in local
+Pinyin to choose **我要这个** or **无欲则刚**. On the Android online trial,
+[AI typing](android/smart-mode.md#start-on-the-keyboard) starts on the suggestion
+row. [AI Assistant](android/assistant.md#keyboard-assistant) opens a separate
+conversation. You can [choose a different model for each](android/smart-mode.md#use-different-services-for-typing-and-chat).
 On Linux, [try the standalone panel](docs/users/getting-started.md#try-the-standalone-panel) before registering with IBus.
 
 ## Write continuously
@@ -76,15 +80,18 @@ The built-in vocabulary works offline. On Linux, Suzaku saves candidate preferen
 locally by default as fingerprints and counts. These are sensitive. You can clear
 them from the tray. [See what Suzaku stores](docs/privacy.md#local-data).
 
-[Model suggestions](docs/model-providers.md) are off by default. When enabled,
+On Linux, [model suggestions](docs/model-providers.md) are off by default. When enabled,
 the provider receives your draft, local conversion and up to 160 characters of
 recent text committed in the same focus session. Cloud use requires consent.
 The [Assistant](docs/assistant.md) has its own model settings and asks before acting.
 Suzaku keeps the conversation in memory. [Providers may retain requests](docs/privacy.md#optional-providers).
 
+[Android smart completion](android/smart-mode.md#try-a-sentence) uses a separate permission from chat.
+[Write](android/smart-mode.md#choose-how-much-to-share) lets you preview the workspace text included in a request.
+
 ## Documentation
 
-[User guide](docs/users/README.md) · [All documentation](docs/README.md) · [Developer handbook](docs/development/README.md) · [Integrations](docs/development/README.md#integrations) · [Functional network](docs/functional-network.md)
+[All guides](docs/README.md) · [Troubleshooting](docs/known-limitations.md) · [Integrations](docs/development/README.md#integrations) · [Functional network](docs/functional-network.md)
 
 **Missing a word or seeing it too far down the list?** [Suggest a candidate](https://github.com/Team-silvortex/Suzaku-map/issues/new?template=candidate_feedback.yml)
 with a made-up example and the result you expected. Reports are public.

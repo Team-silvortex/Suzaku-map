@@ -1,5 +1,7 @@
 # Security policy
 
+English source · [简体中文参考](docs/zh-CN/SECURITY.md) · [Privacy](docs/privacy.md)
+
 Suzaku is an Alpha input method. The latest preview receives fixes; older versions have no
 maintained security-backport schedule or response-time guarantee.
 

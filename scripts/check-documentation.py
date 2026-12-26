@@ -22,11 +22,13 @@ SOURCES = {
     "docs/functional-tensor.json": ("functional-tensor.json", "2587e382220c0e633f4c61bd29baaf8b7150e5e489d5a3235da6175fde09085a"),
 }
 MAPPING = {source: f"{ARCHIVE}/{value[0]}" for source, value in SOURCES.items()}
+READER_GUIDES = ("users/README.md", "advanced/README.md", "development/README.md")
+LANGUAGE_ROOTS = (("README.md", "docs"), ("README.zh-CN.md", "docs/zh-CN"))
 ENTRY_LIMITS = {
     "README.md": 120, "README.zh-CN.md": 120, "CONTRIBUTING.md": 120,
     "DEVELOPMENT.md": 120, "data/lexicons/README.md": 120,
-    "docs/README.md": 120, "docs/users/README.md": 120,
-    "docs/users/getting-started.md": 200, "docs/development/README.md": 120,
+    **{f"{tree}/{guide}": 120 for _, tree in LANGUAGE_ROOTS for guide in ("README.md", *READER_GUIDES)},
+    "docs/users/getting-started.md": 200,
     "docs/development/architecture.md": 200, "docs/development/testing.md": 200,
     "docs/development/lexicons.md": 200, "docs/development/documentation.md": 120,
     "docs/history/README.md": 120, "docs/releases/README.md": 120, "docs/languages.md": 120,
@@ -46,6 +48,7 @@ CURRENT_DOCUMENTS = frozenset({
     "DEVELOPMENT.md",
     "docs/README.md",
     "docs/users/README.md",
+    "docs/advanced/README.md",
     "docs/users/getting-started.md",
     "docs/ibus-candidates.md",
     "docs/shortcuts.md",
@@ -286,11 +289,12 @@ def check_links(root, relative, raw=None):
 
 
 def check_release_index(root):
-    raw = read_file(root, "docs/releases/README.md")
-    linked = {urlsplit(target.decode().strip("<>")).path for _, _, target in markdown_targets(raw)}
-    missing = {path.name for path in (root / "docs/releases").glob("*.md")
-               if path.name != "README.md" and path.name not in linked}
-    require(not missing, f"Release notes missing from index: {sorted(missing)}")
+    notes = {path.relative_to(root).as_posix() for path in (root / "docs/releases").glob("*.md")
+             if path.name != "README.md"}
+    for _, tree in LANGUAGE_ROOTS:
+        index = f"{tree}/releases/README.md"
+        missing = notes.difference(local_paths(read_file(root, index), index))
+        require(not missing, f"Release notes missing from index {index}: {sorted(missing)}")
 
 
 def check_first_run_downloads(root):
@@ -377,14 +381,30 @@ def document_path(root, value):
     return read_file(root, value)
 
 
-def links_to(raw, source, destination):
+def local_paths(raw, source):
+    """Resolve local Markdown targets relative to their own page."""
     for _, _, target in markdown_targets(raw):
         uri = urlsplit(target.decode().strip("<>"))
         if not uri.scheme and not uri.netloc and uri.path:
-            path = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(uri.path)))
-            if path == destination:
-                return True
-    return False
+            yield posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(uri.path)))
+
+
+def links_to(raw, source, destination):
+    return destination in local_paths(raw, source)
+
+
+def check_reader_routes(root):
+    """Both entry points must reach all three guides in the reader's language."""
+    for home, tree in LANGUAGE_ROOTS:
+        index = f"{tree}/README.md"
+        guides = [f"{tree}/{guide}" for guide in READER_GUIDES]
+        for entry in (home, index):
+            targets = set(local_paths(read_file(root, entry), entry))
+            for guide in guides:
+                require(guide in targets, f"Missing reader route: {entry} -> {guide}")
+        for guide in guides:
+            require(links_to(read_file(root, guide), guide, index),
+                    f"Missing documentation index backlink: {guide} -> {index}")
 
 
 def check_language_manifest(root):
@@ -440,12 +460,13 @@ def check_language_manifest(root):
         require(source in declared and set(anchors) <= set(declared[source]),
                 f"Required legacy fragments omitted: {source}")
     catalog_path = "docs/languages.md"
+    missing = set(originals) - {catalog_path} - {source for source, _, _ in pairs}
+    require(not missing, f"Missing Chinese references: {sorted(missing)}")
+    catalog_targets = set(local_paths(originals[catalog_path], catalog_path))
     for source, reference, catalog in pairs:
-        if catalog == "catalog":
-            require(catalog_path in originals and links_to(originals[catalog_path], catalog_path, source)
-                    and links_to(originals[catalog_path], catalog_path, reference),
-                    f"Portable language pair missing from catalog: {source}")
-        else:
+        require(source in catalog_targets and reference in catalog_targets,
+                f"Language pair missing from catalog: {source}")
+        if catalog != "catalog":
             require(links_to(originals[source], source, reference), f"Missing reference navigation: {source}")
         require(links_to(references[reference], reference, source), f"Missing English-source backlink: {reference}")
     actual = {path.relative_to(root).as_posix() for path in (root / "docs/zh-CN").rglob("*.md")}
@@ -465,6 +486,7 @@ def check(root):
         links += check_links(root, relative, raw)
     check_release_index(root)
     check_first_run_downloads(root)
+    check_reader_routes(root)
     sources, pairs, language_links = check_language_manifest(root)
     backlinks = check_moved_backlinks(root)
     documents, rewrites = check_archive(root)

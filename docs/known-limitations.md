@@ -1,5 +1,12 @@
 # Alpha limitations and support
 
+English source · [简体中文参考](zh-CN/known-limitations.md) · [Everyday use](users/README.md) · [Advanced use](advanced/README.md)
+
+[Linux desktop](#before-your-first-draft) · [Android keyboard](#android-keyboard) · [Platform coverage](#platform-coverage) · [Earlier checks](#feature-limits-and-verification-history)
+
+Use a blank document and sample text. If you lose a delivery confirmation,
+check what reached the editor before trying again.
+
 ## Before your first draft
 
 The [0.12.0 Linux Alpha download](releases/0.12.0.md) targets Ubuntu 24.04 amd64
@@ -18,9 +25,46 @@ in the tray. If that fails, select your previous input source from the system me
 See [first-run troubleshooting](users/getting-started.md#if-something-goes-wrong)
 for diagnostics and how to report a problem using sample text.
 
+## Android keyboard
+
+The [Android 10+ trial](../android/README.md) uses a separate build and its own settings.
+Start with `nihao` in **Local practice** and hold the language key to choose **中**.
+Compare what happens there with an ordinary field.
+
+| Symptom | What to check |
+| --- | --- |
+| I can't find the assistant | Select suzaku-map in Android, then open [Home → AI Assistant](../android/assistant.md#keyboard-assistant). **Local practice** keeps the assistant off. Its text stays in that field. |
+| The microphone does nothing | **Local practice** and private fields keep the mic off. Open [Home → Voice input](../android/assistant.md#dictate-a-sentence), allow the mic, then choose **Try dictation**. Select your language and tap **Listen**. If no recognizer is available, check the phone's speech service. |
+| One app shows direct input | Passwords, numbers, phone, date, email and URL fields use direct input. In ordinary text with suggestions disabled, switch to Pinyin or Romaji for [local conversion](../android/typing.md#when-an-app-turns-off-suggestions). |
+| Saved a key but see no AI answers | In an ordinary field on the online build, tap [AI typing](../android/smart-mode.md#start-on-the-keyboard) on the suggestion row. Review the model and trigger. Chat has its own permission. |
+| Waiting after returning to AI | Tap for the current spelling or finish it. A single Latin letter, Tap only and [Write](../android/smart-mode.md#write-a-longer-draft) also require a tap. |
+| Model is slow or offline | Keep editing, retry explicitly or choose [Local](../android/smart-mode.md#try-a-sentence). A stopped request can still incur charges. |
+| Wheel closed or Write disappeared | Edits, paging and rotation can close the wheel. Moving the app's caret or leaving the field ends the workspace. Insert text you want to keep first. |
+| Two floating buttons or no quick switch | Check [the separate system shortcut and bubble](../android/typing.md#switching-keyboards-and-moving-the-bubble). Hold the globe for the system picker without extra permissions. |
+
+## Platform coverage
+
+- The Linux download uses X11 or XWayland for its companion panel. Other
+  distributions, ARM64, native Wayland and Fcitx need independent validation.
+  A missing [Ubuntu keyring option](model-providers.md#ubuntu-keyring) or
+  [system theme switch](users/README.md#panel-and-tray) is expected on 0.12.0.
+- Android builds are [personal trials](../android/development.md#check-both-trial-variants).
+  A passing emulator test covers its specified image, editor and configuration.
+  Windows and macOS jobs check desktop compilation. Native input needs separate testing.
+- Offline vocabulary and Japanese reading coverage are finite. Review model
+  output and [translations](translation.md) before use. Desktop speech uses a
+  simulated bridge. The Android speech service may use a network connection.
+- Input and recovery drafts live in memory. Finish important work before
+  changing fields. Treat a masked field as sensitive even if an application
+  omits the [private-field hint](privacy.md#local-data).
+
 ## Feature limits and verification history
 
-The checks below apply to the versions, applications and sessions named in each record.
+For recent checks, start with [history by version](history/README.md#version-checks).
+The notes below describe the applications, versions and sessions named in each record.
+
+<details>
+<summary>Earlier notes on model behavior, vocabulary, compatibility, input and delivery</summary>
 
 - **Assistant integration:** the separate conversation model is disabled
   by default and independently configured. Settings persist in their own private
@@ -427,3 +471,5 @@ The checks below apply to the versions, applications and sessions named in each 
 
 Report synthetic text, exact keys, version, OS/session, app and input language. Never attach real
 input history, keys or unredacted settings. See [contributing](../CONTRIBUTING.md).
+
+</details>

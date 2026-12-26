@@ -15,7 +15,7 @@ import gi
 
 sys.dont_write_bytecode = True
 from fixtures.compose_fixture import require_private_compose
-from fixtures.x11_focus import focus_ancestry
+from fixtures.x11_focus import focus_ancestry, last_input_observations
 
 root = Path(os.environ["SUZAKU_APP_QA_ROOT"])
 runtime = root / "runtime"
@@ -145,6 +145,7 @@ class Watch:
 
 class X11:
     def __init__(self):
+        self.last_focus = None
         self.x = C.CDLL("libX11.so.6")
         self.xt = C.CDLL("libXtst.so.6")
         prototypes = {
@@ -233,7 +234,8 @@ class X11:
     def focused(self):
         window, revert = C.c_ulong(), C.c_int()
         self.x.XGetInputFocus(self.display, C.byref(window), C.byref(revert))
-        return window.value
+        self.last_focus = window.value
+        return self.last_focus
 
     def focus_ancestry(self):
         def parent_for(window):
@@ -714,6 +716,7 @@ def check_gtk(bus, x):
 
 
 def diagnose():
+    print("QA before diagnosis:", last_input_observations(globals().get("x"), processes, bins / "panel"))
     print("QA failure snapshot:", None if watch is None else watch.latest)
     if "x" in globals():
         print("QA windows:", x.windows(), "focus:", x.focused())

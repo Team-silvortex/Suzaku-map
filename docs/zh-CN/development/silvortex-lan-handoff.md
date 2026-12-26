@@ -1,9 +1,9 @@
 # Suzaku 与 Silvortex 局域网联调回执
 
-[English source](../../development/silvortex-lan-handoff.md) · 简体中文参考
+[English source](../../development/silvortex-lan-handoff.md) · 简体中文参考 · [开发手册](README.md)
 
-英文为当前维护原文。本页保留迁移前的中文说明；历史测试与发布结论仅适用于各自记录的版本和范围。
-
+以下为 2026-12-02 的局域网登记与验证记录。表中版本、系统和待办事项以当次联调为准。
+查看[接口边界](silvortex-service-interface.md)与[应用需求](silvortex-service-integration.md)。
 
 2026-12-02 20:22:32（Asia/Shanghai）平台已登记并启用公共客户端
 `svx_client_suzaku_map_desktop`，对应 profile 为 `suzaku_map_desktop`。
@@ -20,7 +20,7 @@ Lese 操作目录和权限继续由应用宿主控制；平台登录不会增加
 
 | 项目 | 本轮值 |
 | --- | --- |
-| 当前源码版本 | 0.10.7，build 57；`silvortex-preview-2`，不是正式发行版 |
+| 当次预览源码 | 0.10.7，build 57，`silvortex-preview-2` |
 | 提交基线 | `2b927fe4b8709524d4af3e01f110e0cab1b36167`，本轮接口为其后的未提交修改 |
 | 本机系统 | Ubuntu 26.04.1 LTS、GNOME 50.1 |
 | IBus | 1.5.34~rc2-1 |

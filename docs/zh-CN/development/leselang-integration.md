@@ -2,23 +2,30 @@
 
 [English source](../../development/leselang-integration.md) · 简体中文参考
 
-英文为当前维护原文。历史测试与发布结论仅适用于各自记录的版本和范围。
+[开发手册](README.md) · [桌面助手](../assistant.md) · [手机助手](../android/assistant.md) · [键盘预演](#键盘设置预演)
 
 `suzaku_tool leselang` 在 Linux 上通过 LeseLang 官方 `lese.operations` 协议执行有界脚本。
 每次运行都单独创建临时草稿或设置预演。脚本无法通过 Suzaku 接触日常 IBus 会话、
 面板、模型服务、云账号或个人配置。
 
-统一目录共有 **37 项不同的操作**。两种草稿目标共用 24 项，隔离草稿另有 3 项，原生桥另有 5 项。设置目标独占另外 5 项。
+统一目录共有 **43 项不同的操作**。两种草稿目标共用 24 项，隔离草稿另有 3 项，原生桥另有 5 项。
+设置目标增加 5 项。键盘目标复用设置版本读取，另增 6 项。
 
 | 目标 | 操作数 | CLI | 面板 |
 | --- | ---: | --- | --- |
 | `local` | 27 | 默认目标，可在独立草稿里试用英中日候选 | 无 |
 | `native` | 29 | 仅列出声明 | 在聚焦的公开输入框上执行一次获授权的操作 |
 | `settings` | 5 | 从标准补全开始，在内存预演 | 在助手内确认补全模式、输入语言或翻译目标 |
+| `keyboard` | 7 | 在独立状态中预演键盘设置 | Android 由用户在手机上确认组合卡片 |
 
-助手可准备 **33 项**操作，包括全部 29 项原生操作和 4 项设置操作。
+桌面助手可准备 **33 项**操作，包括全部 29 项原生操作和 4 项设置操作。
 可在 `leselang coverage` 的 `assistant_proposals.operations` 中查看允许的提案名称。
 设置版本由面板管理。预演脚本可以读取自己的设置版本，助手不接受读取设置版本的提案或模型自行指定的版本号。
+
+手机助手可准备 **13 项**操作。其中 6 项与桌面共用，6 项用于键盘偏好。
+手机专用的 `suzaku.completion.tune` 依赖已开启的补全授权，不属于 worker 的 43 项操作。
+用 `android_keyboard_proposals.operations` 查看手机集合，`keyboard_settings` 查看键盘指令。
+位置参数顺序以 `command_arguments` 为准。例如 `/themes` 先浅色、后深色。
 
 LeseLang 负责编译、类型检查、Fuel 和 Effect 调度。Suzaku 负责操作目录、显式权限、
 状态版本、原生操作和实际结果。脚本无法自行增加权限，目录不提供系统提交、按键、shell、文件读写或网络操作。
@@ -33,13 +40,21 @@ target/debug/suzaku_tool leselang describe
 target/debug/suzaku_tool leselang coverage
 target/debug/suzaku_tool leselang describe --target native
 target/debug/suzaku_tool leselang describe --target settings
+target/debug/suzaku_tool leselang describe --target keyboard
 ```
 
-### 准备 0.5.0 worker
+<a id="准备-050-worker"></a>
 
-使用包含[官方 0.5.0 候选版登记](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/project/version.json)与
-[指定源码](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/hosts/registered/Cargo.toml)的可信本地仓库。
-源码提交 `dea5b4e52addb7aa17a43eb6b439f91d85c13aae` 仍带有上一版登记。
+### 准备 0.5.1 worker
+
+Linux 命令行单独启动 worker，原有标量协议 v4 的授权和设置继续适用。
+核验新构建后，已有脚本需要显式切换 `--worker` 路径。
+Android 助手使用[共享操作定义](../../../android/assistant.md#keyboard-settings-with-the-assistant)
+和手机本地的确认界面，不运行这个 Linux 程序。
+
+使用包含[官方 0.5.1 候选版登记](https://github.com/Team-silvortex/leselang/blob/63c0223d32d64af430a1527d7ad850bbd96cd617/project/version.json)与
+[指定源码](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/hosts/registered/Cargo.toml)的可信本地仓库。
+源码提交 `8452f423459db66140f47a055ff5073d23055693` 仍带有上一版登记。
 [Suzaku 版本清单](../../../scripts/leselang-worker.json)分别记录两个提交和两套上游锁文件的摘要。
 
 [离线构建工具](../../../scripts/prepare-leselang.py)需要 Linux、Python 3.12+、Git、
@@ -51,13 +66,13 @@ target/debug/suzaku_tool leselang describe --target settings
 ```sh
 python3 -B scripts/prepare-leselang.py --checkout /path/to/leselang \
   --tool "$PWD/target/debug/suzaku_tool"
-worker="$PWD/target/leselang/0.5.0/leselang-agent-worker"
+worker="$PWD/target/leselang/0.5.1/leselang-agent-worker"
 "$worker" --version
 target/debug/suzaku_tool leselang worker-check --worker "$worker"
 ```
 
 工具从指定 Git 对象导出源码，核对版本、能力声明和编译限制，运行真实脚本，
-再用上游 Rust 接口库核对三个目标的任务。通过后只在忽略目录内保留 worker 和
+再用上游 Rust 接口库核对四个目标的任务。通过后只在忽略目录内保留 worker 和
 `build.json`，遇到已有产物冲突会停止。仅验证时可加 `--check-only`。
 工具不会替换日常安装。Suzaku 也不会自动搜索或打包这个 worker。
 
@@ -143,7 +158,7 @@ target/debug/suzaku_tool leselang worker-check \
 ### 按任务名读取
 
 [接口模块](../../../src/leselang/interface.rs)从同一份操作表生成
-[Lese 接口 v1](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operation-interface.md)。
+[Lese 接口 v1](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/docs/operation-interface.md)。
 `interface` 返回操作签名、读写属性和任务步骤，`tasks` 返回 `lese.tasks` 任务目录。
 两条发现命令都无需 worker 或授权。
 
@@ -187,6 +202,24 @@ v2 还区分语法嵌套过深，以及编译阶段的调用数、节点数和�
 派发与发现共用这份定义。传给官方 worker 的声明严格保留协议允许的四个字段；
 `coverage` 单独返回各目标可用性、`mutates` 和 `requires_revision`。
 高亮采用和单次撤回操作追加在原有 25 项隔离草稿操作和 27 项原生操作之后。原有名称、签名及顺序保持不变。
+
+### 键盘设置预演
+
+准备好上面指定的 worker 后，在仓库根目录运行[键盘示例](../../../examples/leselang/keyboard.lese)。
+
+```sh
+target/debug/suzaku_tool leselang run examples/leselang/keyboard.lese --target keyboard \
+  --worker "$worker" --allow suzaku.read --allow suzaku.keyboard \
+  --arg side=right --arg day=baihu --arg night=xuanwu
+```
+
+[独立预演](../../../src/leselang/keyboard.rs)从版本 0 开始。两项提议依次预演右手布局和浅色白虎、深色玄武。
+请检查 `persisted` 和 `device_attached` 都是 `false`。CLI 没有连接或修改手机。
+
+[手机适配器](../../../src/assistant/mobile.rs)允许将 2 至 5 项不同设置组合成一个提议。
+固定主题与日夜主题共用一项。重复或无效的操作会让整组失效。只有手机确认时偏好版本仍一致才能一起保存。
+
+### 草稿与原生操作
 
 以下 24 项同时用于隔离草稿与原生桥。
 
@@ -330,7 +363,7 @@ CLI 使用自己的请求预算，草稿运行和设置预演都不进入该队�
 
 ### 面板本地操作助手
 
-从托盘打开“助手”窗口。斜杠命令在本地处理。普通消息只有启用[独立的助手模型](../../assistant.md)
+从托盘打开“助手”窗口。斜杠命令在本地处理。普通消息只有启用[独立的助手模型](../assistant.md)
 后才使用模型，云端连接还需要单独同意。对话仅保存在内存，关闭窗口即丢弃。
 
 独立面板展开时，按下并松开 **F6** 可打开或切回助手。再按 **F6** 回到面板，原草稿和光标位置保留。
@@ -449,7 +482,7 @@ evaluator 接受并继续 → 最终报告 → EOF 和实际 exit 0 → 输出�
 每个任务都用明确指定的绝对路径启动独立进程，清空继承环境。普通执行使用
 `--serve`，采样执行通过能力检查后使用 `--profile-operations=v1 --serve`。
 能力检查、握手、收发、EOF 和进程退出共用同一截止时间。Linux 优先使用独占本地流，
-以便 0.5.0 直接发送完整帧。流初始化失败时，在启动前改用管道。两种路径都限制读取大小并使用
+以便 0.5.1 直接发送完整帧。流初始化失败时，在启动前改用管道。两种路径都限制读取大小并使用
 非阻塞方式。失败时关闭描述符、停止本次进程组并回收子进程。不调用 shell、不搜索 PATH、
 不自动下载或重试，不跨任务复用 worker。
 
@@ -472,7 +505,8 @@ cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 CI 另行执行 `--no-default-features` 的严格 Clippy、库与工具回归及工具构建，
 保留完整特性的原有门禁；共享主题、字体和语音状态类型不要求 GPU，旧 GPU 类型路径继续兼容。
 
-[0.5.0 联调记录](../../history/2026-12/leselang-050.md)保留了这次验收和
+[0.5.1 联调记录](../../history/2026-12/leselang-051.md)在同一份 Suzaku 源码上对照了两版 worker。
+[前一次验收](../../history/2026-12/leselang-050.md)保留了与
 [0.3.7 对照](../../history/2026-12/leselang-037-highlighted-candidate.md)的范围。
 以下命令要求两个已构建的可执行程序，并严格核对 worker 版本和能力声明摘要。
 每个[随附示例](../../../examples/leselang)都要有测试。测试会比较普通执行和开启计时后
@@ -524,10 +558,10 @@ GPU 窗口呈现和生产事件路由，使用合成 IME/窗口事件及原生�
 
 [12 月 13 日的接入反馈](../../history/2026-12/leselang-consumer-feedback-2026-12-13.md)记录了用辅助函数读取五行候选的方法，并附有只需官方 worker 即可运行的最小复现。
 
-可查阅[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/dea5b4e52addb7aa17a43eb6b439f91d85c13aae/docs/operations-host-protocol.md)、
-[升级说明](https://github.com/Team-silvortex/leselang/blob/75d5026b63871d41519754f552ec0434c0b0708c/docs/versioning.md#upgrade-from-049-to-050)、
+可查阅[官方标量宿主协议](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/docs/operations-host-protocol.md)、
+[升级说明](https://github.com/Team-silvortex/leselang/blob/63c0223d32d64af430a1527d7ad850bbd96cd617/docs/versioning.md#upgrade-from-050-to-051)、
 [应用接线](../../../src/leselang.rs)和 [CLI](../../../src/bin/suzaku_tool/leselang.rs)。
 
-Suzaku 的 Serde 和 serde_json 分别要求 `^1.0.229` 与 `^1.0.151`。LeseLang 0.5.0
+Suzaku 的 Serde 和 serde_json 分别要求 `^1.0.229` 与 `^1.0.151`。LeseLang 0.5.1
 固定使用 `=1.0.228` 与 `=1.0.150`。两个项目通过独立进程保留各自的依赖和锁文件。
 助手提出类型明确的操作，由输入或设置宿主负责确认和回执。CLI 无法接入原生输入会话执行脚本。

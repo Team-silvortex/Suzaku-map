@@ -282,6 +282,69 @@ class TensorTests(unittest.TestCase):
         with self.assertRaisesRegex(TENSOR.TensorError, "unknown"):
             TENSOR.slice_cells(self.data, "missing")
 
+    def test_trace_a_feature_without_relations_preserves_unknowns(self):
+        result = TENSOR.trace(self.data, "F01")
+        self.assertEqual(result["features"], self.data["functions"])
+        self.assertEqual(result["cells"], self.data["cells"])
+        self.assertEqual(result["evidence"], self.data["evidence"])
+        self.assertEqual(result["relations"], [])
+        self.assertEqual(result["prerequisite_ids"], [])
+        self.assertEqual(result["cells"][0]["m"], [2, 2, None, 0])
+        for identifier in ("A01", "core", "R01", "missing"):
+            with self.assertRaisesRegex(TENSOR.TensorError, "unknown"):
+                TENSOR.trace(self.data, identifier)
+
+    def test_trace_distinguishes_decomposition_from_shared_prerequisites(self):
+        first = self.enable_relations()
+        self.data["functions"].append({"id": "F02", "title": "Child", "parents": ["F01"]})
+        self.data["cells"].append(dict(self.data["cells"][0], f="F02", evidence=[]))
+        self.data["evidence"].append(dict(self.data["evidence"][0], id="E02"))
+        second = self.add_relation("R02")
+        second["prerequisites"] = ["R01"]
+        for key in ("R03", "R04"):
+            child = self.add_relation(key)
+            child.update(functions=["F02"], prerequisites=["R02", "R01"])
+            child["evidence"][0]["ref"] = "E02"
+        TENSOR.validate(self.data, self.root)
+        self.assertEqual(TENSOR.trace(self.data, "F01")["relations"], [first, second])
+        self.assertEqual(TENSOR.trace(self.data, "F01")["prerequisite_ids"], [])
+        result = TENSOR.trace(self.data, "F02")
+        self.assertEqual(result["prerequisite_ids"], ["R01", "R02"])
+        self.assertEqual(result["relations"], self.data["relations"][2:])
+        self.assertEqual(result["cells"], self.data["cells"][1:])
+        self.assertEqual(result["evidence"], self.data["evidence"][1:])
+
+    def test_trace_a_plan_never_borrows_implementation_or_test_results(self):
+        item = self.enable_relations()
+        self.data["evidence"].append(dict(self.data["evidence"][0], id="E02", scope="Design"))
+        item.update(kind="research", state="planned",
+                    evidence=[{"ref": "E02", "category": "D", "scope": "Proposal only"}])
+        TENSOR.validate(self.data, self.root)
+        result = TENSOR.trace(self.data, "R01")
+        self.assertEqual(result["relations"], [item])
+        self.assertEqual(result["features"], self.data["functions"])
+        self.assertEqual(result["cells"], [])
+        self.assertEqual(result["evidence"], self.data["evidence"][1:])
+
+    def test_trace_cli_checks_digest_before_printing_and_never_writes(self):
+        self.enable_relations()
+        path = self.root / "docs/functional-tensor.json"
+        path.write_text(json.dumps(self.data), encoding="utf-8")
+        before = path.read_bytes()
+        base = ["--root", str(self.root), "--trace"]
+        for key in ("F01", "R01"):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(TENSOR.main(base + [key]), 0)
+            self.assertEqual(json.loads(output.getvalue()), TENSOR.trace(self.data, key))
+        for key, message in (("R99", "unknown"), ("F01", "digest drift")):
+            if key == "F01":
+                (self.root / "src/core.rs").write_text("changed", encoding="utf-8")
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(TENSOR.main(base + [key]), 1)
+            self.assertEqual(out.getvalue(), "")
+            self.assertIn(message, error.getvalue())
+        self.assertEqual(path.read_bytes(), before)
+
     def test_cli_default_check_digest_and_coo_are_read_only(self):
         path = self.root / "docs/functional-tensor.json"
         path.write_text(json.dumps(self.data), encoding="utf-8")
@@ -563,6 +626,27 @@ class RepositoryArchitectureTests(unittest.TestCase):
         cls.data = json.loads((cls.root / "docs/functional-tensor.json").read_text(encoding="utf-8"))
         cls.document = (cls.root / "docs/functional-network.md").read_text(encoding="utf-8")
 
+    def test_lese_setup_and_contracts_follow_the_registered_worker(self):
+        # Registration and build source are different commits. Discovery bytes
+        # can stay identical across releases, so they cannot identify the pin.
+        pin = json.loads((self.root / "scripts/leselang-worker.json").read_bytes())
+        version = pin["project_version"]
+        source = pin["source_revision"]
+        contracts = {r["id"]: r["producer"] for r in self.data["relations"]}
+        for name in ("R10", "R11"):
+            with self.subTest(contract=name):
+                self.assertEqual(contracts[name]["project"], "LeseLang")
+                self.assertEqual(contracts[name]["revision"], source)
+        worker = next(item for item in self.data["implementations"] if item["id"] == "leselang")
+        self.assertIn(f"LeseLang {version} ", worker["scope"])
+        for base in ("docs", "docs/zh-CN"):
+            with self.subTest(guide=base):
+                guide = (self.root / base / "development/leselang-integration.md").read_text(encoding="utf-8")
+                self.assertIn(f"/{pin['registration_revision']}/project/version.json", guide)
+                self.assertIn(f"/{source}/hosts/registered/Cargo.toml", guide)
+                versions = re.findall(r"target/leselang/([^/\s]+)/leselang-agent-worker", guide)
+                self.assertEqual(set(versions), {version})
+
     def test_repository_sources_are_mapped_to_the_snapshot(self):
         # The digest only follows declared paths. A new module omitted from every
         # owner would otherwise be invisible to --check, even after it changed.
@@ -644,6 +728,56 @@ class RepositoryArchitectureTests(unittest.TestCase):
         standalone = (self.root / "docs/functional-network.mmd").read_text(encoding="utf-8")
         current_route = standalone[standalone.index("flowchart TB"):].strip()
         self.assertEqual(diagrams[0].strip(), current_route)
+
+    def test_reference_diagram_keeps_owners_directions_and_contract_ids(self):
+        def topology(text):
+            graphs = re.findall(r"```mermaid\n(flowchart TB\n.*?)\n```", text, re.S)
+            self.assertEqual(len(graphs), 1)
+
+            def label(match):
+                return " ".join(re.findall(r"\bR\d+\b", match.group()))
+
+            return re.sub(r'"[^"]*"|\|[^|\n]*\|', label, graphs[0])
+
+        reference = (self.root / "docs/zh-CN/functional-network.md").read_text(encoding="utf-8")
+        self.assertEqual(topology(self.document), topology(reference))
+
+    def test_network_indexes_cover_each_feature_and_contract_once(self):
+        for name in ("functional-network.md", "zh-CN/functional-network.md"):
+            with self.subTest(name=name):
+                guide = (self.root / "docs" / name).read_text(encoding="utf-8")
+                # Evidence tables can cite the same ID many times. Only
+                # the two lookup sections form the complete inventories.
+                def section(title):
+                    match = re.search(rf"^#{{2,3}} (?:{title})\n(.*?)(?=^## |\Z)", guide, re.M | re.S)
+                    self.assertIsNotNone(match, title)
+                    return match[1]
+
+                catalog = section("Feature groups and implementation entry points|功能分组与实现入口")
+                features = re.findall(r"^\|[^|]*\| (F\d+) ", catalog, re.M)
+                self.assertCountEqual(features, [entry["id"] for entry in self.data["functions"]])
+                lookup = section("Contract relation lookup|按契约查找")
+                relations = []
+                for start, end in re.findall(r"^\| R(\d+)(?:–R(\d+))? \|", lookup, re.M):
+                    self.assertLessEqual(int(start), int(end or start))
+                    self.assertLessEqual(int(end or start) - int(start), len(self.data["relations"]))
+                    relations.extend(f"R{i:02d}" for i in range(int(start), int(end or start) + 1))
+                self.assertCountEqual(relations, [entry["id"] for entry in self.data["relations"]])
+
+    def test_counts_in_both_guides_include_plans_without_rating_them(self):
+        reference = (self.root / "docs/zh-CN/functional-network.md").read_text(encoding="utf-8")
+        for field, unit in (("architectures", "个架构域"), ("functions", "个功能"),
+                            ("implementations", "个实现切片"), ("cells", "条有效关联"),
+                            ("relations", "条契约关系"), ("evidence", "条证据记录")):
+            self.assertIn(f"{len(self.data[field])} {unit}", reference)
+        self.assertIn(f"{len(list(TENSOR.coo(self.data)))} 条 COO 记录", reference)
+        self.assertIn(f"{len(self.data['relations'])} contracts", self.document)
+        self.assertIn(f"{len(self.data['evidence'])} evidence records", self.document)
+        for edge in self.data["relations"]:
+            if edge["state"] == "planned":
+                scope = TENSOR.trace(self.data, edge["id"])
+                self.assertEqual(scope["cells"], [])
+                self.assertIn("D", {item["category"] for item in edge["evidence"]})
 
     def test_pack_private_implementations_remain_in_the_source_snapshot(self):
         packs = next(row for row in self.data["implementations"] if row["id"] == "packs")
