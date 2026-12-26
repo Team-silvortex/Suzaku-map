@@ -186,6 +186,37 @@ class DocumentationTests(unittest.TestCase):
 
     def test_real_archive_has_six_frozen_originals_and_reversible_ledger(self):
         self.assertEqual(DOCS.check_archive(ROOT), (6, 846))
+        # Later reorganizations must keep their own record instead of
+        # regenerating offsets, hashes and destinations in the old ledger.
+        raw = (ROOT / DOCS.ARCHIVE / "manifest.json").read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "d3735c34dd47fd3b1cb1907baf1fa4e7aac73c944497ae90c3658c8f82df58c6")
+
+    def test_archived_test_paths_have_a_current_destination(self):
+        index = "tests/README.md"
+        navigation = (ROOT / index).read_bytes()
+        for path in DOCS.MAPPING.values():
+            if not path.endswith(".md"):
+                continue
+            for _, _, target in DOCS.markdown_targets((ROOT / path).read_bytes()):
+                name = posixpath.normpath(posixpath.join(
+                    posixpath.dirname(path), target.decode().split("#", 1)[0]))
+                if not name.startswith("tests/") or not name.endswith(".rs") or (ROOT / name).is_file():
+                    continue
+                matches = list((ROOT / "tests").glob(f"*/{posixpath.basename(name)}"))
+                self.assertEqual(len(matches), 1, name)
+                current = matches[0].relative_to(ROOT).as_posix()
+                self.assertTrue(DOCS.links_to(navigation, index, current), current)
+
+    def test_history_index_reaches_every_dated_investigation(self):
+        index = "docs/history/README.md"
+        raw = (ROOT / index).read_bytes()
+        dated = set((ROOT / "docs/history").glob("????-??/*.md"))
+        # Early reports keep the flat URLs shipped with published packages.
+        dated.update((ROOT / "docs").glob("*-????-??-??.md"))
+        missing = [path.name for path in sorted(dated)
+                   if not DOCS.links_to(raw, index, path.relative_to(ROOT).as_posix())]
+        self.assertEqual(missing, [])
 
     def test_release_index_cannot_omit_source_notes(self):
         self.write("docs/releases/README.md", "# Versions\n")

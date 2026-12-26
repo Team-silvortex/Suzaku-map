@@ -19,6 +19,15 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 
 ROOT_DOCUMENTS = ("README.md", "README.zh-CN.md", "SECURITY.md", "CONTRIBUTING.md", "DEVELOPMENT.md")
+# Keep the published relative links intact. Never walk the Android checkout,
+# test fixtures, workflow directory or dependency sources for documentation.
+LINKED_GUIDES = (
+    "android/README.md", "android/typing.md", "android/smart-mode.md",
+    "android/assistant.md", "android/development.md", "tests/README.md",
+    "src/00-Map.md", "src/01-Signal.md", "src/02-Control.md", "src/03-Resilience.md",
+    "src/04-Coordination.md", "src/05-Expression.md", "src/06-IME-XR-Tablet.md",
+    ".github/instructions/native-settings.instructions.md", "vendor/fontdue/NOTICE-SUZAKU.md",
+)
 FLAT_GUIDES = (
     "linux-packaging-data.md", "model-providers.md", "ibus-candidates.md",
     "translation.md", "interface-languages.md",
@@ -93,7 +102,7 @@ def source_documents(repo):
     # Mirror exact paths needed outside docs/ without walking the source tree.
     # The lexicon data remains compiled into the binaries.
     companions = [relative for relative, _ in COMPANION_GUIDES]
-    for relative in (*README_ICONS, "data/lexicons/README.md", *companions):
+    for relative in (*README_ICONS, *LINKED_GUIDES, "data/lexicons/README.md", *companions):
         path = repo / relative
         for parent in reversed(path.parent.relative_to(repo).parents):
             directory(repo / parent)

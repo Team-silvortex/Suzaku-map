@@ -15,6 +15,22 @@ use suzaku_map::leselang::{
 
 struct WorkerFixture(PathBuf);
 impl WorkerFixture {
+    // A concurrent fork can inherit a writer until exec closes it, making a
+    // newly written executable intermittently fail with ETXTBSY. Only the
+    // fixture data varies. No worker launch is retried or serialized.
+    fn prepare(dir: PathBuf, source: String) -> Self {
+        fs::write(dir.join("worker.py"), source).unwrap();
+        std::os::unix::fs::symlink(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/leselang-worker.py"
+            ),
+            dir.join("worker"),
+        )
+        .unwrap();
+        Self(dir)
+    }
+
     fn discovery(body: &str) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
@@ -29,9 +45,7 @@ impl WorkerFixture {
         let source = format!(
             "#!/usr/bin/python3\nimport json,sys,os\nassert sys.argv[1:]==['--describe-operations']\nassert set(os.environ)<=set(['LC_CTYPE'])\nos.set_blocking(0,False)\ntry:\n assert os.read(0,1)==b''\nexcept BlockingIOError:\n pass\n{body}\n"
         );
-        fs::write(dir.join("worker"), source).unwrap();
-        fs::set_permissions(dir.join("worker"), fs::Permissions::from_mode(0o700)).unwrap();
-        Self(dir)
+        Self::prepare(dir, source)
     }
 
     fn check(&self) -> Result<Value, String> {
@@ -54,9 +68,7 @@ impl WorkerFixture {
         let source = format!(
             "#!/usr/bin/python3\nimport json,sys\n{before_start}\nstart=json.loads(sys.stdin.readline())\n\ndef emit(frame):\n print(json.dumps(frame),flush=True)\n\ndef req(n,op,args,letter='a'):\n request=dict(transport_version=1,**start['scope'],request_id=n,budget_ms=1000,operation=op,arguments=args)\n emit(dict(agent_worker_version=4,kind='request',challenge=letter*64,request=request))\n return json.loads(sys.stdin.readline())\n\ndef report(effects=0,result=None):\n if result is None: result=dict(type='integer',value='42')\n inner=dict(schema_version=1,kind='operation_task_run',profile='lese.operations',result=result,effects=effects,fuel_remaining=9990)\n emit(dict(agent_worker_version=4,kind='report',report_json=json.dumps(inner)))\n\n{body}\n"
         );
-        fs::write(dir.join("worker"), source).unwrap();
-        fs::set_permissions(dir.join("worker"), fs::Permissions::from_mode(0o700)).unwrap();
-        Self(dir)
+        Self::prepare(dir, source)
     }
     fn execute(&self, grants: &[&str]) -> Result<Value, String> {
         run(
@@ -98,7 +110,8 @@ fn worker_discovery_reports_separate_target_capacity_without_input_or_authority(
             "profile":"lese.operations","entry":{"name":"main","arguments":"named_strings"},
             "worker_features":{"compile_diagnostics_v1":false,"compile_diagnostics_v2":false,"execution_profile_v1":false},
             "targets":{"local":{"operations":27,"worker_capacity":32,"remaining":5},"native":{"operations":29,"worker_capacity":32,"remaining":3},
-                       "settings":{"operations":5,"worker_capacity":32,"remaining":27}},
+                       "settings":{"operations":5,"worker_capacity":32,"remaining":27},
+                       "keyboard":{"operations":7,"worker_capacity":32,"remaining":25}},
             "host_max_requests":64,"authorization_granted":false,"worker_origin_verified":false,"native_attached":false
         })
     );
@@ -109,6 +122,10 @@ fn worker_discovery_reports_separate_target_capacity_without_input_or_authority(
     let bounded = check_capabilities(&minimal).unwrap();
     assert_eq!(bounded["targets"]["local"]["remaining"], 2);
     assert_eq!(bounded["targets"]["native"]["remaining"], 0);
+    assert_eq!(
+        bounded["targets"]["keyboard"],
+        json!({"supported":false,"reason":"insufficient_worker_catalog_capacity"})
+    );
     assert_eq!(
         bounded["targets"]["settings"],
         json!({"supported":false,"reason":"insufficient_worker_catalog_capacity"})
@@ -591,7 +608,7 @@ impl WorkerFixture {
     }
 
     fn calls(&self) -> String {
-        fs::read_to_string(self.0.join("worker.calls")).unwrap()
+        fs::read_to_string(self.0.join("worker.py.calls")).unwrap()
     }
 }
 
@@ -826,7 +843,7 @@ fn native_invocation_unknown_tasks_and_extra_grants_are_rejected_before_discover
         .unwrap_err();
         assert_eq!(err, error);
     }
-    assert!(!fixture.0.join("worker.calls").exists());
+    assert!(!fixture.0.join("worker.py.calls").exists());
 }
 
 #[test]

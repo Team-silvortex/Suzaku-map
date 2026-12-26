@@ -1,9 +1,9 @@
 [package]
 name = "suzaku-map"
-version = "0.12.2"
+version = "0.12.3"
 edition = "2024"
 license = "MIT"
-description = "TDD-driven XR and tablet IME engine prototype in Rust"
+description = "Multilingual input method with Linux IBus, a desktop panel and an experimental Android keyboard"
 
 # Match the disk-efficient CI profile for everyday local builds. Full debugger
 # information can be enabled explicitly without changing release artifacts.

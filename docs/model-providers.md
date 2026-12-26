@@ -321,18 +321,18 @@ or share command. This leaves the active IME and Assistant settings unchanged.
 
 ### Android smart mode
 
-The [phone setup guide](../android/README.md#smart-mode-with-your-own-api-key)
+The [phone setup guide](../android/smart-mode.md#smart-mode-with-your-own-api-key)
 walks through saving a key, trying one fixed completion and authorizing
 automatic or tap-only typing suggestions and explicit chat separately.
-The online build supports [up to eight services](../android/README.md#use-different-services-for-typing-and-chat).
+The online build supports [up to eight services](../android/smart-mode.md#use-different-services-for-typing-and-chat).
 Each task can use its own key, destination, model and wire format. The
-[three typing levels](../android/README.md#choose-a-typing-level) affect
+[three typing levels](../android/smart-mode.md#choose-a-typing-level) affect
 the wait, number of endings and optional reasoning effort. OpenAI and
 DeepSeek are editable examples. Any other compatible service needs an
 HTTPS endpoint and model ID. Desktop profiles and permissions do not
 transfer to the phone. See [what gets sent](privacy.md#keyboard-assistant-on-android).
 
-In [Write](../android/README.md#choose-how-much-to-share), the phone can send
+In [Write](../android/smart-mode.md#choose-how-much-to-share), the phone can send
 the author's earlier words as `workspace_before` in the request data. This
 optional field is separate from `raw_composition`. The two together fit
 within 256 Unicode code points by default or 4,096 when the user selects
@@ -373,7 +373,7 @@ to a provider or platform.
    Ubuntu requires an unused slot for that endpoint. Select it with
    `--keyring guest` when configuring that exact target. Android explicitly
    warns before replacing its single entry. Replacement disables online
-   chat and requires [fresh consent](../android/README.md#enable-chat-in-suzaku-map).
+   chat and requires [fresh consent](../android/assistant.md#enable-chat-in-suzaku-map).
    Import never grants permission to send text.
 
 The [pairing implementation](../src/model/pairing.rs) uses

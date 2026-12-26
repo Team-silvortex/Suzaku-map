@@ -186,6 +186,27 @@ class SmartCompletionsTest {
         assertEquals(1, queue.size)
     }
 
+    @Test fun switchingSourceWithoutEditingStillRequiresOneExplicitRequestForThatSpelling() {
+        smart.configure(grant)
+        edit()
+        val job = queue.single()
+        smart.togglePause()
+        smart.togglePause()
+        job()
+        edit("we can go")
+        assertTrue(smart.manualOnly && queue.isEmpty() && replies.isEmpty())
+        smart.trigger()
+        assertEquals(1, replies.size)
+        smart.togglePause()
+        replies.single()(1, arrayOf("ok", "we can go now"))
+        assertNull(smart.choices)
+        smart.togglePause()
+        assertTrue(smart.manualOnly && queue.isEmpty())
+        smart.clear()
+        edit("fresh draft")
+        assertEquals(1, queue.size)
+    }
+
     @Test fun invalidResultsAndFailuresNeverCauseBackgroundRetries() {
         smart.configure(grant)
         edit()
@@ -237,7 +258,8 @@ class SmartCompletionsTest {
         assertTrue(text("a" + "𠮷".repeat(255)).allowed())
         for (invalid in listOf(" ", "A".repeat(257), "a\nb", "a@b.com", "https://test", "123456",
             "sk-test-only", "Bearer placeholder")) assertFalse(text(invalid).allowed())
-        assertNull(text("abc").delayMs())
+        assertNull(text("a").delayMs())
+        assertNull(SmartDraft(1, "en", "abc").delayMs())
         assertTrue(text("task-oriented").allowed())
         assertTrue(text("你好").delayMs() != null)
         assertTrue(text("hello ").delayMs()!! < text("hello").delayMs()!!)
@@ -247,6 +269,29 @@ class SmartCompletionsTest {
         val item = SuzakuContinuations.alternatives(alternatives)
         assertEquals("", item.label)
         assertEquals(alternatives, SuzakuContinuations.cues(item, alternatives))
+    }
+
+    @Test fun quickShortReadingsShareOneCancelableDelayAndRequireAnAutomaticGrant() {
+        for (language in listOf("zh", "ja")) {
+            fun reading(s: String) = SmartDraft(1, language, s)
+            for (value in listOf("ni", "Wo", "HAI", "abc")) assertEquals(1_000L, reading(value).delayMs())
+            for (value in listOf("n", "n1", "n ", "a.b")) assertNull(reading(value).delayMs())
+            assertNull(SmartDraft(1, language, "hai", preservePrefix = true).delayMs())
+            assertNull(SmartDraft(1, language, "hai", workspace = WritingContext.excerpt("hai", "hai", null)).delayMs())
+            assertEquals(720L, reading("nihao").delayMs())
+            smart.configure(grant)
+            smart.edit(reading("ni"), true)
+            val cancelled = queue.single()
+            smart.edit(reading("nih"), true)
+            cancelled()
+            assertTrue(replies.isEmpty())
+            assertEquals(1, queue.size)
+            smart.edit(reading("ni"), false)
+            assertTrue(queue.isEmpty())
+            smart.configure(grant.copy(typing = grant.typing.copy(automatic = false)))
+            smart.edit(reading("ni"), true)
+            assertTrue(queue.isEmpty())
+        }
     }
 
     @Test fun byokAcceptsAnExplicitProfileAndOnlyExpandsKnownBases() {
@@ -310,17 +355,22 @@ class SmartCompletionsTest {
     @Test fun starterChatEffortIsIndependentOfTypingAndOnlyProposedInTheSimpleForm() {
         val example = ByokTemplate.OPENAI
         val typing = example.initial
+        assertEquals("gpt-6.1-terra", typing.model)
+        assertTrue(typing.model in example.models)
+        assertEquals(typing.model, example.proposeChat(typing, false).model)
         assertEquals(ByokFormat.LOW, typing.format)
         assertEquals(TypingOptions(5000, 3), typing.typing)
         assertEquals(ByokFormat.MEDIUM, example.proposeChat(typing, false).format)
         assertEquals(typing, example.proposeChat(typing, true))
-        for (custom in listOf(typing.copy(model = "custom"), typing.tune(SmartLevel.DEEP),
+        for (custom in listOf(typing.copy(model = "custom"), ByokExamples.example("gpt-6.1-sol"),
+            typing.tune(SmartLevel.DEEP),
             typing.copy(protocol = ByokFormat.PROVIDER.id), typing.tune(SmartLevel.QUICK))) {
             assertEquals(custom.forChat(), example.proposeChat(custom, false))
         }
         assertEquals(typing, ByokTemplate.CUSTOM.proposeChat(typing, false))
-        val older = grant.copy(protocol = "chat-completions-medium")
+        val older = grant.copy(model = "gpt-6.1-sol", protocol = "chat-completions-medium")
         assertEquals(ByokFormat.MEDIUM, ByokProfile.from(older).format)
+        assertEquals(older.model, ByokProfile.from(older).tune(SmartLevel.BALANCED).model)
     }
 
     @Test fun legacyGrantsKeepTheirOriginalLimitsAndPartialProfilesFailClosed() {

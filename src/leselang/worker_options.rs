@@ -37,7 +37,9 @@ impl WorkerOptions {
         }
 
         let summary = discovery::inspect(path, deadline)?;
-        if target == Target::Settings && summary["targets"]["settings"]["supported"] == false {
+        if (target == Target::Settings && summary["targets"]["settings"]["supported"] == false)
+            || (target == Target::Keyboard && summary["targets"]["keyboard"]["supported"] == false)
+        {
             return Err("insufficient_worker_catalog_capacity".into());
         }
         let features = &summary["worker_features"];

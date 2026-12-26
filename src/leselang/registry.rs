@@ -4,6 +4,7 @@
 //! scalar protocol. Target coverage is intentionally a separate description:
 //! discovering an operation does not grant its capability or attach a host.
 
+use super::keyboard::KeyboardSetting;
 use serde_json::{Map, Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -46,6 +47,7 @@ pub enum OperationId {
     CandidatesAdoptSelected,
     CandidatesUndoAdoption,
     CompletionTune,
+    Keyboard(KeyboardSetting),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +55,7 @@ pub enum Target {
     Local,
     Native,
     Settings,
+    Keyboard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -62,6 +65,7 @@ pub enum Capability {
     Language,
     Completion,
     Translation,
+    Keyboard,
 }
 
 impl Capability {
@@ -72,6 +76,7 @@ impl Capability {
             Self::Language => "suzaku.language",
             Self::Completion => "suzaku.completion",
             Self::Translation => "suzaku.translation",
+            Self::Keyboard => "suzaku.keyboard",
         }
     }
 }
@@ -101,6 +106,10 @@ impl OperationSpec {
                     | OperationId::InputLanguageSet
                     | OperationId::TranslationPrepare
             ),
+            Target::Keyboard => matches!(
+                self.id,
+                OperationId::SettingsRevision | OperationId::Keyboard(_)
+            ),
         }
     }
 
@@ -123,10 +132,9 @@ impl OperationSpec {
     }
 }
 
-/// Keyboard-owner preview only. It is intentionally outside all three worker
+/// Keyboard-owner preview only. It is intentionally outside all worker
 /// catalogs. A phone tier is not the desktop draft replacement/output mode.
 /// The host binds a reviewed proposal to its current completion grant revision.
-#[cfg(any(target_os = "android", test))]
 pub(crate) const KEYBOARD_TUNE: OperationSpec = OperationSpec {
     id: OperationId::CompletionTune,
     name: "suzaku.completion.tune",
@@ -514,6 +522,12 @@ pub const OPERATIONS: &[OperationSpec] = &[
         local: true,
         native: true,
     },
+    KeyboardSetting::Hand.spec(),
+    KeyboardSetting::NumberRow.spec(),
+    KeyboardSetting::Haptics.spec(),
+    KeyboardSetting::AutoCapitalization.spec(),
+    KeyboardSetting::Theme.spec(),
+    KeyboardSetting::DayNight.spec(),
 ];
 
 pub fn find(name: &str) -> Option<&'static OperationSpec> {
@@ -547,6 +561,7 @@ pub fn coverage() -> Value {
                 "local": operation.local,
                 "native": operation.native,
                 "settings": operation.available_for(Target::Settings),
+                "keyboard": operation.available_for(Target::Keyboard),
             })
         })
         .collect();
@@ -565,6 +580,7 @@ pub fn coverage() -> Value {
             "local": {"operation_count": count(Target::Local)},
             "native": {"operation_count": count(Target::Native)},
             "settings": {"operation_count": count(Target::Settings)},
+            "keyboard": {"operation_count": count(Target::Keyboard)},
         },
     })
 }
@@ -714,7 +730,14 @@ mod tests {
 
     #[test]
     fn registry_is_unique_bounded_and_mutations_are_revision_fenced() {
-        assert_eq!(OPERATIONS.len(), 37);
+        assert_eq!(OPERATIONS.len(), 43);
+        assert_eq!(
+            OPERATIONS
+                .iter()
+                .filter(|op| !matches!(op.id, OperationId::Keyboard(_)))
+                .count(),
+            37
+        );
         let mut names = HashSet::new();
         let mut ids = HashSet::new();
         let scalar_types = [
@@ -731,6 +754,7 @@ mod tests {
             assert_ne!(
                 operation.local || operation.native,
                 operation.available_for(Target::Settings)
+                    || operation.available_for(Target::Keyboard)
             );
             assert!(operation.parameters.len() <= 8);
             assert!(scalar_types.contains(&operation.result));
@@ -770,6 +794,7 @@ mod tests {
             (Target::Local, 27),
             (Target::Native, 29),
             (Target::Settings, 5),
+            (Target::Keyboard, 7),
         ] {
             let catalog = catalog_for(target);
             assert_eq!(catalog.as_object().unwrap().len(), 3);
@@ -820,6 +845,7 @@ mod tests {
         assert_eq!(description["targets"]["local"]["operation_count"], 27);
         assert_eq!(description["targets"]["native"]["operation_count"], 29);
         assert_eq!(description["targets"]["settings"]["operation_count"], 5);
+        assert_eq!(description["targets"]["keyboard"]["operation_count"], 7);
         let operations = description["operations"].as_array().unwrap();
         assert_eq!(operations.len(), OPERATIONS.len());
         for (description, operation) in operations.iter().zip(OPERATIONS) {
@@ -834,6 +860,10 @@ mod tests {
             assert_eq!(
                 description["settings"],
                 operation.available_for(Target::Settings)
+            );
+            assert_eq!(
+                description["keyboard"],
+                operation.available_for(Target::Keyboard)
             );
         }
     }

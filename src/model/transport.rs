@@ -1229,25 +1229,109 @@ mod tests {
             ("chat-completions-high", Some("high"), 4096),
             ("chat-completions-xhigh", Some("xhigh"), 4096),
         ] {
-            check_chat_profile(wire, effort, tokens, false);
+            check_chat_profile(wire, effort, tokens, ChatExample::Language);
         }
-        check_chat_profile("compatible-low", Some("low"), 2048, true);
+        check_chat_profile("compatible-low", Some("low"), 2048, ChatExample::Tune);
+        check_chat_profile("openai-compatible", None, 1024, ChatExample::DayNight);
+    }
+
+    enum ChatExample {
+        Language,
+        Tune,
+        DayNight,
+    }
+
+    #[test]
+    fn mobile_chat_settings_turn_carries_only_the_reviewable_catalog_and_returns_one_group() {
+        use crate::assistant::{AssistantCancellation, mobile};
+        use crate::model::HttpAssistantProvider;
+        use serde_json::json;
+        let question = "把键盘移到右手，打开数字行，关掉振动";
+        let (url, cert, server) = tls_server(move |mut stream| {
+            let text = test_server::read_request(&mut stream).unwrap();
+            let body: serde_json::Value =
+                serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1).unwrap();
+            let turns = body["messages"].as_array().unwrap();
+            assert_eq!(turns.len(), 2);
+            let prompt = turns[0]["content"].as_str().unwrap();
+            assert!(prompt.contains("suzaku.keyboard.hand"));
+            assert!(!prompt.contains("suzaku.draft."));
+            assert!(!prompt.contains("suzaku.completion.tune"));
+            assert_eq!(turns[1]["content"], question);
+            let reply = json!({"message":"请确认","proposal":[
+                {"operation":"suzaku.keyboard.hand","arguments":{"hand":"right"}},
+                {"operation":"suzaku.keyboard.number_row","arguments":{"state":"on"}},
+                {"operation":"suzaku.keyboard.haptics","arguments":{"state":"off"}}
+            ]});
+            let data = json!({"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":reply.to_string()}}]}).to_string();
+            test_server::respond(&mut stream, "200 OK", &data).unwrap();
+        });
+        let client = CloudTransport::new(client_builder().add_root_certificate(cert)).unwrap();
+        CLIENT.with(|slot| *slot.borrow_mut() = Some(client));
+        let (config, effort) = mobile::config(url, "fixture".into(), "openai-compatible").unwrap();
+        let request = mobile::request(72, vec![question.into()], &config.policy).unwrap();
+        let cancellation = AssistantCancellation::start(&config.policy).unwrap();
+        let provider = HttpAssistantProvider::new(config).unwrap();
+        let response = provider.respond_mobile(
+            &request,
+            &cancellation,
+            b"synthetic-phone",
+            effort,
+            mobile::Surface::Settings,
+        );
+        CLIENT.with(|slot| drop(slot.take()));
+        server.join().unwrap();
+        assert_eq!(
+            response.unwrap(),
+            [
+                "ok",
+                "请确认",
+                "settings",
+                "hand",
+                "right",
+                "numbers",
+                "on",
+                "haptics",
+                "off"
+            ]
+        );
     }
 
     fn check_chat_profile(
         wire: &'static str,
         effort: Option<&'static str>,
         tokens: u32,
-        tune: bool,
+        example: ChatExample,
     ) {
         use crate::assistant::{AssistantCancellation, mobile};
         use crate::model::HttpAssistantProvider;
         use std::io::Write;
 
-        let question = if tune {
-            "Type faster"
-        } else {
-            "Switch to Japanese"
+        let (question, answer, operation, arguments, command, value) = match example {
+            ChatExample::Language => (
+                "Switch to Japanese",
+                "Switch to Japanese?",
+                "suzaku.settings.language.set",
+                serde_json::json!({"language":"ja"}),
+                "language",
+                "ja",
+            ),
+            ChatExample::Tune => (
+                "Type faster",
+                "Use Quick?",
+                "suzaku.completion.tune",
+                serde_json::json!({"level":"quick"}),
+                "tune",
+                "quick",
+            ),
+            ChatExample::DayNight => (
+                "白天白虎，晚上玄武",
+                "按系统切换主题？",
+                "suzaku.keyboard.day_night",
+                serde_json::json!({"light":"baihu", "dark":"xuanwu"}),
+                "themes",
+                "baihu xuanwu",
+            ),
         };
         let (url, cert, server) = tls_server(move |mut stream| {
             let request = test_server::read_request(&mut stream).unwrap();
@@ -1261,6 +1345,8 @@ mod tests {
             let prompt = json["messages"][0]["content"].as_str().unwrap();
             assert!(prompt.contains("suzaku.settings.language.set"));
             assert!(prompt.contains("suzaku.completion.tune"));
+            assert!(prompt.contains("suzaku.keyboard.day_night"));
+            assert!(!prompt.contains("suzaku.settings.revision"));
             assert!(!prompt.contains("suzaku.draft.read"));
             assert_eq!(json["messages"][1]["content"], "早安");
             assert_eq!(json["messages"][2]["content"], "おはよう");
@@ -1270,15 +1356,9 @@ mod tests {
             assert_eq!(json["stream"], false);
             assert!(!body.contains("synthetic-phone"));
             assert!(json.get("draft").is_none());
-            let reply = if tune {
-                serde_json::json!({"message":"Use Quick?", "proposal":{
-                    "operation":"suzaku.completion.tune","arguments":{"level":"quick"}
-                }})
-            } else {
-                serde_json::json!({"message":"Switch to Japanese?", "proposal":{
-                    "operation":"suzaku.settings.language.set","arguments":{"language":"ja"}
-                }})
-            };
+            let reply = serde_json::json!({"message":answer, "proposal":{
+                "operation":operation, "arguments":arguments
+            }});
             let data = serde_json::json!({"choices":[{"finish_reason":"stop","message":{
                 "role":"assistant","content":reply.to_string()
             }}]})
@@ -1303,16 +1383,15 @@ mod tests {
         .unwrap();
         let cancellation = AssistantCancellation::start(&config.policy).unwrap();
         let provider = HttpAssistantProvider::new(config).unwrap();
-        let response = provider.respond_mobile(&request, &cancellation, b"synthetic-phone", effort);
-        CLIENT.with(|slot| drop(slot.take()));
-        assert_eq!(
-            mobile::reply(response.unwrap()).unwrap(),
-            if tune {
-                ["ok", "Use Quick?", "tune", "quick"]
-            } else {
-                ["ok", "Switch to Japanese?", "language", "ja"]
-            }
+        let response = provider.respond_mobile(
+            &request,
+            &cancellation,
+            b"synthetic-phone",
+            effort,
+            mobile::Surface::Keyboard,
         );
+        CLIENT.with(|slot| drop(slot.take()));
+        assert_eq!(response.unwrap(), ["ok", answer, command, value]);
         server.join().unwrap();
     }
 

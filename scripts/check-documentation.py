@@ -30,12 +30,18 @@ ENTRY_LIMITS = {
     "docs/development/architecture.md": 200, "docs/development/testing.md": 200,
     "docs/development/lexicons.md": 200, "docs/development/documentation.md": 120,
     "docs/history/README.md": 120, "docs/releases/README.md": 120, "docs/languages.md": 120,
-    "docs/functional-network.md": 350,
+    "docs/functional-network.md": 350, "android/README.md": 120, "tests/README.md": 120,
 }
 MAX_BYTES = 16 * 1024 * 1024
 
 # Current English pages cannot silently disappear from the language manifest.
 CURRENT_DOCUMENTS = frozenset({
+    "tests/README.md",
+    "android/README.md",
+    "android/typing.md",
+    "android/smart-mode.md",
+    "android/assistant.md",
+    "android/development.md",
     "README.md",
     "DEVELOPMENT.md",
     "docs/README.md",
@@ -136,7 +142,7 @@ def markdown_targets(raw):
 
 
 def daily_test_moves(root):
-    """Keep the archived guides' individual fixture links usable in a source checkout."""
+    """Reconstruct only the moves recorded by the frozen archive ledger."""
     moves = {}
     for suite in ("daily_english", "daily_chinese", "daily_japanese", "daily_compatibility"):
         for fixture in (root / "tests" / suite).glob("daily_*.rs"):
@@ -332,6 +338,8 @@ def check_moved_backlinks(root):
     """
     moved, count = set(MAPPING) | set(MAPPING.values()) | set(CURRENT_DOCUMENTS), 0
     pages = set(root.glob("*.md")) | set((root / "docs").rglob("*.md"))
+    pages.update((root / "android").glob("*.md"))
+    pages.update((root / "tests").glob("*.md"))
     pages.update(root / path for path in ("data/lexicons/README.md", "data/offline-packs/README.md",
                                          "sdk/offline-packs/README.md", "src/00-Map.md"))
     for page in sorted(pages):

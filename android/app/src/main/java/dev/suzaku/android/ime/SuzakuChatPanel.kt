@@ -27,6 +27,7 @@ internal class SuzakuChatPanel(
 ) {
     private val context = dock.context
     private val compact = dock.geometry.compact
+    private val side = dock.geometry.sideAssistant
     private val drawerHeight = dock.geometry.drawerHeight
     private fun px(dp: Int) = (context.resources.displayMetrics.density * dp).roundToInt()
     private fun label(id: Int, vararg values: Any) = context.getString(id, *values)
@@ -76,7 +77,7 @@ internal class SuzakuChatPanel(
     private var renderedDraft = ""
 
     init {
-        root.addView(scroll, LinearLayout.LayoutParams(-1, px(48)))
+        root.addView(scroll, if (side) LinearLayout.LayoutParams(-1, 0, 1f) else LinearLayout.LayoutParams(-1, px(48)))
         root.addView(commands, LinearLayout.LayoutParams(-1, px(44)))
         root.addView(controls, LinearLayout.LayoutParams(-1, px(44)))
     }
@@ -145,6 +146,7 @@ internal class SuzakuChatPanel(
         }
 
     private fun summary(plan: ChatPlan): String = when (plan) {
+        is KeyboardChange -> context.keyboardReview(chat.preferences, plan)
         is ChatPlan.Language -> label(R.string.assistant_review_language, plan.language.label)
         is ChatPlan.Page -> label(if (plan.delta == 1) R.string.assistant_review_next else R.string.assistant_review_previous)
         is ChatPlan.Append -> label(R.string.assistant_review_append, plan.text)
@@ -200,15 +202,37 @@ internal class SuzakuChatPanel(
                 }
             }
             notice != null -> label(notice)
-            plan is ChatPlan.Tune && !expanded -> summary(plan)
+            plan is KeyboardChange || (plan is ChatPlan.Tune && !expanded) -> summary(plan)
             plan != null -> if (answer != null && chat.text.isEmpty() && !(plan is ChatPlan.Replace && plan.text == answer))
                 label(R.string.assistant_reply, summary(plan), answer) else summary(plan)
             expanded && chat.text.isNotEmpty() -> chat.text
             answer != null -> if (expanded) label(R.string.assistant_answer_for, chat.question.orEmpty(), answer) else answer
             chat.checking -> label(R.string.assistant_loading)
             grant != null -> label(R.string.assistant_ready, grant.model)
+            BuildConfig.ASSISTANT_ONLINE && !expanded -> label(R.string.assistant_off_short)
             BuildConfig.ASSISTANT_ONLINE -> label(R.string.assistant_off)
             else -> label(R.string.assistant_local)
+        }
+    }
+
+    private fun sizeMessage(plan: ChatPlan?, choicesOpen: Boolean, listening: Boolean) {
+        val height = when {
+            expanded -> drawerHeight + if (compact) 20 else 42
+            compact -> if (choicesOpen) 0 else 40
+            choicesOpen || listening || plan != null || chat.answer != null -> 76
+            else -> 50
+        }
+        val reviewHeight = if (plan is ChatPlan.Tune && !expanded) {
+            (result.lineHeight * 3 + result.paddingTop + result.paddingBottom).coerceAtMost(px(if (compact) 74 else 116))
+        } else 0
+        // These short, local labels may wrap at large font scales. Keep the
+        // entire decision visible. Never grow the panel to fit provider text.
+        val fit = plan is KeyboardChange && !expanded
+        val minimum = if (fit) px(height) else 0
+        if (scroll.minimumHeight != minimum) scroll.minimumHeight = minimum
+        val targetHeight = if (fit) LinearLayout.LayoutParams.WRAP_CONTENT else maxOf(px(height), reviewHeight)
+        if (scroll.layoutParams.height != targetHeight) {
+            scroll.layoutParams = scroll.layoutParams.apply { this.height = targetHeight }
         }
     }
 
@@ -220,25 +244,14 @@ internal class SuzakuChatPanel(
         val canSend = chat.grant != null && !chat.command
         val choicesOpen = chat.showCommands
         if (choicesOpen && commands.visibility != View.VISIBLE) openCommands()
-        commands.visibility = if (choicesOpen) View.VISIBLE else View.GONE
+        commands.visible(choicesOpen)
         val text = message()
         if (text != result.text) {
             result.text = text
             scroll.scrollTo(0, 0)
         }
-        val height = when {
-            expanded -> drawerHeight + if (compact) 20 else 42
-            compact -> if (choicesOpen) 0 else 40
-            choicesOpen || turn != null || plan != null || chat.answer != null -> 76
-            else -> 50
-        }
-        val reviewHeight = if (plan is ChatPlan.Tune && !expanded) {
-            (result.lineHeight * 3 + result.paddingTop + result.paddingBottom).coerceAtMost(px(if (compact) 74 else 116))
-        } else 0
-        val targetHeight = maxOf(px(height), reviewHeight)
-        if (scroll.layoutParams.height != targetHeight) {
-            scroll.layoutParams = scroll.layoutParams.apply { this.height = targetHeight }
-        }
+        if (!side) sizeMessage(plan, choicesOpen, turn != null)
+
         // Never reuse a pressed view as another action when an answer arrives,
         // consent finishes loading or the user clears/edits a proposal.
         val draft = chat.text
@@ -253,7 +266,7 @@ internal class SuzakuChatPanel(
         }
         val state = listOf(plan, chat.pending, chat.grant, chat.typing, chat.checking, choicesOpen, draft.isBlank(),
             chat.answer, chat.command, turn, finishing, chat.directQuestion,
-            (plan is ChatPlan.Tune || choicesOpen) && expanded)
+            (plan is ChatPlan.Settings || choicesOpen) && expanded)
         if (currentControls == state) return
         currentControls = state
         controls.cancelPendingInputEvents()
@@ -264,13 +277,16 @@ internal class SuzakuChatPanel(
                 val mic = context.getDrawable(R.drawable.ic_ime_voice)
                 mic?.setBounds(0, 0, px(17), px(17))
                 view.setCompoundDrawablesRelative(mic, null, null, null)
-                view.setPadding(px(6), 0, px(5), 0)
+                val pad = px(if (side) 2 else 5)
+                view.setPadding(pad, 0, pad, 0)
                 view.compoundDrawablePadding = px(2)
                 view.contentDescription = label(if (chat.directQuestion) R.string.voice_mic_ask_hint else R.string.voice_mic_hint)
             }
             view.isEnabled = enabled
             view.alpha = if (enabled) 1f else 0.55f
             val weight = when {
+                side && id == R.id.assistantMic -> 1.1f
+                side && id == R.id.assistantClear -> 0.9f
                 name == R.string.assistant_more -> 1.15f
                 primary -> 1.15f
                 else -> 1f
@@ -300,17 +316,20 @@ internal class SuzakuChatPanel(
                 listen()
             }
         }
-        if (plan is ChatPlan.Tune) {
-            add(R.id.assistantDismissTuning, R.string.tune_dismiss) {
-                if (plan === chat.plan) chat.dismissTuning()
+        if (plan is ChatPlan.Settings) {
+            val keep = if (plan is KeyboardChange) R.string.keyboard_change_cancel else R.string.tune_dismiss
+            add(R.id.assistantDismissTuning, keep) {
+                if (plan === chat.plan) chat.dismissChange()
                 setExpanded(false)
                 refresh()
             }
-            add(R.id.assistantTuningDetails, if (expanded) R.string.assistant_back else R.string.tune_details) {
-                setExpanded(!expanded)
+            if (plan is ChatPlan.Tune) {
+                add(R.id.assistantTuningDetails, if (expanded) R.string.assistant_hide_details else R.string.tune_details) {
+                    setExpanded(!expanded)
+                }
             }
         } else {
-            if (!pending) add(R.id.assistantCommands, if (choicesOpen) R.string.assistant_back else R.string.assistant_more) {
+            if (!pending) add(R.id.assistantCommands, if (choicesOpen) R.string.assistant_close_commands else R.string.assistant_more) {
                 chat.commands()
                 setExpanded(false)
                 refresh()
@@ -319,6 +338,7 @@ internal class SuzakuChatPanel(
                 add(R.id.assistantCommandHelp, if (expanded) R.string.assistant_hide_help else R.string.assistant_show_help) {
                     setExpanded(!expanded)
                 }
+                return
             } else {
                 add(R.id.assistantClear, R.string.assistant_erase) {
                     chat.clear()
@@ -343,12 +363,14 @@ internal class SuzakuChatPanel(
                     }
                     else -> R.string.assistant_apply
                 }
-                val enabled = plan !is ChatPlan.Tune || chat.tuning(plan)?.let {
-                    it != chat.typing?.let(ByokProfile::from)
-                } == true
+                val enabled = when (plan) {
+                    is KeyboardChange -> plan.preview(chat.preferences) != chat.preferences
+                    is ChatPlan.Tune -> chat.tuning(plan)?.let { it != chat.typing?.let(ByokProfile::from) } == true
+                    else -> true
+                }
                 add(R.id.assistantApply, caption, true, enabled) { if (plan === chat.plan) applyPlan(plan) }
             }
-            chat.answer != null && chat.text.isEmpty() -> add(R.id.assistantReview, R.string.assistant_prepare, true) {
+            chat.answer != null && chat.text.isEmpty() -> add(R.id.assistantReview, R.string.assistant_review_text, true) {
                 chat.reviewText(chat.answer.orEmpty())
                 refresh()
             }

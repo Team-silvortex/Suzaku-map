@@ -434,7 +434,7 @@ The fifth pass was the baseline. This pass ended at source and test digest
   on a settings refresh only when the same slot still holds the same text.
   A later model merge must pass the same check. An actual edit starts at
   the first row.
-- **Cancellation.** A [controlled provider](../../../tests/ime_signal_updates.rs)
+- **Cancellation.** A [controlled provider](../../../tests/draft_edits/ime_signal_updates.rs)
   remained eligible during the next language's local decoding. The engine
   now cancels before normalization. The test holds a request for `hel`,
   switches through Japanese and Chinese and returns to English `hel`.
@@ -490,7 +490,7 @@ digest](../../functional-tensor.json) is
 
 ### Changing providers with a draft in progress
 
-Two [protocol regressions](../../../tests/prediction_protocol.rs) failed on
+Two [protocol regressions](../../../tests/draft_edits/prediction_protocol.rs) failed on
 the baseline. A replacement provider could return an earlier provider's reply
 for the same draft because both requests carried ID 2. A second provider also
 started while an earlier call ignored cancellation.

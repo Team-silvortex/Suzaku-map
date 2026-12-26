@@ -55,7 +55,7 @@
         </ScrollView>
         <ImageButton
             android:id="@+id/writingExpand"
-            android:layout_width="44dp"
+            android:layout_width="48dp"
             android:layout_height="match_parent"
             android:background="?android:attr/selectableItemBackground"
             android:contentDescription="@string/writing_expand"
@@ -70,7 +70,7 @@
         android:id="@+id/writingScope"
         android:layout_width="match_parent"
         android:layout_height="52dp"
-        android:paddingVertical="4dp"
+        android:paddingVertical="2dp"
         android:orientation="horizontal"
         android:visibility="gone">
 
@@ -98,22 +98,25 @@
     <LinearLayout
         android:id="@+id/writingActions"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/writingShort"
             style="@style/LanguageOption"
+            android:background="@drawable/ime_tool"
             android:filterTouchesWhenObscured="true"
             android:text="@string/writing_short" />
         <Button
             android:id="@+id/writingUndo"
             style="@style/LanguageOption"
+            android:background="@drawable/ime_tool"
             android:filterTouchesWhenObscured="true"
             android:text="@string/writing_undo" />
         <Button
             android:id="@+id/writingClear"
             style="@style/LanguageOption"
+            android:background="@drawable/ime_tool"
             android:filterTouchesWhenObscured="true"
             android:text="@string/writing_clear"
             android:visibility="gone" />
@@ -121,7 +124,7 @@
             android:id="@+id/writingInsert"
             style="@style/LanguageOption"
             android:layout_marginEnd="0dp"
-            android:background="@drawable/assistant_button"
+            android:background="@drawable/ime_assistant"
             android:filterTouchesWhenObscured="true"
             android:text="@string/writing_insert"
             android:textColor="?attr/skinOnAccent" />

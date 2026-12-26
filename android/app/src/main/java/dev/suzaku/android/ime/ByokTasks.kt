@@ -256,7 +256,7 @@ internal class ByokTasks(private val screen: ModelCredentialActivity) {
 
     private fun stoppedMessage(code: String): String {
         val help = if (code != "timeout") R.string.smart_cancelled
-            else if (template == ByokTemplate.OPENAI && sampleProfile?.model == ByokExamples.models.first())
+            else if (template == ByokTemplate.OPENAI && sampleProfile == template.initial)
                 R.string.byok_timeout_openai
             else R.string.byok_timeout
         return screen.getString(help) + "\n" + screen.getString(R.string.byok_test_timing)

@@ -107,7 +107,7 @@ def check_interfaces(root, worker, checker, tool, env):
                                        stdin=subprocess.DEVNULL)
 
     program = root / "generated.lese"
-    for target, count in [("local", 10), ("native", 8), ("settings", 2)]:
+    for target, count in [("local", 10), ("native", 8), ("settings", 2), ("keyboard", 1)]:
         data = b"".join(call(command, "--target", target)
                         for command in ("interface", "describe", "tasks"))
         cases = subprocess.check_output([checker], cwd=root, input=data, env=env, timeout=15)

@@ -12,8 +12,10 @@ evolve independently.
 | Task | Guide |
 | --- | --- |
 | Build and run the appropriate checks | [Testing](testing.md) |
+| Choose a Cargo test target | [Integration tests](../../tests/README.md) |
+| Work on the Android keyboard | [Build, instrument and trace editor ownership](../../android/development.md) |
 | Find an input or candidate state owner | [Architecture](architecture.md) |
-| Expand vocabulary and preserve existing ordering | [Lexicon maintenance](lexicons.md) |
+| Expand vocabulary and preserve existing ordering | [Lexicon maintenance](lexicons.md) · [Language pack and AI Tune proposal](lexicons.md#language-packs-and-ai-tune-product-direction) |
 | Author a language or topic pack | [Pack SDK](../../sdk/offline-packs/README.md) and [catalog](../../data/offline-packs/README.md) |
 | Inspect feature routes and evidence | [Functional network](../functional-network.md) |
 | Prepare Linux packages and release assets | [Packaging and data](../linux-packaging-data.md) |
@@ -28,8 +30,10 @@ evolve independently.
 | LeseLang application operations | [Worker setup, portable read tasks, native queue and Assistant](leselang-integration.md) |
 
 A registered public client is not a completed login or model integration.
-The independently configured [Assistant](../assistant.md) supports model conversation
-and single-operation proposals; it does not execute native scripts or control the computer.
+The [desktop assistant](../assistant.md) proposes individual operations.
+The [Android assistant](../../android/assistant.md#keyboard-settings-with-the-assistant)
+can group related keyboard settings into one review. Both require an explicit
+decision before applying changes.
 
 ## Validation boundaries
 

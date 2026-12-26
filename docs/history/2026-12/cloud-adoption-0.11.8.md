@@ -107,7 +107,7 @@ once. This sixth case uses a synthetic answer throughout.
 | Question | What the checks establish |
 | --- | --- |
 | Which draft can receive a reply? | The [prediction worker](../../../src/ime/prediction.rs) accepts the current revision only. Undo retires the revision for the adopted text. |
-| Can a provider still be running? | Yes. A controlled provider in the [protocol tests](../../../tests/prediction_protocol.rs) returns after cancellation. Its late result cannot change the restored choices. |
+| Can a provider still be running? | Yes. A controlled provider in the [protocol tests](../../../tests/draft_edits/prediction_protocol.rs) returns after cancellation. Its late result cannot change the restored choices. |
 | What stays in memory? | The [engine](../../../src/ime/core_engine.rs) can move one settled list into an undo slot. The spelling and row buffers share a 64 KiB cap. Another edit or a field change discards that list. |
 | What reaches the document? | The GTK fixture checks the buffer throughout the choice and undo sequence. Only the final Enter inserts the reviewed text. |
 | Can undo reverse a remote call? | A request that already left the device may still run or incur a charge. The local counter only proves that undo avoided a duplicate request. |

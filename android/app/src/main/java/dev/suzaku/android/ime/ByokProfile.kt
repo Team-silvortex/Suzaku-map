@@ -101,8 +101,11 @@ internal data class ByokProfile(
 internal object ByokExamples {
     const val OPENAI = "https://api.openai.com/v1/chat/completions"
     const val DEEPSEEK = "https://api.deepseek.com/chat/completions"
-    val models = listOf("gpt-6.1-sol", "gpt-6-astra", "gpt-6.1-terra")
-    fun example(id: String = models.first()) = ByokProfile(id, SmartLevel.BALANCED.format.id)
+    // Pick an everyday starter independently of the order of the example
+    // buttons. This is only used for a new, unconfigured OpenAI service.
+    private const val STARTER = "gpt-6.1-terra"
+    val models = listOf(STARTER, "gpt-6.1-sol", "gpt-6-astra")
+    fun example(id: String = STARTER) = ByokProfile(id, SmartLevel.BALANCED.format.id)
 }
 
 /** Suggested values for setup only. Editing the form never edits a grant. */

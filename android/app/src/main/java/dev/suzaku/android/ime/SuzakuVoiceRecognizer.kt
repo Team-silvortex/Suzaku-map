@@ -181,3 +181,24 @@ internal class SuzakuVoiceRecognizer(
             runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
     }
 }
+
+/** The two assistant surfaces share the same single-utterance policy.
+ * No partial, old recognizer or spoken command can start a model call. */
+internal fun SuzakuChat.speakOnce(
+    context: Context,
+    active: () -> Boolean,
+    submit: () -> Unit,
+    update: () -> Unit,
+) {
+    if (!active()) return
+    lateinit var turn: SuzakuChat.Dictation
+    val speech = SuzakuVoiceRecognizer(context) { event ->
+        if (dictation === turn) {
+            if (!active()) stopDictation()
+            else if (hear(turn, event)) submit()
+            else update()
+        }
+    }
+    turn = listen(speech::stop, speech::cancel) ?: return
+    speech.start(language)
+}

@@ -21,7 +21,9 @@ SPEC.loader.exec_module(TOOL)
 
 class RetentionTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix='suzaku-artifacts-test-')
+        # CLI reports require a direct /tmp/suzaku-* ancestor, even when a
+        # developer points TMPDIR at a disk-backed Cargo build directory.
+        self.temp = tempfile.TemporaryDirectory(dir='/tmp', prefix='suzaku-artifacts-test-')
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.repo_patch = patch.object(TOOL, 'REPO', self.root)
@@ -183,6 +185,14 @@ class RetentionTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()): self.assertEqual(TOOL.main(['plan', str(source), '--output', str(output)]), 2)
         with self.assertRaises(ValueError): TOOL.output_file(Path(inventory['entries'][0]['path']), inventory['entries'])
         with self.assertRaises(ValueError): TOOL.output_file(self.root/'.cargo-lock', [])
+
+    def test_report_scope_does_not_expand_to_a_custom_tmpdir(self):
+        with tempfile.TemporaryDirectory(dir='/tmp', prefix='artifacts-test-') as alternate:
+            output = Path(alternate) / 'plan.json'
+            with patch.dict(os.environ, TMPDIR=alternate):
+                with self.assertRaisesRegex(ValueError, 'explicit /tmp/suzaku-'):
+                    TOOL.output_file(output, [])
+            self.assertFalse(output.exists())
 
     def test_cli_requires_exact_plan_sha_and_writes_final_apply_report(self):
         plan, old, _ = self.removal_plan(); source = self.root/'plan.json'

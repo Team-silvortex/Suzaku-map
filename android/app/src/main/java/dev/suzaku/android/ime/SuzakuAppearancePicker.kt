@@ -13,8 +13,8 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-/** The same inline picker works inside a keyboard window and a normal activity.
- * No popup or second input connection is needed to change a theme. */
+/** The full palette lives in the launcher. The keyboard only reviews a
+ * proposed setting and reads the same saved colors. */
 internal class SuzakuAppearancePicker(
     private val root: View,
     private val store: SuzakuImeSettingsStore,
@@ -83,15 +83,24 @@ internal class SuzakuAppearancePicker(
                     isSaveEnabled = false
                     minWidth = 0
                     setPadding(dp(2), dp(6), dp(2), dp(4))
-                    isSingleLine = true
-                    setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+                    // A singleLine TextView measures against a scrolling
+                    // width. Fit the complete name within the actual tile.
+                    maxLines = 1
+                    val maximum = TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics,
+                    ).roundToInt()
+                    setAutoSizeTextTypeUniformWithConfiguration(
+                        minOf(dp(12), maximum - 1), maximum, 1, TypedValue.COMPLEX_UNIT_PX,
+                    )
+                    setText(skin.label)
+                    foregroundGravity = Gravity.TOP or Gravity.END
                     contentDescription = context.getString(R.string.skin_option,
                         context.getString(title), context.getString(skin.label))
                     fun paint(checked: Boolean) {
-                        val name = context.getString(skin.label)
-                        text = if (checked) "✓ $name" else name
                         setTypeface(null, if (checked) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(sample.skinColor(if (checked) R.attr.skinOnAccent else R.attr.skinStrong))
+                        foreground = if (checked) sample.getDrawable(R.drawable.ic_theme_selected)
+                            ?.mutate()?.apply { setTint(currentTextColor) } else null
                         background = GradientDrawable().apply {
                             cornerRadius = dp(9).toFloat()
                             setColor(sample.skinColor(if (checked) R.attr.skinAccent else R.attr.skinSurface))

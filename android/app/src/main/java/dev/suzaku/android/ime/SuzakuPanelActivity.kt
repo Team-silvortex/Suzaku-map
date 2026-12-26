@@ -34,10 +34,16 @@ class SuzakuPanelActivity : Activity() {
     private lateinit var panelSettingsStatus: TextView
     private lateinit var settingsStore: SuzakuImeSettingsStore
     private lateinit var appearance: SuzakuAppearancePicker
+    private lateinit var examples: KeyboardExamples
+    private val layouts = listOf(
+        R.id.panelHandLeft to SuzakuHand.LEFT,
+        R.id.panelHandFull to SuzakuHand.FULL,
+        R.id.panelHandRight to SuzakuHand.RIGHT,
+    )
     private lateinit var renderedSkin: SuzakuSkin
-    private var panelSettings = SuzakuImeSettings()
     private var syncingSettingsControls = false
     private var smartEnabled = false
+    private var localSelected = false
     private var tapOnly = false
     private var modelRead = 0
     private var tryAfterSetup = false
@@ -95,7 +101,18 @@ class SuzakuPanelActivity : Activity() {
         Section.entries.forEach { page ->
             findViewById<Button>(page.tab).setOnClickListener { select(page) }
         }
-        select(Section.entries.firstOrNull { it.name == savedInstanceState?.getString("section") } ?: Section.HOME)
+        val restored = Section.entries.firstOrNull { it.name == savedInstanceState?.getString("section") }
+        select(restored ?: if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) Section.TYPING else Section.HOME)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) select(Section.TYPING)
+    }
+
+    override fun onPause() {
+        examples.close()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -104,6 +121,7 @@ class SuzakuPanelActivity : Activity() {
     }
 
     private fun select(next: Section) {
+        examples.close()
         if (section != next) {
             practiceKeyboardPending = false
             tryAfterSetup = false
@@ -116,10 +134,11 @@ class SuzakuPanelActivity : Activity() {
         }
         section = next
         Section.entries.forEach { page ->
-            findViewById<Button>(page.tab).markChoice(page == section)
+            findViewById<Button>(page.tab).isSelected = page == section
             findViewById<View>(page.body).visibility = if (page == section) View.VISIBLE else View.GONE
         }
         if (section == Section.TOOLS) refreshDetails()
+        if (section == Section.TYPING || section == Section.THEME) syncPreferenceControls(settingsStore.load())
     }
 
     override fun onResume() {
@@ -213,11 +232,13 @@ class SuzakuPanelActivity : Activity() {
             runOnUiThread {
                 if (request != modelRead || isFinishing || isDestroyed) return@runOnUiThread
                 speech.showGrant(services.chat)
+                examples.showGrant(services.chat)
                 val grant = services.smart
                 smartEnabled = grant != null
+                localSelected = smartEnabled && SmartRequests.localSelected(app)
                 tapOnly = grant?.typing?.automatic == false
                 status.text = when {
-                    grant != null && SmartRequests.paused -> getString(R.string.byok_home_paused)
+                    localSelected -> getString(R.string.byok_home_paused)
                     grant != null -> getString(R.string.byok_home_on, grant.model) + "\n" +
                         describeTyping(ByokProfile.from(grant))
                     services.chat != null -> getString(R.string.byok_home_chat, services.chat.model)
@@ -243,11 +264,16 @@ class SuzakuPanelActivity : Activity() {
             else -> R.string.setup_assistant_try
         })
         findViewById<TextView>(R.id.smartHomeTip).apply {
-            setText(if (tapOnly) R.string.tune_tap_tip else R.string.byok_home_tip)
+            setText(when {
+                localSelected -> R.string.byok_local_tip
+                tapOnly -> R.string.tune_tap_tip
+                else -> R.string.byok_home_tip
+            })
             visible(open && smartEnabled)
         }
         editor.setHint(when {
             !smartEnabled -> R.string.setup_assistant_hint
+            localSelected -> R.string.byok_local_hint
             tapOnly -> R.string.tune_tap_hint
             else -> R.string.byok_home_hint
         })
@@ -275,6 +301,7 @@ class SuzakuPanelActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) showPracticeKeyboardIfReady()
+        else if (::examples.isInitialized) examples.interruptTurn()
     }
 
     // Returning from setup can focus the editor before Android serves our
@@ -297,41 +324,51 @@ class SuzakuPanelActivity : Activity() {
     private fun activeSkin() = settingsStore.appearance.resolve(resources.configuration.uiMode)
 
     private fun configurePreferenceControls() {
-        appearance = SuzakuAppearancePicker(findViewById(R.id.themeScroll), settingsStore) {
-            panelSettingsStatus.text = getString(R.string.settings_saved)
-            if (renderedSkin != activeSkin()) recreate()
+        examples = KeyboardExamples(this, settingsStore, ::preferencesChanged) {
+            startActivity(Intent(this, ModelCredentialActivity::class.java))
+        }
+        appearance = SuzakuAppearancePicker(findViewById(R.id.themeScroll), settingsStore, ::preferencesChanged)
+        for ((id, hand) in layouts) {
+            findViewById<Button>(id).setOnClickListener {
+                if (it.isShown) applyPreference(KeyboardChange.Hand(hand))
+            }
         }
         panelSettingsAutoCapitalization.setOnCheckedChangeListener { _, enabled ->
             if (!syncingSettingsControls) {
-                savePanelSettings(panelSettings.copy(autoCapitalization = enabled))
+                applyPreference(KeyboardChange.Switch(KeyboardChange.Option.AUTO_CAPS, enabled))
             }
         }
         panelSettingsNumberRow.setOnCheckedChangeListener { _, enabled ->
             if (!syncingSettingsControls) {
-                savePanelSettings(panelSettings.copy(numberRow = enabled))
+                applyPreference(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, enabled))
             }
         }
         panelSettingsHapticFeedback.setOnCheckedChangeListener { _, enabled ->
             if (!syncingSettingsControls) {
-                savePanelSettings(panelSettings.copy(hapticFeedback = enabled))
+                applyPreference(KeyboardChange.Switch(KeyboardChange.Option.HAPTICS, enabled))
             }
         }
         findViewById<Button>(R.id.panelSettingsResetButton).setOnClickListener {
-            syncPreferenceControls(settingsStore.reset())
+            syncPreferenceControls(settingsStore.resetTyping())
             panelSettingsStatus.text = getString(R.string.settings_defaults_restored)
-            if (renderedSkin != activeSkin()) recreate()
         }
     }
 
-    private fun savePanelSettings(updated: SuzakuImeSettings) {
-        panelSettings = updated
-        settingsStore.save(updated)
+    private fun applyPreference(change: KeyboardChange) {
+        if (settingsStore.applyReviewed(settingsStore.snapshot(), change)) preferencesChanged()
+        else syncPreferenceControls(settingsStore.load())
+    }
+
+    private fun preferencesChanged() {
+        syncPreferenceControls(settingsStore.load())
         panelSettingsStatus.text = getString(R.string.settings_saved)
+        if (renderedSkin != activeSkin()) recreate()
     }
 
     private fun syncPreferenceControls(settings: SuzakuImeSettings) {
-        panelSettings = settings
         appearance.sync()
+        val selected = settingsStore.hand
+        for ((id, hand) in layouts) findViewById<Button>(id).isSelected = hand == selected
         syncingSettingsControls = true
         panelSettingsAutoCapitalization.isChecked = settings.autoCapitalization
         panelSettingsNumberRow.isChecked = settings.numberRow

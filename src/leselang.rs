@@ -7,6 +7,7 @@
 mod authority;
 mod discovery;
 pub mod interface;
+pub mod keyboard;
 pub mod native;
 #[cfg(target_os = "linux")]
 pub mod native_session;
@@ -69,6 +70,7 @@ pub fn coverage() -> Value {
     let mut coverage = registry::coverage();
     coverage["local_execution"] = json!("isolated_local");
     coverage["settings_execution"] = json!("isolated_settings_preview");
+    coverage["keyboard_execution"] = json!("isolated_keyboard_preview");
     coverage["native_execution"] = json!(if cfg!(target_os = "linux") {
         "explicit_owner_queue; no CLI attachment"
     } else {
@@ -87,6 +89,31 @@ pub fn coverage() -> Value {
         .collect();
     coverage["assistant_proposals"] =
         json!({"operation_count": proposals.len(), "operations": proposals});
+    let mobile: Vec<_> = crate::assistant::operations::keyboard_operations()
+        .map(|spec| spec.name)
+        .collect();
+    coverage["android_keyboard_proposals"] = json!({
+        "operation_count": mobile.len(), "operations": mobile,
+        "review_required": true, "device_attached": false
+    });
+    coverage["keyboard_settings"] = Value::Object(
+        registry::OPERATIONS
+            .iter()
+            .filter_map(|spec| {
+                let OperationId::Keyboard(setting) = spec.id else {
+                    return None;
+                };
+                Some((
+                    spec.name.into(),
+                    json!({
+                        "command": format!("/{}", setting.command()),
+                        "command_arguments": setting.fields().collect::<Vec<_>>(),
+                        "arguments": setting.shape()
+                    }),
+                ))
+            })
+            .collect(),
+    );
     coverage["native_cli_scripts"] = json!(false);
     coverage
 }
@@ -224,6 +251,7 @@ fn evaluate(
     let window = match target {
         Target::Local => "suzaku_local",
         Target::Settings => "suzaku_settings_preview",
+        Target::Keyboard => "suzaku_keyboard_preview",
         Target::Native => return Err("operation_unavailable_for_target".into()),
     };
     let mut random = [0_u8; 32];
@@ -681,6 +709,7 @@ impl LocalHost {
             | OperationId::CompletionRead
             | OperationId::CompletionSet
             | OperationId::CompletionTune
+            | OperationId::Keyboard(_)
             | OperationId::CandidatesPageNext
             | OperationId::CandidatesPagePrevious
             | OperationId::InputLanguageSet

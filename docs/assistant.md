@@ -9,9 +9,18 @@ same service, but neither inherits the other's permissions or text.
 In a build from this source tree, select **AI Assistant** on the virtual
 keyboard. A compact toolbar shows the guardian and **AI**. On desktop this
 opens the same window as the tray and F6. Ordinary typing never opens it
-automatically. The [Android keyboard assistant](../android/README.md#keyboard-assistant)
-opens above the keys and has its own smaller set of available operations.
-[Smart completion](../android/README.md#smart-mode-with-your-own-api-key)
+automatically. The [Android keyboard assistant](../android/assistant.md#keyboard-assistant)
+opens above the keys. Try `/hand right` and tap **Preview**. For
+[layout, number row, vibration, auto caps and themes](../android/assistant.md#keyboard-settings-with-the-assistant),
+open **Typing** or **Theme** in the app and tap **Ask AI**. With chat
+enabled, speak or type “Right hand, show numbers, no vibration.” Check all
+three changes together. Try “Left instead, keep the rest” before tapping
+**Apply**. Local examples also work without a model. Only the keyboard
+assistant can propose edits to a draft.
+
+Android offers 13 operations and desktop offers 33.
+They share six. The phone keeps control over saving local preferences.
+[Smart completion](../android/smart-mode.md#smart-mode-with-your-own-api-key)
 has its own service, model and permission. On Android, try `/tune quick`,
 `/tune balanced` or `/tune deep` to preview an adjustment to enabled
 smart completion. The keyboard accepts the same three levels from an
@@ -21,7 +30,7 @@ current**. Neither action sends the draft. The phone keeps the service,
 model and trigger. This keyboard-only operation is
 separate from the desktop completion mode. Neither task enables the other.
 
-For a [spoken draft](../android/README.md#write-and-revise-by-voice), tap
+For a [spoken draft](../android/assistant.md#write-and-revise-by-voice), tap
 **AI → Speak**. Review the transcript and tap **Send**, then ask for edits
 in the same keyboard. **Ask on finish** is a separate opt-in for an empty
 assistant draft. It covers one utterance per tap. You still choose whether

@@ -28,7 +28,6 @@
     <string name="details_assistant">AI assistant</string>
     <string name="details_online">Online option</string>
     <string name="details_offline">Offline only</string>
-    <string name="keyboard_summary">v%1$s  ·  %2$s ↔ %3$s  ·  %4$s</string>
     <string name="globe_hint">Previous keyboard. Hold to choose a keyboard.</string>
     <string name="language_cancel">Close language selection</string>
     <string name="language_close_symbol" translatable="false">×</string>
@@ -39,7 +38,6 @@
     <string name="voice_input">Voice input</string>
     <string name="handwriting_input">Handwriting input</string>
     <string name="clipboard_input">Clipboard</string>
-    <string name="settings">Settings</string>
     <string name="collapse_input">Collapse input</string>
     <string name="switch_language">Language %1$s, tap for %2$s. Hold to choose a language.</string>
     <string name="show_tools">Show keyboard tools</string>
@@ -86,7 +84,10 @@
     <string name="handwrite_status_writing">Tracing stroke…</string>
     <string name="handwrite_status_recognizing">Recognizing strokes…</string>
     <string name="handwrite_status_ready">Seed ready: %1$s</string>
-    <string name="handwrite_status_ready_count">%1$d seeds ready · %2$s</string>
+    <plurals name="handwrite_status_ready_count">
+        <item quantity="one">%1$d seed ready · %2$s</item>
+        <item quantity="other">%1$d seeds ready · %2$s</item>
+    </plurals>
     <string name="handwrite_status_auto">Auto-picked: %1$s</string>
     <string name="handwrite_status_committed">Committed current handwriting seed</string>
     <string name="handwrite_use_seed">Use seed</string>
@@ -101,16 +102,14 @@
     <string name="clipboard_paste_failed">The app rejected this paste</string>
     <string name="clipboard_refresh">Refresh</string>
     <string name="clipboard_paste">Paste</string>
-    <string name="settings_drawer_title">Keyboard settings</string>
     <string name="settings_auto_capitalization">Automatic capitalization</string>
     <string name="settings_number_row">Always show number row</string>
     <string name="settings_haptic_feedback">Haptic feedback on key press</string>
     <string name="settings_number_short">Number row</string>
     <string name="settings_haptic_short">Vibrate</string>
     <string name="settings_saved">Changes are saved automatically</string>
-    <string name="settings_defaults_restored">Default settings restored</string>
-    <string name="settings_diagnostics">Details</string>
-    <string name="settings_reset">Reset</string>
+    <string name="settings_defaults_restored">Typing defaults restored</string>
+    <string name="settings_reset">Reset typing preferences</string>
     <string name="setup_practice">Local practice · Never sent to a model</string>
     <string name="credential_title">Model API credential</string>
     <string name="credential_intro">Save a key for one exact service. You control when it can receive text.</string>
@@ -170,7 +169,8 @@
     <string name="fan_back">Wheel</string>
     <string name="fan_apply">Use</string>
     <string name="skin_follow_system">Follow system light and dark modes</string>
-    <string name="skin_manual">Keyboard theme</string>
+    <string name="skin_heading">Keyboard theme</string>
+    <string name="skin_manual">Fixed theme</string>
     <string name="skin_light">Light mode</string>
     <string name="skin_dark">Dark mode</string>
     <string name="skin_suzaku">Suzaku</string>

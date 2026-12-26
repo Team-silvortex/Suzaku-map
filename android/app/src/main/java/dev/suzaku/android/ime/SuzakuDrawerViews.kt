@@ -2,7 +2,6 @@ package dev.suzaku.android.ime
 
 import android.view.View
 import android.widget.Button
-import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -13,7 +12,6 @@ internal class SuzakuDrawerViews(val root: View) {
     val stickerDrawer: LinearLayout = root.findViewById(R.id.stickerDrawer)
     val handwriteDrawer: View = root.findViewById(R.id.handwriteDrawer)
     val clipboardDrawer: View = root.findViewById(R.id.clipboardDrawer)
-    val settingsDrawer: View = root.findViewById(R.id.settingsDrawer)
     val voiceStatus: TextView = root.findViewById(R.id.voiceStatus)
     val voiceLevelRow: LinearLayout = root.findViewById(R.id.voiceLevelRow)
     val voiceTranscriptInput: EditText = root.findViewById(R.id.voiceTranscriptInput)
@@ -30,13 +28,6 @@ internal class SuzakuDrawerViews(val root: View) {
     val handwriteClearButton: Button = root.findViewById(R.id.handwriteClearButton)
     val clipboardPasteButton: Button = root.findViewById(R.id.clipboardPasteButton)
     val clipboardRefreshButton: Button = root.findViewById(R.id.clipboardRefreshButton)
-    var appearance: SuzakuAppearancePicker? = null
-    val settingsAutoCapitalization: CompoundButton = root.findViewById(R.id.settingsAutoCapitalization)
-    val settingsNumberRow: CompoundButton = root.findViewById(R.id.settingsNumberRow)
-    val settingsHapticFeedback: CompoundButton = root.findViewById(R.id.settingsHapticFeedback)
-    val settingsStatus: TextView = root.findViewById(R.id.settingsStatus)
-    val settingsDiagnosticsButton: Button = root.findViewById(R.id.settingsDiagnosticsButton)
-    val settingsResetButton: Button = root.findViewById(R.id.settingsResetButton)
     val voiceLevelMeter = SuzakuVoiceLevelMeter(
         voiceLevelRow,
         listOf(

@@ -53,7 +53,7 @@ fn interface_languages() -> impl Iterator<Item = UiLanguage> {
 
 #[test]
 fn candidate_style_keys_have_complete_bundled_resources() {
-    let rows = include_str!("../src/ui/catalog.tsv")
+    let rows = include_str!("../../src/ui/catalog.tsv")
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.split('\t').collect::<Vec<_>>())

@@ -209,59 +209,90 @@
             android:paddingHorizontal="14dp"
             android:paddingVertical="12dp">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/setup_preferences_title"
-                android:textColor="?attr/skinInk"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+            <LinearLayout style="@style/GuideGroup.Row">
+                <TextView
+                    style="@style/GuideText.Heading"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/setup_preferences_title" />
+                <Button
+                    android:id="@+id/typingExamples"
+                    style="@style/GuideButton.Link"
+                    android:layout_width="wrap_content"
+                    android:text="@string/keyboard_examples" />
+            </LinearLayout>
 
-            <Switch
-                android:id="@+id/panelSettingsAutoCapitalization"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:minHeight="48dp"
-                android:text="@string/settings_auto_capitalization"
-                android:textColor="?attr/skinInk" />
+            <LinearLayout
+                android:id="@+id/typingOptions"
+                style="@style/GuideGroup">
+                <TextView
+                    style="@style/GuideText.Label"
+                    android:text="@string/keyboard_change_hand" />
 
-            <Switch
-                android:id="@+id/panelSettingsNumberRow"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/settings_number_row"
-                android:textColor="?attr/skinInk" />
+                <LinearLayout style="@style/GuideGroup.Row">
+                    <Button
+                        android:id="@+id/panelHandLeft"
+                        style="@style/GuideButton.Tab"
+                        android:text="@string/keyboard_hand_left" />
+                    <Button
+                        android:id="@+id/panelHandFull"
+                        style="@style/GuideButton.Tab"
+                        android:text="@string/keyboard_hand_full" />
+                    <Button
+                        android:id="@+id/panelHandRight"
+                        style="@style/GuideButton.Tab"
+                        android:text="@string/keyboard_hand_right" />
+                </LinearLayout>
 
-            <Switch
-                android:id="@+id/panelSettingsHapticFeedback"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/settings_haptic_feedback"
-                android:textColor="?attr/skinInk" />
+                <Switch
+                    android:id="@+id/panelSettingsAutoCapitalization"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp"
+                    android:saveEnabled="false"
+                    android:text="@string/settings_auto_capitalization"
+                    android:textColor="?attr/skinInk" />
 
-            <TextView
-                android:id="@+id/panelSettingsStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/setup_settings_loaded"
-                android:textColor="?attr/skinSecondary"
-                android:textSize="12sp" />
+                <Switch
+                    android:id="@+id/panelSettingsNumberRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:saveEnabled="false"
+                    android:text="@string/settings_number_row"
+                    android:textColor="?attr/skinInk" />
 
-            <Button
-                style="@style/SetupButton"
-                android:id="@+id/panelSettingsResetButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:minHeight="48dp"
-                android:text="@string/settings_reset" />
+                <Switch
+                    android:id="@+id/panelSettingsHapticFeedback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:saveEnabled="false"
+                    android:text="@string/settings_haptic_feedback"
+                    android:textColor="?attr/skinInk" />
 
-            <include layout="@layout/voice_setup" />
+                <TextView
+                    android:id="@+id/panelSettingsStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/setup_settings_loaded"
+                    android:textColor="?attr/skinSecondary"
+                    android:textSize="12sp" />
+
+                <Button
+                    style="@style/SetupButton"
+                    android:id="@+id/panelSettingsResetButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp"
+                    android:saveEnabled="false"
+                    android:text="@string/settings_reset" />
+
+                <include layout="@layout/voice_setup" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
@@ -277,7 +308,25 @@
             android:paddingHorizontal="14dp"
             android:paddingVertical="12dp">
 
-            <include layout="@layout/appearance_settings" />
+            <LinearLayout style="@style/GuideGroup.Row">
+                <TextView
+                    android:id="@+id/themeHeading"
+                    style="@style/GuideText.Heading"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/skin_heading" />
+                <Button
+                    android:id="@+id/themeExamples"
+                    style="@style/GuideButton.Link"
+                    android:layout_width="wrap_content"
+                    android:text="@string/keyboard_examples" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/themeOptions"
+                style="@style/GuideGroup">
+                <include layout="@layout/appearance_settings" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 

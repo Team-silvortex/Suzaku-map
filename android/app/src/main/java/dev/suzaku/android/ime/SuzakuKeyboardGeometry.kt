@@ -18,11 +18,33 @@ internal enum class SuzakuHand(val code: String) {
 
 // All sizes here are in dp. Short windows need room above the IME for the
 // editor, even with a fifth row. A landscape tablet can keep normal key sizes.
-internal class SuzakuKeyboardGeometry(height: Int, shortSide: Int = 0) {
+internal class SuzakuKeyboardGeometry(height: Int, shortSide: Int = 0, width: Int = 0) {
     val compact = height in 1..499
-    val foldTools = !compact && shortSide in 1..439
+    // A second vertical strip would cover the space bar on a short phone.
+    // Leave at least a small portrait keyboard beside the conversation.
+    val sideAssistant = compact && width >= 560
+
+    fun assistantWidth(available: Int, hand: SuzakuHand): Int {
+        if (!sideAssistant) return 0
+        val keys = if (hand == SuzakuHand.FULL) available * 55 / 100 else minOf(384, available - 248)
+        return (available - maxOf(300, keys)).coerceAtLeast(0)
+    }
+
+    // Small portrait windows can be short AND narrow. Height controls the
+    // drawer, while width decides whether tools fit beside the spelling.
+    val foldTools = width in 1..439 || (!compact && shortSide in 1..439)
+    val handInTools = width in 1..299
     val gap = if (compact || foldTools) 3 else 5
     val handTarget = 48
+    // During rotation the host can see the old portrait IME height before
+    // it receives the landscape one. Budget for both on a short phone.
+    // Reserve two 24 dp system bars and a line of text in the editor.
+    private val shortHeight = when {
+        compact -> height
+        foldTools -> shortSide
+        else -> 0
+    }
+    val trimEdges = shortHeight in 1 until (110 + 5 * 33 + 72)
     // The two-row header, margins and keyboard border occupy 110 dp.
     // Reserve 80 dp for the old navigation inset and status bar while
     // rotating. Once in landscape the editor gets that space for text.
@@ -37,9 +59,17 @@ internal class SuzakuKeyboardGeometry(height: Int, shortSide: Int = 0) {
         return (drawerHeight / rows.coerceAtLeast(1) - gap).coerceIn(30, if (compact) 44 else 46)
     }
 
+    fun rowHeight(rows: Int): Int {
+        val normal = keyHeight(rows) + gap
+        if (!trimEdges || rows < 5) return normal
+        // The two 48 dp controls remain full size. Only spend the extra
+        // key spacing when the editor still has room for a caret.
+        return ((shortHeight - 96 - 72) / rows).coerceIn(30, normal)
+    }
+
     fun panelWidth(available: Int, hand: SuzakuHand): Int {
         if (hand == SuzakuHand.FULL) return available
-        val minimum = if (compact) 368 else 300
+        val minimum = if (compact && !foldTools) 368 else 300
         return (available * 85 / 100).coerceIn(minimum, 384).coerceAtMost(available)
     }
 

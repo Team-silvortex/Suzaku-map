@@ -5,8 +5,8 @@
     <string name="voice_setup_review">Voice input · Review first</string>
     <string name="voice_permission_button">Allow microphone</string>
     <string name="voice_direct">Ask AI when I finish speaking</string>
-    <string name="voice_disclosure">Tap the microphone on the keyboard for one utterance. Android speech recognition may send audio to its service. Suzaku does not store audio. Allowing the microphone does not enable chat or start recording.</string>
-    <string name="voice_instructions">Choose a keyboard language, then tap AI → mic to write or revise. For simple dictation, use More → Voice. Android speech recognition may use the network.</string>
+    <string name="voice_disclosure">Tap the mic in the keyboard or settings assistant for one utterance. Android speech recognition may send audio to its service. Suzaku does not store audio. Allowing the microphone does not enable chat or start recording.</string>
+    <string name="voice_instructions">Choose a keyboard language, then use AI on the keyboard or Ask AI in Typing or Theme. For dictation, use More → Voice. Android speech recognition may use the network.</string>
     <string name="voice_needs_chat">To ask a model, enable Chat in Smart mode. Typing suggestions have a separate switch.</string>
     <string name="voice_direct_on">Each tap asks %1$s one question. If you have already typed part of a message, review it and tap Send. Always preview before inserting.</string>
     <string name="voice_review_on">By default, check or edit the transcript, then tap Send. Turn this on for spoken follow-ups without that extra tap.</string>

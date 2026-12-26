@@ -2,10 +2,10 @@
   "schema_version": 2,
   "snapshot": {
     "date": "2026-12-26",
-    "head": "c86e53eaf824781ae0a7b366670d55bdcd6c0dd9",
+    "head": "3ba900200d2ea1da5ddf73ec2277aaf1b3ae6db9",
     "dirty": true,
-    "source_sha256": "150f6fc2f1e075b461349e7bd772a6cfc07c17e68cd97ba939f4d83c4e077c8d",
-    "note": "0.12.2 / build 71 source preparation on c86e53e. See docs/history/2026-12/release-0.12.2.md for build and device coverage. The published Linux Alpha remains 0.12.0. Spoken revisions, iterative continuations and the local sticker picker on c86e53e. See E-android-daily-input-2026-12-24. Android smart completion and wheel review on c86e53e. See E-android-smart-2026-12-24. Local Android conversion fix on c86e53e. See E-android-conversion-2026-12-24 for K50 and emulator checks. Maturity scores are unchanged. 0.12.1 / build 70 source preparation on 9e8b07d. See docs/history/2026-12/release-0.12.1.md for verification scope, E-android-switching-2026-12-22 for keyboard handoff, E-offline-provisioning-2026-12-22 for opt-in credentials and E-android-wheel-2026-12-22 for continuation browsing. This work is outside the published 0.12.0 package. 0.12.0 / build 69 registration fixture correction on 03d27d8. The Linux regression now checks interrupted desktop writes. See docs/history/2026-12/release-0.12.0.md. Initial version preparation on e010a78. E-assistant-window-handoff-2026-12-21 covers the Linux focus and presentation changes before the version step. LeseLang 0.5.0 on the 0.11.9 working tree. R10 and R11 now use the registered source, portable read tasks and explicit worker extensions. See E-leselang-050-2026-12-21. Long completion on the 0.11.9 baseline. Six synthetic OpenAI calls compared one draft per language before and after. Offline replays covered selection, undo and editing during a delayed reply. See E-long-completion-0119. Earlier work follows. Source preparation for 0.11.9/build 68 on the 0.11.8 baseline. Four additional synthetic requests through IBus and the panel yielded three usable replies and one timeout. Offline replay checked single ownership, focus and late replies. An adoption follow-up used five new synthetic requests. It found a punctuation-only continuation and a Japanese delivery mismatch. Private GTK3 replay verified both fixes with no further provider calls. Earlier sample follows. Eight of nine synthetic OpenAI requests yielded model candidates. Five of six deep continuations reached slot 2 and were replayed separately through private IBus. The Sol English deep case timed out. An offline follow-up replayed the same nine timings under automatic deadlines and coalesced five synthetic typing sequences from 35 dispatches to five. Earlier local measurements follow. Local regression coverage includes keyboard layer changes, previews after resizing, handwriting targets, label scheduling, tray rasters and the IBus registration projection. The follow-up measures first local candidates, offline pack merges and long host sessions. All 419 candidate vectors are unchanged across English, Chinese, Japanese and the nine-pack Japanese fixture. Panel checks cover locale-specific fonts, texture reuse, repeated atlas overflow, idle subscription and action workers, and presentation lease recovery. A private X11 probe measures first frames and resident memory across repeated settings and Assistant window lifetimes with on-demand glyphs and shared GPU resources. Focus transfer tests cover delayed preedit and commit events between the panel, settings and report. Language-switch checks cover shared font bytes, distinct CJK rasters and repeated labels. Local candidate navigation uses borrowed state and the full snapshot API retains committed history. Input checks cover coalesced IBus reconnects, disappearing number slots, selection after a prediction refresh and cancellation before decoding. A language change with a retained panel draft now performs one local conversion. Provider changes preserve request identity and limit each engine to one active call. Repeated input checks cover empty and learned preferences, exact native byte limits and cached frames after an unavailable glyph leaves view. A private GTK3 and IBus fixture measures individual local edits through the first settled follow-caret presentation in three languages. Paced and five-key burst checks cover ordered typing and backspace, deletion to empty and immediate retyping. The follow-caret view can combine consecutive suffix-deletion paints for up to half a UI frame without delaying host edits or postponing the deadline. Resize checks cover pointer targets, presentation ownership and missing caret geometry. The renderer skips transparent outline centers and fully covered shadow regions. Measurements exclude full desktop startup, physical keyboard and display latency, power consumption and real models. Maturity scores and the R16 published baseline remain unchanged. F56 includes Android offline spelling, checked candidate taps, JNI pages, thumb-side placement, short-window layouts, pressed states and test-only editors. Emulator coverage is separate from physical device acceptance. Current source evidence includes guardian appearance selection (F38, F56) and reviewed keyboard chat (F56, F71) without changing maturity scores."
+    "source_sha256": "889a19a209805c558f959b0589354acb0d663b5002d4bb8dbb7e1efead047f8e",
+    "note": "0.12.3 / build 72 source preparation on 3ba9002. See docs/history/2026-12/release-0.12.3.md for build checks and docs/history/2026-12/project-maintenance.md for the prior note, test grouping, panel transcript, key ownership and disposable Android runs. Maturity scores are unchanged. E-lese-keyboard-2026-12-26 and E-android-everyday-2026-12-26 describe earlier, separate trials."
   },
   "architectures": [
     {
@@ -129,10 +129,14 @@
       "scope": "Linux systemd/IBus",
       "paths": [
         "src/bin/panel/input_method_service.rs",
-        "src/platform/linux_ibus_recovery.rs"
+        "src/platform/linux_ibus_recovery.rs",
+        "src/linux/ibus_recovery_bridge.c",
+        "src/platform/linux.rs"
       ],
       "tests": [
-        "scripts/test-linux-service.py"
+        "scripts/test-linux-service.py",
+        "scripts/test-linux-service.sh",
+        "scripts/test-linux-bus-restart.py"
       ]
     },
     {
@@ -145,7 +149,8 @@
         "src/bin/panel/tray.rs"
       ],
       "tests": [
-        "scripts/test-native-sync.py"
+        "scripts/test-native-sync.py",
+        "scripts/fixtures/slow-ibus.sh"
       ]
     },
     {
@@ -156,11 +161,13 @@
       "paths": [
         "src/bin/suzaku_tool.rs",
         "src/platform/linux_ime_cache.rs",
-        "src/platform/ime_host_runtime.rs"
+        "src/platform/ime_host_runtime.rs",
+        "src/bin/linux_ime_probe.rs"
       ],
       "tests": [
         "tests/linux_registration_cli.rs",
-        "src/bin/panel/status_native_test.rs"
+        "src/bin/panel/status_native_test.rs",
+        "scripts/fixtures/linux-registration-command.py"
       ]
     },
     {
@@ -181,7 +188,19 @@
         "scripts/test-keyboard-custom-scope.py",
         "scripts/test-linux-candidate-window.py",
         "scripts/test-linux-gtk3.py",
-        "scripts/fixtures/gtk3_input_tasks.py"
+        "scripts/fixtures/gtk3_input_tasks.py",
+        "scripts/fixtures/borrowed-signal.c",
+        "scripts/fixtures/ibus_signal_lifetime.py",
+        "scripts/fixtures/trace-native-ibus.sh",
+        "scripts/test-linux-input-lifecycle.py",
+        "scripts/test-linux-cross-apps.py",
+        "scripts/fixtures/input-fields.html",
+        "scripts/fixtures/firefox-user.js",
+        "scripts/fixtures/qt-input-fields.py",
+        "scripts/test-linux-vscode.py",
+        "scripts/fixtures/vscode-input/extension.js",
+        "scripts/fixtures/vscode-input/package.json",
+        "scripts/fixtures/vscode-input/settings.json"
       ]
     },
     {
@@ -195,7 +214,8 @@
       ],
       "tests": [
         "scripts/test-native-sync.py",
-        "scripts/fixtures/compose.XCompose"
+        "scripts/fixtures/compose.XCompose",
+        "scripts/fixtures/compose_fixture.py"
       ]
     },
     {
@@ -206,14 +226,18 @@
       "paths": [
         "src/ime_host.rs",
         "src/ime/editor.rs",
-        "src/ime_host/control.rs"
+        "src/ime_host/control.rs",
+        "src/bin/ime_host.rs",
+        "src/platform/ime_host_adapter.rs",
+        "src/platform/ime_host_dispatch.rs"
       ],
       "tests": [
         "src/ime_host/lifecycle_tests.rs",
-        "tests/editor_lifecycle.rs",
+        "tests/draft_edits/editor_lifecycle.rs",
         "examples/input_session_bench.rs",
         "tests/functional_network_audit.rs",
-        "scripts/test-native-sync.py"
+        "scripts/test-native-sync.py",
+        "src/platform/test_env.rs"
       ]
     },
     {
@@ -227,21 +251,27 @@
         "src/ime/editor.rs",
         "src/ime/offline.rs",
         "src/ime/offline/typo.rs",
-        "src/ime/core_helpers.rs"
+        "src/ime/core_helpers.rs",
+        "src/main.rs",
+        "src/ime/adoption.rs"
       ],
       "tests": [
         "src/ime/candidates.rs",
-        "tests/ime_engine_core.rs",
-        "tests/editor_lifecycle.rs",
+        "tests/ime_engine/ime_engine_core.rs",
+        "tests/draft_edits/editor_lifecycle.rs",
         "src/ime/offline/tests.rs",
         "src/ime/offline/typo.rs",
-        "tests/ime_engine.rs",
+        "tests/ime_engine/main.rs",
         "tests/ime_prediction.rs",
-        "tests/commit_history.rs",
-        "tests/ime_noop_controls.rs",
-        "tests/ime_signal_updates.rs",
-        "tests/prediction_edit_conflicts.rs",
-        "tests/long_draft_budget.rs"
+        "tests/draft_edits/commit_history.rs",
+        "tests/panel_layout/ime_noop_controls.rs",
+        "tests/draft_edits/ime_signal_updates.rs",
+        "tests/draft_edits/prediction_edit_conflicts.rs",
+        "tests/draft_edits/long_draft_budget.rs",
+        "tests/draft_edits/main.rs",
+        "tests/ime_engine/ime_engine_gpu_scene_a.rs",
+        "tests/ime_engine/ime_engine_gpu_scene_b.rs",
+        "tests/ime_engine/ime_engine_gpu_scene_c.rs"
       ]
     },
     {
@@ -263,9 +293,9 @@
         "tests/japanese_vowel_completion_slots.rs",
         "tests/japanese_progress_sentence_slots.rs",
         "tests/input_edge_audit_budget.rs",
-        "tests/japanese_completion_backfill.rs",
-        "tests/long_draft_budget.rs",
-        "tests/english_prediction_spacing.rs",
+        "tests/romaji/japanese_completion_backfill.rs",
+        "tests/draft_edits/long_draft_budget.rs",
+        "tests/english_context/english_prediction_spacing.rs",
         "tests/ime_prediction.rs"
       ]
     },
@@ -355,7 +385,7 @@
         "scripts/test-custom-language-coverage.py",
         "scripts/test-custom-boundary-coverage.py",
         "scripts/test-custom-continuation-coverage.py",
-        "tests/custom_shortcut_settings.rs",
+        "tests/panel_layout/custom_shortcut_settings.rs",
         "src/bin/panel/keyboard_native_test.rs",
         "src/bin/panel/settings_native_test.rs",
         "tests/settings_chain_audit.rs"
@@ -371,10 +401,10 @@
         "src/languages/draft.rs"
       ],
       "tests": [
-        "tests/ime_engine_core.rs",
+        "tests/ime_engine/ime_engine_core.rs",
         "tests/long_draft_completion.rs",
-        "tests/long_draft_budget.rs",
-        "tests/long_draft_window_english.rs",
+        "tests/draft_edits/long_draft_budget.rs",
+        "tests/english_context/long_draft_window_english.rs",
         "tests/ime_prediction.rs",
         "scripts/test-native-sync.py"
       ]
@@ -467,8 +497,8 @@
         "tests/daily_hygiene_packs.rs",
         "tests/input_catalog_index_equivalence.rs",
         "tests/english_completion_quality.rs",
-        "tests/english_protected_context.rs",
-        "tests/english_prediction_spacing.rs",
+        "tests/english_context/english_protected_context.rs",
+        "tests/english_context/english_prediction_spacing.rs",
         "tests/input_edge_audit_english.rs",
         "tests/daily_english/daily_social_english.rs",
         "tests/daily_english/daily_objects_english.rs",
@@ -511,7 +541,9 @@
         "tests/daily_english/daily_call_english.rs",
         "tests/daily_compatibility/daily_call_compatibility.rs",
         "tests/daily_english/daily_route_english.rs",
-        "tests/daily_compatibility/daily_route_compatibility.rs"
+        "tests/daily_compatibility/daily_route_compatibility.rs",
+        "tests/english_context/main.rs",
+        "tests/support/release_storage_context.rs"
       ]
     },
     {
@@ -575,8 +607,8 @@
         "tests/daily_washroom_dialogue.rs",
         "tests/daily_chinese/daily_entryway_chinese.rs",
         "tests/daily_entryway_packs.rs",
-        "tests/chinese_adopted_syllable_prefix.rs",
-        "tests/chinese_terminal_ng_page.rs",
+        "tests/pinyin/chinese_adopted_syllable_prefix.rs",
+        "tests/pinyin/chinese_terminal_ng_page.rs",
         "tests/daily_chinese/daily_accessories_chinese.rs",
         "tests/daily_accessories_packs.rs",
         "tests/daily_chinese/daily_recycling_chinese.rs",
@@ -604,8 +636,8 @@
         "tests/input_catalog_index_equivalence.rs",
         "tests/chinese_completion_quality.rs",
         "tests/input_edge_audit_chinese.rs",
-        "tests/chinese_sentence_continuation.rs",
-        "tests/chinese_reading_boundaries.rs",
+        "tests/pinyin/chinese_sentence_continuation.rs",
+        "tests/pinyin/chinese_reading_boundaries.rs",
         "tests/daily_chinese/daily_objects_chinese.rs",
         "tests/daily_chinese/daily_choices_chinese.rs",
         "tests/daily_chinese/daily_followup_chinese.rs",
@@ -645,20 +677,22 @@
         "tests/daily_chinese/daily_route_chinese.rs",
         "tests/daily_compatibility/daily_route_compatibility.rs",
         "tests/daily_compatibility/daily_appointments_compatibility.rs",
-        "tests/chinese_lending_characters.rs",
-        "tests/chinese_giving_characters.rs",
-        "tests/chinese_action_characters.rs",
-        "tests/chinese_result_characters.rs",
-        "tests/chinese_arrival_characters.rs",
-        "tests/chinese_reference_characters.rs",
+        "tests/pinyin/chinese_lending_characters.rs",
+        "tests/pinyin/chinese_giving_characters.rs",
+        "tests/pinyin/chinese_action_characters.rs",
+        "tests/pinyin/chinese_result_characters.rs",
+        "tests/pinyin/chinese_arrival_characters.rs",
+        "tests/pinyin/chinese_reference_characters.rs",
         "tests/chinese_continuation_provenance.rs",
         "tests/chinese_compound_sources.rs",
         "tests/chinese_compound_boundaries.rs",
-        "tests/chinese_prefix_priority.rs",
-        "tests/chinese_partial_sentence_probe.rs",
-        "tests/chinese_partial_continuation.rs",
-        "tests/chinese_function_words.rs",
-        "tests/chinese_mixed_boundary.rs"
+        "tests/pinyin/chinese_prefix_priority.rs",
+        "tests/pinyin/chinese_partial_sentence_probe.rs",
+        "tests/pinyin/chinese_partial_continuation.rs",
+        "tests/pinyin/chinese_function_words.rs",
+        "tests/pinyin/chinese_mixed_boundary.rs",
+        "tests/pinyin/main.rs",
+        "tests/support/release_storage_context.rs"
       ]
     },
     {
@@ -795,11 +829,11 @@
         "tests/daily_appointments_packs.rs",
         "tests/japanese_cleaning_coexistence.rs",
         "tests/japanese_authored_backfill.rs",
-        "tests/japanese_completion_backfill.rs",
-        "tests/japanese_completion_boundaries.rs",
-        "tests/release_japanese_tail.rs",
-        "tests/japanese_sentence_progress.rs",
-        "tests/japanese_reading_boundaries.rs",
+        "tests/romaji/japanese_completion_backfill.rs",
+        "tests/romaji/japanese_completion_boundaries.rs",
+        "tests/romaji/release_japanese_tail.rs",
+        "tests/romaji/japanese_sentence_progress.rs",
+        "tests/romaji/japanese_reading_boundaries.rs",
         "tests/japanese_romaji_aliases.rs",
         "tests/japanese_romaji_progress.rs",
         "tests/japanese_romaji_token_boundaries.rs",
@@ -807,7 +841,9 @@
         "tests/japanese_punctuation_progress.rs",
         "tests/fallback_vocabulary.rs",
         "scripts/test-native-sync.py",
-        "scripts/test-linux-vocabulary.py"
+        "scripts/test-linux-vocabulary.py",
+        "tests/romaji/main.rs",
+        "tests/support/release_storage_context.rs"
       ]
     },
     {
@@ -975,12 +1011,13 @@
         "scripts/fixtures/candidate_wait.py",
         "scripts/test-linux-panel-wait.py",
         "tests/model_japanese_classification.rs",
-        "tests/prediction_protocol.rs",
-        "tests/prediction_preservation.rs",
+        "tests/draft_edits/prediction_protocol.rs",
+        "tests/draft_edits/prediction_preservation.rs",
         "tests/ime_prediction.rs",
         "tests/functional_network_audit.rs",
         "src/model/pairing/tests.rs",
-        "src/model/transport/tests/keyring.rs"
+        "src/model/transport/tests/keyring.rs",
+        "src/model/transport/tests/routes.rs"
       ]
     },
     {
@@ -1016,14 +1053,14 @@
       ],
       "tests": [
         "tests/ime_prediction.rs",
-        "tests/prediction_protocol.rs",
-        "tests/prediction_preservation.rs",
-        "tests/prediction_edit_conflicts.rs",
-        "tests/ime_signal_updates.rs",
-        "tests/prediction_language_boundaries.rs",
+        "tests/draft_edits/prediction_protocol.rs",
+        "tests/draft_edits/prediction_preservation.rs",
+        "tests/draft_edits/prediction_edit_conflicts.rs",
+        "tests/draft_edits/ime_signal_updates.rs",
+        "tests/draft_edits/prediction_language_boundaries.rs",
         "src/ime_host.rs",
         "src/bin/panel/prediction_feedback.rs",
-        "tests/prediction_feedback_ui.rs",
+        "tests/panel_layout/prediction_feedback_ui.rs",
         "scripts/test-native-sync.py",
         "src/model/cancellation_tests.rs",
         "tests/fallback_vocabulary.rs"
@@ -1037,11 +1074,12 @@
       "paths": [
         "src/languages/translation.rs",
         "src/languages/translation/worker.rs",
-        "src/model/translation.rs"
+        "src/model/translation.rs",
+        "src/ime/gpu/translation_scene.rs"
       ],
       "tests": [
         "tests/model_translation_live.rs",
-        "tests/ime_translation_ui.rs"
+        "tests/panel_layout/ime_translation_ui.rs"
       ]
     },
     {
@@ -1063,7 +1101,9 @@
         "src/bin/panel/prediction_feedback.rs",
         "src/bin/panel/native_keyboard.rs",
         "src/bin/panel/native_typing.rs",
-        "src/platform/panel_text_focus.rs"
+        "src/platform/panel_text_focus.rs",
+        "src/linux/ibus_ipc.inc.c",
+        "src/platform/panel_companion_dispatch.rs"
       ],
       "tests": [
         "src/ime/companion.rs",
@@ -1078,7 +1118,8 @@
         "scripts/fixtures/candidate_latency.py",
         "scripts/test-linux-native-candidates.py",
         "scripts/test-linux-assistant.py",
-        "scripts/test-linux-apps.sh"
+        "scripts/test-linux-apps.sh",
+        "src/platform/linux_ipc_test.rs"
       ]
     },
     {
@@ -1130,7 +1171,7 @@
         "src/bin/panel/functional_network_audit_test.rs",
         "src/bin/panel/prediction_feedback.rs",
         "src/bin/panel/prediction_feedback_native_test.rs",
-        "tests/prediction_feedback_ui.rs",
+        "tests/panel_layout/prediction_feedback_ui.rs",
         "scripts/test-linux-assistant.py",
         "scripts/test-linux-apps.sh"
       ]
@@ -1145,8 +1186,9 @@
         "src/panel_support.rs"
       ],
       "tests": [
-        "tests/ime_handwriting_layout.rs",
-        "src/bin/panel/tool_chain_audit_test.rs"
+        "tests/panel_layout/ime_handwriting_layout.rs",
+        "src/bin/panel/tool_chain_audit_test.rs",
+        "scripts/test-tool-chain-audit.sh"
       ]
     },
     {
@@ -1157,11 +1199,19 @@
       "paths": [
         "src/bin/panel/voice.rs",
         "src/platform/linux_voice.rs",
-        "src/linux/speech_bridge.c"
+        "src/linux/speech_bridge.c",
+        "src/platform/fallback_voice.rs",
+        "src/platform/macos_voice.rs",
+        "src/platform/ubuntu_voice.rs",
+        "src/platform/voice_host.rs",
+        "src/platform/windows_voice.rs",
+        "src/windows/speech_bridge.cpp",
+        "src/macos/speech_bridge.m"
       ],
       "tests": [
         "src/bin/panel/tool_chain_audit_test.rs",
-        "src/platform/linux_voice.rs"
+        "src/platform/linux_voice.rs",
+        "scripts/test-tool-chain-audit.sh"
       ]
     },
     {
@@ -1171,11 +1221,12 @@
       "scope": "Linux原生与独立编辑",
       "paths": [
         "src/bin/panel/translation.rs",
-        "src/bin/panel/native_sync.rs"
+        "src/bin/panel/native_sync.rs",
+        "src/ime/tool_text.rs"
       ],
       "tests": [
         "src/bin/panel/tool_chain_audit_test.rs",
-        "tests/ime_translation_ui.rs"
+        "tests/panel_layout/ime_translation_ui.rs"
       ]
     },
     {
@@ -1194,20 +1245,29 @@
         "src/bin/panel/input.rs",
         "src/ime/gpu/mod.rs",
         "src/ime/gpu/toolbar.rs",
-        "src/ime/gpu/panel_scene.rs"
+        "src/ime/gpu/panel_scene.rs",
+        "src/bin/panel/helpers.rs",
+        "src/platform/gpu_host.rs",
+        "src/ime/gpu/panel_scene_render_scene_tail.rs",
+        "scripts/panel-gpu.sh"
       ],
       "tests": [
         "tests/x11_button_coordinates.rs",
         "scripts/test-linux-native-candidates.py",
         "src/bin/panel/candidates_native_test.rs",
-        "tests/ime_panel_content_fit.rs",
-        "tests/ime_panel_drag_regions.rs",
+        "tests/panel_layout/ime_panel_content_fit.rs",
+        "tests/panel_layout/ime_panel_drag_regions.rs",
         "src/ime/gpu/panel_controls_tests.rs",
         "tests/panel_surface_recovery.rs",
         "tests/panel_auxiliary_recovery.rs",
         "src/bin/panel/tests.rs",
         "src/bin/panel/windowing_native_test.rs",
-        "src/bin/panel/native_action_audit_test.rs"
+        "src/bin/panel/native_action_audit_test.rs",
+        "tests/panel_layout/main.rs",
+        "tests/panel_layout/ime_panel_input_bounds.rs",
+        "scripts/test-x11-focus.py",
+        "scripts/fixtures/x11_focus.py",
+        "scripts/test-gpu-smoke.sh"
       ]
     },
     {
@@ -1226,13 +1286,17 @@
         "src/bin/panel/tray.rs",
         "src/bin/panel/appearance.rs",
         "src/ime/gpu/settings_scene.rs",
-        "src/ime/gpu/toolbar.rs"
+        "src/ime/gpu/toolbar.rs",
+        "src/platform/companion_style.rs",
+        "src/ime/core_icons_b.rs",
+        "src/ime/gpu/shapes.rs",
+        "src/bin/panel/shapes.wgsl"
       ],
       "tests": [
         "examples/guardian_assets.rs",
         "src/bin/panel/render.rs",
-        "tests/ime_panel_theme.rs",
-        "tests/ime_engine_ui_alignment.rs",
+        "tests/panel_layout/ime_panel_theme.rs",
+        "tests/ime_engine/ime_engine_ui_alignment.rs",
         "src/bin/panel/settings_native_test.rs"
       ]
     },
@@ -1248,11 +1312,13 @@
         "vendor/fontdue/NOTICE-SUZAKU.md",
         "vendor/fontdue/src/font.rs",
         "vendor/fontdue/src/font/prepared.rs",
-        "src/bin/panel/render.rs"
+        "src/bin/panel/render.rs",
+        "src/ime/gpu/font_metrics.rs",
+        "src/ime/gpu/glyphs.rs"
       ],
       "tests": [
         "src/bin/panel/font_atlas_visual_tests.rs",
-        "tests/ime_engine_ui_alignment.rs"
+        "tests/ime_engine/ime_engine_ui_alignment.rs"
       ]
     },
     {
@@ -1274,10 +1340,11 @@
         "src/bin/panel/settings_sync.rs",
         "src/bin/panel/report_view.rs",
         "src/bin/panel/report_window.rs",
-        "src/bin/panel/keyboard.rs"
+        "src/bin/panel/keyboard.rs",
+        "src/ime/gpu/panel_scene_settings_block.rs"
       ],
       "tests": [
-        "tests/model_setup_ui.rs",
+        "tests/panel_layout/model_setup_ui.rs",
         "src/bin/panel/settings_native_test.rs",
         "src/bin/panel/window_profile.rs",
         "src/bin/panel/settings_handoff_native_test.rs",
@@ -1286,7 +1353,7 @@
         "src/bin/panel/report_view.rs",
         "src/bin/panel/report_window.rs",
         "src/bin/panel/native_action_audit_test.rs",
-        "tests/ime_engine_ui_alignment.rs"
+        "tests/ime_engine/ime_engine_ui_alignment.rs"
       ]
     },
     {
@@ -1323,10 +1390,10 @@
         "scripts/test-linux-ci.sh"
       ],
       "tests": [
-        "tests/ui_localization.rs",
-        "tests/ui_candidate_metadata.rs",
-        "tests/ui_tool_header_localization.rs",
-        "tests/prediction_feedback_ui.rs",
+        "tests/panel_layout/ui_localization.rs",
+        "tests/panel_layout/ui_candidate_metadata.rs",
+        "tests/panel_layout/ui_tool_header_localization.rs",
+        "tests/panel_layout/prediction_feedback_ui.rs",
         "src/bin/panel/prediction_feedback_native_test.rs",
         "src/bin/panel/tray.rs",
         "src/bin/panel/font_atlas_visual_tests.rs",
@@ -1358,7 +1425,8 @@
         "src/bin/panel/prediction_settings.rs",
         "src/bin/panel/controller_hints.rs",
         "src/bin/panel/controller.rs",
-        "src/bin/panel/input.rs"
+        "src/bin/panel/input.rs",
+        "src/ime/gpu/panel_scene_candidates_block.rs"
       ],
       "tests": [
         "src/ime/candidates.rs",
@@ -1417,7 +1485,7 @@
         "src/bin/panel/app_state.rs"
       ],
       "tests": [
-        "tests/panel_layout_settings.rs",
+        "tests/panel_layout/panel_layout_settings.rs",
         "src/platform/panel_layout.rs",
         "scripts/test-linux-native-candidates.py",
         "scripts/test-native-settings-focus.py",
@@ -1435,13 +1503,15 @@
         "src/ime_host/control.rs",
         "src/bin/panel/prediction_settings.rs",
         "src/bin/panel/app_state.rs",
-        "src/bin/panel/settings_sync.rs"
+        "src/bin/panel/settings_sync.rs",
+        "src/platform/settings_host.rs"
       ],
       "tests": [
         "tests/settings_chain_audit.rs",
         "src/bin/panel/settings_chain_audit_test.rs",
         "scripts/test-settings-chain-audit.sh",
-        "src/bin/panel/settings_sync.rs"
+        "src/bin/panel/settings_sync.rs",
+        "scripts/fixtures/slow-settings-fsync.c"
       ]
     },
     {
@@ -1456,7 +1526,8 @@
       ],
       "tests": [
         "tests/data_locking.rs",
-        "tests/data_management_cli.rs"
+        "tests/data_management_cli.rs",
+        "scripts/test-data-chain-audit.sh"
       ]
     },
     {
@@ -1471,7 +1542,8 @@
       ],
       "tests": [
         "src/data/backup_tests.rs",
-        "tests/data_chain_audit.rs"
+        "tests/data_chain_audit.rs",
+        "scripts/test-data-chain-audit.sh"
       ]
     },
     {
@@ -1484,7 +1556,8 @@
         "src/bin/suzaku_tool/data.rs"
       ],
       "tests": [
-        "scripts/test-data-folders.py"
+        "scripts/test-data-folders.py",
+        "scripts/test-data-chain-audit.sh"
       ]
     },
     {
@@ -1496,12 +1569,14 @@
         "scripts/package-linux.sh",
         "packaging/linux/dev.suzaku.Suzaku.desktop",
         "scripts/check-package-audit-links.py",
-        "scripts/package-docs.py"
+        "scripts/package-docs.py",
+        "scripts/local-artifacts.py"
       ],
       "tests": [
         "tests/linux_package_cli.rs",
         "scripts/test-linux-package.sh",
-        "scripts/test-package-docs.py"
+        "scripts/test-package-docs.py",
+        "scripts/test-local-artifacts.py"
       ]
     },
     {
@@ -1532,7 +1607,8 @@
         "scripts/fixtures/native_partition_projection.py",
         "scripts/fixtures/native_owned_edit_projection.py",
         ".github/workflows/ci.yml",
-        "scripts/check-documentation.py"
+        "scripts/check-documentation.py",
+        ".cargo/config.toml"
       ],
       "tests": [
         "scripts/test-functional-tensor.py",
@@ -1555,7 +1631,10 @@
         "scripts/test-gtk3-event-observer.py",
         "scripts/test-ibus-signal-lifetime.py",
         "scripts/fixtures/native_probe_cleanup.py",
-        "scripts/test-documentation.py"
+        "scripts/test-documentation.py",
+        "scripts/test-editor-observer.py",
+        "scripts/test-linux-editor-observer.py",
+        "scripts/fixtures/editor_observer.py"
       ]
     },
     {
@@ -1566,7 +1645,15 @@
       "paths": [
         "src/platform/macos_ime.rs",
         "src/macos/ime_host_bridge/controller.inc.m",
-        "src/bin/macos_bundle.rs"
+        "src/bin/macos_bundle.rs",
+        "src/bin/macos_ime_host.rs",
+        "src/platform/macos.rs",
+        "src/macos/ime_host_bridge.m",
+        "src/macos/ime_host_bridge/preamble.inc.m",
+        "src/macos/ime_host_bridge/bootstrap.inc.m",
+        "src/macos/text_output_bridge.m",
+        "src/macos/SuzakuInputMethod-Info.plist",
+        "src/macos/SuzakuPanel-Info.plist"
       ],
       "tests": [
         ".github/workflows/ci.yml",
@@ -1580,7 +1667,8 @@
       "scope": "Windows原生输入未接通",
       "paths": [
         "src/platform/windows_ime.rs",
-        "src/platform/text_output_host.rs"
+        "src/platform/text_output_host.rs",
+        "src/platform/windows.rs"
       ],
       "tests": [
         ".github/workflows/ci.yml",
@@ -1591,7 +1679,7 @@
       "id": "android",
       "a": "A10",
       "title": "InputMethodService/JNI",
-      "scope": "Android 10+ experimental keyboard with offline English, Pinyin and Romaji, background vocabulary preparation, same-field continuations, optional English corrections, stable candidate positions, one-handed layouts, independent page browsing and touch cancellation. The editor validates each tapped replacement against the live draft, language, page and slot before preparing a commit. Both builds support offline QR provisioning. The online build stores up to eight isolated services, the offline build one. General and advanced setup support a one-shot example and independent destinations and grants for smart continuation and chat. A reviewed keyboard proposal can adjust an existing typing level without changing providers, triggers or permissions. Its IME validates the active draft and editor before dispatch, review and insertion. An inner arc selects and enlarges a continuation. Local pages and model results retain separate source slots. On the online build each Continue sends the selected tail to the typing service. The keyboard keeps previous rounds locally. A separate voice option sends one finished question per tap to an approved assistant. Both builds support manual speech review, bundled PNG stickers for receiving editors, text alternatives, emoji, local assistant proposals and separate light and dark skins. The offline build omits Internet permission. The keyboard and optional floating switcher share a position and yield to each other when folding. One-tap activation is optional. Tapping the language key swaps the two most recent languages.",
+      "scope": "Android 10+ experimental keyboard with offline English, Pinyin and Romaji, background vocabulary preparation, same-field continuations, optional English corrections, stable candidate positions, one-handed layouts, independent page browsing and touch cancellation. The editor validates each tapped replacement against the live draft, language, page and slot before preparing a commit. Both builds support offline QR provisioning. The online build stores up to eight isolated services, the offline build one. General and advanced setup support a one-shot example and independent destinations and grants for smart continuation and chat. A reviewed keyboard proposal can adjust an existing typing level without changing providers, triggers or permissions. Its IME validates the active draft and editor before dispatch, review and insertion. An inner arc selects and enlarges a continuation. One candidate row displays either local pages or ranked model results. The local selection persists across restarts. Only fully displayed short conversions support direct selection. Longer results open a preview. On the online build each Continue sends the selected tail to the typing service. The keyboard keeps previous rounds locally. A separate voice option sends one finished question per tap to an approved assistant. Both builds support manual speech review, bundled PNG stickers for receiving editors, text alternatives, emoji, local assistant proposals and separate light and dark skins. The offline build omits Internet permission. The keyboard and optional floating switcher share a position and yield to each other when folding. One-tap activation is optional. Tapping the language key swaps the two most recent languages. The launcher owns manual keyboard controls and local examples. The IME can review one proposed preference without opening another screen. Both use the same local revision.",
       "paths": [
         "src/ime/candidates.rs",
         "src/ime/presentation/pages.rs",
@@ -1682,10 +1770,16 @@
         "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartChoiceLayout.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt",
-        "android/app/src/main/res/drawable/ic_smart_pause.xml",
-        "android/app/src/main/res/drawable/ic_smart_play.xml",
+        "android/app/src/main/res/color/ime_tab_label.xml",
+        "android/app/src/main/res/drawable/gboard_candidate_bar_bg.xml",
+        "android/app/src/main/res/drawable/ic_ime_source.xml",
+        "android/app/src/main/res/drawable/ime_assistant.xml",
+        "android/app/src/main/res/drawable/ime_choice.xml",
+        "android/app/src/main/res/drawable/ime_tool.xml",
         "android/app/src/main/res/drawable/ic_smart_spark.xml",
         "android/app/src/main/res/drawable/ic_smart_stop.xml",
         "android/app/src/main/res/layout/byok_format.xml",
@@ -1711,8 +1805,6 @@
         "src/platform/android_jni_bridge/ticket.rs",
         "android/app/src/main/java/dev/suzaku/android/ime/VoiceSetup.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/StickerArt.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/StickerPanel.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/StickerProvider.kt",
@@ -1726,7 +1818,68 @@
         "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
         "android/app/src/main/res/layout/writing_workspace.xml",
         "android/app/src/main/res/drawable/ic_ime_panel.xml",
-        "android/app/src/main/res/resources.properties"
+        "android/app/src/main/res/resources.properties",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardChange.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardCommands.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardExamples.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardRequest.kt",
+        "android/app/src/main/res/layout/keyboard_request.xml",
+        "android/app/src/main/res/layout/keyboard_review.xml",
+        "android/app/src/main/res/layout/keyboard_examples.xml",
+        "android/app/src/main/res/layout/keyboard_example.xml",
+        "src/bin/android_doctor.rs",
+        "src/bin/android_ime_host.rs",
+        "src/platform/android.rs",
+        "src/platform/android_ime.rs",
+        "android/gradle.properties",
+        "android/build.gradle.kts",
+        "android/settings.gradle.kts",
+        "android/gradle/wrapper/gradle-wrapper.properties",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPolicy.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCompositionSelectionPolicy.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteRecognizer.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyRepeatState.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardState.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceLevelMeter.kt",
+        "android/app/src/main/res/drawable/assistant_button.xml",
+        "android/app/src/main/res/drawable/candidate_chip_flat.xml",
+        "android/app/src/main/res/drawable/candidate_chip_primary.xml",
+        "android/app/src/main/res/drawable/candidate_chip_secondary.xml",
+        "android/app/src/main/res/drawable/candidate_chip_selected.xml",
+        "android/app/src/main/res/drawable/compact_bubble_baihu.xml",
+        "android/app/src/main/res/drawable/compact_bubble_bg.xml",
+        "android/app/src/main/res/drawable/compact_bubble_dot.xml",
+        "android/app/src/main/res/drawable/compact_bubble_qinglong.xml",
+        "android/app/src/main/res/drawable/compact_bubble_suzaku.xml",
+        "android/app/src/main/res/drawable/compact_bubble_xuanwu.xml",
+        "android/app/src/main/res/drawable/gboard_action_button_bg.xml",
+        "android/app/src/main/res/drawable/gboard_compose_surface.xml",
+        "android/app/src/main/res/drawable/gboard_drawer_bg.xml",
+        "android/app/src/main/res/drawable/gboard_key_bg.xml",
+        "android/app/src/main/res/drawable/ic_baihu.xml",
+        "android/app/src/main/res/drawable/ic_bubble_status.xml",
+        "android/app/src/main/res/drawable/ic_clipboard.xml",
+        "android/app/src/main/res/drawable/ic_ime_fold.xml",
+        "android/app/src/main/res/drawable/ic_ime_full.xml",
+        "android/app/src/main/res/drawable/ic_ime_keyboard.xml",
+        "android/app/src/main/res/drawable/ic_ime_left.xml",
+        "android/app/src/main/res/drawable/ic_ime_more.xml",
+        "android/app/src/main/res/drawable/ic_ime_options.xml",
+        "android/app/src/main/res/drawable/ic_ime_page.xml",
+        "android/app/src/main/res/drawable/ic_ime_voice.xml",
+        "android/app/src/main/res/drawable/ic_ime_write.xml",
+        "android/app/src/main/res/drawable/ic_launcher.xml",
+        "android/app/src/main/res/drawable/ic_qinglong.xml",
+        "android/app/src/main/res/drawable/ic_theme_selected.xml",
+        "android/app/src/main/res/drawable/ic_xuanwu.xml",
+        "android/app/src/main/res/drawable/tool_button_bg.xml",
+        "android/app/src/main/res/values/attrs.xml",
+        "android/app/src/main/res/xml/method.xml",
+        "android/gradlew",
+        "android/gradlew.bat",
+        "android/app/proguard-rules.pro"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCandidatesTest.kt",
@@ -1735,7 +1888,7 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyTouchTest.kt",
         "src/platform/android_jni_bridge.rs",
         "src/platform/android_jni_bridge/session/tests.rs",
-        "tests/editor_lifecycle.rs",
+        "tests/draft_edits/editor_lifecycle.rs",
         "src/ime/offline/tests.rs",
         "src/ime/offline/typo.rs",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt",
@@ -1760,17 +1913,26 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokServicesTest.kt",
         "android/app/src/debug/AndroidManifest.xml",
         "android/app/src/debug/java/dev/suzaku/android/ime/ImePreviewApplication.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartChoiceLayoutTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SmartRoundsTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SyntheticSpeech.kt",
-        "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt"
+        "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/KeyboardChangeTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/KeyboardSettingsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuClipboardPolicyTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCompositionSelectionPolicyTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyRepeatStateTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
+        "scripts/android-emulator.py",
+        "scripts/test-android-emulator.py"
       ]
     },
     {
       "id": "leselang",
       "a": "A06",
       "title": "LeseLang离线标量宿主",
-      "scope": "LeseLang 0.5.0 scalar worker v4 supports 27 isolated draft operations and five settings previews. The 29 native operations share 24 with the draft catalog, giving 37 distinct operations. The assistant can propose 33. Native page navigation, adoption and one-step undo each require a single-use edit grant and a matching receipt. Reviewed language changes require a draft-preserving host response. Translation preparation only opens the tool. CLI previews have independent state. The 10 local and two settings tasks verify each read and the final value. Eight native tasks are available for discovery only.",
+      "scope": "LeseLang 0.5.0 scalar worker v4 supports 27 isolated draft operations and five settings previews. The 29 native operations share 24 with the draft catalog, and the keyboard preview reuses the settings revision read and adds six changes. There are 43 distinct worker operations. The desktop assistant can propose 33. Native page navigation, adoption and one-step undo each require a single-use edit grant and a matching receipt. Reviewed language changes require a draft-preserving host response. Translation preparation only opens the tool. CLI previews have independent state. The 10 local, two settings and one keyboard tasks verify each read and the final value. Eight native tasks are available for discovery only.",
       "paths": [
         "src/ime.rs",
         "src/platform/mod.rs",
@@ -1784,6 +1946,8 @@
         "src/bin/panel/assistant.rs",
         "src/bin/panel/assistant_plan.rs",
         "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_view/history.rs",
+        "src/bin/panel/assistant_view/scene.rs",
         "src/bin/panel/assistant_window.rs",
         "src/bin/panel/bottom_layout.rs",
         "src/bin/panel/controller.rs",
@@ -1819,7 +1983,9 @@
         "src/leselang/interface.rs",
         "src/leselang/worker_options.rs",
         "scripts/leselang-worker.json",
-        "scripts/prepare-leselang.py"
+        "scripts/prepare-leselang.py",
+        "src/leselang/keyboard.rs",
+        "examples/leselang/keyboard.lese"
       ],
       "tests": [
         "src/leselang/tests.rs",
@@ -1832,6 +1998,8 @@
         "src/bin/panel/assistant_completion_native_test.rs",
         "src/bin/panel/assistant_plan.rs",
         "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_view/history.rs",
+        "src/bin/panel/assistant_view/tests.rs",
         "src/bin/panel/bottom_layout.rs",
         "src/bin/panel/native_sync.rs",
         "src/platform/linux_ime_sync/owned_edit.rs",
@@ -1842,14 +2010,16 @@
         "scripts/test-leselang-native.py",
         "src/leselang/interface.rs",
         "src/leselang/worker_options.rs",
-        "scripts/fixtures/suzaku_catalog.rs"
+        "scripts/fixtures/suzaku_catalog.rs",
+        "src/leselang/keyboard.rs",
+        "tests/fixtures/leselang-worker.py"
       ]
     },
     {
       "id": "assistant_tasks",
       "a": "A06",
       "title": "Model-neutral assistant conversation and proposals",
-      "scope": "Separate typed task API, bounded background HTTP adapter, independent persistent configuration and RAM-only conversation. Model replies and local commands share immutable static operation preparation; impossible candidate indices are rejected before accepted history, without narrowing raw scalar validation. Native completion reconciles derived candidate busy state without requiring a newer host frame, while retaining other queues, stroke state and fresh presented gestures. Sharing a model identity never shares prediction consent or context. Single-flight storage preserves observed-byte conflicts and acknowledges save/reload/clear independently; only Load retries unresolved storage, while a resolved store stays pinned after errors. One-operation proposals require native owner authority; no automatic execution, native CLI scripts or live gateway permission. The desktop toolbar opens the same window as F6. Android supports six reviewed keyboard operations.",
+      "scope": "Separate typed task API, bounded background HTTP adapter, independent persistent configuration and RAM-only conversation. Model replies and local commands share immutable static operation preparation; impossible candidate indices are rejected before accepted history, without narrowing raw scalar validation. Native completion reconciles derived candidate busy state without requiring a newer host frame, while retaining other queues, stroke state and fresh presented gestures. Sharing a model identity never shares prediction consent or context. Single-flight storage preserves observed-byte conflicts and acknowledges save/reload/clear independently; only Load retries unresolved storage, while a resolved store stays pinned after errors. One-operation proposals require native owner authority; no automatic execution, native CLI scripts or live gateway permission. The desktop toolbar opens the same window as F6. Android supports 13 proposals, six shared with desktop, six for keyboard settings and one for typing level. An isolated worker cannot save device settings.",
       "paths": [
         "src/assistant.rs",
         "src/assistant/config.rs",
@@ -1866,6 +2036,8 @@
         "src/bin/panel/assistant.rs",
         "src/bin/panel/assistant_plan.rs",
         "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_view/history.rs",
+        "src/bin/panel/assistant_view/scene.rs",
         "src/bin/panel/assistant_window.rs",
         "src/bin/panel/assistant_settings.rs",
         "src/ime/gpu/text_helpers.rs",
@@ -1880,7 +2052,10 @@
         "src/assistant/mobile.rs",
         "src/platform/android_jni_bridge/assistant.rs",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChat.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+        "src/leselang/keyboard.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardChange.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardCommands.kt"
       ],
       "tests": [
         "src/assistant/tests.rs",
@@ -1894,6 +2069,8 @@
         "src/bin/panel/assistant_plan.rs",
         "src/bin/panel/assistant_test.rs",
         "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_view/history.rs",
+        "src/bin/panel/assistant_view/tests.rs",
         "src/bin/panel/assistant_window.rs",
         "src/bin/panel/font_atlas_visual_tests.rs",
         "src/bin/panel/assistant_native_test.rs",
@@ -1905,7 +2082,10 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuChatTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/AssistantFlightTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/AssistantBridgeTest.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "src/assistant/mobile.rs",
+        "src/model/transport.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/KeyboardChangeTest.kt"
       ]
     },
     {
@@ -2037,12 +2217,16 @@
         "src/assistant/storage.rs",
         "src/bin/panel/assistant_settings.rs",
         "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_view/history.rs",
+        "src/bin/panel/assistant_view/scene.rs",
         "src/bin/panel/assistant_window.rs"
       ],
       "tests": [
         "src/assistant/storage.rs",
         "src/bin/panel/assistant_settings.rs",
         "src/bin/panel/assistant_view.rs",
+        "src/bin/panel/assistant_view/history.rs",
+        "src/bin/panel/assistant_view/tests.rs",
         "src/bin/panel/assistant_window.rs",
         "src/bin/panel/assistant_native_test.rs"
       ]
@@ -2484,8 +2668,8 @@
         "tests/daily_chinese/daily_entryway_chinese.rs",
         "tests/daily_entryway_japanese.rs",
         "tests/daily_entryway_packs.rs",
-        "tests/chinese_adopted_syllable_prefix.rs",
-        "tests/chinese_terminal_ng_page.rs",
+        "tests/pinyin/chinese_adopted_syllable_prefix.rs",
+        "tests/pinyin/chinese_terminal_ng_page.rs",
         "src/languages/chinese.rs",
         "src/ime/candidate_mix.rs",
         "tests/daily_compatibility/daily_entryway_replay_guard.rs",
@@ -2959,7 +3143,7 @@
         "tests/input_catalog_index_equivalence.rs",
         "tests/input_hotpath_equivalence.rs",
         "tests/japanese_terminal_n_progress.rs",
-        "tests/release_japanese_tail.rs",
+        "tests/romaji/release_japanese_tail.rs",
         "examples/input_hotpath_bench.rs"
       ],
       "scope": "2026-10-18本机固定warm候选回放；三语不可变目录保序索引，非UI/native/模型/冷启动验收",
@@ -3132,7 +3316,7 @@
         "tests/chinese_compound_sources.rs",
         "tests/chinese_compound_boundaries.rs",
         "tests/chinese_continuation_provenance.rs",
-        "tests/chinese_reference_characters.rs"
+        "tests/pinyin/chinese_reference_characters.rs"
       ],
       "scope": "2026-10-15私有同音包复合输入下，已显示Prefix Word严格扩展真实已完成Sentence分支时保留其作者续句",
       "note": "私有na那包使na guo lai显示拿国来得及吗却丢原两句，原拿过来Word与自己两句仍在；不混同最终12裁剪。新增私有DecodedPinyin.finished_count在原finished去重take5后、Prefix extend前保存；公开Vec wrapper、旧搜索body/排序/限额/字面prefix恢复语义保持，前文只加到text不重算count。补源须primary dictionaryWord、skip5后已可见PrefixWord、strict扩展secondary真实finished Sentence；不取主Word/等值/子串/伪finished PrefixSentence/缺失或早位项。用现有authored(false)/suffix匹配，原mixed尾后追加去重，无硬编码新词/来源索引/typed缓存。可用来源有界扩充，最终6/12、beam24/completions64/权重公式/模型native协议不改。初新测试直接比较Lexicon无PartialEq编译错留档，只改serde比较；初6项3过3败含两来源fail及长na ben shu gei ni新branch在满12被裁，后者明确未修，不修改产品追它。缩小直接拼接为那本书/我要那本书/我那，另验显式选那/那本书后reseed续给你，保7横空白与短/长Unicode前文；不是全拼长branch修复或真实键盘/IBus采用实测。生产修改前最终6fixture3d153439b8ee0948130db231377817d1bb993b7f14bd2394c8ece746c69526b9冻结：4兼容过2缺口败，fix后6不改过；原5Words/6作者句/literal仍在12内可选并once提交撤回，原primary100/Word相对序保持但包新增后score/page可变，新增那分支不保证全显示。disabled13全向量及旧reference30不改，bare引号数值/坏split/保护token/7行/3合成模型前后pool保持；3新unit验证finished provenance与metadata恢复。审查后另加compound_boundaries独立fixture5e39895df5dd90d314f6dde0d035570d2554d879746e64505ce5efe6fd7981ea，直接测复合引号数值/URL标识/换行原文，不改最终6fixture。原三语JSON/外层mixer/12旧fixture/旧bare来源fixture/25包SDK逐字保持；可逆投影还原整个旧源，含搜索与旧断言。ZH仍3178/767/1532，内置那/里及长分支裁剪仍待处理。无安装/版本/发布/全仓/native/实模/物理键盘/跨平台/远端验收声明，不提高评分。"
@@ -3145,7 +3329,7 @@
         "docs/history/2026-10/pre-reorganization/lexicons.md",
         "src/languages/chinese.rs",
         "tests/chinese_continuation_provenance.rs",
-        "tests/chinese_reference_characters.rs"
+        "tests/pinyin/chinese_reference_characters.rs"
       ],
       "scope": "2026-10-15裸完整单作者读音、多同音Word时保留原四Prefix整词的作者句来源；不新增词库",
       "note": "同音Exact须有不同Word文本，只恢复原root Prefix前四中conversions第六项以后实际可见的Word；按整词context精确查询，在旧mixed全部结果后稳定追加去重。不重置四Prefix预算、不取第五extra/后来finished/紧凑多音节猜测。ta/hao/you已有太好了/好久不见/优先级对句恢复，旧primary/7Word相对序/label/source/scorebits及raw55保持；新Sentence占正常首页句位，affected完整帧/页位有意改变。七引擎fixture SHA256 6b435ad0f573c7bc855ad5c82b0b6fbc7839b6b8ce658af7e3fca5acde1f7c8b先冻结，真实before3兼容pass4缺口fail，fix后7不改pass。13真旧全向量含shijian/shi jian/na/na guo lai/haimeishu，前轮30也不改；case/tone/末尾横空白、选词重设、明确once提交撤回、原文、引号数字/七行/token及三合成模型失败覆盖。3新helper测试原2pass1新断言fail：把engine去重后输出误当raw mixed，留原日志，只修正新断言为旧5Word prefix，生产与7fixture不改后3pass。私有na那单行包enable/disable两新进程，原闹钟对句不丢且builtin未变；无个人store/服务/配置。未证明那复合输入，内置那未加，里/lian分段风险仍在。ZH3178/767/1532，三语数据/六旧char/六日用fixture/旧断言/25包SDK逐字保留；decoder/normalize/mixer/weight/beam/final6与12/model协议未改，来源可用性窄范围扩充。61结果组1042pass0fail2原自选模型诊断ignore：60相关集成462和完整lib580（55.44秒，另2ignore），新7+3已计其中。初Clippy只报新fixture复杂type，保留失败，仅提取SourceCase声明别名，全部输入/断言/旧向量/生产字节不改；反转此声明精确恢复冻结6b435ad0…，当前fixture92a957098500685c792fa6253133e910ae4ec9c1c45d537789685791ff4e6fd9。别名后同7项再过不重复计数，strict all-target Clippy28.79秒通过，格式/diff/raw保持/29双解释器tensor守卫/11shipping守卫/250links通过。独立只读复审无阻断，保留全部已知范围。无安装/版本/发布变化，非全仓/native/物理键盘/实模/跨平台/远端验收，不提高评分。"
@@ -3158,12 +3342,12 @@
         "docs/history/2026-10/pre-reorganization/lexicons.md",
         "data/lexicons/zh-Hans.json",
         "src/languages/chinese.rs",
-        "tests/chinese_reference_characters.rs",
-        "tests/chinese_arrival_characters.rs",
-        "tests/chinese_result_characters.rs",
-        "tests/chinese_action_characters.rs",
-        "tests/chinese_giving_characters.rs",
-        "tests/chinese_lending_characters.rs",
+        "tests/pinyin/chinese_reference_characters.rs",
+        "tests/pinyin/chinese_arrival_characters.rs",
+        "tests/pinyin/chinese_result_characters.rs",
+        "tests/pinyin/chinese_action_characters.rs",
+        "tests/pinyin/chinese_giving_characters.rs",
+        "tests/pinyin/chinese_lending_characters.rs",
         "tests/lexicon_resources.rs",
         "tests/japanese_internet_catalog.rs",
         "tests/offline_pack_quality.rs"
@@ -3179,11 +3363,11 @@
         "docs/history/2026-10/pre-reorganization/lexicons.md",
         "data/lexicons/zh-Hans.json",
         "src/languages/chinese.rs",
-        "tests/chinese_arrival_characters.rs",
-        "tests/chinese_result_characters.rs",
-        "tests/chinese_action_characters.rs",
-        "tests/chinese_giving_characters.rs",
-        "tests/chinese_lending_characters.rs",
+        "tests/pinyin/chinese_arrival_characters.rs",
+        "tests/pinyin/chinese_result_characters.rs",
+        "tests/pinyin/chinese_action_characters.rs",
+        "tests/pinyin/chinese_giving_characters.rs",
+        "tests/pinyin/chinese_lending_characters.rs",
         "tests/lexicon_resources.rs",
         "tests/japanese_internet_catalog.rs",
         "tests/offline_pack_quality.rs"
@@ -3199,10 +3383,10 @@
         "docs/history/2026-10/pre-reorganization/lexicons.md",
         "data/lexicons/zh-Hans.json",
         "src/languages/chinese.rs",
-        "tests/chinese_result_characters.rs",
-        "tests/chinese_action_characters.rs",
-        "tests/chinese_giving_characters.rs",
-        "tests/chinese_lending_characters.rs",
+        "tests/pinyin/chinese_result_characters.rs",
+        "tests/pinyin/chinese_action_characters.rs",
+        "tests/pinyin/chinese_giving_characters.rs",
+        "tests/pinyin/chinese_lending_characters.rs",
         "tests/lexicon_resources.rs",
         "tests/japanese_internet_catalog.rs",
         "tests/offline_pack_quality.rs"
@@ -3218,9 +3402,9 @@
         "docs/history/2026-10/pre-reorganization/lexicons.md",
         "data/lexicons/zh-Hans.json",
         "src/languages/chinese.rs",
-        "tests/chinese_action_characters.rs",
-        "tests/chinese_giving_characters.rs",
-        "tests/chinese_lending_characters.rs",
+        "tests/pinyin/chinese_action_characters.rs",
+        "tests/pinyin/chinese_giving_characters.rs",
+        "tests/pinyin/chinese_lending_characters.rs",
         "tests/lexicon_resources.rs",
         "tests/japanese_internet_catalog.rs",
         "tests/offline_pack_quality.rs"
@@ -3237,8 +3421,8 @@
         "data/lexicons/zh-Hans.json",
         "src/languages/chinese.rs",
         "src/ime/candidate_mix.rs",
-        "tests/chinese_giving_characters.rs",
-        "tests/chinese_lending_characters.rs",
+        "tests/pinyin/chinese_giving_characters.rs",
+        "tests/pinyin/chinese_lending_characters.rs",
         "tests/lexicon_resources.rs",
         "tests/japanese_internet_catalog.rs",
         "tests/offline_pack_quality.rs"
@@ -3254,7 +3438,7 @@
         "docs/history/2026-10/pre-reorganization/lexicons.md",
         "data/lexicons/zh-Hans.json",
         "src/languages/chinese.rs",
-        "tests/chinese_lending_characters.rs",
+        "tests/pinyin/chinese_lending_characters.rs",
         "tests/lexicon_resources.rs",
         "tests/japanese_internet_catalog.rs",
         "tests/offline_pack_quality.rs"
@@ -3315,7 +3499,7 @@
         "tests/daily_english/daily_sharing_english.rs",
         "tests/daily_chinese/daily_sharing_chinese.rs",
         "tests/daily_japanese/daily_sharing_japanese.rs",
-        "tests/chinese_prefix_priority.rs",
+        "tests/pinyin/chinese_prefix_priority.rs",
         "tests/lexicon_resources.rs",
         "tests/offline_pack_quality.rs",
         "tests/family_pack_japanese.rs",
@@ -3420,7 +3604,7 @@
         "docs/history/2026-10/pre-reorganization/development.md",
         "src/languages/japanese.rs",
         "src/ime/candidate_mix.rs",
-        "tests/japanese_completion_backfill.rs",
+        "tests/romaji/japanese_completion_backfill.rs",
         "tests/family_pack_japanese.rs",
         "tests/offline_pack_quality.rs"
       ],
@@ -3635,8 +3819,8 @@
       "paths": [
         "docs/history/2026-10/pre-reorganization/development.md",
         "src/ime/core_engine.rs",
-        "tests/ime_noop_controls.rs",
-        "tests/prediction_edit_conflicts.rs"
+        "tests/panel_layout/ime_noop_controls.rs",
+        "tests/draft_edits/prediction_edit_conflicts.rs"
       ],
       "scope": "2026-10-12共享引擎重复语言/信号控件；固定短长离线选择和中英受控预测",
       "note": "初次离线4/5与受控新增3/3失败记录保留；原11预测测试完整字节前缀不改。等值语言别名/已应用信号不rebuild，保留全文/池/明确选择和Pending token/Ready model/error；首次信号置信度仍初始化，实际切换/弱信号仍刷新，active plugin dirty保留惰性替换语义，inactive注册不扰动当前选择。新5离线测试每等值控件17固定EN/ZH/JA短长Word/Sentence组合，加首次/变化信号与plugin正例；3受控测试为EN/ZH×普通/IBus混排×Pending/Ready/error共12组合，原request正向接受、一次精确提交/undo及真正seed后新请求成功。首修19专项全过。非原生显示模式/HTTP socket/实体键盘/安装/Wayland/真实模型验收，不改settings worker/Native dispatch/词库/协议/时限，不提高评分；全量与Clippy结果见开发记录，已发布98ee576的CI成功不代表此工作区发布验收。"
@@ -3647,7 +3831,7 @@
       "paths": [
         "docs/history/2026-10/pre-reorganization/development.md",
         "CONTRIBUTING.md",
-        "tests/prediction_edit_conflicts.rs"
+        "tests/draft_edits/prediction_edit_conflicts.rs"
       ],
       "scope": "2026-10-11中英长稿迟到错误/Unavailable和Disabled撤回；独立两模式native HTTP回退",
       "note": "四新增测试28固定组合，原七测试28组合的508行21016字节SHA完整保留。16迟到429路径覆盖ABA/256→257→256/清context同稿/待完成history undo；同worker下一请求receipt排空旧错误而新provider仍blocked，fullframe/pool/Pending/errorNone负向与后续精确Model/Sentence正向。12诊断路径先正向接受当前404再选完整Local literal，有history仅清context/诊断并Idle，无history保留Unavailable/404/全文/选择，真正seed更新后新预测正常；providerNone仍Disabled、两undo结果、一次精确提交/拒绝重复/engine reset清history。92相关all-feature测试及default/inline各106loopback503/timeout回退初次通过，不改生产Rust/C/native runner/fixture/词库/时限、不提高评分。新28非provider panic或native键事件/transport验收，Disabled样本非禁用inflight；独立fallback非完整core/controlled saves/GTK/实体键盘/Wayland/真实模型验收。"
@@ -3658,7 +3842,7 @@
       "paths": [
         "docs/history/2026-10/pre-reorganization/development.md",
         "CONTRIBUTING.md",
-        "tests/prediction_edit_conflicts.rs"
+        "tests/draft_edits/prediction_edit_conflicts.rs"
       ],
       "scope": "2026-10-11中英长稿手工编辑与迟到回复；共享引擎普通/IBus混排策略",
       "note": "七测试×中英×两引擎策略共28固定组合，初次红灯两项确认成功history undo未取消旧context请求/Ready状态未失效，最小修复只在history pop成功后cancel且保留全文/候选/explicit选择，无history严格无操作。同稿ABA和256→257→256使用完全相同input排除文本拒绝掩盖generation问题；非协作provider释放后以同worker下一请求receipt证明旧结果处理完，整个snapshot/pool负向及精确Model/Sentence正向，ready选择一次准确提交。88相关+34host全feature测试及独立旧default/inline原生core partition通过见开发记录，非完整core+fallback或controlled saves/GTK重验；无GPU构建因已有17import错误未进入新测试，失败保留。不改共享native runner/helpers/词库/时限，不提高评分；新28组合本身非实体按键、原生显示模式、HTTP socket取消或真实模型质量验收。"
@@ -4204,7 +4388,7 @@
         "src/bin/panel/native_action_audit_test.rs",
         "src/ime/gpu/panel_scene_native_candidates_block.rs",
         "src/ime/gpu/scene_basics.rs",
-        "tests/commit_history.rs",
+        "tests/draft_edits/commit_history.rs",
         "scripts/test-native-sync.py",
         "scripts/test-linux-native-candidates.py"
       ],
@@ -4348,7 +4532,8 @@
       "kind": "delivery_contract",
       "paths": [
         "docs/known-limitations.md",
-        "android/README.md"
+        "android/README.md",
+        "android/development.md"
       ],
       "scope": "macOS/Windows编译检查；Android实验工程",
       "note": "The Android guide covers separate local builds and emulator checks. Android is outside current CI and Windows TSF remains disconnected."
@@ -4899,7 +5084,7 @@
         "docs/model-providers.md",
         "docs/history/2026-11/model-api-configuration.md",
         "src/ui/model_setup.rs",
-        "tests/model_setup_ui.rs",
+        "tests/panel_layout/model_setup_ui.rs",
         "tests/model_provider_cli.rs",
         "src/model/transport.rs",
         "src/model/configuration.rs",
@@ -4927,7 +5112,7 @@
       "paths": [
         "docs/history/2026-12/long-completion-0.11.9.md",
         "tests/model_cloud_quality_live.rs",
-        "tests/prediction_protocol.rs",
+        "tests/draft_edits/prediction_protocol.rs",
         "scripts/fixtures/candidate_wait.py",
         "scripts/test-linux-panel-wait.py",
         "src/bin/panel/controller.rs",
@@ -4986,7 +5171,7 @@
         "src/linux/ibus_engine_bridge.c",
         "scripts/fixtures/candidate_wait.py",
         "scripts/fixtures/candidate_latency.py",
-        "tests/prediction_protocol.rs",
+        "tests/draft_edits/prediction_protocol.rs",
         "tests/model_cloud_quality_live.rs"
       ],
       "scope": "Five separate synthetic OpenAI calls on the 0.11.8 development tree, offline replay in private GTK3 sessions with default and synchronous IBus, and a focused X11 panel shortcut check. No personal drafts or system installation.",
@@ -5004,7 +5189,7 @@
         "src/model/transport.rs",
         "src/model/transport/tests/routes.rs",
         "scripts/fixtures/candidate_wait.py",
-        "tests/prediction_protocol.rs",
+        "tests/draft_edits/prediction_protocol.rs",
         "tests/model_provider_cli.rs"
       ],
       "scope": "Offline replay of nine recorded provider delays, five synthetic typing sequences, trusted loopback TLS, private IBus and a GTK3 candidate window. No new cloud requests or changes to operating system routes.",
@@ -5065,8 +5250,8 @@
         "src/bin/panel/prediction_feedback.rs",
         "src/bin/panel/prediction_feedback_native_test.rs",
         "src/bin/panel/tray.rs",
-        "tests/prediction_feedback_ui.rs",
-        "tests/prediction_language_boundaries.rs"
+        "tests/panel_layout/prediction_feedback_ui.rs",
+        "tests/draft_edits/prediction_language_boundaries.rs"
       ],
       "scope": "独立面板预测反馈、八语宿主快照措辞与中英日旧错误隔离；非真实模型质量、冷启动性能或个人桌面验收。",
       "note": "失败status/error变化与候选变化分离，终态仅一次重绘；标题复用原单行，render-local chrome不持久化/镜像，不遮提交反馈。native showing或focused frame含私密空帧、Settings/report/orb抑制独立引擎notice。tray只表host snapshot，off/Disabled/consent优先，Pending不假称已发送，Ready不假称新AI行，Idle/unknown保守。冻结五项tray红测5失败；首较大回归292panel过/1失败揭露raw诊断末尾settings被通用模板再译，canonical outer保留至最终localize，原断言不改。语言新2测试含6方向×3旧错误=18内部场景及伪造response_id负例，同worker最新成功/保稿/零提交/有界候选；不把内部case加总为Rust测试数。隔离Xvfb/D-Bus/XDG新GPU项先后暴露夹具冷GPU耗尽2s及Settings搜索共用InputLabel误判；请求前无provider预热和完整scene负对照修正，原2s不改且Main正向文字断言保留。最终独立GPU确1passed/exit0，日志/tmp/suzaku-prediction-feedback.LEYKGX保留全部失败。无真实API调用/读key/自动重试或个人服务配置改动；默认模型/期限/预算、协议v1、词库/版本、所有旧评分与限制和已取消自动化不变。窄标题仍可截断，不声称真实桌面事件调度、托盘总线端到端或全仓验收。最终固定源码独立16唯一组1077过/0失败/29显式ignore/零筛除，库667+panel293与14集成组，不拼接首次失败或focused重试；29忽略=库2+panel25+两个live入口，新增GPU项独立实际1passed/exit0另计。严格all-target/all-feature Clippy(-D warnings)实际exit0/37.11s。全src/tests/Cargo清单前后逐文件SHA相同，清单SHA256=755d8db6c188d4dd91a5fa3a53c4231579cdc5a25f9917de871fb66fda3135e8。不是全仓集成/Doc-tests或个人安装验收。"
@@ -5099,7 +5284,7 @@
         "src/bin/panel/input.rs",
         "src/bin/panel/translation.rs",
         "src/bin/panel/candidate_keyboard_native_test.rs",
-        "tests/ime_signal_updates.rs"
+        "tests/draft_edits/ime_signal_updates.rs"
       ],
       "scope": "独立面板D/R信号更新、候选镜像及相邻任务保留，共享引擎同signal语义；非真实模型、翻译质量、个人桌面或设备验收。",
       "note": "冻结扩展原两个GPU入口后真红exit101：D后mirror hel而engine hel [stable]，重复R清Ready翻译为Idle。旧numbers/enter函数字节与旧断言、2s/90s/exact/CI投影保持，新增冻结用例修后各1passed。共享bool API复用原精确guard/body，首次confidence校准及active_plugin_dirty仍true，不按Snapshot相同猜noop。Panel仅本地Main且true时refresh候选/标签并作废旧scene；候选变化时撤销旧候选press，不reseeding或取消translation/undo/caret；false保选择/预测token/translation，不增calls。真实signal变化仍原core rebuild/解锁选择，事件外层仍request_redraw，不能承诺跨变化保持所选项或零frame。native showing和非local focused含隐私空帧禁更改，实际local focus可覆盖残留frame，不发Replace。新4 core tests覆盖EN/ZH/JA×mixed、首次校准/active或inactive插件dirty、Pending/Ready/Unavailable/noop及ABA弱化恢复同worker coalescing/旧reply隔离/零提交。GPU实际呈现与合成provider/translation worker/Unix ACK验证候选identity、待呈现零发送、在途及Ready翻译保留；helper/matrix不另计test。无实模/读key/个人安装配置、模型预算/协议/词库/版本/成熟度或自动化变化。上批KeyD未修记录是当时事实，本批才修；append_seed空白及稳定按住取消仍未修。最终固定源码独立UI24唯一单项全通过/exit0；相关20唯一组1160通过/0失败/31显式ignore/零筛除/exit0，含库667+panel293及18指定集成，不拼专项或旧阶段。strict all-target/all-feature Clippy -D warnings exit0/43.33s，29张量+25文档及8组120 Python守卫、导航/264包审计链接/格式/diff通过。633源/测试/脚本/Cargo前后逐文件SHA一致，清单SHA256=3f1c6025d6473a7c115487c0f9627647d92d06b131b98341020be1fa32b15cdd；日志/tmp/suzaku-signal-sync.ar4lN9。不是全仓集成/Doc-tests/远端CI或个人安装验收。"
@@ -6054,7 +6239,7 @@
         "scripts/test-native-sync.py",
         "src/bin/panel/prediction_feedback_native_test.rs",
         "src/bin/panel/candidate_keyboard_native_test.rs",
-        "tests/prediction_feedback_ui.rs",
+        "tests/panel_layout/prediction_feedback_ui.rs",
         "src/bin/panel/font_atlas_visual_tests.rs"
       ],
       "scope": "Local 0.11.4 working tree. Isolated IBus with synthetic HTTP covered deep pending and received states plus 53 drafts under both HTTP 503 and timeout. The fallback cases kept candidate revisions, adoption, undo and continued editing intact.",
@@ -6086,7 +6271,7 @@
         "src/bin/panel/assistant_focus.rs",
         "src/bin/panel/assistant_native_test.rs",
         "src/bin/panel/candidate_keyboard_native_test.rs",
-        "tests/ui_localization.rs"
+        "tests/panel_layout/ui_localization.rs"
       ],
       "scope": "0.11.4-based working tree, private Linux X11 windows, controlled focus, key and IME events and synthetic composition frames.",
       "note": "A nonempty assistant frame first reproduced takeover of the local draft. The same sequence now preserves the panel and lets the next external context wake. The private display confirms return focus to the panel. Delivery of the forward activation request by a desktop window manager and physical keyboard behavior remain unverified."
@@ -6215,6 +6400,23 @@
       "note": "The portal test owns a private bus. The Android tests exercise day and night settings and both icon sizes. These checks do not claim device-specific appearance coverage."
     },
     {
+      "id": "E-android-everyday-2026-12-26",
+      "kind": "historical_run",
+      "scope": "F56. One candidate source at a time, short readings, visible choices at key press and compact portrait paging.",
+      "paths": [
+        "docs/history/2026-12/android-everyday-input.md",
+        "android/README.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartChoiceLayout.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartChoiceLayoutTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+      ],
+      "note": "The K50 used its private practice editor for local page changes, conversion and deletion. Emulator responses were synthetic. Workstation model observations measure service calls separately from the Android UI. No handset inference latency or personal learning is established."
+    },
+    {
       "id": "E-android-writing-2026-12-24",
       "kind": "source",
       "scope": "F56. Keyboard navigation, editing a bounded local draft, choosing a context window and reviewing provider-ranked completions.",
@@ -6262,7 +6464,8 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SmartRoundsTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SyntheticSpeech.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokServicesTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokServicesTest.kt",
+        "docs/history/2026-12/android-trials.md"
       ],
       "note": "On a Redmi K50 with Android 14 the online trial showed both sticker tabs, a text-only preview and the assistant entry in separate empty practice fields. The original keyboard was restored. Separate debug runs passed 61 checks on Android 10 and 60 on Android 15, which skipped the optional dark tile check. Synthetic speech covered review, optional one-shot questions and cancellation. Wheel tests covered selection, a third round, local backtracking and delayed responses. A separate emulator app received one 512 × 512 PNG, verified access to that item only and released its read grant. A refusal left the text option available. The Linux host exercised the mobile Rust adapter against OpenAI with synthetic text. See the Android guide for timeouts and a rejected profile. No phone model call or physical microphone validation. Maturity unchanged."
     },
@@ -6306,7 +6509,8 @@
         "src/ime/offline.rs",
         "src/platform/android_jni_bridge/session/tests.rs",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "docs/history/2026-12/android-trials.md"
       ],
       "note": "The K50 online trial offered 你好 first for nihao in an empty Gemini field. Five Backspace taps cleared it without sending. Android 10 and 15 emulators separately checked explicit Chinese and Japanese replacements, literal English, password isolation and return to an ordinary editor."
     },
@@ -6324,7 +6528,8 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuImePanelAnimator.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuRotationDraftTest.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "docs/history/2026-12/android-trials.md"
       ],
       "note": "The K50 returned to its previous keyboard with the caret intact. The regular switcher and folded keyboard each took their turn on screen. Android 15 emulation covered direct activation with Accessibility enabled, a picker round trip with it off, four recorded folds and two half-hour typing sessions. Direct activation and live model calls on the phone remain unverified."
     },
@@ -6353,6 +6558,25 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
       ],
       "note": "Desktop standalone draft transfer requires an explicit click. Only the online Android trial can connect. Synthetic responses, private editors and canceled tickets cover application behavior, not a live provider or a phone installation."
+    },
+    {
+      "id": "E-lese-keyboard-2026-12-26",
+      "kind": "historical_run",
+      "scope": "F56, F70, F71. Six keyboard preferences through local examples, spoken or typed requests, clarification and group corrections. Android also checks the visible candidate page across rotation.",
+      "paths": [
+        "docs/history/2026-12/lese-keyboard-settings.md",
+        "src/leselang/keyboard.rs",
+        "examples/leselang/keyboard.lese",
+        "scripts/test-leselang-integration.py",
+        "src/assistant/mobile.rs",
+        "src/model/transport.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardRequest.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/KeyboardExamples.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/KeyboardSettingsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+      ],
+      "note": "The Linux worker emits isolated proposals. The app and IME share a device-local preference owner. Eight fixed OpenAI calls used the host-side mobile adapter. Emulators exercised synthetic speech, review and cancellation. Android 15 replayed both editor restart orders and checked that the retiring page could not write text. No physical speech, K50 acceptance, external app invocation or phone worker deployment."
     }
   ],
   "cells": [
@@ -7771,6 +7995,7 @@
         1
       ],
       "evidence": [
+        "E-android-everyday-2026-12-26",
         "E-android-writing-2026-12-24",
         "E-android-daily-input-2026-12-24",
         "E-android-smart-2026-12-24",
@@ -7780,7 +8005,8 @@
         "E-guardian-skins-2026-12-22",
         "E-android-wheel-2026-12-22",
         "E-offline-provisioning-2026-12-22",
-        "E-platform-contract"
+        "E-platform-contract",
+        "E-lese-keyboard-2026-12-26"
       ],
       "limit": "Typing starts offline. Saving or pairing credentials grants no access. Smart completion can send unfinished drafts after authorization. The emulator and local HTTPS fixtures do not establish provider quality or hardware latency. The candidate-action build passed 68 JVM tests and nine flows together on a fresh Android 10 x86_64 emulator. Coverage includes rapid edits, overlapping presses, handwriting cancellation and removed chips, English correction and continuation, stable scroll position, held presses across coalesced edits, paging, handedness and stale callbacks after rotation. Earlier builds encountered a rotation timeout and six setup timeouts while System UI held focus. Chinese and Japanese continuation checks ran in Rust. That earlier run did not cover physical devices. See the separate handset checks for the current trial. No live speech service, vibration motor, Android CI or published Android package is covered."
     },
@@ -8259,7 +8485,8 @@
         "E-leselang-037-highlight-2026-12-12",
         "E-leselang-undo-adoption-2026-12-12",
         "E-leselang-050-source",
-        "E-leselang-050-2026-12-21"
+        "E-leselang-050-2026-12-21",
+        "E-lese-keyboard-2026-12-26"
       ],
       "limit": "Explicit trusted Linux worker for isolated draft and settings scripts or verified read tasks. Native tasks are discovery-only. No system commits, model access or desktop attachment. Fuel cannot preempt host callbacks."
     },
@@ -8283,7 +8510,8 @@
         "E-assistant-editing-receipts-2026-12-12",
         "E-leselang-037-highlight-2026-12-12",
         "E-leselang-undo-adoption-2026-12-12",
-        "E-assistant-window-handoff-2026-12-21"
+        "E-assistant-window-handoff-2026-12-21",
+        "E-lese-keyboard-2026-12-26"
       ],
       "limit": "Independent private assistant settings with background load/save/confirmed-clear, observed-byte conflict checks and bounded normal-exit completion; conversation and native grants remain RAM-only. Existing IME/panel backups exclude this file. Linux synthetic HTTP/GPU and filesystem checks do not qualify power loss, forced exit, Windows ACLs, real-model output, personal IBus or installed packages. No streaming, persistent conversation, automatic scripts/commits or Silvortex assistant permission/gateway. CLI scripts remain isolated."
     },
@@ -8519,7 +8747,7 @@
     {
       "id": "R03",
       "kind": "soft",
-    "scope": "Native-host prediction verification route: optional model work augments local candidates after its own consent, asynchronous admission and stale-result validation. Its R02/R04 prerequisites select native draft/privacy checks; standalone panel prediction has an independent owner and does not require an IBus target.",
+      "scope": "Native-host prediction verification route: optional model work augments local candidates after its own consent, asynchronous admission and stale-result validation. Its R02/R04 prerequisites select native draft/privacy checks; standalone panel prediction has an independent owner and does not require an IBus target.",
       "functions": [
         "F22",
         "F26",
@@ -8760,6 +8988,7 @@
         "version": null,
         "paths": [
           "src/bin/panel/assistant_view.rs",
+          "src/bin/panel/assistant_view/history.rs",
           "src/bin/panel/assistant_window.rs",
           "src/assistant.rs",
           "src/assistant/config.rs",
@@ -9109,7 +9338,7 @@
     {
       "id": "R10",
       "kind": "soft",
-      "scope": "Explicit Lese scripts and fixed read tasks use a fresh process with an isolated draft or temporary settings. They cannot attach to native input, save settings or send a translation.",
+      "scope": "Explicit Lese scripts and fixed read tasks use a fresh process with an isolated draft or temporary desktop or keyboard settings. They cannot attach to native input, save settings or send a translation.",
       "functions": [
         "F70"
       ],
@@ -9135,7 +9364,8 @@
           "src/leselang/interface.rs",
           "src/leselang/worker_options.rs",
           "scripts/leselang-worker.json",
-          "scripts/prepare-leselang.py"
+          "scripts/prepare-leselang.py",
+          "src/leselang/keyboard.rs"
         ]
       },
       "authority": {
@@ -9190,6 +9420,11 @@
           "ref": "E-leselang-050-2026-12-21",
           "category": "R",
           "scope": "Real 0.5.0 task, compiler-limit, pressure and deadline checks on Linux."
+        },
+        {
+          "ref": "E-lese-keyboard-2026-12-26",
+          "category": "R",
+          "scope": "Pinned worker v4 and a fresh keyboard preview on Linux. A separate Android test applies a locally reviewed proposal."
         }
       ],
       "gaps": [
@@ -9314,7 +9549,7 @@
       },
       "contract": {
         "id": "silvortex.suzaku-public-client-login",
-      "version": null,
+        "version": null,
         "paths": [
           "docs/development/silvortex-lan-handoff.md",
           "src/shared_services/platform.rs",
@@ -9355,7 +9590,7 @@
     {
       "id": "R13",
       "kind": "soft",
-    "scope": "Preview candidate/translation gateway calls need independent task consent, a verified session and task-specific platform capability/permission; no assistant permission is implied. A selected native-candidate integration plan additionally requires R04; explicit standalone translation is not dependent on an IBus target.",
+      "scope": "Preview candidate/translation gateway calls need independent task consent, a verified session and task-specific platform capability/permission; no assistant permission is implied. A selected native-candidate integration plan additionally requires R04; explicit standalone translation is not dependent on an IBus target.",
       "functions": [
         "F74",
         "F22",
@@ -9374,7 +9609,7 @@
       },
       "contract": {
         "id": "silvortex.structured-input-tasks",
-      "version": "1.0.0-proposal.1",
+        "version": "1.0.0-proposal.1",
         "paths": [
           "docs/development/silvortex-service-interface.md",
           "docs/development/silvortex-lan-handoff.md",
@@ -9389,7 +9624,7 @@
         "completion": "Bounded validated output is only proposed text. Dispatch and return recheck leases, with no automatic retry; timeout/cancellation does not establish non-execution or non-billing."
       },
       "prerequisites": [
-      "R12"
+        "R12"
       ],
       "state": "preview",
       "evidence": [
@@ -9417,7 +9652,7 @@
     {
       "id": "R14",
       "kind": "hard",
-    "scope": "Native-host preference learning and persistence preserve local ownership and separately acknowledged clear/write outcomes. This planning route includes R04 native privacy admission; other host and standalone policies require their own scoped verification.",
+      "scope": "Native-host preference learning and persistence preserve local ownership and separately acknowledged clear/write outcomes. This planning route includes R04 native privacy admission; other host and standalone policies require their own scoped verification.",
       "functions": [
         "F66",
         "F69",
@@ -9574,7 +9809,7 @@
         {
           "ref": "E-delivery-gates-source",
           "category": "I",
-        "scope": "Workflow and package source read at the relation's exact historical revision 33ad5a878e80c85e6244f2a548a0f021b8a0e595; not a current run or artifact claim."
+          "scope": "Workflow and package source read at the relation's exact historical revision 33ad5a878e80c85e6244f2a548a0f021b8a0e595; not a current run or artifact claim."
         },
         {
           "ref": "E-release-0.11.0-published",
@@ -9599,7 +9834,7 @@
     {
       "id": "R17",
       "kind": "hard",
-    "scope": "Explicit candidate/text commitment targets the current focused context; adoption, editing, sending and application persistence are distinct events. Native-candidate verification additionally selects R02; an explicitly confirmed standalone text send does not depend on native candidate generation.",
+      "scope": "Explicit candidate/text commitment targets the current focused context; adoption, editing, sending and application persistence are distinct events. Native-candidate verification additionally selects R02; an explicitly confirmed standalone text send does not depend on native candidate generation.",
       "functions": [
         "F11",
         "F13",

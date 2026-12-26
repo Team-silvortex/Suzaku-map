@@ -49,8 +49,8 @@ internal class ByokServicePanel(
 
     private fun mode(more: Boolean) {
         advanced = more
-        basic.markChoice(!more)
-        details.markChoice(more)
+        basic.isSelected = !more
+        details.isSelected = more
         view<TextView>(R.id.credentialIntro).setText(if (more) R.string.byok_advanced_help else R.string.byok_subtitle)
         view<View>(R.id.pairingTools).visible(more)
         showServices()

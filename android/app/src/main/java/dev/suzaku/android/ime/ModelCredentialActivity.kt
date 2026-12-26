@@ -65,7 +65,7 @@ class ModelCredentialActivity : Activity() {
         part(R.id.grantCard).visible(!service && !model)
         part(R.id.typingPage).visible(page == Page.TYPING)
         part(R.id.chatPage).visible(page == Page.CHAT)
-        Page.entries.forEach { button(it.tab).markChoice(it == page) }
+        Page.entries.forEach { button(it.tab).isSelected = it == page }
         if (page != previous) part(R.id.credentialScroll).scrollTo(0, 0)
     }
 

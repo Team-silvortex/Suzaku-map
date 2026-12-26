@@ -1,8 +1,8 @@
 //! Explicit assistant HTTP requests. No discovery, prediction prompt or retry.
 use super::{DEFAULT_MODEL, MAX_RESPONSE_BYTES, ModelProtocol, ModelProviderConfig, transport};
 use crate::assistant::{
-    AssistantCancellation, AssistantConfig, AssistantError, AssistantPolicy, AssistantProposal,
-    AssistantProvider, AssistantRequest, AssistantResponse, AssistantRole, MAX_PROPOSAL_CANDIDATES,
+    AssistantCancellation, AssistantConfig, AssistantError, AssistantPolicy, AssistantProvider,
+    AssistantRequest, AssistantResponse, AssistantRole, MAX_PROPOSAL_CANDIDATES,
     MAX_PROPOSAL_TEXT_SCALARS, MAX_REPLY_CHARS, MAX_RESPONSE_BYTES as MAX_ASSISTANT_RESPONSE_BYTES,
     operations::{argument_choices, available_operations},
 };
@@ -134,14 +134,15 @@ impl HttpAssistantProvider {
         cancellation: &AssistantCancellation,
         token: &[u8],
         effort: Option<&str>,
-    ) -> Result<AssistantResponse, AssistantError> {
+        surface: crate::assistant::mobile::Surface,
+    ) -> Result<Vec<String>, AssistantError> {
         cancellation.check()?;
         if self.connection.scope != ModelScope::Cloud || self.uses_ollama_api() {
             return Err(AssistantError::InvalidConfiguration);
         }
         let body = self.request_with_instruction(
             request,
-            crate::assistant::mobile::instruction(),
+            crate::assistant::mobile::instruction(surface),
             effort,
         )?;
         let result = transport::request_with_identity(
@@ -153,12 +154,9 @@ impl HttpAssistantProvider {
             Some(token),
         );
         cancellation.check()?;
-        let response = parse_with_validator(
-            &result.map_err(transport_error)?,
-            false,
-            request,
-            crate::assistant::mobile::validate,
-        )?;
+        let (message, proposal) = response_parts(&result.map_err(transport_error)?, false)?;
+        let response =
+            crate::assistant::mobile::prepare_reply(surface, request, message, proposal)?;
         cancellation.check()?;
         Ok(response)
     }
@@ -294,15 +292,21 @@ fn parse_response(
     ollama: bool,
     request: &AssistantRequest,
 ) -> Result<AssistantResponse, AssistantError> {
-    parse_with_validator(body, ollama, request, AssistantResponse::validate_for)
+    let (message, raw) = response_parts(body, ollama)?;
+    if !raw.is_null() && !raw.is_object() {
+        return Err(AssistantError::InvalidResponse);
+    }
+    let response = AssistantResponse {
+        version: request.version,
+        request_id: request.request_id,
+        message,
+        proposal: serde_json::from_value(raw).map_err(|_| AssistantError::InvalidResponse)?,
+    };
+    response.validate_for(request)?;
+    Ok(response)
 }
 
-fn parse_with_validator(
-    body: &str,
-    ollama: bool,
-    request: &AssistantRequest,
-    validate: fn(&AssistantResponse, &AssistantRequest) -> Result<(), AssistantError>,
-) -> Result<AssistantResponse, AssistantError> {
+fn response_parts(body: &str, ollama: bool) -> Result<(String, Value), AssistantError> {
     let invalid = AssistantError::InvalidResponse;
     if body.len() > MAX_RESPONSE_BYTES {
         return Err(invalid);
@@ -331,16 +335,7 @@ fn parse_with_validator(
         return Err(invalid);
     }
     let message = object["message"].as_str().ok_or(invalid)?.to_owned();
-    let proposal: Option<AssistantProposal> =
-        serde_json::from_value(object["proposal"].clone()).map_err(|_| invalid)?;
-    let response = AssistantResponse {
-        version: request.version,
-        request_id: request.request_id,
-        message,
-        proposal,
-    };
-    validate(&response, request)?;
-    Ok(response)
+    Ok((message, object["proposal"].clone()))
 }
 
 fn completed_reason(value: Option<&Value>) -> bool {
@@ -491,7 +486,7 @@ mod tests {
                     _ => panic!("unexpected advertised argument type"),
                 }
             }
-            let prepared = AssistantProposal {
+            let prepared = crate::assistant::AssistantProposal {
                 operation: spec.name.into(),
                 arguments: Value::Object(arguments),
             }
@@ -665,6 +660,8 @@ mod tests {
             "```json\n{\"message\":\"hello\",\"proposal\":null}\n```".into(),
             r#"{"message":"one","message":"two","proposal":null}"#.into(),
             r#"{"message":"hello"}"#.into(),
+            r#"{"message":"ok","proposal":["suzaku.draft.clear",{}]}"#.into(),
+            r#"{"message":"ok","proposal":[{"operation":"suzaku.draft.clear","arguments":{}},{"operation":"suzaku.draft.clear","arguments":{}}]}"#.into(),
             r#"{"message":"hello","proposal":null,"request_id":71}"#.into(),
             r#"{"message":"hello","proposal":{"operation":"suzaku.draft.clear","arguments":{"revision":"1"}}}"#.into(),
             json!({"message":"hello","proposal":null,"grant":"suzaku.edit"}).to_string(),

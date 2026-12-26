@@ -29,8 +29,8 @@ tray and floating orb. The [desktop Settings portal](https://flatpak.github.io/x
 supplies the appearance hint. With no preference or no portal the panel uses
 the light slot. Suzaku does not change the desktop's own appearance.
 
-On Android see [keyboard themes](../../android/README.md#keyboard-themes)
-and the [keyboard assistant](../../android/README.md#keyboard-assistant).
+On Android see [keyboard themes](../../android/typing.md#keyboard-themes)
+and the [keyboard assistant](../../android/assistant.md#keyboard-assistant).
 
 Choose **Settings → Appearance → Panel layout**: Auto, Follow caret or Bottom layout.
 The bottom layout is a floating overlay; it does not reserve space for other applications.

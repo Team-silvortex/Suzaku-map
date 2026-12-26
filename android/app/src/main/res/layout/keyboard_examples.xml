@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/GuideGroup.Card"
+    android:id="@+id/keyboardExamples">
+    <TextView
+        android:id="@+id/examplePrompt"
+        style="@style/GuideText.Heading"
+        android:text="@string/keyboard_examples_title" />
+    <TextView
+        android:id="@+id/exampleHint"
+        style="@style/GuideText"
+        android:text="@string/keyboard_examples_hint" />
+    <LinearLayout
+        android:id="@+id/exampleCard"
+        style="@style/GuideGroup" />
+    <ViewStub
+        android:id="@+id/exampleRequest"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout="@layout/keyboard_request" />
+    <LinearLayout
+        android:id="@+id/exampleChoices"
+        style="@style/GuideGroup" />
+    <Button
+        android:id="@+id/exampleChatSetup"
+        style="@style/GuideButton.Link"
+        android:text="@string/keyboard_chat_setup"
+        android:visibility="gone" />
+</LinearLayout>

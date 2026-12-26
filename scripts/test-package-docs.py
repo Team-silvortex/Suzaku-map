@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import sys
 import tempfile
@@ -18,6 +19,7 @@ SPEC = importlib.util.spec_from_file_location("suzaku_package_docs", ROOT / "scr
 DOCS = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = DOCS
 SPEC.loader.exec_module(DOCS)
+NAVIGATION = runpy.run_path(str(ROOT / "scripts/check-documentation.py"))
 
 
 class ReadmeMedia(HTMLParser):
@@ -47,6 +49,8 @@ class PackageDocumentation(unittest.TestCase):
         self.tree.mkdir()
         for name in DOCS.ROOT_DOCUMENTS:
             self.write(name, f"# {name}\n\n[Documentation](docs/README.md).\n")
+        for name in DOCS.LINKED_GUIDES:
+            self.write(name, f"# {name}\n")
         self.write("README.zh-CN.md",
                    "# 中文参考\n\n[English](README.md) [Documentation](docs/zh-CN/README.md).\n")
         self.write("data/lexicons/README.md", "# Lexicons\n")
@@ -247,6 +251,7 @@ class PackageDocumentation(unittest.TestCase):
                 self.assertEqual(manifest["default_language"], "en")
                 self.assertEqual(manifest["translations"]["zh-CN"]["status"], "reference")
                 for page in manifest["pages"]:
+                    self.assertTrue((docroot / page["source"]).is_file(), page["source"])
                     for translated in page["translations"].values():
                         self.assertTrue((docroot / translated).is_file(), translated)
                 language_index = docroot / "docs/languages.md"
@@ -270,6 +275,29 @@ class PackageDocumentation(unittest.TestCase):
                         self.assertIn(target, targets)
                         self.assertEqual((reference.parent / target).resolve(),
                                          tree / "share/suzaku" / runtime / source.name)
+
+    def test_all_local_markdown_destinations_ship_in_both_layouts(self):
+        DOCS.stage(ROOT, self.tree)
+        deb = self.base / "deb/usr"
+        shutil.copytree(self.tree / "share", deb / "share")
+        for layout, tree in (("tar", self.tree), ("deb", deb)):
+            with self.subTest(layout=layout):
+                missing, headings = set(), {}
+                for page in tree.rglob("*.md"):
+                    for _, _, target in NAVIGATION["markdown_targets"](page.read_bytes()):
+                        uri = urlsplit(target.decode().strip("<>"))
+                        path = unquote(uri.path)
+                        if uri.scheme or uri.netloc or (path and not path.endswith((".md", ".mmd"))):
+                            continue
+                        destination = (page.parent / path if path else page).resolve()
+                        self.assertTrue(destination.is_relative_to(tree.resolve()), target)
+                        if not destination.is_file():
+                            missing.add(destination.relative_to(tree.resolve()).as_posix())
+                        elif uri.fragment and destination.suffix == ".md":
+                            if destination not in headings:
+                                headings[destination] = NAVIGATION["headings"](destination.read_bytes())
+                            self.assertIn(unquote(uri.fragment), headings[destination], (page.name, target))
+                self.assertEqual(sorted(missing), [])
 
     def test_reference_payload_relocation_preserves_navigation_and_every_other_byte(self):
         pack = self.write("data/offline-packs/example.json", '{"format_version":1}\n')
@@ -429,7 +457,22 @@ class PackageDocumentation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected documentation input"):
             DOCS.source_documents(self.repo)
 
-    def test_only_readme_icons_are_mirrored_from_the_source_tree(self):
+    def test_linked_guides_are_an_explicit_selection(self):
+        excluded = ("android/local.properties", "android/app/build/notes.md", "tests/fixture.rs",
+                    ".github/workflows/ci.yml", "src/extra.md", "vendor/fontdue/README.md")
+        for path in excluded:
+            self.write(path, "unrelated fixture")
+        root = self.staged()
+        for path in DOCS.LINKED_GUIDES:
+            self.assertEqual((root / path).read_bytes(), (self.repo / path).read_bytes())
+        for path in excluded:
+            self.assertFalse((root / path).exists(), path)
+        (self.repo / "android").rename(self.repo / "moved")
+        (self.repo / "android").symlink_to(self.repo / "moved", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "directory must not be a symlink"):
+            DOCS.source_documents(self.repo)
+
+    def test_only_readme_icons_are_mirrored_from_the_icon_directory(self):
         unused = self.write("src/assets/icons/other.svg", "not a README asset")
         self.assertFalse((self.staged() / unused.relative_to(self.repo)).exists())
         icon = self.repo / "src/assets/icons/suzaku-bird.svg"

@@ -4,15 +4,18 @@ English source · [简体中文参考](../zh-CN/development/leselang-integration
 
 `suzaku_tool leselang` runs bounded scripts on Linux through LeseLang's official `lese.operations` protocol. Each run owns either a temporary draft or a fresh settings preview. CLI scripts have no access to your everyday IBus session, panel, model services, cloud accounts or personal configuration through Suzaku.
 
-The typed registry defines **37 distinct operations**. The two draft targets share 24. The local draft adds three, the native bridge adds five, and the settings target has five separate operations.
+The typed registry defines **43 distinct operations**. The two draft targets share 24. Local adds three and native adds five. Settings adds five. The keyboard preview reuses the settings revision read and adds six operations.
 
 | Target | Operations | CLI execution | Panel use |
 | --- | ---: | --- | --- |
 | `local` | 27 | Default. Isolated English, Chinese or Japanese draft | None |
 | `native` | 29 | Discovery only | One authorized operation on a focused public input field |
 | `settings` | 5 | Isolated preview starting in standard mode | Review completion, input language or translation target in Assistant |
+| `keyboard` | 7 | Isolated list of proposed keyboard changes | Android can review several settings on one card |
 
-The assistant can prepare **33** of these operations, comprising all 29 native operations and four settings operations. The settings revision belongs to the owner. It is available to settings scripts in their own preview and excluded from model proposals.
+The desktop assistant can prepare **33** operations, comprising all 29 native operations and four settings operations. The settings revision belongs to the owner and stays out of model proposals.
+
+The [Android assistant](../../android/assistant.md#keyboard-settings-with-the-assistant) can prepare **13** operations. Six overlap with desktop. Six are keyboard preferences. The phone-only typing level uses the current model grant outside the worker catalogs. See `android_keyboard_proposals.operations` and `keyboard_settings` in the coverage report. To build a local command, use `command_arguments` for positional order and `arguments` for allowed values. For example, `/themes` takes `light` then `dark`, regardless of JSON key order.
 
 `leselang coverage` lists the proposal names in `assistant_proposals.operations`.
 The `assistant_ui` flag requires the GPU
@@ -33,6 +36,7 @@ target/debug/suzaku_tool leselang describe
 target/debug/suzaku_tool leselang coverage
 target/debug/suzaku_tool leselang describe --target native
 target/debug/suzaku_tool leselang describe --target settings
+target/debug/suzaku_tool leselang describe --target keyboard
 ```
 
 ### Prepare the 0.5.0 worker
@@ -58,7 +62,7 @@ target/debug/suzaku_tool leselang worker-check --worker "$worker"
 ```
 
 The builder exports only the pinned Git tree. It checks the worker version,
-discovery bytes, real execution, nesting limits and all three catalogs with
+discovery bytes, real execution, nesting limits and all four catalogs with
 LeseLang's own Rust schema. A successful build leaves the worker and `build.json`
 in the ignored version directory. A conflicting directory stays intact.
 Add `--check-only` to discard the test build. The worker is never selected
@@ -128,9 +132,9 @@ target/debug/suzaku_tool leselang worker-check \
 This Linux command uses the upstream `--describe-operations` mode, not the
 registered-object catalog returned by `--describe`. It validates discovery
 schema 1, worker v4, the `lese.operations` profile, `main` with named string
-inputs, scalar encodings, execution defaults, and sufficient limits for both
-draft catalogs. The pinned worker has a capacity of 32 per target, leaving
-five local slots, three native slots and 27 settings slots.
+inputs, scalar encodings, execution defaults, and sufficient limits for all
+four catalogs. The pinned worker allows 32 operations per target, leaving
+five local, three native, 27 settings and 25 keyboard slots.
 The `worker_features` map reports `compile_diagnostics_v1`, `compile_diagnostics_v2`
 and `execution_profile_v1` independently. Missing, duplicated or malformed
 version entries cannot establish support. Optional features default to off.
@@ -165,10 +169,11 @@ target/debug/suzaku_tool leselang invoke preview_candidates \
   --worker "$worker" --allow suzaku.read --language zh-Hans --text nihao
 target/debug/suzaku_tool leselang invoke read_completion_mode \
   --target settings --worker "$worker" --allow suzaku.read
+target/debug/suzaku_tool leselang invoke read_settings_revision --target keyboard --worker "$worker" --allow suzaku.read
 ```
 
-The local catalog has ten tasks, native has eight and settings has two.
-Only local drafts and settings previews accept `invoke`. All tasks take zero
+Local has ten tasks, native eight, settings two and keyboard one.
+Only native excludes `invoke`. All tasks take zero
 named arguments and require exactly `suzaku.read`. The draft is host input.
 No task accepts caller-supplied steps, a program file or an edit grant.
 
@@ -254,11 +259,18 @@ inputs and selectable entries available through LeseLang's embedding API.
 
 The [shared registry](../../src/leselang/registry.rs) defines parameters, results, capabilities, mutation status, and target availability for discovery and dispatch. Declarations sent to the official worker contain exactly the protocol's four allowed fields. `coverage` reports target support, `mutates` and `requires_revision` separately. Candidate metadata appended three declarations after each draft target's original eighteen. Four revision-fenced reads followed. Highlight adoption and one-step undo follow all 25 earlier local declarations and all 27 earlier native declarations, including native page navigation. Their names, signatures and order are unchanged.
 
-The private [authority module](../../src/leselang/authority.rs) applies the same
-grant, target, argument and revision admission rules to all three targets. It does not
-execute operations. Native frame/pending checks, mutations and authoritative
-receipts remain with their existing owners; see the
-[architecture boundary](architecture.md#lese-operation-admission-and-execution).
+The [authority module](../../src/leselang/authority.rs) checks grants, targets, arguments and revisions for all four targets.
+Each [owner](architecture.md#lese-operation-admission-and-execution) handles execution, frame checks and receipts.
+
+Run the [keyboard example](../../examples/leselang/keyboard.lese) with the pinned worker to preview a right-handed layout and a light/dark pair.
+
+```sh
+target/debug/suzaku_tool leselang run examples/leselang/keyboard.lese --target keyboard \
+  --worker "$worker" --allow suzaku.read --allow suzaku.keyboard \
+  --arg side=right --arg day=baihu --arg night=xuanwu
+```
+
+The [preview](../../src/leselang/keyboard.rs) starts at revision zero. Each admitted proposal increments its own revision. The report lists both proposals with `persisted` and `device_attached` false. Android accepts no scripts or grants from the CLI. Its [chat adapter](../../src/assistant/mobile.rs) can group two to five distinct preferences for one local decision. Fixed and day/night themes share one slot. Invalid steps reject the group. Only the device owner can save the whole card against one unchanged revision.
 
 Isolated drafts and the native bridge share 24 operations.
 
@@ -412,7 +424,7 @@ the panel preserves an existing undo.
 
 `J` rejects continuation during an unfinished Compose sequence without cancelling Compose. This prevents hidden state from producing multiple scalars and bypassing the budget. The bridge also rejects over-budget Continue receipts. Cancellation, timeout, and lost receipts mean execution was unconfirmed, not that no edit happened. Late success is not adopted automatically; there is no retry or rollback.
 
-The native bridge selects rows on adjacent pages without exposing screen geometry. Language switching, completion mode and translation setup use separate settings operations. The bridge excludes prediction status, packs, translation requests and cloud login. System commits, shell, file access and computer control remain outside all three catalogs.
+The native bridge selects rows on adjacent pages without exposing screen geometry. Language switching, completion mode and translation setup use separate settings operations. The bridge excludes prediction status, packs, translation requests and cloud login. System commits, shell, file access and computer control remain outside all four catalogs.
 
 ## Panel local operation assistant
 

@@ -51,7 +51,7 @@ internal class WritingPanel(
     private val use = root.findViewById<Button>(R.id.writingInsert)
     private val density = root.resources.displayMetrics.density
     private val inline = dock.geometry.compact && root.resources.configuration.screenWidthDp >= 360
-    private val height = maxOf((44 * density).roundToInt(),
+    private val height = maxOf((48 * density).roundToInt(),
         content.lineHeight * (if (dock.geometry.compact) 1 else 2) + (10 * density).roundToInt())
     private var expanded = false
     private var expandedHeight = height

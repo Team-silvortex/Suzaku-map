@@ -63,6 +63,34 @@ pub(crate) fn available_operations() -> impl Iterator<Item = &'static OperationS
     registry::OPERATIONS.iter().filter(|spec| preparable(spec))
 }
 
+/// The phone and desktop have different owners. A newly added desktop
+/// operation cannot acquire a keyboard binding by sharing its capability.
+pub(crate) fn keyboard_action(id: OperationId) -> Option<&'static str> {
+    use OperationId::*;
+    Some(match id {
+        DraftAppend => "append",
+        DraftReplace => "replace",
+        DraftClear => "clear",
+        CandidatesPageNext => "next",
+        CandidatesPagePrevious => "previous",
+        InputLanguageSet => "language",
+        CompletionTune => "tune",
+        Keyboard(setting) => setting.command(),
+        _ => return None,
+    })
+}
+
+pub(crate) fn keyboard_operations() -> impl Iterator<Item = &'static OperationSpec> {
+    available_operations()
+        .chain(std::iter::once(&registry::KEYBOARD_TUNE))
+        .chain(
+            registry::OPERATIONS
+                .iter()
+                .filter(|spec| matches!(spec.id, OperationId::Keyboard(_))),
+        )
+        .filter(|spec| keyboard_action(spec.id).is_some())
+}
+
 /// The wire schema, prompt and validator must advertise the same exact IDs.
 pub(crate) fn argument_choices(name: &str) -> Option<Vec<&'static str>> {
     match name {

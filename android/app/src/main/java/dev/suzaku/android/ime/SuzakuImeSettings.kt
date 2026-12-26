@@ -47,9 +47,31 @@ internal class SuzakuImeSettingsStore(context: Context) {
         else -> false
     }
 
+    // The launcher, IME and command reviews share a single main-thread
+    // settings owner. Include the revision in the same edit as its values
+    // so changing a preference back or resetting also retires a review.
+    // Typing in another language and moving the bubble are independent.
+    private val revision get() = preferences.getLong(KEY_REVISION, 0L)
+    private fun editKeyboard() = preferences.edit().putLong(KEY_REVISION, revision + 1)
+    fun snapshot() = KeyboardPreferences(load(), hand, appearance, revision)
+
+    fun applyReviewed(original: KeyboardPreferences, change: KeyboardChange): Boolean {
+        if (snapshot() != original) return false
+        val next = change.preview(original)
+        if (next == original) return false
+        // One review, one edit and one revision. The IME must never see the
+        // number row change before the other steps on the same card.
+        val edit = editKeyboard()
+        if (next.hand != original.hand) edit.putString(KEY_HAND, next.hand.code)
+        if (next.settings != original.settings) edit.putTyping(next.settings)
+        if (next.appearance != original.appearance) edit.putAppearance(next.appearance)
+        edit.apply()
+        return snapshot() == next.copy(revision = original.revision + 1)
+    }
+
     var hand: SuzakuHand
         get() = SuzakuHand.fromCode(preferences.getString(KEY_HAND, null))
-        set(value) = preferences.edit().putString(KEY_HAND, value.code).apply()
+        set(value) = editKeyboard().putString(KEY_HAND, value.code).apply()
 
     var appearance: SuzakuAppearance
         get() {
@@ -63,14 +85,13 @@ internal class SuzakuImeSettingsStore(context: Context) {
                 dark = skin(KEY_DARK, defaults.dark),
             )
         }
-        set(value) {
-            preferences.edit()
-                .putBoolean(KEY_FOLLOW_SYSTEM, value.followSystem)
-                .putString(KEY_MANUAL, value.manual.code)
-                .putString(KEY_LIGHT, value.light.code)
-                .putString(KEY_DARK, value.dark.code)
-                .apply()
-        }
+        set(value) = editKeyboard().putAppearance(value).apply()
+
+    private fun SharedPreferences.Editor.putAppearance(value: SuzakuAppearance) =
+        putBoolean(KEY_FOLLOW_SYSTEM, value.followSystem)
+            .putString(KEY_MANUAL, value.manual.code)
+            .putString(KEY_LIGHT, value.light.code)
+            .putString(KEY_DARK, value.dark.code)
 
     fun load(): SuzakuImeSettings = SuzakuImeSettings(
         autoCapitalization = preferences.getBoolean(KEY_AUTO_CAPITALIZATION, true),
@@ -78,21 +99,28 @@ internal class SuzakuImeSettingsStore(context: Context) {
         hapticFeedback = preferences.getBoolean(KEY_HAPTIC_FEEDBACK, true),
     )
 
-    fun save(settings: SuzakuImeSettings) {
-        preferences.edit()
-            .putBoolean(KEY_AUTO_CAPITALIZATION, settings.autoCapitalization)
+    private fun SharedPreferences.Editor.putTyping(settings: SuzakuImeSettings) =
+        putBoolean(KEY_AUTO_CAPITALIZATION, settings.autoCapitalization)
             .putBoolean(KEY_NUMBER_ROW, settings.numberRow)
             .putBoolean(KEY_HAPTIC_FEEDBACK, settings.hapticFeedback)
-            .apply()
-    }
 
-    fun reset(): SuzakuImeSettings {
-        preferences.edit().clear().apply()
-        return SuzakuImeSettings()
+    fun save(settings: SuzakuImeSettings) = editKeyboard().putTyping(settings).apply()
+
+    fun resetTyping(): SuzakuImeSettings {
+        // This page owns the hand and the three switches. Theme, language
+        // pair and bubble location share the file but have their own owners.
+        editKeyboard()
+            .remove(KEY_HAND)
+            .remove(KEY_NUMBER_ROW)
+            .remove(KEY_HAPTIC_FEEDBACK)
+            .remove(KEY_AUTO_CAPITALIZATION)
+            .apply()
+        return load()
     }
 
     private companion object {
         const val PREFERENCES_NAME = "suzaku_ime_settings"
+        const val KEY_REVISION = "keyboard_revision"
         const val KEY_FOLLOW_SYSTEM = "skin_follow_system"
         const val KEY_MANUAL = "skin_manual"
         const val KEY_LIGHT = "skin_light"

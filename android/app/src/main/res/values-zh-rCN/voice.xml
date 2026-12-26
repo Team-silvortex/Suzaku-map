@@ -5,8 +5,8 @@
     <string name="voice_setup_review">语音输入 · 先看转写</string>
     <string name="voice_permission_button">允许使用麦克风</string>
     <string name="voice_direct">说完即问 AI</string>
-    <string name="voice_disclosure">点键盘麦克风只听一句。系统识别服务可能联网处理语音，Suzaku 不保存录音。授予权限不会开始录音或开启 AI 对话。</string>
-    <string name="voice_instructions">切到要说的语言，点键盘 AI → 麦克风写作或追问。只想转写时点更多 → 语音。系统语音识别可能联网。</string>
+    <string name="voice_disclosure">在键盘或设置助手点麦克风，每次只听一句。系统识别服务可能联网处理语音，Suzaku 不保存录音。授予权限不会开始录音或开启 AI 对话。</string>
+    <string name="voice_instructions">切到要说的语言，点键盘 AI 或「输入」「主题」里的「AI 帮我调」。只想转写时点更多 → 语音。系统语音识别可能联网。</string>
     <string name="voice_needs_chat">要用模型写作，请先到智能模式开启助手对话。智能补全和助手可分别开关。</string>
     <string name="voice_direct_on">每点一次麦克风向 %1$s 问一句。已手打部分消息时仍需点发送。插入原输入框前始终由你预览确认。</string>
     <string name="voice_review_on">默认先看转写，改好再点发送。打开后，可点麦克风直接说一句，接着改上一版。</string>

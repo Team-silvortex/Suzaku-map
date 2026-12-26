@@ -21,9 +21,9 @@
     <string name="tune_auto">On pause</string>
     <string name="tune_tap">Tap only</string>
     <string name="tune_boundary">You can keep typing. Editing cancels the preview. Chat has its own model approval and a 30 s limit.</string>
-    <string name="tune_tap_intro">Tap the star to ask. Use inserts in quick typing. In Write, it updates the draft until you tap Insert.</string>
+    <string name="tune_tap_intro">Tap the star to ask. Choose a short answer or review a longer one. In Write, only Insert writes to the app.</string>
     <string name="tune_tap_warning">Enable tap-only completion?\n\n%1$s\n%2$s · %3$s\n\nTap the star to send your spelling and language. Write and Continue send up to 256 recent characters per tap. In Write you can choose the whole draft (up to 4,096). Each request may cost money. No app text, clipboard or chat history. Private fields stay local.</string>
-    <string name="tune_tap_tip">Type we can, mingtianxiawu or ashitaha in the matching language. Tap the star to request a suggestion. Tap again to review. Use inserts it.</string>
+    <string name="tune_tap_tip">Type “we can”, “mingtianxiawu” or “ashitaha” in the matching language. Tap the star to ask. Tap a short answer to use it or hold to preview. Review long answers on the wheel.</string>
     <string name="tune_tap_hint">Tap the star to send this draft</string>
     <string name="smart_tap_idle">Type, then tap</string>
 </resources>

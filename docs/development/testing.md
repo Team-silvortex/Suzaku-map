@@ -39,11 +39,11 @@ needed executables, then rebuild. It is not version-aware release retirement.
 Do not clear third-party caches, release backups, failure logs or personal data
 to make a development build smaller.
 
-For a quick disk inventory, run `du -sh .git target/debug target/release` and
-`git count-objects -vH`. Cargo links each top-level integration target separately.
-Keep ordinary daily vocabulary fixtures in the [four shared suites](lexicons.md#run-vocabulary-regressions).
-When switching from the previous layout, a package-scoped cleanup before switching
-can find old targets by name. Recheck disk use after rebuilding the profiles you use.
+Measure with `du -sh .git target/debug target/release` and `git count-objects -vH`.
+Cargo links each integration target separately. Choose a [suite](../../tests/README.md)
+and filter by module. Use the [four daily suites](lexicons.md#run-vocabulary-regressions)
+for vocabulary. Preview cleanup before renaming targets, while Cargo can still
+identify their old names. Measure again after rebuilding the same profiles.
 
 ## Run the Rust gates
 
@@ -81,6 +81,7 @@ python3 -B scripts/functional-tensor.py --check
 python3 -B scripts/test-functional-tensor.py
 python3 -B scripts/test-offline-pack-shipping.py
 python3 -B scripts/test-local-artifacts.py
+python3 -B scripts/test-android-emulator.py
 python3 -B scripts/check-package-audit-links.py .
 python3 -B scripts/test-ast-guard.py
 python3 -B scripts/run-ast-guard.py test-native-model-fixture.py

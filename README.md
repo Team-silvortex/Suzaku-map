@@ -43,9 +43,11 @@ Native Wayland and other platforms are experimental. [Check known limitations](d
 The release page includes a binary tar archive. [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) is the rollback release.
 See [what changed in 0.12.0](docs/releases/0.12.0.md) or browse the [release index](docs/releases/README.md).
 
-The [0.12.2 source update](docs/releases/0.12.2.md) adds [smart completion](android/README.md#smart-mode-with-your-own-api-key),
-[spoken revisions](android/README.md#write-and-revise-by-voice) and [stickers](android/README.md#stickers-and-emoji)
-to the Android trial. Typing and chat have [separate model settings and permissions](android/README.md#use-different-services-for-typing-and-chat).
+The [0.12.3 source update](docs/releases/0.12.3.md) lets you switch between
+[AI and local suggestions](android/smart-mode.md#try-a-sentence) without losing your spelling.
+In the Android trial, [ask the assistant](android/assistant.md#keyboard-settings-with-the-assistant)
+to move the keys to the right, show numbers and turn off vibration. Review all three changes together.
+Typing and chat have [separate model settings and permissions](android/smart-mode.md#use-different-services-for-typing-and-chat).
 On Linux, [try the standalone panel](docs/users/getting-started.md#try-the-standalone-panel) before registering with IBus.
 
 ## Write continuously

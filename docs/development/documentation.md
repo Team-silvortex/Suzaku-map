@@ -15,6 +15,8 @@ application's interface-language selection.
 | Task-oriented navigation | docs/README.md |
 | Current user workflows | docs/users/ and the existing user guides |
 | Architecture, testing, formats and integration contracts | docs/development/ |
+| Mobile workflows and isolated emulator checks | [Android guides](../../android/README.md) |
+| Cargo integration targets and moved test files | [Test index](../../tests/README.md) |
 | Functional relationships and maturity evidence | functional-network.md and functional-tensor.json |
 | Version changes, migration and exact publication receipt | docs/releases/version.md |
 | Dated investigations, failures and acceptance runs | docs/history/year-month/ |
@@ -66,13 +68,13 @@ guides aligned with those tags. The documentation check compares the download
 links and install commands with the primary release's asset names. A source-only
 version bump leaves them unchanged. Label any demo with its recording version.
 
-Use repository-relative Markdown links. Source-code links are useful in the
-repository but do not imply that a binary package includes the source tree.
-Packages preserve language navigation. The English and Chinese portable pack/SDK
-guide mirrors rebase only their payload links onto existing runtime resources;
-the raw runtime README copies and historical document bytes remain separate.
-Do not move existing pages just for a neater directory; preserve redirects or aliases
-and update incoming links and package layouts together.
+Keep relative links and stable page addresses. Preserve aliases when a move
+is necessary. Add missing guides outside `docs/` by exact path in
+[`LINKED_GUIDES`](../../scripts/package-docs.py). The [package checks](../../scripts/test-package-docs.py)
+follow Markdown links and headings in both layouts. Code links require the
+source tree. Keep build output and local configuration out of the guides.
+English and Chinese pack and SDK mirrors adjust only payload links. Retain
+language navigation, original runtime READMEs and archived source bytes.
 
 ## Guardian artwork
 

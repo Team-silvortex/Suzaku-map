@@ -43,8 +43,11 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     internal val geometry = SuzakuKeyboardGeometry(
         resources.configuration.screenHeightDp,
         resources.configuration.smallestScreenWidthDp,
+        resources.configuration.screenWidthDp,
     )
-    private lateinit var panel: View
+    private lateinit var panel: LinearLayout
+    private var split: LinearLayout? = null
+    private var assistantView: View? = null
     private lateinit var bubble: View
     internal var foldedPosition: BubblePosition? = null
         set(value) {
@@ -59,7 +62,14 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     )
     private lateinit var tools: LinearLayout
     private lateinit var pager: View
+    private lateinit var previousPage: ImageButton
+    private lateinit var nextPage: ImageButton
+    private lateinit var pageNumber: TextView
+    private var twoPages = false
+    private var stackedPage = false
     private lateinit var candidateBar: LinearLayout
+    private lateinit var localCandidates: LinearLayout
+    private lateinit var sourceSwitch: Button
     private lateinit var control: Button
     private var modeLabel = 0
     private var modeTier = 0
@@ -76,7 +86,7 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     private var badgedHomeWidth = 0f
     private var chatting = false
     private var hand = SuzakuHand.FULL
-    private val baseBottom = paddingBottom
+    private val baseBottom = if (geometry.trimEdges) 0 else paddingBottom
     internal val occupiedHeight get() = (height - (paddingBottom - baseBottom)).coerceAtLeast(0)
     internal var onHandChange: ((View, SuzakuHand) -> Unit)? = null
     private val remeasureInsets = Runnable { if (isAttachedToWindow) requestLayout() }
@@ -124,15 +134,26 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
             }
         }
         panel = findViewById(R.id.imePanel)
+        if (geometry.trimEdges) {
+            setPadding(paddingLeft, 0, paddingRight, baseBottom)
+            findViewById<View>(R.id.drawerContainer).apply {
+                setPadding(paddingLeft, 0, paddingRight, 0)
+            }
+        }
         bubble = findViewById(R.id.compactBubbleShell)
         tools = findViewById(R.id.toolBar)
         pager = findViewById(R.id.candidatePager)
+        previousPage = findViewById(R.id.candidatePrevious)
+        nextPage = findViewById(R.id.candidateNext)
+        pageNumber = findViewById(R.id.candidatePage)
         handButton = findViewById(R.id.toolHand)
         handButton.setOnClickListener { onHandChange?.invoke(it, hand.next()) }
         addHandShortcuts()
         compose = findViewById(R.id.composeBar)
         collapse = findViewById(R.id.toolCollapse)
         candidateBar = findViewById(R.id.candidateBar)
+        localCandidates = findViewById(R.id.localCandidates)
+        sourceSwitch = findViewById(R.id.smartPause)
         control = findViewById(R.id.toolPanel)
         showMode(R.string.keyboard_local)
         more = findViewById(R.id.toolMore)
@@ -161,12 +182,12 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         if (inline) {
             // Two rows instead of three. Keep both candidate gestures and
             // explicit page controls available without a fullscreen editor.
-            findViewById<View>(R.id.inputLanguage).layoutParams.width = px(44)
+            findViewById<View>(R.id.inputLanguage).layoutParams.width = px(48)
         }
         if (geometry.foldTools) {
             // Keep both paging buttons at full size. The noninteractive
             // counter can use the gap between them, growing for more digits.
-            findViewById<TextView>(R.id.candidatePage).apply {
+            pageNumber.apply {
                 minWidth = px(24)
                 // XML minWidth also sets View's independent suggested minimum.
                 minimumWidth = minWidth
@@ -174,9 +195,15 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
             }
             (findViewById<View>(R.id.candidateStrip).parent as SuzakuCandidateScrollView)
                 .setFadingEdgeLength(px(4))
-            // Keep the width and fold controls within thumb reach, even
-            // when the auxiliary actions are tucked away on a small phone.
+            // A width switch cannot shrink the panel below its minimum.
+            // Keep it in More there so the spelling still has room.
             placeShortcuts(inTools = false)
+            if (geometry.handInTools) {
+                for (index in 0 until tools.childCount) {
+                    val tool = tools.getChildAt(index)
+                    tool.setPadding(px(6), tool.paddingTop, px(6), tool.paddingBottom)
+                }
+            }
             more.visibility = VISIBLE
             setToolsVisible(false)
         } else if (geometry.compact) {
@@ -185,6 +212,31 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
             compose.addView(tools)
         }
         findViewById<View>(R.id.auxiliaryStub).layoutParams.height = px(geometry.drawerHeight)
+        if (geometry.sideAssistant) {
+            // Install before the first key is bound. Never reparent a live
+            // drawer, gesture or InputConnection as the assistant opens.
+            val drawer = findViewById<View>(R.id.drawerContainer)
+            panel.removeView(drawer)
+            split = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+                addView(drawer, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                panel.addView(this, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }
+        }
+    }
+
+    internal fun mountAssistant(view: View) {
+        assistantView = view
+        val row = split
+        if (row == null) panel.addView(view, 0, LinearLayout.LayoutParams(-1, -2))
+        else row.addView(view, if (hand == SuzakuHand.LEFT) -1 else 0, LinearLayout.LayoutParams(0, -1))
+    }
+
+    internal fun unmountAssistant(view: View) {
+        view.cancelPendingInputEvents()
+        (split ?: panel).removeView(view)
+        if (assistantView === view) assistantView = null
     }
 
     private fun addHandShortcuts() {
@@ -228,17 +280,21 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     internal fun dock(next: SuzakuHand) {
         hand = next
         val left = hand == SuzakuHand.LEFT
+        val surface = assistantView
+        if (surface != null) split?.let { row ->
+            row.bringChildToFront(if (left) surface else row.findViewById(R.id.drawerContainer))
+        }
         (panel.layoutParams as LayoutParams).gravity = if (left) Gravity.LEFT else Gravity.RIGHT
         (bubble.layoutParams as LayoutParams).gravity = if (left) Gravity.LEFT else Gravity.RIGHT
         // The page controls follow the thumb. Never mirror the spelling, the
         // candidate order or the physical QWERTY rows with the system locale.
-        if ((candidateBar.indexOfChild(pager) == 0) != left) {
-            candidateBar.removeView(pager)
-            candidateBar.addView(pager, if (left) 0 else -1)
-            if (control.parent === candidateBar) {
-                candidateBar.removeView(control)
-                candidateBar.addView(control, if (left) -1 else 0)
-            }
+        if ((localCandidates.indexOfChild(pager) == 0) != left) {
+            localCandidates.removeView(pager)
+            localCandidates.addView(pager, if (left) 0 else -1)
+            candidateBar.removeView(control)
+            candidateBar.removeView(sourceSwitch)
+            candidateBar.addView(control, if (left) -1 else 0)
+            candidateBar.addView(sourceSwitch, if (left) 0 else -1)
         }
         handButton.setImageResource(if (hand == SuzakuHand.FULL) R.drawable.ic_ime_full else R.drawable.ic_ime_left)
         handButton.scaleX = if (hand == SuzakuHand.RIGHT) -1f else 1f
@@ -254,21 +310,55 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
 
     private fun placeShortcuts(inTools: Boolean) {
         for (button in listOf(handButton, collapse)) {
+            if (button === handButton && geometry.handInTools) continue
             (button.parent as LinearLayout).removeView(button)
-            val params = if (inTools) LinearLayout.LayoutParams(0, px(40), 1f)
-                else LinearLayout.LayoutParams(px(44), px(44))
-            params.marginStart = px(4)
+            val params = if (inTools) LinearLayout.LayoutParams(0, px(48), 1f)
+                else LinearLayout.LayoutParams(px(48), px(48))
             (if (inTools) tools else compose).addView(button, params)
         }
     }
 
-    // Share the smart rail when present, leaving the entire local candidate
-    // row available. The control never moves when a response arrives.
-    internal fun placeControl(smartRow: LinearLayout?) {
-        val target = smartRow ?: candidateBar
-        if (control.parent === target) return
-        (control.parent as LinearLayout).removeView(control)
-        target.addView(control, if (smartRow == null && hand == SuzakuHand.LEFT) -1 else 0)
+    // Both sources use the same viewport, with the two controls anchored to
+    // its edges. A reply, a retry or a source change never grows the keyboard.
+    internal fun showCandidateSource(ai: Boolean, canSwitch: Boolean) {
+        localCandidates.visibility = if (ai) GONE else VISIBLE
+        sourceSwitch.visibility = if (canSwitch) VISIBLE else GONE
+        updatePageLayout()
+        if (!canSwitch) return
+        val label = if (ai) R.string.smart_switch_local else R.string.smart_switch_ai
+        if (sourceSwitch.tag != label) {
+            sourceSwitch.tag = label
+            sourceSwitch.setText(label)
+            sourceSwitch.contentDescription = context.getString(if (ai) R.string.smart_pause else R.string.smart_resume)
+        }
+    }
+
+    internal fun showPageCount(pages: Int) {
+        twoPages = pages == 2
+        updatePageLayout()
+    }
+
+    // A two-page list has exactly one legal direction. On a phone with
+    // the source switch, put the count inside that button. Its entire
+    // square stays tappable and the disabled arrow takes no space.
+    private fun updatePageLayout() {
+        val stack = twoPages && geometry.foldTools && (sourceSwitch.visibility == VISIBLE || geometry.handInTools)
+        if (!stack && !stackedPage) return
+        previousPage.visibility = if (stack && !previousPage.isEnabled) GONE else VISIBLE
+        nextPage.visibility = if (stack && !nextPage.isEnabled) GONE else VISIBLE
+        if (stackedPage == stack) return
+        stackedPage = stack
+        val width = px(if (stack) 48 else 42)
+        val offset = if (stack) px(20) else 0
+        previousPage.layoutParams.width = width
+        nextPage.layoutParams.width = width
+        // The previous arrow is the same drawable rotated by 180 degrees.
+        previousPage.setPadding(0, offset, 0, 0)
+        nextPage.setPadding(0, 0, 0, offset)
+        val side = if (stack) 0 else width
+        (pageNumber.layoutParams as LayoutParams).setMargins(side, 0, side, 0)
+        pageNumber.setPadding(0, offset, 0, 0)
+        pager.requestLayout()
     }
 
     internal fun showMode(label: Int, tier: Int = 0) {
@@ -279,8 +369,8 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         control.text = caption
         control.contentDescription = context.getString(R.string.keyboard_panel, caption.replace('\n', ' '))
         control.setBackgroundResource(when (label) {
-            R.string.keyboard_request, R.string.keyboard_chat_busy -> R.drawable.candidate_chip_primary
-            else -> R.drawable.tool_button_bg
+            R.string.keyboard_request, R.string.keyboard_chat_busy -> R.drawable.ime_choice
+            else -> R.drawable.ime_tool
         })
     }
 
@@ -301,9 +391,16 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val available = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         val dpWidth = (available / resources.displayMetrics.density).roundToInt()
-        val width = geometry.panelWidth(dpWidth, hand)
+        val alongside = split != null && assistantView?.visibility == VISIBLE
+        val width = if (alongside) dpWidth else geometry.panelWidth(dpWidth, hand)
+        if (alongside) {
+            val view = checkNotNull(assistantView)
+            val typing = findViewById<View>(R.id.drawerContainer).visibility == VISIBLE
+            view.layoutParams.width = if (typing) px(geometry.assistantWidth(width, hand)) else LayoutParams.MATCH_PARENT
+            view.layoutParams.height = if (typing) LayoutParams.MATCH_PARENT else px(geometry.drawerHeight)
+        }
         panel.layoutParams.width = if (width == dpWidth) LayoutParams.MATCH_PARENT else px(width)
-        val railLeft = geometry.handRailLeft(dpWidth, hand)
+        val railLeft = if (alongside) null else geometry.handRailLeft(dpWidth, hand)
         if (railLeft != null && panel.visibility == VISIBLE && bubble.visibility == GONE) {
             (handRail.layoutParams as LayoutParams).leftMargin = px(railLeft)
             handRail.visibility = VISIBLE
@@ -322,9 +419,9 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         val buttonPixels = px(buttonWidth)
         assistant.layoutParams.width = buttonPixels
         // Keep the panel target fixed while the pager comes and goes.
-        // The dedicated smart row needs the full width for its tier label.
-        val narrowPanel = width < 344 && geometry.foldTools && control.parent === candidateBar
+        val narrowPanel = width < 344 && geometry.foldTools
         control.layoutParams.width = px(if (narrowPanel) 60 else 72)
+        sourceSwitch.layoutParams.width = px(if (narrowPanel) 48 else 52)
         val caption = when {
             chatting && buttonPixels < badgedBackWidth -> plainBack
             chatting -> captions.getValue(R.string.assistant_back)
@@ -335,7 +432,7 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
             assistant.tag = caption
             assistant.text = caption
         }
-        if (geometry.compact) {
+        if (geometry.compact && !geometry.foldTools) {
             tools.layoutParams.width = px((width - 100 - buttonWidth).coerceIn(0, 286))
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)

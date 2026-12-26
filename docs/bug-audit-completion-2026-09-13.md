@@ -80,7 +80,7 @@ N18: missing Back with pending history at 420, Small, expanded=false, VirtualKey
 
 新增普通单元测试检查旧编辑载荷重复应用被拒绝、连续回退与重新采用、手工修改使旧历史失效。
 
-[普通布局回归](../tests/ime_panel_content_fit.rs) 覆盖 240 个组合：5 种窗口宽度
+[普通布局回归](../tests/panel_layout/ime_panel_content_fit.rs) 覆盖 240 个组合：5 种窗口宽度
 （420/630/900/1600/2500）、3 种字号、展开/折叠、键盘/语音/手写/翻译、0/3 个句候选。
 检查回退与句候选的实际命中、标题及按钮文字留在卡片内、不侵入句候选卡片、没有空词按钮、
 高度重算稳定、历史耗尽后收紧，以及翻译模式不显示这段历史。

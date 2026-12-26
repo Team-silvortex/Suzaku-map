@@ -183,11 +183,15 @@ pub fn invoke(
 ) -> Result<Value, String> {
     let mode = match target {
         Target::Local => "local",
-        Target::Settings => {
+        Target::Settings | Target::Keyboard => {
             if !options.draft.is_empty() || options.language != RunOptions::default().language {
                 return Err("invalid_settings_input".into());
             }
-            "settings"
+            if target == Target::Settings {
+                "settings"
+            } else {
+                "keyboard"
+            }
         }
         Target::Native => return Err("operation_unavailable_for_target".into()),
     };
@@ -198,6 +202,7 @@ pub fn invoke(
         .then(|| LocalHost::new(&options))
         .transpose()?;
     let mut settings = SettingsPreview::new(PredictionOutput::default(), 0);
+    let mut keyboard = super::keyboard::KeyboardPreview::default();
     let mut next = 0;
     let mut last = Value::Null;
     let (report, profile) = evaluate(worker, task, target, &options.grants, |request| {
@@ -212,6 +217,9 @@ pub fn invoke(
         }
         last = match &mut local {
             Some(host) => host.dispatch(request)?,
+            None if target == Target::Keyboard => {
+                keyboard.dispatch(op.name, &args, &options.grants)?
+            }
             None => settings.dispatch(op.name, &args, &options.grants)?,
         };
         next += 1;
@@ -245,6 +253,7 @@ mod tests {
             (Target::Local, 10),
             (Target::Native, 8),
             (Target::Settings, 2),
+            (Target::Keyboard, 1),
         ] {
             let descriptor = descriptor(target);
             let catalog = catalog(target);

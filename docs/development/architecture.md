@@ -45,7 +45,7 @@ Offline candidates are available first, and model results merge asynchronously. 
 
 `LanguageRegistry` registers `LanguagePlugin` implementations. The built-in language IDs are `en`, `zh-Hans`, and `ja`. Adding a language requires conversion rules; adding a JSON file with a matching name does not supply an input method.
 
-Only the full candidate text can be committed. Two different edits may share a caption. Before acting, the standalone panel checks the draft, language and visible payloads. The [Android keyboard](../../android/README.md) cancels gestures across edits and field changes. Its offline editor checks the spelling, language, page, slot and full text together. Lexicons supply ordered data. Languages own matching windows, pinyin decoding, romaji handling, case and prefix preservation. [Ranking](../../src/ime/candidate_mix.rs) mixes words and phrases. Corpus changes must preserve historical first choices without UI exceptions. See [shortcuts](../shortcuts.md) and [IBus candidates](../ibus-candidates.md) for key behavior.
+Only the full candidate text can be committed. Two different edits may share a caption. Before acting, the standalone panel checks the draft, language and visible payloads. The [Android keyboard](../../android/development.md#view-and-editor-ownership) cancels gestures across edits and field changes. Its offline editor checks the spelling, language, page, slot and full text together. Lexicons supply ordered data. Languages own matching windows, pinyin decoding, romaji handling, case and prefix preservation. [Ranking](../../src/ime/candidate_mix.rs) mixes words and phrases. Corpus changes must preserve historical first choices without UI exceptions. See [shortcuts](../shortcuts.md) and [IBus candidates](../ibus-candidates.md) for key behavior.
 
 ## Prediction and models
 
@@ -85,7 +85,7 @@ each mutation owner, so revision-fenced reads remain valid at `u64::MAX`.
 The session queue still owns background I/O and its absolute deadline. Sharing
 the policy does not share drafts, attach CLI scripts to IBus or grant authority.
 
-The platform checks field identity before dispatching a callback. Repeated activation preserves a draft. Deactivate before changing fields to discard context and any unclaimed commit. Each host collects a prepared chunk once and handles delivery to the application. The [Android adapter](../../src/platform/android_jni_bridge/session.rs) maps language codes and encodes candidate pages. Load optional packs before creating or warming sessions. The [mobile chat lifecycle](../../android/README.md#mobile-chat-lifetime) has separate draft and network owners. Linux remains the release target.
+The platform checks field identity before dispatching a callback. Repeated activation preserves a draft. Deactivate before changing fields to discard context and any unclaimed commit. Each host collects a prepared chunk once and handles delivery to the application. The [Android adapter](../../src/platform/android_jni_bridge/session.rs) maps language codes and encodes candidate pages. Load optional packs before creating or warming sessions. The [mobile chat lifecycle](../../android/development.md#mobile-chat-lifetime) has separate draft and network owners. Linux remains the release target.
 
 ## Assistant conversation and model configuration
 
@@ -142,8 +142,8 @@ fields, tool calls, refusals, truncated or non-text responses are rejected.
 The window edits assistant settings independently. Copying the input connection
 copies identity, not consent or budgets. Cloud consent can only be granted for
 the applied, displayed recipient; unsaved changes must first be applied.
-Configuration changes clear the conversation and proposal. Closing clears the
-conversation while retaining the process-owned configuration/storage worker.
+The [controller](../../src/bin/panel/assistant_view.rs) clears the proposal and [transcript](../../src/bin/panel/assistant_view/history.rs) on configuration changes.
+Closing clears the conversation and keeps the storage worker. The [scene](../../src/bin/panel/assistant_view/scene.rs) owns layout and painting.
 
 `AssistantConfigStore` persists strict version-1 JSON, limited to 16 KiB, beside
 the selected IME settings in a separate `assistant.json`. It uses a cooperative

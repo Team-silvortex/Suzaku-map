@@ -17,6 +17,7 @@ use suzaku_map::leselang::{
 const MIN_TIMEOUT_MS: u64 = 100;
 const MAX_TIMEOUT_MS: u64 = 10_000;
 const CAPABILITIES: [&str; 3] = ["suzaku.read", "suzaku.edit", "suzaku.language"];
+const KEYBOARD_CAPABILITIES: [&str; 2] = ["suzaku.read", "suzaku.keyboard"];
 const SETTINGS_CAPABILITIES: [&str; 4] = [
     "suzaku.read",
     "suzaku.completion",
@@ -83,14 +84,17 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                 "suzaku_tool leselang describe",
                 "suzaku_tool leselang describe --target native (owner-bridge declarations only)",
                 "suzaku_tool leselang describe --target settings",
-                "suzaku_tool leselang interface [--target local|native|settings]",
-                "suzaku_tool leselang tasks [--target local|native|settings]",
+                "suzaku_tool leselang describe --target keyboard",
+                "suzaku_tool leselang interface [--target local|native|settings|keyboard]",
+                "suzaku_tool leselang tasks [--target local|native|settings|keyboard]",
                 "suzaku_tool leselang invoke TASK_ID --worker ABSOLUTE_PATH --allow suzaku.read [--language ID] [--text TEXT | --text-file FILE] [--timeout-ms N]",
                 "suzaku_tool leselang invoke TASK_ID --target settings --worker ABSOLUTE_PATH --allow suzaku.read [--timeout-ms N]",
+                "suzaku_tool leselang invoke read_settings_revision --target keyboard --worker ABSOLUTE_PATH --allow suzaku.read [--timeout-ms N]",
                 "suzaku_tool leselang coverage",
                 "suzaku_tool leselang worker-check --worker ABSOLUTE_PATH [--timeout-ms N]",
                 "suzaku_tool leselang run FILE --worker ABSOLUTE_PATH [--language ID] [--text TEXT | --text=TEXT | --text-file FILE] [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]",
-                "suzaku_tool leselang run FILE --target settings --worker ABSOLUTE_PATH [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]"
+                "suzaku_tool leselang run FILE --target settings --worker ABSOLUTE_PATH [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]",
+                "suzaku_tool leselang run FILE --target keyboard --worker ABSOLUTE_PATH [--arg NAME=VALUE | --arg-file NAME=FILE]... [--allow CAPABILITY]... [--timeout-ms N]"
             ],
             "default_grants": [],
             "run_options": {
@@ -101,11 +105,12 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
             },
             "capabilities": CAPABILITIES,
             "settings_capabilities": SETTINGS_CAPABILITIES,
+            "keyboard_capabilities": KEYBOARD_CAPABILITIES,
             "timeout_ms": {"default": 5000, "minimum": MIN_TIMEOUT_MS, "maximum": MAX_TIMEOUT_MS},
             "source_limit_bytes": MAX_SOURCE_BYTES,
             "draft_limit_bytes": MAX_DRAFT_BYTES,
             "task_arguments": {"maximum": MAX_TASK_ARGUMENTS, "value_limit_bytes": MAX_TASK_ARGUMENT_BYTES},
-            "scope": "Explicit offline worker and isolated in-memory draft or settings preview. The preview starts in standard mode at revision 0. Neither target connects to desktop input, model services or personal settings."
+            "scope": "Explicit offline worker and isolated in-memory draft or preview. Settings starts in standard mode. Keyboard builds a proposal list. Both start at revision 0. No target connects to desktop input, a phone, model services or personal settings."
         })),
         Command::Describe(target) => Ok(leselang::registry::catalog_for(target)),
         Command::Interface(target) => Ok(leselang::interface::descriptor(target)),
@@ -163,6 +168,11 @@ fn dispatch(args: &[String]) -> Result<Value, String> {
                     &worker, &source, &grants, timeout, arguments, features,
                 );
             }
+            if target == Target::Keyboard {
+                return leselang::keyboard::preview(
+                    &worker, &source, &grants, timeout, arguments, features,
+                );
+            }
             leselang::run_configured(
                 &worker,
                 &source,
@@ -190,6 +200,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                     "local" => Target::Local,
                     "native" => Target::Native,
                     "settings" => Target::Settings,
+                    "keyboard" => Target::Keyboard,
                     _ => return Err("Unsupported Lese operation target".into()),
                 },
                 _ => return Err("Expected only an optional --target".into()),
@@ -253,6 +264,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 target = Some(match value {
                     "local" => Target::Local,
                     "settings" => Target::Settings,
+                    "keyboard" => Target::Keyboard,
                     _ => return Err("Unsupported Lese execution target".into()),
                 });
             }
@@ -305,7 +317,10 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 arguments.push((name.to_owned(), input));
             }
             "--allow" => {
-                if !CAPABILITIES.contains(&value) && !SETTINGS_CAPABILITIES.contains(&value) {
+                if !CAPABILITIES.contains(&value)
+                    && !SETTINGS_CAPABILITIES.contains(&value)
+                    && !KEYBOARD_CAPABILITIES.contains(&value)
+                {
                     return Err("Unsupported capability; see leselang --help".into());
                 }
                 if grants.iter().any(|grant| grant == value) {
@@ -322,11 +337,15 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     }
     let target = target.unwrap_or(Target::Local);
     let allowed: &[&str] = match target {
-        Target::Settings => {
+        Target::Settings | Target::Keyboard => {
             if draft.is_some() || language.is_some() {
                 return Err("Settings preview does not accept draft or language options".into());
             }
-            &SETTINGS_CAPABILITIES
+            if target == Target::Keyboard {
+                &KEYBOARD_CAPABILITIES
+            } else {
+                &SETTINGS_CAPABILITIES
+            }
         }
         Target::Local => &CAPABILITIES,
         Target::Native => return Err("Unsupported Lese execution target".into()),
@@ -508,7 +527,24 @@ mod tests {
             Command::Describe(Target::Native)
         ));
         let coverage = dispatch(&args(&["coverage"])).unwrap();
-        assert_eq!(coverage["operations"].as_array().unwrap().len(), 37);
+        assert_eq!(coverage["operations"].as_array().unwrap().len(), 43);
+        assert_eq!(coverage["keyboard_execution"], "isolated_keyboard_preview");
+        assert_eq!(
+            coverage["keyboard_settings"]["suzaku.keyboard.day_night"]["command_arguments"],
+            serde_json::json!(["light", "dark"])
+        );
+        assert_eq!(
+            coverage["android_keyboard_proposals"]["operation_count"],
+            13
+        );
+        assert_eq!(
+            coverage["android_keyboard_proposals"]["device_attached"],
+            false
+        );
+        assert_eq!(
+            coverage["android_keyboard_proposals"]["review_required"],
+            true
+        );
         assert_eq!(coverage["settings_execution"], "isolated_settings_preview");
         assert_eq!(coverage["local_execution"], "isolated_local");
         assert_eq!(coverage["assistant_ui"], cfg!(feature = "gpu"));

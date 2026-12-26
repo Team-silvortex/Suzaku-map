@@ -127,7 +127,7 @@
   路径保持原样。新增普通窗口的悬浮球点按回归，不以强制 `x11-nofocus` 绕开默认路径。
 
 主要回归：[设置按键](../src/bin/panel/settings_keyboard.rs)、
-[布局边界](../tests/ime_engine_ui_alignment.rs)、
+[布局边界](../tests/ime_engine/ime_engine_ui_alignment.rs)、
 [原生设置](../src/bin/panel/settings_native_test.rs)、
 [缩放点按](../src/bin/panel/windowing_native_test.rs)。
 

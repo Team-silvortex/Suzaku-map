@@ -9,7 +9,7 @@ use crate::{
 use jni::{
     JNIEnv,
     objects::{JByteArray, JObject, JObjectArray, JString},
-    sys::{jint, jlong, jobjectArray},
+    sys::{jboolean, jint, jlong, jobjectArray},
 };
 use std::ptr::null_mut;
 use zeroize::Zeroizing;
@@ -106,6 +106,7 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
     protocol: JString<'_>,
     token: JByteArray<'_>,
     turns: JObjectArray<'_>,
+    settings_only: jboolean,
 ) -> jobjectArray {
     use AssistantError::*;
     let call = || -> Result<Vec<String>, AssistantError> {
@@ -136,7 +137,12 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeAssi
                 .map_err(|_| CredentialsMissing)?,
         );
         let provider = HttpAssistantProvider::new(config)?;
-        mobile::reply(provider.respond_mobile(&request, &cancellation, &key, effort)?)
+        let surface = if settings_only == 0 {
+            mobile::Surface::Keyboard
+        } else {
+            mobile::Surface::Settings
+        };
+        provider.respond_mobile(&request, &cancellation, &key, effort, surface)
     };
     let data = call().unwrap_or_else(|e| vec![code(e).into()]);
     into_java_string_array(&mut env, data).unwrap_or(null_mut())

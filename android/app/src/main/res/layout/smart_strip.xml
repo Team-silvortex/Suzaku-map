@@ -1,117 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- One candidate lane. Never measure a hidden local list beside a model answer. -->
+<dev.suzaku.android.ime.SmartCandidateRail xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/smartBar"
     android:layout_width="match_parent"
-    android:layout_height="44dp"
+    android:layout_height="match_parent"
+    android:baselineAligned="false"
     android:importantForAutofill="noExcludeDescendants"
     android:saveEnabled="false"
+    android:orientation="horizontal"
     android:visibility="gone">
 
     <LinearLayout
-        android:id="@+id/smartRow"
-        android:layout_width="match_parent"
+        android:id="@+id/smartAction"
+        android:layout_width="0dp"
+        android:layout_weight="1"
         android:layout_height="match_parent"
-        android:layout_toStartOf="@+id/smartPause"
-        android:layout_alignWithParentIfMissing="true"
-        android:baselineAligned="false"
-        android:orientation="horizontal">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:focusable="true"
+        android:filterTouchesWhenObscured="true"
+        android:background="@drawable/ime_tool">
 
-        <RelativeLayout
-            android:id="@+id/smartAction"
-            android:layout_width="0dp"
-            android:layout_weight="1"
+        <ImageView
+            android:id="@+id/smartIcon"
+            android:layout_width="32dp"
             android:layout_height="match_parent"
-            android:focusable="true"
-            android:filterTouchesWhenObscured="true"
-            android:background="@drawable/tool_button_bg">
+            android:importantForAccessibility="no"
+            android:padding="6dp"
+            android:src="@drawable/ic_smart_spark" />
 
-            <ImageView
-                android:id="@+id/smartIcon"
-                android:layout_alignParentStart="true"
-                android:layout_width="44dp"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:padding="10dp"
-                android:src="@drawable/ic_smart_spark" />
-
-            <TextView
-                android:id="@+id/smartText"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_toEndOf="@id/smartIcon"
-                android:layout_toStartOf="@+id/smartCount"
-                android:layout_alignWithParentIfMissing="true"
-                android:saveEnabled="false"
-                android:importantForAccessibility="no"
-                android:autoSizeMaxTextSize="15sp"
-                android:autoSizeMinTextSize="11sp"
-                android:autoSizeStepGranularity="1sp"
-                android:autoSizeTextType="uniform"
-                android:breakStrategy="simple"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:maxLines="2"
-                android:textSize="15sp"
-                android:textColor="?attr/skinInk" />
-
-            <TextView
-                android:id="@id/smartCount"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
-                android:visibility="gone"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:importantForAccessibility="no"
-                android:paddingHorizontal="8dp"
-                android:textStyle="bold"
-                android:textSize="14sp"
-                android:textColor="?attr/skinStrong" />
-        </RelativeLayout>
-
-        <Button
-            android:id="@+id/smartSecond"
-            android:layout_width="wrap_content"
+        <TextView
+            android:id="@+id/smartText"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginStart="4dp"
-            android:minWidth="44dp"
-            android:minHeight="0dp"
-            android:gravity="center"
-            android:singleLine="true"
-            android:textAllCaps="false"
-            android:textColor="?attr/skinInk"
-            android:textSize="15sp"
-            android:paddingHorizontal="10dp"
-            android:background="@drawable/tool_button_bg"
-            android:filterTouchesWhenObscured="true"
             android:saveEnabled="false"
-            android:visibility="gone" />
-        <Button
-            android:id="@+id/smartThird"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_marginStart="4dp"
-            android:minWidth="44dp"
-            android:minHeight="0dp"
-            android:gravity="center"
-            android:singleLine="true"
-            android:textAllCaps="false"
-            android:textColor="?attr/skinInk"
-            android:textSize="15sp"
-            android:paddingHorizontal="10dp"
-            android:background="@drawable/tool_button_bg"
-            android:filterTouchesWhenObscured="true"
-            android:saveEnabled="false"
-            android:visibility="gone" />
+            android:importantForAccessibility="no"
+            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:breakStrategy="simple"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="2"
+            android:textSize="14sp"
+            android:textColor="?attr/skinSecondary" />
     </LinearLayout>
 
-    <ImageButton
-        android:id="@id/smartPause"
-        android:layout_alignParentEnd="true"
-        android:layout_width="44dp"
-        android:layout_height="match_parent"
-        android:layout_marginStart="4dp"
-        android:background="@drawable/tool_button_bg"
-        android:filterTouchesWhenObscured="true"
-        android:contentDescription="@string/smart_pause"
-        android:src="@drawable/ic_smart_pause" />
-</RelativeLayout>
+    <Button
+        android:id="@+id/smartSecond"
+        style="@style/SmartOption" />
+
+    <Button
+        android:id="@+id/smartThird"
+        style="@style/SmartOption" />
+
+    <Button
+        android:id="@+id/smartCount"
+        style="@style/SmartOption"
+        android:layout_width="48dp"
+        android:drawableStart="@drawable/ic_ime_fan"
+        android:drawablePadding="2dp"
+        android:paddingHorizontal="5dp"
+        android:textSize="12sp"
+        android:textColor="?attr/skinStrong" />
+</dev.suzaku.android.ime.SmartCandidateRail>

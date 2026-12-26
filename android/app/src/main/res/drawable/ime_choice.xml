@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetTop="4dp" android:insetBottom="4dp"
+    android:insetLeft="1dp" android:insetRight="1dp">
+    <selector>
+        <item android:state_pressed="true">
+            <shape>
+                <solid android:color="?attr/skinPress" />
+                <corners android:radius="11dp" />
+            </shape>
+        </item>
+        <item android:state_focused="true" android:drawable="@drawable/candidate_chip_selected" />
+        <item>
+            <shape>
+                <solid android:color="?attr/skinTint" />
+                <corners android:radius="11dp" />
+            </shape>
+        </item>
+    </selector>
+</inset>

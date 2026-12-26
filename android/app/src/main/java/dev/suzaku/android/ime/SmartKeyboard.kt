@@ -3,26 +3,20 @@ package dev.suzaku.android.ime
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.text.Layout
-import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewStub
 import android.view.inputmethod.InputConnection
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import kotlin.math.roundToInt
 
-/** Keeps model results outside the local candidate page. A new answer cannot
- * move a local chip or substitute for the keyboard's ordinary Enter action. */
+/** The editor and layout stay in place when the user changes candidate source. */
 internal class SmartKeyboard(
     context: Context,
     private val owns: (SmartDraft, InputConnection) -> Boolean,
     private val review: (View, SmartChoices, Int) -> Unit,
+    private val choose: (View, SmartChoices, Int) -> Unit,
+    private val cancelPresses: () -> Unit,
     private val closeReview: () -> Unit,
     private val feedback: (View) -> Unit,
-    private val refreshWriting: () -> Unit,
+    private val refreshKeyboard: () -> Unit,
 ) {
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -30,6 +24,7 @@ internal class SmartKeyboard(
     private var strip: Strip? = null
     private var allowed = false
     private var version = -1L
+    private var sourceRevision = 0L
     val writingGrant: Long? get() = version.takeIf {
         allowed && state.enabled && it == SmartRequests.version && it % 2L == 0L
     }
@@ -53,13 +48,13 @@ internal class SmartKeyboard(
             closeReview()
             version = generation
             if (state.retune(tuning)) {
-                if (writing) refreshWriting()
+                if (writing) refreshKeyboard()
                 return
             }
         }
         clear()
         state.configure(null)
-        if (writing) refreshWriting()
+        if (allowed || writing) refreshKeyboard()
         load()
     }
 
@@ -75,7 +70,7 @@ internal class SmartKeyboard(
         owns = { value ->
             val owner = connection
             owner != null && allowed && version == SmartRequests.version &&
-                strip?.root?.isShown == true && owns(value, owner)
+                dock?.isShown == true && owns(value, owner)
         },
         changed = ::render,
     )
@@ -90,9 +85,9 @@ internal class SmartKeyboard(
             if (!destroyed) {
                 version = generation
                 state.configure(access)
-                if (access != null && state.paused != SmartRequests.paused) state.togglePause()
+                if (access != null && state.paused != SmartRequests.localSelected(app)) state.togglePause()
                 if (access != null && writing && allowed) typed?.let { state.edit(it, automatic = false) }
-                if (writing) refreshWriting()
+                if (allowed || writing) refreshKeyboard()
             }
         }
     }
@@ -111,10 +106,10 @@ internal class SmartKeyboard(
         !writing && connection === editor && typed?.field == field && typed?.spelling == value &&
             allowed && state.canSend && version == SmartRequests.version
 
-    class Bookmark(val version: Long, val draft: SmartDraft, val preview: SmartCompletions.Preview)
+    class Bookmark(val version: Long, val source: Long, val draft: SmartDraft, val preview: SmartCompletions.Preview)
 
     fun bookmark(): Bookmark? = typed?.takeIf { allowed && state.canSend && version == SmartRequests.version }
-        ?.let { Bookmark(version, it, state.preview()) }
+        ?.let { Bookmark(version, sourceRevision, it, state.preview()) }
 
     fun resume(mark: Bookmark?, owner: InputConnection, target: SmartDraft? = null) {
         if (mark == null || !allowed || !state.enabled || version != mark.version ||
@@ -124,7 +119,9 @@ internal class SmartKeyboard(
         if ((target != null && target !== mark.draft) || !owns(value, owner)) return
         typed = value
         connection = owner
-        state.resume(value, mark.preview)
+        // A change made in Write must retire a parked quick answer too.
+        // The spelling can return, but reusing it now needs a fresh request.
+        state.resume(value, if (mark.source == sourceRevision) mark.preview else SmartCompletions.Preview(null, true))
     }
 
     fun show(
@@ -134,6 +131,9 @@ internal class SmartKeyboard(
         val mode = when {
             chat == null -> 0
             chat.pending != 0L -> R.string.keyboard_chat_busy
+            chat.plan != null -> R.string.keyboard_review
+            chat.answer != null && chat.text.isEmpty() && !chat.showCommands && chat.notice == null ->
+                R.string.keyboard_reply
             chat.grant != null -> R.string.keyboard_chat
             else -> R.string.keyboard_local
         }
@@ -281,113 +281,58 @@ internal class SmartKeyboard(
     // session. Avoid suggesting that these drafts are available to send.
     private fun localOnly() = (typed != null || hasSpelling) && !state.canSend
 
+    val usesModel get() = allowed && state.enabled && !state.paused && !localOnly()
+
+    fun firstDirect(): SmartChoices? = strip?.root?.firstDirect()?.takeIf { usesModel && state.accepts(it) }
+
     private inner class Strip(private val host: SuzakuKeyboardDock) {
-        private val compact = host.geometry.compact
-        private val parent = host.findViewById<LinearLayout>(if (compact) R.id.candidateBar else R.id.imePanel)
-        val root = LayoutInflater.from(host.context).inflate(R.layout.smart_strip, parent, false)
-        private val row = root.findViewById<LinearLayout>(R.id.smartRow)
-        private val others = listOf(R.id.smartSecond, R.id.smartThird).map { root.findViewById<TextView>(it) }
-        private val action = root.findViewById<View>(R.id.smartAction)
-        private val icon = root.findViewById<ImageView>(R.id.smartIcon)
-        private val text = root.findViewById<TextView>(R.id.smartText)
-        private val count = root.findViewById<TextView>(R.id.smartCount)
-        private val pause = root.findViewById<ImageButton>(R.id.smartPause)
+        val root = host.findViewById<ViewStub>(R.id.smartStripStub).inflate() as SmartCandidateRail
+        private val switch = host.findViewById<View>(R.id.smartPause)
         private var lastAction: Any? = null
         private var lastDraft: SmartDraft? = null
         private var lastVersion = -1L
-        private var preview: SmartChoices? = null
 
         init {
-            if (compact) {
-                root.layoutParams.width = (44 * root.resources.displayMetrics.density).roundToInt()
-                text.visibility = View.GONE
-                count.visibility = View.GONE
-                pause.visibility = View.GONE
-            }
-            parent.addView(root, if (compact) 1 else 0)
-            action.setOnClickListener {
-                if (strip !== this || applying || !it.isShown || version != SmartRequests.version) return@setOnClickListener
-                val choices = state.choices
-                if (choices != null) {
-                    if (state.accepts(choices)) review(it, choices, choices.selectedIndex)
-                } else {
-                    feedback(it)
-                    state.trigger()
-                    SmartRequests.paused = state.paused
+            root.onChoice = { source, page, slot, inspect ->
+                if (current(source) && state.accepts(page)) {
+                    if (inspect) review(source, page, slot) else choose(source, page, slot)
                 }
             }
-            action.setOnLongClickListener { toggle(it); true }
-            pause.setOnClickListener(::toggle)
-            if (!compact) row.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-                if (right - left != oldRight - oldLeft && preview != null) layoutChoices()
+            root.onStatus = { source ->
+                if (current(source) && usesModel) {
+                    val page = state.choices
+                    if (page == null) {
+                        feedback(source)
+                        state.trigger()
+                    } else if (page === reviewing && state.accepts(page)) closeReview()
+                }
+            }
+            switch.setOnClickListener { source ->
+                if (current(source) && allowed && state.enabled) {
+                    feedback(source)
+                    closeReview()
+                    cancelPresses()
+                    sourceRevision++
+                    state.togglePause()
+                    SmartRequests.selectLocal(app, state.paused)
+                    refreshKeyboard()
+                }
             }
         }
 
-        // Make the whole ranked list visible if it fits. A long answer keeps
-        // the full rail and the wheel. Never skip a wider, higher ranked row
-        // to squeeze a shorter suggestion beside it.
-        private fun layoutChoices() {
-            val page = preview
-            val labels = page?.labels.orEmpty()
-            val inline = if (labels.size in 2..3 && !compact && row.width > 0) {
-                val mode = host.findViewById<View>(R.id.toolPanel).layoutParams as LinearLayout.LayoutParams
-                var total = mode.width + mode.leftMargin + mode.rightMargin +
-                    Layout.getDesiredWidth(labels.first(), text.paint).toDouble()
-                for (slot in 1 until labels.size) {
-                    val button = others[slot - 1]
-                    val params = button.layoutParams as LinearLayout.LayoutParams
-                    val width = Layout.getDesiredWidth(labels[slot], button.paint) +
-                        button.compoundPaddingLeft + button.compoundPaddingRight
-                    total += maxOf(width.toDouble(), button.minWidth.toDouble()) + params.marginStart
-                }
-                total + 20 * row.resources.displayMetrics.density <= row.width
-            } else false
-            count.visibility = if (page != null && !compact && !inline) View.VISIBLE else View.GONE
-            others.forEachIndexed { index, button ->
-                button.cancelPendingInputEvents()
-                button.isPressed = false
-                val slot = index + 1
-                if (inline && page != null && slot < labels.size) {
-                    button.text = labels[slot]
-                    button.contentDescription = root.context.getString(R.string.smart_ranked, slot + 1, labels.size, labels[slot])
-                    button.setOnClickListener {
-                        if (strip === this && !applying && it.isShown && preview === page && state.accepts(page)) {
-                            review(it, page, slot)
-                        }
-                    }
-                    button.visibility = View.VISIBLE
-                } else {
-                    button.visibility = View.GONE
-                    button.text = null
-                    button.contentDescription = null
-                    button.setOnClickListener(null)
-                }
-            }
-            if (page != null) action.contentDescription = if (inline) {
-                root.context.getString(R.string.smart_ranked, 1, labels.size, labels.first())
-            } else {
-                root.resources.getQuantityString(R.plurals.smart_review, labels.size, labels.size, labels.first())
-            }
-        }
-
-        private fun toggle(source: View) {
-            if (strip !== this || applying || !source.isShown || version != SmartRequests.version) return
-            feedback(source)
-            closeReview()
-            state.togglePause()
-            SmartRequests.paused = state.paused
-        }
+        private fun current(source: View) = strip === this && !applying && !destroyed &&
+            source.isShown && source.isAttachedToWindow && version == SmartRequests.version
 
         fun bind() {
-            val show = allowed && state.enabled
-            host.placeControl(if (show && !compact) row else null)
+            val show = usesModel
+            host.showCandidateSource(show, allowed && state.enabled && (show || state.paused))
             root.visibility = if (show) View.VISIBLE else View.GONE
-            val result = state.choices
+            switch.isEnabled = !applying
+            val result = state.choices.takeIf { show }
             val expanded = result != null && result === reviewing
             val label = when {
                 !show -> ""
                 applying -> root.context.getString(R.string.tune_applying)
-                state.paused -> root.context.getString(R.string.smart_paused)
                 state.loading -> root.context.getString(R.string.smart_wait)
                 expanded -> roundStatus ?: root.context.getString(when {
                     typed?.workspace?.fullFor != null -> R.string.writing_full_review
@@ -395,8 +340,7 @@ internal class SmartKeyboard(
                     else -> R.string.smart_fold
                 })
                 result != null -> result.preview()
-                state.problem != null -> root.context.getString(smartError(state.problem))
-                localOnly() -> root.context.getString(R.string.smart_private)
+                state.problem != null -> root.context.getString(smartError(state.problem, tapToRetry = true))
                 writing && typed == null -> root.context.getString(R.string.smart_tap_idle)
                 writing -> {
                     val draft = checkNotNull(typed)
@@ -417,57 +361,21 @@ internal class SmartKeyboard(
             lastAction = identity
             lastDraft = typed
             lastVersion = version
-            action.cancelPendingInputEvents()
-            action.isPressed = false
-            action.isEnabled = !applying
-            pause.isEnabled = !applying
-            action.isClickable = !applying && (state.canSend || state.paused)
-            action.setBackgroundResource(if (result == null) R.drawable.tool_button_bg else R.drawable.candidate_chip_primary)
-            icon.setImageResource(when {
-                state.paused -> R.drawable.ic_smart_play
-                state.loading -> R.drawable.ic_smart_stop
-                else -> R.drawable.ic_smart_spark
-            })
-            if (compact) icon.alpha = if (result == null) 0.7f else 1f
-            text.text = label
-            if (!compact) {
-                val previewing = result != null && !expanded
-                icon.visibility = if (result != null) View.GONE else View.VISIBLE
-                text.gravity = if (result != null) Gravity.CENTER else Gravity.CENTER_VERTICAL
-                // A status can wrap without moving the keys. Suggestions
-                // use one fixed font size for the fit test and the preview.
-                if (previewing && text.maxLines != 1) {
-                    text.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
-                    text.maxLines = 1
-                    text.textSize = 15f
-                } else if (!previewing && text.maxLines != 2) {
-                    text.maxLines = 2
-                    text.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                }
-            }
-            count.text = if (result == null || expanded) "" else root.context.getString(R.string.smart_count, result.labels.size)
-            val next = result?.takeIf { show && !expanded }
-            if (next == null) action.contentDescription = label
-            if (preview !== next) {
-                preview = next
-                layoutChoices()
-            }
-            pause.setImageResource(if (state.paused) R.drawable.ic_smart_play else R.drawable.ic_smart_pause)
-            pause.contentDescription = root.context.getString(if (state.paused) R.string.smart_resume else R.string.smart_pause)
+            root.bind(label, result?.takeUnless { expanded }, state.loading, !applying, state.canSend)
         }
     }
 }
 
-internal fun smartError(code: String?) = when (code) {
+internal fun smartError(code: String?, tapToRetry: Boolean = false) = when (code) {
     "config" -> R.string.smart_config
     "denied" -> R.string.smart_denied
     "rate", "quota" -> R.string.smart_rate
     "profile" -> R.string.smart_profile
     "timeout" -> R.string.smart_timeout
-    "invalid" -> R.string.smart_invalid
+    "invalid" -> if (tapToRetry) R.string.smart_retry_invalid else R.string.smart_invalid
     "length" -> R.string.writing_no_room
-    "empty" -> R.string.smart_empty
+    "empty" -> if (tapToRetry) R.string.smart_retry_empty else R.string.smart_empty
     "busy" -> R.string.smart_busy
     "cancelled" -> R.string.smart_cancelled
-    else -> R.string.smart_unavailable
+    else -> if (tapToRetry) R.string.smart_unavailable else R.string.smart_connection
 }

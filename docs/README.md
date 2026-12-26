@@ -12,6 +12,7 @@ See [documentation languages](languages.md) for source/reference pairs and cover
 | Task | Start here |
 | --- | --- |
 | Install, register and write your first draft | [Getting started](users/getting-started.md) |
+| Try the Android keyboard or configure its assistant | [Android guides](../android/README.md) |
 | Find input, panel, shortcut and model instructions | [User guide](users/README.md) |
 | Configure conversation separately from input prediction | [Assistant](assistant.md) |
 | Understand supported environments and gaps | [Limitations](known-limitations.md) |

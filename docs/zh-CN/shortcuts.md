@@ -242,7 +242,7 @@ IBus 里用采纳后立即退格的方式
   检查中英选词长按、先松修饰键、快速点按及锁定/键盘映射不变。
 - [原生输入链](../../scripts/test-native-sync.py)：英中日导航/采纳/撤回/空格续写、修饰键、
   空草稿、隐私、Compose、焦点以及保存/重载。
-- [界面布局](../../tests/ui_localization.rs)、[真实设置控件](../../src/bin/panel/settings_native_test.rs)、
+- [界面布局](../../tests/panel_layout/ui_localization.rs)、[真实设置控件](../../src/bin/panel/settings_native_test.rs)、
   [面板键盘](../../src/bin/panel/keyboard_native_test.rs)、[配置备份](../../src/data/backup_tests.rs)。
 
 测试只使用隔离配置、私有 IBus 和合成文本，不切换用户当前输入法，不重新安装服务。

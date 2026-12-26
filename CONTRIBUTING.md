@@ -22,8 +22,10 @@ headless, private IBus/UI, real-application and packaging workflows. Keep shared
 FFI tests single-threaded; on constrained machines also limit Cargo jobs and run heavy
 commands serially. A missing dependency, OOM or timeout is a failed check, not a skip-to-pass.
 
-Choose regressions for the affected owner, then run the complete required lanes for
-release acceptance. Keep original failures, assertion strengths and deadlines.
+Choose [regressions by owner](tests/README.md) and use the
+[isolated Android workflow](android/development.md) for mobile changes.
+Run the full required lanes for release acceptance. Retain original failures,
+assertion strengths and deadlines.
 A focused fixture or synthetic provider is not full-gate or real-model acceptance.
 Never direct isolated tests at the user's active input session or unrelated windows.
 

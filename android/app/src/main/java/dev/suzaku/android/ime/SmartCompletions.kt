@@ -24,7 +24,12 @@ internal class SmartDraft(
     }
 
     fun delayMs(): Long? {
-        if (!allowed()) return null
+        if (workspace != null || !allowed()) return null
+        // A complete reading can be just two letters. Give both thumbs
+        // time to finish a longer word, without guessing any syllables.
+        if (!preservePrefix && (language == "zh" || language == "ja") &&
+            spelling.length in 2..3 && spelling.all { it in 'a'..'z' || it in 'A'..'Z' }
+        ) return 1_000L
         val weight = spelling.sumOf { if (!it.isLetter()) 0L else if (it.code > 127) 2L else 1L }
         return when {
             weight < 4 -> null
@@ -75,7 +80,7 @@ internal data class TypingRetune(val before: AssistantAccess.Grant, val after: A
 }
 
 /** Models the IME interaction, with the scheduler, network and owner checks
- * injected. Only a user-confirmed review can return an adoptable result. */
+ * injected. Results are inert until the keyboard receives an explicit choice. */
 internal class SmartCompletions(
     private val schedule: (Long, () -> Unit) -> (() -> Unit),
     private val send: (AssistantAccess.Grant, SmartDraft, (Long, Array<String>) -> Unit) -> Long,
@@ -196,6 +201,9 @@ internal class SmartCompletions(
         if (!enabled) return
         retire()
         paused = !paused
+        // A mode change is never permission to send the current composition,
+        // including a single letter added to it after returning to AI.
+        if (draft != null) manualOnly = true
         changed()
     }
 

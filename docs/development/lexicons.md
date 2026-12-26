@@ -19,6 +19,44 @@ model. See [built-in resources](../../data/lexicons/README.md) for current count
 Source and test links require a source checkout; the package documentation tree does
 not ship those files.
 
+## Language packs and AI Tune (product direction)
+
+This is a proposal. The current keyboard neither learns vocabulary from AI
+replies nor publishes it. It uses the resources and optional v1 packs below.
+
+Offer one official pack per language. Choosing Chinese, English or Japanese
+should be enough to type offline. A single download may contain many topic
+layers with their own authoring and indexing limits.
+
+AI Tune would be off by default. With permission, it could learn from
+accepted suggestions. A personal Chinese pack might favor 实践 for `shijian`
+when discussing theory and 时间 when scheduling meetings. This should work
+offline without keeping entire prompts or retraining a model.
+
+| User goal | Everyday control | Optional detail |
+| --- | --- | --- |
+| Start typing | Choose a language | Inspect topics, terminology and versions |
+| Improve local suggestions | Explicitly enable AI Tune for a language | Choose which accepted expressions can contribute and adjust their weights |
+| Save a change | Create a personal pack or update a named local pack | Review additions, replacements and conflicts, compare revisions or restore the previous one |
+| Share a pack | Prepare a separate edition for publication | Review every included entry, attribution, license and visibility before uploading |
+
+The proposal keeps the original release recoverable. An update applies only
+to the chosen target and version. If that version changes during review,
+show the differences again. Turning on AI completion, signing in or
+downloading a pack never authorizes learning, overwriting or publishing.
+Exclude private fields, drafts and rejected suggestions from learning.
+Keep local feedback separate from exportable entries. Let people pause
+learning or erase its history without deleting approved packs. Local input
+must still work after logout or loss of network.
+
+Manual controls and [Lese operations](leselang-integration.md) should share
+validation, previews and permissions. Show the exact target and the equivalent
+setting so people can learn as they go. “Make a Chinese work pack from my
+accepted phrases and keep my current pack” should preview a new local pack.
+Cancelling leaves the vocabulary and ranking unchanged. Publishing to a future
+Silvortex marketplace requires separate approval and goes beyond the signed
+catalog in the [current service plan](silvortex-service-integration.md).
+
 ## Author a v1 resource
 
 Resources are UTF-8 JSON with required `format_version: 1` and `language` fields.

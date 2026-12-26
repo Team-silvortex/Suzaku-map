@@ -25,6 +25,9 @@ pub(super) const SETTINGS_GRANTS: [&str; 4] = [
     Capability::Translation.as_str(),
 ];
 
+pub(super) const KEYBOARD_GRANTS: [&str; 2] =
+    [Capability::Read.as_str(), Capability::Keyboard.as_str()];
+
 pub(super) fn validate_grants_for(
     grants: &[String],
     allowed: &[&str],
@@ -50,7 +53,9 @@ pub(super) fn admit_operation(
     if !specification.available_for(target) {
         return Err(match target {
             Target::Local => "operation_unavailable",
-            Target::Native | Target::Settings => "operation_unavailable_for_target",
+            Target::Native | Target::Settings | Target::Keyboard => {
+                "operation_unavailable_for_target"
+            }
         });
     }
     if !grants.contains(specification.capability.as_str()) {

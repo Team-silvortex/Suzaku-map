@@ -1,0 +1,4 @@
+fn main(side: string, day: string, night: string) =
+    bind(before: suzaku.settings.revision(), body:
+        bind(layout: suzaku.keyboard.hand(hand: side, revision: before), body:
+            suzaku.keyboard.day_night(light: day, dark: night, revision: layout)))

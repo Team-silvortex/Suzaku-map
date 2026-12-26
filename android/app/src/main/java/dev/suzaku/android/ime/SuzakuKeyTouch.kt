@@ -31,28 +31,50 @@ internal class SuzakuKeyPresses<K> {
     }
 }
 
-internal class SuzakuKeyTouch(
+internal class SuzakuKeyTouch<T : Any>(
+    private val owns: (View) -> Boolean,
     private val startBackspace: (View) -> Unit,
     private val finishBackspace: (View) -> Boolean,
+    private val visibleChoice: () -> T?,
 ) : View.OnTouchListener {
     private val presses = SuzakuKeyPresses<View>()
     private var slop = 0
+    private var enter: View? = null
+    private var atPress: T? = null
+
+    // Accessibility clicks have no down event. A real touch must see the
+    // same answer on both edges, even when a reply races the second thumb.
+    fun enterChoice(): T? = visibleChoice()?.takeIf { enter == null || it === atPress }
+
+    private fun releaseEnter() {
+        enter = null
+        atPress = null
+    }
 
     fun clear() {
         presses.clear { it.isPressed = false }
+        releaseEnter()
         slop = 0
     }
 
     fun cancel(view: View) {
+        if (enter === view) releaseEnter()
         if (presses.cancel(view)) view.isPressed = false
     }
 
     override fun onTouch(view: View, event: MotionEvent): Boolean {
-        val backspace = (view.tag as? SuzakuSoftKey)?.action == SuzakuSoftKeyAction.BACKSPACE
-        when (event.actionMasked) {
+        val action = (view.tag as? SuzakuSoftKey)?.action
+        val backspace = action == SuzakuSoftKeyAction.BACKSPACE
+        // Treat an event from a retired key as a cancellation of that key only.
+        // Waiting for click would already let it capture Enter or replace Backspace.
+        when (if (owns(view)) event.actionMasked else MotionEvent.ACTION_CANCEL) {
             MotionEvent.ACTION_DOWN -> {
                 if (slop == 0) slop = ViewConfiguration.get(view.context).scaledTouchSlop
                 presses.begin(view)
+                if (action == SuzakuSoftKeyAction.ENTER) {
+                    enter = view
+                    atPress = visibleChoice()
+                }
                 if (backspace) startBackspace(view)
                 view.isPressed = true
             }
@@ -66,6 +88,7 @@ internal class SuzakuKeyTouch(
                     // Dispatch all keys in release order, including backspace. Accessibility
                     // and hardware clicks use the same Button listener directly.
                     if (click && tap) view.performClick()
+                    if (enter === view) releaseEnter()
                 }
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE, MotionEvent.ACTION_POINTER_DOWN -> {

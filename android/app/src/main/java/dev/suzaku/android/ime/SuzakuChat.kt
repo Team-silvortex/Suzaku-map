@@ -7,11 +7,13 @@ internal sealed interface ChatPlan {
     class Append(val text: String) : ChatPlan
     class Language(val language: SuzakuInputLanguage) : ChatPlan
     class Page(val delta: Int) : ChatPlan
-    class Tune(val level: SmartLevel) : ChatPlan
+    sealed interface Settings : ChatPlan
+    class Tune(val level: SmartLevel) : Settings
     object Clear : ChatPlan
 
     companion object {
         fun parse(data: Array<String>): ChatPlan? {
+            if (data.firstOrNull() == "settings") return KeyboardChange.Batch.parse(data)
             if (data.size != 2) return null
             val value = data[1]
             return when (data[0]) {
@@ -25,7 +27,7 @@ internal sealed interface ChatPlan {
                         value.any(Char::isISOControl)) return null
                     if (data[0] == "replace") Replace(value) else Append(value)
                 }
-                else -> null
+                else -> KeyboardChange.parse(data[0], value)
             }
         }
     }
@@ -39,7 +41,13 @@ internal class SuzakuChat(
     private val lookup: (String, String, Int) -> Array<String>? = SuzakuNativeBridge::nativeAssistantPage,
     private val parse: (String) -> Array<String>? = SuzakuNativeBridge::nativeAssistantCommand,
     private val stop: (Long) -> Unit = AssistantRequests::cancel,
+    private val readPreferences: () -> KeyboardPreferences = { KeyboardPreferences() },
+    private val settingsOnly: Boolean = false,
 ) {
+    // Pin a fresh snapshot for each explicit request, never when its result
+    // arrives. A thumb can switch sides without leaving this conversation.
+    var preferences = readPreferences()
+        private set
     val keyboard = SuzakuKeyboardState().apply { setNumberRowEnabled(numberRow) }
     var languages = initial
         private set
@@ -99,10 +107,14 @@ internal class SuzakuChat(
         when (update.phase) {
             SuzakuVoicePhase.ERROR -> {
                 dictation = null
+                // The error replaces the review text. It must not leave
+                // an Apply action for a proposal the user can no longer see.
+                plan = null
                 notice = update.error ?: R.string.voice_failed
             }
             SuzakuVoicePhase.READY -> {
                 dictation = null
+                plan = null
                 val value = update.transcript.trim()
                 if (value.isBlank() || value.startsWith('/') || value.any(Char::isISOControl)) {
                     notice = R.string.voice_invalid
@@ -165,6 +177,16 @@ internal class SuzakuChat(
     }
 
     fun type(value: String) = edit(confirmed, spelling + value)
+    // The settings page owns a normal text field. Android handles composing
+    // there. Only the explicitly submitted question becomes a chat turn.
+    fun editQuestion(value: String): Boolean {
+        check(settingsOnly)
+        if (value == text) {
+            if (notice == R.string.assistant_limit) notice = null
+            return true
+        }
+        return edit(value, "")
+    }
     fun backspace() = if (spelling.isNotEmpty()) edit(confirmed, dropLastTextElement(spelling))
         else edit(dropLastTextElement(confirmed), "")
 
@@ -208,14 +230,27 @@ internal class SuzakuChat(
     }
 
     fun rejectPlan() {
-        notice = if (plan is ChatPlan.Tune) R.string.tune_stale else R.string.assistant_failed
+        if (plan is KeyboardChange.Batch) exchanges.clear()
+        notice = when (plan) {
+            is KeyboardChange -> R.string.keyboard_change_stale
+            is ChatPlan.Tune -> R.string.tune_stale
+            else -> R.string.assistant_failed
+        }
         plan = null
     }
 
-    fun dismissTuning() {
-        if (plan is ChatPlan.Tune) {
+    fun dismissChange() {
+        val current = plan
+        if (current is ChatPlan.Settings) {
+            // A rejected group is no longer pending. Never carry its
+            // synthetic "awaiting review" message into a later request.
+            if (current is KeyboardChange.Batch) exchanges.clear()
             plan = null
-            notice = if (answer == null) R.string.tune_kept else null
+            notice = when {
+                current is KeyboardChange -> R.string.keyboard_change_kept
+                answer != null -> null
+                else -> R.string.tune_kept
+            }
         }
     }
 
@@ -223,6 +258,8 @@ internal class SuzakuChat(
         if (pending != 0L) return
         showCommands = false
         plan = if (value.startsWith('/')) parse(value)?.let { ChatPlan.parse(it) } else null
+        if (settingsOnly && plan !is KeyboardChange) plan = null
+        if (plan is KeyboardChange) preferences = readPreferences()
         notice = if (plan == null) R.string.assistant_command_unknown else null
     }
 
@@ -238,7 +275,12 @@ internal class SuzakuChat(
         if (pending != 0L || checking || dictation != null || text.isBlank()) return
         showCommands = false
         if (command) return previewCommand(text)
-        val recipient = grant ?: return reviewText(text)
+        val recipient = grant
+        if (recipient == null) {
+            if (settingsOnly) notice = R.string.assistant_off else reviewText(text)
+            return
+        }
+        preferences = readPreferences()
         plan = null
         notice = null
         val turns = exchanges.toMutableList()
@@ -268,15 +310,26 @@ internal class SuzakuChat(
             else -> R.string.assistant_unavailable
         }
         if (notice != null) return true
-        val proposed = if (response.size == 4) ChatPlan.parse(response.copyOfRange(2, 4)) else null
-        if ((response.size != 2 && proposed == null) || response[1].isBlank() ||
+        val proposed = if (response.size in 4..13) ChatPlan.parse(response.copyOfRange(2, response.size)) else null
+        if ((response.size != 2 && (proposed == null || (settingsOnly && proposed !is KeyboardChange))) ||
+            response[1].isBlank() ||
             response[1].codePointCount(0, response[1].length) > 2000) {
             notice = R.string.assistant_invalid
             return true
         }
         question = text
-        answer = response[1]
-        exchanges.add(text to response[1])
+        // A description of a settings request is never suggested as text
+        // to insert into the editor, even after dismissing the review.
+        answer = response[1].takeUnless { proposed is KeyboardChange }
+        // A correction like “left instead” needs the proposed values. Use
+        // only the model's own validated arguments, never device state, a
+        // confirmation decision or the user's offline commands.
+        val reply = if (proposed is KeyboardChange.Batch) {
+            proposed.steps.joinToString(", ", "Proposed settings awaiting review: ") {
+                it.command().removePrefix("/")
+            }
+        } else response[1]
+        exchanges.add(text to reply)
         if (exchanges.size > 2) exchanges.removeAt(0)
         plan = proposed
         confirmed = ""

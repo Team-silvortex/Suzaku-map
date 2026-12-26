@@ -124,13 +124,13 @@ for saving errors, paths and the effect of an unsaved consent revocation.
 
 ## Keyboard assistant on Android
 
-Both [personal builds](../android/README.md#personal-preview-and-model-credentials)
+Both [personal builds](../android/#personal-preview-and-model-credentials)
 start with local typing and suggestions. The **suzaku-map** build has
 Internet permission. Smart completion and assistant chat each start off. The optional
 **suzaku-map · Offline** build omits Internet permission.
 Saving, importing or replacing a credential does not authorize sending.
 Confirm the recipient, model and format separately for each task in
-[Smart mode](../android/README.md#smart-mode-with-your-own-api-key).
+[Smart mode](../android/smart-mode.md#smart-mode-with-your-own-api-key).
 Replacing or deleting a credential revokes only the grants bound to it.
 Viewing a different service does not redirect a task. **Try one
 completion** sends the fixed English example only after confirmation,
@@ -138,22 +138,30 @@ even when both grants are off. It changes neither permission.
 
 **Smart completion** sends the current spelling from the keyboard and
 language with the completion instructions. Once enabled, it can send
-unfinished text after a pause or a tap on the star. **Tap only** requests
-a completion only after a tap. In quick typing, each tap on **Continue**
+unfinished text after a pause or an explicit tap. Automatic requests
+include two or three Latin letters in Chinese and Japanese after a
+one-second pause. A single Latin letter stays manual. **Tap only** waits
+for an explicit request. In quick typing, each tap on **Continue**
 sends up to the last 256 Unicode code points of the selected candidate
 and the language to the same typing service. Sliding the wheel, returning
 to an earlier round and tapping **Use** make no request. The keyboard never reads the
 host's surrounding text for that request. It excludes clipboard contents,
 voice, handwriting, restored spellings, chat history, personal dictionaries
 and settings. Ordinary prose can still contain sensitive information.
-Pause before typing something private or turn off the feature in setup.
-Pausing, editing, changing editors or revoking access retires the result.
-Any draft edited while paused needs a manual tap to send, even after you
-resume and type more. Finish or clear that spelling to start a fresh draft.
-Only **Use** can adopt a reviewed suggestion. Each new draft may incur
-another charge.
+Choose **Local** before typing something private or turn off completion
+in setup. The source switch saves a single preference across restarts.
+It stores no draft or model response. Switching to **Local**, editing,
+changing editors or revoking access retires the result. After switching
+back to **AI**, the current spelling still requires an explicit request,
+even after more typing. Finish or clear it for a fresh start.
 
-The Android [Write workspace](../android/README.md#write-a-longer-draft)
+A tap can accept a fully visible short conversion. With a live spelling,
+**Enter** in ordinary AI typing selects the visible short first choice
+or keeps the spelling. The wheel requires **Use**. No response writes
+on arrival. Cancelling a dispatched request cannot guarantee that the
+provider stopped processing it or that it incurred no charge.
+
+The Android [Write workspace](../android/smart-mode.md#write-a-longer-draft)
 keeps the draft and undo steps in memory for the active editor. Entering
 Write, choosing local words, undoing and inserting do not start a model
 request. A tap to convert or continue shares the language and the selected
@@ -170,7 +178,7 @@ only. Clearing the draft also resets that choice, even if you undo the
 clear. An imported local-only composition remains local while you edit it.
 Leaving the field discards the workspace. It never transfers into chat.
 
-When a text field [disables suggestions](../android/README.md#when-an-app-turns-off-suggestions),
+When a text field [disables suggestions](../android/typing.md#when-an-app-turns-off-suggestions),
 Pinyin and Romaji conversion still run locally. The keyboard offers readings
 for the current spelling only. It discards the choice after use and keeps
 both online features unavailable in that field. Password fields and fields
@@ -192,10 +200,26 @@ With this option on and an empty assistant draft, the final transcript
 goes to the approved model as one question. Partial transcripts and failed
 or cancelled recordings cannot start model requests. Mixed typed and spoken
 messages still require **Send**. Changing chat approval resets this choice.
-Model text and
-proposals cannot apply themselves. Closing chat or changing editors clears
+Model text and proposals cannot apply themselves. Closing chat or changing editors clears
 the local conversation. A cancelled or timed-out call may still be processed
 or billed. There is no automatic retry.
+
+**Keyboard settings** use the same local preferences in the app and the
+IME. The gear opens the Typing tab without sending the editor text.
+**Ask AI** on Typing and Theme offers offline examples. Tapping an example
+sends nothing. A spoken or typed question uses the same chat and voice
+permissions described above. This conversation stays separate from keyboard
+chat and ends when you leave the tab. The settings page offers six operations
+to the model and has no target editor.
+
+For a group of changes, the next question can include a summary of the
+model's earlier proposal. Only the phone adds the actual current values to
+the review. Neither your decision nor the settings snapshot goes to the model.
+**Apply** saves the reviewed preferences together on this device. It grants
+no new access. An interruption can cancel a running request without erasing
+the question while the tab stays open.
+An already displayed suggestion may return from memory when you close the
+assistant on the same draft. The keyboard never resumes a pending request.
 
 **Stickers** use a fixed set of bundled illustrations. Previewing them
 does not access your gallery or call a model. Choosing **Use sticker**
@@ -210,7 +234,7 @@ the editor's initial snapshot. It only does this on a matching restart of
 an eligible text field. The check stays in memory on the device. It can
 restore the underline and local candidate page without inserting text.
 
-The [floating switcher and one-tap activation](../android/README.md#switching-keyboards-and-moving-the-bubble)
+The [floating switcher and one-tap activation](../android/typing.md#switching-keyboards-and-moving-the-bubble)
 are optional and start off. The switcher saves its position, never the text
 behind it. The accessibility service requests no screen contents, key events,
 screenshots or gesture control. It selects only this app's enabled keyboard

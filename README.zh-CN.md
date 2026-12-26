@@ -41,7 +41,8 @@
 发布页另有二进制 tar 包。如需回退，请使用 [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) 的配套文件。
 查看 [0.12.0 的变化](docs/releases/0.12.0.md)或浏览[发布记录](docs/zh-CN/releases/README.md)。
 
-[0.12.2 源码版](docs/releases/0.12.2.md)为 Android 试用版加入多轮续写、语音改稿和朱雀表情包。
+[0.12.3 源码版](docs/releases/0.12.3.md)支持在 Android 试用版中切换 AI 和本地候选，保留正在输入的拼写。
+还可以[请助手调整键盘](android/assistant.md#keyboard-settings-with-the-assistant)，例如“键盘靠右，打开数字行，关闭振动”，在一张卡片上核对后一次应用。
 可以[用自己的 API 密钥开启智能补全](docs/zh-CN/model-providers.md#android-两个试用包)，也可以为键盘补全和助手对话分开选择模型、单独授权。
 在 Linux 上可以先[试用独立面板](docs/zh-CN/users/getting-started.md#试用独立面板)，再注册 IBus。
 

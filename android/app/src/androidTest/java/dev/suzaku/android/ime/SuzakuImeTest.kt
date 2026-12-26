@@ -23,6 +23,7 @@ import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -33,7 +34,6 @@ import android.view.inspector.WindowInspector
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -65,6 +65,7 @@ class SuzakuImeTest {
     private val initialPosition = preferences.bubblePosition
     private val initialHand = preferences.hand
     private val initialAppearance = preferences.appearance
+    private val initialSettings = preferences.load()
 
     @Before
     fun openEditors() {
@@ -85,6 +86,7 @@ class SuzakuImeTest {
         preferences.bubblePosition = null
         preferences.hand = SuzakuHand.FULL
         preferences.appearance = SuzakuAppearance()
+        preferences.save(SuzakuImeSettings())
         val start = SystemClock.uptimeMillis()
         screen = instrumentation.startActivitySync(
             Intent(context, ImeTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -98,6 +100,7 @@ class SuzakuImeTest {
         if (::screen.isInitialized) onMain { screen.finish() }
         preferences.appearance = initialAppearance
         preferences.hand = initialHand
+        preferences.save(initialSettings)
         preferences.languages = initialLanguages
         preferences.bubblePosition = initialPosition
     }
@@ -166,6 +169,9 @@ class SuzakuImeTest {
                     info.packageName == context.packageName && info.fieldId == field.id
             }
             if (!connected) return@await false
+            if (expectedStrip == R.string.smart_idle) {
+                return@await imeView("smartAction")?.contentDescription == message && imeView("candidateStrip") == null
+            }
             val strip = imeView("candidateStrip") ?: return@await false
             strip.findAccessibilityNodeInfosByText(message).any {
                 it.isVisibleToUser && it.text?.toString() == message
@@ -220,7 +226,7 @@ class SuzakuImeTest {
             val container = imeView(id) ?: return@await false
             val target = if (label == null) container else {
                 container.findAccessibilityNodeInfosByText(label).firstOrNull {
-                    it.isVisibleToUser && (it.contentDescription?.toString() == label ||
+                    it.isVisibleToUser && (it.contentDescription?.toString() == label || it.text?.toString() == label ||
                         it.text?.toString()?.substringAfter(' ') == label)
                 } ?: return@await false
             }
@@ -231,6 +237,13 @@ class SuzakuImeTest {
     }
 
     private fun key(label: String) = click("keyboardRows", label)
+
+    private fun holdChoice(id: String) {
+        await("long press on $id") {
+            imeView(id)?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK) == true
+        }
+        instrumentation.waitForIdleSync()
+    }
 
     // The accessibility window can still be translating onto the display.
     // Measure the actual laid-out IME under the focused test editor. A strip
@@ -255,22 +268,23 @@ class SuzakuImeTest {
 
     // An accessibility click can succeed even if most of the target has
     // scrolled out of the drawer. Check the actual rendered bounds and labels.
+    private fun unclipped(view: View): Boolean {
+        val rect = Rect()
+        if (view.isLayoutRequested || !view.getGlobalVisibleRect(rect) ||
+            rect.width() < view.width || rect.height() < view.height) return false
+        if (view !is TextView) return true
+        val lines = view.layout ?: return false
+        val space = view.height - view.compoundPaddingTop - view.compoundPaddingBottom
+        return lines.lineCount in 1..view.maxLines && lines.height <= space + 1 &&
+            lines.getLineEnd(lines.lineCount - 1) == view.length() &&
+            (0 until lines.lineCount).all {
+                lines.getEllipsisCount(it) == 0 && lines.getLineMax(it) <= lines.width + 1
+            }
+    }
+
     private fun expectUnclipped(vararg ids: Int) {
         for (id in ids) await("fully visible ${context.resources.getResourceEntryName(id)}") {
-            onMain {
-                val view = activeView(id) ?: return@onMain false
-                val rect = Rect()
-                if (view.isLayoutRequested || !view.getGlobalVisibleRect(rect) ||
-                    rect.width() < view.width || rect.height() < view.height) return@onMain false
-                if (view !is TextView) return@onMain true
-                val lines = view.layout ?: return@onMain false
-                val space = view.height - view.compoundPaddingTop - view.compoundPaddingBottom
-                lines.lineCount in 1..view.maxLines && lines.height <= space + 1 &&
-                    lines.getLineEnd(lines.lineCount - 1) == view.length() &&
-                    (0 until lines.lineCount).all {
-                        lines.getEllipsisCount(it) == 0 && lines.getLineMax(it) <= lines.width + 1
-                    }
-            }
+            onMain { activeView(id)?.let(::unclipped) == true }
         }
     }
 
@@ -305,6 +319,30 @@ class SuzakuImeTest {
                 imeView("candidateNext")?.isEnabled == (number == 1)
         }
         expect(screen.first, "ni", 0)
+    }
+
+    // The new dock may draw before Android attaches the replacement editor.
+    // Observe every drawn page, including frames where a tap is not legal.
+    private fun withSecondPageVisible(turn: () -> Unit) {
+        val root = onMain { ownedPanel().rootView }
+        var frames = 0
+        var missing = 0
+        val observer = ViewTreeObserver.OnDrawListener {
+            val panel = root.findViewById<View>(R.id.imePanel) ?: return@OnDrawListener
+            if (!panel.isShown || !panel.isLaidOut) return@OnDrawListener
+            frames++
+            val page = panel.findViewById<TextView>(R.id.candidatePage)
+            if (!page.isShown || page.text.toString() != "2/2" ||
+                panel.findViewById<TextView>(R.id.composePreview).text.toString() != "ni"
+            ) missing++
+        }
+        onMain { root.viewTreeObserver.addOnDrawListener(observer) }
+        try {
+            turn()
+        } finally {
+            onMain { root.viewTreeObserver.removeOnDrawListener(observer) }
+        }
+        check(frames > 0 && missing == 0) { "Missing spelling or second page on $missing of $frames frames" }
     }
 
     private fun checkShortChoicesFit(strip: LinearLayout) {
@@ -511,6 +549,36 @@ class SuzakuImeTest {
     }
 
     @Test
+    fun aDetachedAssistantBackspaceCannotDisarmTheEditorsPress() {
+        type("hi")
+        expect(screen.first, "hi", 0)
+        click("toolAssistant")
+        expectChat(captions.getString(R.string.assistant_compose))
+        val stale = onMain { softButton("Backspace") }
+        click("toolAssistant")
+        await("assistant closed") { imeView("assistantPanel") == null }
+        onMain {
+            val current = softButton("Backspace")
+            check(current !== stale && !stale.isAttachedToWindow)
+            current.touch(MotionEvent.ACTION_DOWN)
+            try {
+                // Replay a queued event from the previous view, then release
+                // the real key in the same turn, before auto-repeat can run.
+                stale.touch(MotionEvent.ACTION_DOWN)
+                stale.touch(MotionEvent.ACTION_CANCEL)
+                check(current.isPressed && !stale.isPressed) {
+                    "Detached Backspace interrupted the active key"
+                }
+                current.touch(MotionEvent.ACTION_UP)
+            } finally {
+                current.touch(MotionEvent.ACTION_CANCEL)
+            }
+        }
+        expect(screen.first, "h", 0)
+        expect(screen.second, "")
+    }
+
+    @Test
     fun overlappingThumbsAndAnImmediateBackspaceFollowReleaseOrder() {
         onMain {
             fun tap(label: String) = softButton(label).run {
@@ -612,12 +680,8 @@ class SuzakuImeTest {
         val full = bounds(R.id.imePanel)
         val landscape = landscapeFrom(full)
         click("toolMore")
-        click("toolSettings")
-        bounds(R.id.settingsDrawer)
-        captureKeyboard("portrait-settings")
-        await("settings drawer") { imeView("settingsHapticFeedback") != null }
-        expectUnclipped(R.id.settingsAutoCapitalization, R.id.settingsNumberRow, R.id.settingsHapticFeedback)
-        click("toolKeyboard")
+        expectUnclipped(R.id.toolSettings)
+        click("toolMore")
         awaitPanel("original typing layout after closing tools") { it == full }
         click("toolHand")
         awaitPanel("narrowed keyboard at left") { it.left == full.left && it.right < full.right }
@@ -670,18 +734,30 @@ class SuzakuImeTest {
             pressed
         }
         awaitPanel("compact right-hand keyboard after rotation") {
-            it.left > full.left && it.right > full.right && landscape(it)
-        }
-        onMain {
-            check(!oldPress.isPressed && !oldPress.isAttachedToWindow)
-            oldPress.touch(MotionEvent.ACTION_UP)
-            // Both requests would be legal on page two of the new dock.
-            // Neither detached control owns the new presentation.
-            check(!oldPrevious.isAttachedToWindow)
-            check(oldPrevious.performClick())
-            oldSwipe(-1)
-            check(SuzakuNativeBridge.nativeRenderPage()[2] == "1")
-            check(ownedPanel().findViewById<View>(R.id.auxiliaryDrawers) == null)
+            it.left > full.left && it.right > full.right && landscape(it) && onMain {
+                // Geometry alone says nothing about ownership of the composing
+                // span. Send the detached gestures in the same turn as checking
+                // that span, before inspecting or waiting for any page number.
+                val text = screen.first.text
+                if (BaseInputConnection.getComposingSpanStart(text) != 0 ||
+                    BaseInputConnection.getComposingSpanEnd(text) != 2
+                ) return@onMain false
+                val pageBeforeDetachedInput = SuzakuNativeBridge.nativeRenderPage()[2]
+                check(!oldPress.isPressed && !oldPress.isAttachedToWindow)
+                oldPress.touch(MotionEvent.ACTION_UP)
+                // Both requests would be legal on page two of the new dock.
+                // Neither detached control owns the new presentation.
+                check(!oldPrevious.isAttachedToWindow)
+                check(oldPrevious.performClick())
+                oldSwipe(-1)
+                val pageAfterDetachedInput = SuzakuNativeBridge.nativeRenderPage()[2]
+                check(pageBeforeDetachedInput == "1" && pageAfterDetachedInput == "1") {
+                    "Rotation page before/after stale input $pageBeforeDetachedInput/$pageAfterDetachedInput, " +
+                        rotationStatus?.invoke()
+                }
+                check(ownedPanel().findViewById<View>(R.id.auxiliaryDrawers) == null)
+                true
+            }
         }
         expect(screen.first, "ni", 0)
         captureKeyboard("landscape-right")
@@ -829,29 +905,6 @@ class SuzakuImeTest {
         }
     }
 
-    private fun chooseSkin(rowId: Int, skin: SuzakuSkin) {
-        val button = onMain {
-            val row = ownedPanel().findViewById<LinearLayout>(rowId)
-            val options = row.getChildAt(1) as RadioGroup
-            val symbols = SuzakuSkin.entries.map { (options.getChildAt(it.ordinal) as TextView).compoundDrawables[1] }
-            check(symbols.all { it != null } && symbols.map { it.constantState }.distinct().size == 4)
-            options.getChildAt(skin.ordinal).apply {
-                requestRectangleOnScreen(Rect(0, 0, width, height), true)
-            }
-        }
-        await("visible ${skin.code} button") { onMain { button.getGlobalVisibleRect(Rect()) } }
-        onMain { check(button.performClick()) }
-        instrumentation.waitForIdleSync()
-    }
-
-    private fun followSystem() {
-        onMain {
-            val toggle = ownedPanel().findViewById<View>(R.id.skinFollowSystem)
-            toggle.requestRectangleOnScreen(Rect(0, 0, toggle.width, toggle.height), true)
-        }
-        click("skinFollowSystem")
-    }
-
     @Test
     fun everyGuardianFollowsTheKeyboardAndCollapsedBubble() {
         fun render(drawable: Drawable, pixels: Int): Bitmap {
@@ -880,10 +933,7 @@ class SuzakuImeTest {
             Triple(SuzakuSkin.XUANWU, R.drawable.ic_xuanwu, R.drawable.compact_bubble_xuanwu),
         )) {
             if (skin != SuzakuSkin.SUZAKU) {
-                click("toolMore")
-                click("toolSettings")
-                chooseSkin(R.id.skinManual, skin)
-                click("toolKeyboard")
+                changeKeyboard(KeyboardChange.Theme(skin))
             }
             expectSkin(skin)
             bounds(R.id.toolAssistant)
@@ -911,21 +961,15 @@ class SuzakuImeTest {
         type("ni")
         click("candidateNext")
         expectPage(2)
-        click("toolMore")
-        click("toolSettings")
-        chooseSkin(R.id.skinManual, SuzakuSkin.QINGLONG)
+        changeKeyboard(KeyboardChange.Theme(SuzakuSkin.QINGLONG))
         expectSkin(SuzakuSkin.QINGLONG)
-        followSystem()
-        chooseSkin(R.id.skinLight, SuzakuSkin.BAIHU)
-        chooseSkin(R.id.skinDark, SuzakuSkin.XUANWU)
+        changeKeyboard(KeyboardChange.DayNight(SuzakuSkin.BAIHU, SuzakuSkin.XUANWU))
         val auto = SuzakuAppearance(true, SuzakuSkin.QINGLONG, SuzakuSkin.BAIHU, SuzakuSkin.XUANWU)
         check(SuzakuImeSettingsStore(context).appearance == auto)
         expectSkin(auto.resolve(context.resources.configuration.uiMode))
-        captureKeyboard("skin-controls")
-        followSystem()
+        changeKeyboard(KeyboardChange.Theme(preferences.appearance.manual))
         expectSkin(SuzakuSkin.QINGLONG)
         check(preferences.appearance == auto.copy(followSystem = false))
-        click("toolKeyboard")
         expectPage(2)
         captureKeyboard("skin-qinglong")
         click("candidateStrip", "你们")
@@ -969,11 +1013,7 @@ class SuzakuImeTest {
         val full = bounds(R.id.imePanel)
         click("toolHand")
         awaitPanel("left before mode change") { it.left == full.left && it.width() < full.width() }
-        click("toolMore")
-        click("toolSettings")
-        followSystem()
-        chooseSkin(R.id.skinLight, SuzakuSkin.BAIHU)
-        click("toolKeyboard")
+        changeKeyboard(KeyboardChange.DayNight(SuzakuSkin.BAIHU, SuzakuSkin.XUANWU))
         click("inputLanguage")
         type("ni")
         click("candidateNext")
@@ -1020,6 +1060,8 @@ class SuzakuImeTest {
         val app = context.applicationContext as ImePreviewApplication
         val store = ModelCredentialStore(app)
         check(store.entry() == null)
+        val local = SmartRequests.localSelected(app)
+        onMain { SmartRequests.selectLocal(app, false) }
         app.sample = { language, spelling, before, full ->
             observe(language, spelling, before, full)
             reply(language, spelling)
@@ -1028,11 +1070,13 @@ class SuzakuImeTest {
             store.save(ImePreviewApplication.PREVIEW_ENDPOINT, "disposable-fixture".toByteArray(), null)
             AssistantAccess.smart(app).enable(checkNotNull(store.entry()), "fixture", "chat-completions", null)
             await("explicitly authorized smart completion bar") { imeView("smartAction") != null }
+            check(imeView("candidateStrip") == null)
             test()
         } finally {
             app.sample = null
             val entry = store.entry()
             if (entry?.endpoint == ImePreviewApplication.PREVIEW_ENDPOINT) store.clear(entry)
+            onMain { SmartRequests.selectLocal(app, local) }
         }
     }
 
@@ -1074,13 +1118,16 @@ class SuzakuImeTest {
         route("toolAssistant", 1, "writingShort")
         for ((tool, visible) in listOf(
             "toolVoice" to "voiceDrawer", "toolHandwrite" to "handwriteCanvas",
-            "toolSettings" to "settingsDrawer", "toolStickers" to "stickerGrid",
+            "toolStickers" to "stickerGrid",
         )) {
             val path = if (imeView(tool) != null) arrayOf(tool) else arrayOf("toolMore", tool)
             route(visible, 2, *path)
             if (tool == "toolStickers") route("stickerGrid", 1, "stickerEmoji")
             route("keyboardRows", 1, "toolKeyboard")
         }
+        val gear = if (imeView("toolSettings") != null) emptyArray() else arrayOf("toolMore")
+        route("toolSettings", 1, *gear)
+        check(imeView("toolSettings")?.isClickable == true)
         check(imeView("toolPanel")?.isClickable == true)
         expect(screen.first, "hi", 0)
     }
@@ -1154,23 +1201,25 @@ class SuzakuImeTest {
             SystemClock.sleep(850)
             check(calls.isEmpty())
             expect(screen.first, "ni", 0)
-            fun adopt(value: String) {
+            fun adopt(value: String, review: Boolean) {
                 click("smartAction")
                 await("suggested text in the smart rail") {
                     imeView("smartAction")?.contentDescription?.contains(value) == true
                 }
                 click("smartAction")
-                await("the writing wheel") { imeView("fanPreview")?.text?.toString() == value }
-                click("fanApply")
+                if (review) {
+                    await("the writing wheel") { imeView("fanPreview")?.text?.toString() == value }
+                    click("fanApply")
+                } else check(imeView("fanArc") == null)
                 expectWriting(value)
                 expect(screen.first, "ni", 0)
             }
             val keys = bounds(R.id.keyboardRows)
-            adopt("你好")
+            adopt("你好", review = false)
             check(bounds(R.id.keyboardRows) == keys)
             captureKeyboard("writing-first")
             expectShortDraftFits()
-            adopt("你好，很高兴认识你。")
+            adopt("你好，很高兴认识你。", review = true)
             captureKeyboard("writing-adopted")
             click("writingShort")
             expect(screen.first, "ni", 0)
@@ -1216,7 +1265,7 @@ class SuzakuImeTest {
             expectWriting("we can go together")
             click("writingShort")
             ready("we can")
-            focus(screen.second, R.string.candidate_empty)
+            focus(screen.second, R.string.smart_idle)
             click("composePreview")
             expectWriting("")
             check(calls.toList() == listOf("we can", "we can go"))
@@ -1371,7 +1420,7 @@ class SuzakuImeTest {
             click("smartAction")
             await("full preview") { imeView("smartAction")?.contentDescription?.contains("时间") == true }
             check(calls.last() == Triple("shijian", paragraph, true))
-            click("smartAction")
+            holdChoice("smartAction")
             await("full-context branch") { imeView("fanPreview")?.text?.toString() == "时间" }
             await("review includes full draft scope") {
                 imeView("fanContinue")?.contentDescription?.toString() == captions.getString(R.string.round_reason_full, 2)
@@ -1383,7 +1432,7 @@ class SuzakuImeTest {
             check(calls.size == 5 && calls.none { it.first.contains(host) || it.second.contains(host) })
             expectWriting(paragraph + "时间。我们明天见！")
             expect(screen.first, host)
-            focus(screen.second, R.string.candidate_empty)
+            focus(screen.second, R.string.smart_idle)
             click("composePreview")
             type("ni")
             click("writingExpand")
@@ -1534,7 +1583,7 @@ class SuzakuImeTest {
             bounds(R.id.writingWorkspace)
             expectWriting("meet here soon")
             check(calls.toList() == listOf("meet here soon"))
-            focus(screen.second, R.string.candidate_empty)
+            focus(screen.second, R.string.smart_idle)
             check(imeView("writingWorkspace") == null)
             expect(screen.first, "")
             expect(screen.second, "")
@@ -1562,7 +1611,7 @@ class SuzakuImeTest {
                 type(" soon")
                 expectWriting("see you soon")
                 expect(screen.first, "")
-                focus(screen.second, R.string.candidate_empty)
+                focus(screen.second, R.string.smart_idle)
                 release.countDown()
                 check(returned.await(3, TimeUnit.SECONDS))
                 onMain { old.performClick() }
@@ -1735,6 +1784,58 @@ class SuzakuImeTest {
     }
 
     @Test
+    fun typingGearOpensOnlyTheAppTypingTabAndReadsItBackOnReturn() {
+        val original = bounds(R.id.imePanel)
+        type("hi")
+        expect(screen.first, "hi", 0)
+        if (imeView("toolSettings") == null) click("toolMore")
+        val monitor = instrumentation.addMonitor(SuzakuPanelActivity::class.java.name, null, false)
+        try {
+            click("toolSettings")
+            val home = instrumentation.waitForMonitorWithTimeout(monitor, 10_000) as SuzakuPanelActivity
+            try {
+                await("launcher typing page") {
+                    onMain { home.hasWindowFocus() && home.findViewById<View>(R.id.typingScroll).isShown }
+                }
+                onMain {
+                    check(home.intent.action == Intent.ACTION_APPLICATION_PREFERENCES)
+                    check(home.intent.data == null && home.intent.extras == null && home.intent.clipData == null)
+                    check(screen.first.text.toString() == "hi")
+                    for (id in listOf(R.id.panelHandRight, R.id.panelSettingsNumberRow, R.id.panelSettingsHapticFeedback)) {
+                        val control = home.findViewById<View>(id)
+                        check(control.isShown && control.isEnabled)
+                        control.performClick()
+                    }
+                }
+            } finally {
+                onMain { home.finish() }
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+        focus(screen.second, R.string.candidate_empty)
+        awaitPanel("right hand set in the launcher") { it.left > original.left && it.right == original.right }
+        await("launcher number row and haptics") {
+            onMain {
+                val rows = activeView(R.id.keyboardRows) as? LinearLayout ?: return@onMain false
+                rows.childCount == 5 && !softButton("1").isHapticFeedbackEnabled
+            }
+        }
+        key("1")
+        expect(screen.second, "1", 0)
+        // Android can supply Next instead of Enter on the middle editor.
+        val action = onMain {
+            val rows = ownedPanel().findViewById<ViewGroup>(R.id.keyboardRows)
+            val row = rows.getChildAt(rows.childCount - 1) as ViewGroup
+            row.getChildAt(row.childCount - 1).contentDescription.toString()
+        }
+        check(action in listOf("Enter", "Next", "Done"))
+        key(action)
+        expect(screen.second, "1")
+        check(onMain { screen.second.hasFocus() })
+    }
+
+    @Test
     fun smartChoicesUseTheRailWithoutMovingLocalKeysOrCommittingEarly() {
         val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
         withSmartModel({ language, text ->
@@ -1784,6 +1885,7 @@ class SuzakuImeTest {
     @Test
     fun rawPinyinAndMisspellingsReachTheModelWithoutARequiredLocalMatch() {
         val samples = linkedMapOf(
+            "yuanzeshangbuxing" to "原则上不行",
             "lilunshangbuxing" to "理论上不行",
             "nihoa" to "你好",
             "mingtianxiauw" to "明天下午",
@@ -1804,9 +1906,7 @@ class SuzakuImeTest {
                 expect(screen.first, committed + input, committed.length)
                 if (committed.isEmpty()) captureKeyboard("smart-reading")
                 click("smartAction")
-                await("one short model result") { imeView("fanPreview")?.text?.toString() == choice }
-                expect(screen.first, committed + input, committed.length)
-                click("fanApply")
+                check(imeView("fanPreview") == null)
                 committed += choice
                 expect(screen.first, committed)
             }
@@ -1829,17 +1929,294 @@ class SuzakuImeTest {
             check(ids.map(::bounds).zipWithNext().all { (a, b) -> a.right <= b.left })
             check(bounds(R.id.keyboardRows) == keys)
             captureKeyboard("smart-ranked")
-            click("smartSecond")
+            holdChoice("smartSecond")
             await("second choice preselected") { imeView("fanPreview")?.text?.toString() == "时间" }
             expect(screen.first, "shijian", 0)
             click("smartAction")
             await("choices restored") { imeView("smartThird") != null }
-            click("smartThird")
+            holdChoice("smartThird")
             await("third choice preselected") { imeView("fanPreview")?.text?.toString() == "实践" }
             expect(screen.first, "shijian", 0)
             click("fanApply")
             expect(screen.first, "实践")
             check(imeView("smartThird") == null)
+        }
+    }
+
+    @Test
+    fun oneCandidateLaneKeepsBothThumbsInPlaceAcrossSourceChangesAndMixedReplies() {
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val spelling = "lilunshangbuxing"
+        val short = "理论上不行"
+        val long = "理论上不行，但可以试试"
+        withSmartModel({ _, text ->
+            calls.add(text)
+            if (text == spelling) arrayOf("ok", short, long, "理论上不行，实际也不太可行")
+            else arrayOf("empty")
+        }) {
+            chooseLanguage("languageChinese")
+            val ids = listOf(R.id.toolPanel, R.id.candidateArea, R.id.smartPause,
+                R.id.inputLanguage, R.id.toolAssistant, R.id.keyboardRows)
+            fun geometry() = onMain {
+                ids.map { id ->
+                    val view = ownedPanel().findViewById<View>(id)
+                    val location = IntArray(2)
+                    view.getLocationOnScreen(location)
+                    Rect(location[0], location[1], location[0] + view.width, location[1] + view.height)
+                }
+            }
+            val anchor = geometry()
+            type(spelling)
+            await("one conversion plus a review control") {
+                imeView("smartAction")?.contentDescription?.contains(short) == true && imeView("smartCount") != null
+            }
+            check(imeView("smartSecond") == null && imeView("candidateStrip") == null)
+            onMain { check(ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip).childCount == 0) }
+            expectUnclipped(R.id.smartText, R.id.smartPause, R.id.smartCount)
+            check(geometry() == anchor)
+            captureKeyboard("smart-mixed")
+            click("smartCount")
+            await("full page in the original order") { imeView("fanPreview")?.text?.toString() == short }
+            scrub(0, 1, rail = true)
+            check(imeView("fanPreview")?.text?.toString() == long)
+            click("fanCancel")
+            expect(screen.first, spelling, 0)
+            click("smartPause")
+            expectMode(R.string.keyboard_pause)
+            check(SmartRequests.localSelected(context))
+            check(imeView("smartAction") == null && imeView("candidateStrip") != null)
+            onMain { check(ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip).childCount > 0) }
+            expectUnclipped(R.id.smartPause)
+            check(geometry() == anchor)
+            captureKeyboard("smart-local")
+            expect(screen.first, spelling, 0)
+            click("smartPause")
+            expectMode(R.string.keyboard_tap, R.string.tune_balanced)
+            check(!SmartRequests.localSelected(context))
+            check(imeView("candidateStrip") == null && imeView("smartCount") == null)
+            onMain { check(ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip).childCount == 0) }
+            check(geometry() == anchor)
+            SystemClock.sleep(850)
+            check(calls.toList() == listOf(spelling))
+            click("smartAction")
+            await("fresh mixed page") { imeView("smartCount") != null }
+            click("smartAction")
+            expect(screen.first, short)
+            check(calls.toList() == listOf(spelling, spelling))
+        }
+    }
+
+    // Also run in a 320 x 480 dp or narrower portrait window. A small
+    // height alone must not put the entire toolbar next to the spelling.
+    @Test
+    fun compactPortraitKeepsTheToolsAndTheFirstLocalChoiceUsable() {
+        withSmartModel({ _, _ -> error("local paging must not send") }) {
+            chooseLanguage("languageChinese")
+            click("smartPause")
+            type("ni")
+            expect(screen.first, "ni", 0)
+            captureKeyboard("compact-paging")
+            expectUnclipped(R.id.composePreview, R.id.smartPause, R.id.toolAssistant, R.id.candidateNext)
+            fun checkFirst() {
+                bounds(R.id.candidateStrip)
+                onMain {
+                    val strip = ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip)
+                    val first = strip.getChildAt(0)
+                    val viewport = strip.parent as View
+                    check(first.left >= viewport.scrollX && first.right <= viewport.scrollX + viewport.width) {
+                        "First local candidate ends at ${first.right}, viewport width ${viewport.width}"
+                    }
+                }
+            }
+            checkFirst()
+            click("candidateNext")
+            await("second local page") { imeView("candidatePage")?.text?.toString() == "2/2" }
+            checkFirst()
+            click("toolMore")
+            bounds(R.id.toolBar)
+            captureKeyboard("compact-tools")
+            onMain {
+                val tools = ownedPanel().findViewById<LinearLayout>(R.id.toolBar)
+                for (index in 0 until tools.childCount) {
+                    val button = tools.getChildAt(index)
+                    if (button.visibility != View.VISIBLE) continue
+                    val iconSpace = button.width - button.paddingLeft - button.paddingRight
+                    check(iconSpace >= 16 * tools.resources.displayMetrics.density - 1) {
+                        "Tool ${tools.resources.getResourceEntryName(button.id)} only has ${iconSpace}px"
+                    }
+                }
+            }
+            click("toolMore")
+            click("candidatePrevious")
+            await("first local page") { imeView("candidatePage")?.text?.toString() == "1/2" }
+            expect(screen.first, "ni", 0)
+        }
+    }
+
+    @Test
+    fun localPagingHasRoomForTwoChoicesWithTheSourceSwitchInEitherHand() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        withSmartModel({ _, _ ->
+            calls.incrementAndGet()
+            arrayOf("empty")
+        }) {
+            val full = bounds(R.id.imePanel)
+            chooseLanguage("languageChinese")
+            click("smartPause")
+            expectMode(R.string.keyboard_pause)
+            click("toolHand")
+            awaitPanel("local source at the left thumb") { it.left == full.left && it.right < full.right }
+            type("ni")
+            fun page(number: Int) {
+                await("local page $number with source switch") {
+                    imeView("candidatePage")?.text?.toString() == "$number/2" &&
+                        imeView(if (number == 1) "candidateNext" else "candidatePrevious")?.isEnabled == true &&
+                        imeView("smartPause")?.isEnabled == true
+                }
+                expect(screen.first, "ni", 0)
+                expectUnclipped(R.id.smartPause, R.id.candidatePage)
+            }
+            page(1)
+            click("candidateNext")
+            page(2)
+            captureKeyboard("local-switch-left")
+            onMain { checkShortChoicesFit(ownedPanel().findViewById(R.id.candidateStrip)) }
+            click("toolHand")
+            awaitPanel("local source at the right thumb") { it.right == full.right && it.left > full.left }
+            page(2)
+            captureKeyboard("local-switch-right")
+            onMain { checkShortChoicesFit(ownedPanel().findViewById(R.id.candidateStrip)) }
+            click("candidatePrevious")
+            page(1)
+            click("smartPause")
+            expectMode(R.string.keyboard_tap, R.string.tune_balanced)
+            expect(screen.first, "ni", 0)
+            check(imeView("candidatePage") == null && calls.get() == 0)
+        }
+    }
+
+    @Test
+    fun shortReadingsWaitForTheFinalLetterAndShareOneTapSelection() {
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        withSmartModel({ language, text ->
+            calls.add("$language/$text")
+            when (language to text) {
+                "zh" to "ni" -> arrayOf("ok", "你")
+                "ja" to "hai" -> arrayOf("ok", "はい")
+                else -> arrayOf("empty")
+            }
+        }) {
+            chooseLanguage("languageChinese")
+            type("ni")
+            expect(screen.first, "ni", 0)
+            await("single short Chinese conversion") { imeView("smartAction")?.contentDescription?.contains("你") == true }
+            click("smartAction")
+            expect(screen.first, "你")
+            chooseLanguage("languageJapanese")
+            type("hai")
+            await("single short Japanese conversion") { imeView("smartAction")?.contentDescription?.contains("はい") == true }
+            key("Done")
+            expect(screen.first, "你はい")
+            check(calls.toList() == listOf("zh/ni", "ja/hai"))
+        }
+    }
+
+    @Test
+    fun enterChoosesOnlyTheFullyDisplayedFirstConversionAndNeverSends() {
+        val actions = java.util.concurrent.atomic.AtomicInteger()
+        onMain { screen.first.setOnEditorActionListener { _, _, _ -> actions.incrementAndGet(); true } }
+        withSmartModel({ _, text ->
+            when (text) {
+                "nihao" -> arrayOf("ok", "你好", "你号", "你好啊")
+                "mingtianxiawu" -> arrayOf("ok", "明天下午我们去公园散步吧。")
+                else -> arrayOf("empty")
+            }
+        }) {
+            chooseLanguage("languageChinese")
+            type("nihao")
+            await("displayed short conversion") { imeView("smartThird") != null }
+            key("Done")
+            expect(screen.first, "你好")
+            type("nihao")
+            await("new display of short options") { imeView("smartSecond") != null }
+            click("smartSecond")
+            expect(screen.first, "你好你号")
+            type("mingtianxiawu")
+            await("long review only") { imeView("smartCount") != null }
+            key("Done")
+            expect(screen.first, "你好你号mingtianxiawu")
+            type("ni")
+            key("Done")
+            expect(screen.first, "你好你号mingtianxiawuni")
+            check(actions.get() == 0 && imeView("fanArc") == null)
+        }
+    }
+
+    @Test
+    fun aRetiredEnterCannotAdoptAnAnswerThatArrivedAfterPress() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val received = java.util.concurrent.CountDownLatch(1)
+        withSmartModel({ _, _ ->
+            received.countDown()
+            release.await(4, TimeUnit.SECONDS)
+            arrayOf("ok", "你好", "你号")
+        }) {
+            chooseLanguage("languageChinese")
+            val stale = onMain { softButton("Done") }
+            click("toolAssistant")
+            expectChat(captions.getString(R.string.assistant_compose))
+            click("toolAssistant")
+            await("assistant closed") { imeView("assistantPanel") == null }
+            type("nihao")
+            check(received.await(3, TimeUnit.SECONDS))
+            val enter = onMain {
+                val current = softButton("Done")
+                check(current !== stale && !stale.isAttachedToWindow)
+                check(!ownedPanel().findViewById<View>(R.id.smartSecond).isShown)
+                current.touch(MotionEvent.ACTION_DOWN)
+                current
+            }
+            release.countDown()
+            await("answer after press") { imeView("smartSecond") != null }
+            onMain {
+                // Neither event may replace the live Enter's snapshot.
+                stale.touch(MotionEvent.ACTION_DOWN)
+                stale.touch(MotionEvent.ACTION_CANCEL)
+                enter.touch(MotionEvent.ACTION_UP)
+            }
+            expect(screen.first, "nihao")
+            expect(screen.second, "")
+        }
+    }
+
+    @Test
+    fun lateAnswerBetweenPressAndReleaseCannotBecomeATapOrAnEnterChoice() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val received = java.util.concurrent.CountDownLatch(1)
+        withSmartModel({ _, _ ->
+            received.countDown()
+            release.await(4, TimeUnit.SECONDS)
+            arrayOf("ok", "你好", "你号")
+        }) {
+            chooseLanguage("languageChinese")
+            type("nihao")
+            check(received.await(3, TimeUnit.SECONDS))
+            val (enter, stop) = onMain {
+                val enter = softButton("Done")
+                val stop = ownedPanel().findViewById<View>(R.id.smartAction)
+                enter.touch(MotionEvent.ACTION_DOWN)
+                stop.touch(MotionEvent.ACTION_DOWN)
+                enter to stop
+            }
+            release.countDown()
+            await("new answer while both thumbs are down") { imeView("smartSecond") != null }
+            onMain { stop.touch(MotionEvent.ACTION_UP) }
+            instrumentation.waitForIdleSync()
+            expect(screen.first, "nihao", 0)
+            check(imeView("fanArc") == null && imeView("smartSecond") != null)
+            onMain { enter.touch(MotionEvent.ACTION_UP) }
+            expect(screen.first, "nihao")
+            check(imeView("smartSecond") == null)
         }
     }
 
@@ -1980,6 +2357,47 @@ class SuzakuImeTest {
     }
 
     @Test
+    fun unusableRepliesRetainTheSpellingAndNeverTriggerAnotherCallOrLocalSelection() {
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        withSmartModel({ _, spelling ->
+            calls.add(spelling)
+            when (calls.size) {
+                1 -> arrayOf("invalid") // Truncated or malformed response.
+                2 -> arrayOf("ok", "", spelling, "broken\nlabel")
+                else -> arrayOf("ok", "你好", "你好", "你好")
+            }
+        }) {
+            chooseLanguage("languageChinese")
+            val keys = bounds(R.id.keyboardRows)
+            type("nihao")
+            fun expectRetry(label: Int, count: Int) {
+                await("request $count left an actionable retry") {
+                    imeView("smartAction")?.let {
+                        it.isClickable && it.contentDescription == captions.getString(label)
+                    } == true
+                }
+                expect(screen.first, "nihao", 0)
+                check(imeView("smartPause")?.isEnabled == true && imeView("candidateStrip") == null)
+                check(imeView("smartSecond") == null && imeView("smartCount") == null)
+                check(bounds(R.id.keyboardRows) == keys)
+                SystemClock.sleep(850)
+                check(calls.size == count)
+            }
+            expectRetry(R.string.smart_retry_invalid, 1)
+            click("smartAction")
+            expectRetry(R.string.smart_retry_empty, 2)
+            captureKeyboard("smart-no-match")
+            click("smartAction")
+            await("one unique conversion") { imeView("smartAction")?.contentDescription?.contains("你好") == true }
+            check(imeView("smartSecond") == null && imeView("smartCount") == null)
+            expect(screen.first, "nihao", 0)
+            click("smartAction")
+            expect(screen.first, "你好")
+            check(calls.toList() == List(3) { "nihao" })
+        }
+    }
+
+    @Test
     fun smartDeadlineKeepsLocalCandidatesAndNeverReplaysOrAppliesTheLateReply() {
         val calls = java.util.concurrent.atomic.AtomicInteger()
         val release = java.util.concurrent.CountDownLatch(1)
@@ -2000,8 +2418,14 @@ class SuzakuImeTest {
                 }
                 expect(screen.first, "nihao", 0)
                 check(bounds(R.id.keyboardRows) == keys)
+                check(imeView("candidateStrip") == null && imeView("smartAction")?.isClickable == true)
+                captureKeyboard("smart-timeout")
+                click("smartPause")
+                check(imeView("smartAction") == null && bounds(R.id.keyboardRows) == keys)
+                expect(screen.first, "nihao", 0)
                 click("candidateStrip", "你好")
                 expect(screen.first, "你好")
+                click("smartPause")
             } finally {
                 release.countDown()
             }
@@ -2029,7 +2453,7 @@ class SuzakuImeTest {
                 key("w")
                 key("Backspace")
                 expect(screen.first, "hello", 0)
-                focus(screen.second, R.string.candidate_empty)
+                focus(screen.second, R.string.smart_idle)
                 click("smartPause")
                 type("hello")
                 expect(screen.second, "hello", 0)
@@ -2038,7 +2462,7 @@ class SuzakuImeTest {
             }
             SystemClock.sleep(900)
             check(calls.get() == 1)
-            check(imeView("smartAction")?.contentDescription?.contains("late result") == false)
+            check(imeView("smartAction") == null && imeView("candidateStrip") != null)
             check(imeView("fanArc") == null)
             expect(screen.second, "hello", 0)
             click("smartPause")
@@ -2471,6 +2895,8 @@ class SuzakuImeTest {
             check(sample.stops == 1 && history.isEmpty())
             onMain { sample.partial("ignored"); sample.finishWith(first); sample.finishWith("duplicate") }
             await("first draft") { imeView("assistantResult")?.text == answer }
+            expectMode(R.string.keyboard_reply)
+            check(imeView("assistantApply") == null)
             captureKeyboard("voice-first")
             expect(screen.first, "hi", 0)
             click("assistantMic")
@@ -2480,6 +2906,7 @@ class SuzakuImeTest {
             captureKeyboard("voice-revised")
             check(history.toList() == listOf(listOf(first), listOf(first, answer, again)))
             click("assistantReview")
+            expectMode(R.string.keyboard_review)
             expect(screen.first, "hi", 0)
             click("assistantApply")
             expect(screen.first, revised, 0)
@@ -2530,16 +2957,28 @@ class SuzakuImeTest {
                 second.save(ImePreviewApplication.CHAT_ENDPOINT, "disposable-chat".toByteArray(), null)
                 chat.enable(checkNotNull(second.entry()), "chat", "chat-completions-high", null)
                 val sender = checkNotNull(chat.read())
-                app.chat = { turns ->
-                    calls.add(turns.toList())
-                    arrayOf("ok", "Review the proposed typing level.", "tune", "deep")
-                }
+                val claim = "Switched to fast typing."
+                app.chat = { arrayOf("ok", claim) }
                 type("hi")
                 expect(screen.first, "hi", 0)
                 await("manual completion ready before tuning") { imeView("smartAction")?.isClickable == true }
                 click("toolAssistant")
                 await("assistant ready for local and model proposals") {
                     imeView("assistantResult")?.text == captions.getString(R.string.assistant_ready, "chat")
+                }
+                // A weak provider may claim a change in plain text. Only
+                // a validated Lese proposal can offer an action for review.
+                type("go quick")
+                click("assistantSend")
+                await("message without an operation") { imeView("assistantResult")?.text == claim }
+                expectMode(R.string.keyboard_reply)
+                check(imeView("assistantApply") == null && typing.read() == original && sender == chat.read())
+                expect(screen.first, "hi", 0)
+                captureKeyboard("assistant-message-only")
+                click("assistantClear")
+                app.chat = { turns ->
+                    calls.add(turns.toList())
+                    arrayOf("ok", "Review the proposed typing level.", "tune", "deep")
                 }
                 click("assistantCommands")
                 expectCommandHint(captions.getString(R.string.tune_commands, captions.getString(R.string.tune_balanced)))
@@ -2572,6 +3011,7 @@ class SuzakuImeTest {
                     type("go deep")
                     click("assistantSend")
                     await("reviewable tuning suggestion") { imeView("assistantApply")?.isEnabled == true }
+                    expectMode(R.string.keyboard_review)
                 }
                 propose()
                 captureKeyboard("assistant-tune")
@@ -2650,6 +3090,562 @@ class SuzakuImeTest {
                 app.chat = null
                 second.entry()?.takeIf { it.endpoint == ImePreviewApplication.CHAT_ENDPOINT }?.let { second.clear(it) }
             }
+        }
+    }
+
+    // Exercise the same keys, slash parser and preview action a user has on
+    // either build. Configuration selectors and guidance live in the app.
+    private fun command(line: String) {
+        check(line.startsWith('/'))
+        click("toolAssistant")
+        expectLastRow()
+        key("Show numbers")
+        key("/")
+        key("Show letters")
+        type(line.drop(1))
+        expectChat(line)
+        click("assistantPreview")
+        await("review of $line") { imeView("assistantApply") != null }
+    }
+
+    private fun expectLastRow() {
+        await("entire keyboard bottom row") {
+            onMain {
+                val rows = activeView(R.id.keyboardRows) as? ViewGroup ?: return@onMain false
+                val row = rows.getChildAt(rows.childCount - 1) as? ViewGroup ?: return@onMain false
+                (0 until row.childCount).all {
+                    val key = row.getChildAt(it)
+                    val rect = Rect()
+                    key.getGlobalVisibleRect(rect) && rect.width() == key.width && rect.height() == key.height
+                }
+            }
+        }
+    }
+
+    private fun reviewKeyboard(change: KeyboardChange) {
+        val original = preferences.snapshot()
+        command(change.command())
+        val summary = onMain { ownedPanel().context.keyboardReview(original, change) }
+        await("keyboard review for ${change.command()}") {
+            imeView("assistantResult")?.text == summary &&
+                imeView("assistantApply")?.isEnabled == (original != change.preview(original))
+        }
+        expectUnclipped(R.id.assistantResult, R.id.assistantApply, R.id.assistantDismissTuning)
+        val scope = captions.getString(R.string.keyboard_change_scope)
+        check(imeView("candidateStrip")?.findAccessibilityNodeInfosByText(scope)?.any { it.text == scope } == true)
+        check(imeView("assistantTuningDetails") == null && imeView("assistantChoices") == null)
+        check(preferences.snapshot() == original)
+    }
+
+    private fun changeKeyboard(change: KeyboardChange) {
+        reviewKeyboard(change)
+        click("assistantApply")
+        try {
+            await("back to keys after ${change.command()}") {
+                imeView("assistantPanel") == null && imeView("keyboardRows") != null
+            }
+        } catch (failure: IllegalStateException) {
+            val status = onMain {
+                val panel = activePanel()
+                val rows = panel?.findViewById<ViewGroup>(R.id.keyboardRows)
+                val edit = Rect()
+                focusedEditor.getGlobalVisibleRect(edit)
+                "focus=${screen.currentFocus === focusedEditor}, window=${screen.hasWindowFocus()}, " +
+                    "editor=$edit, keyboard=${panel?.height}, rows=${rows?.childCount}, " +
+                    "assistant=${activeView(R.id.assistantPanel) != null}, " +
+                    "applied=${change.preview(preferences.snapshot()) == preferences.snapshot()}"
+            }
+            error("${failure.message} · $status")
+        }
+    }
+
+    @Test
+    fun assistantKeyboardSettingsPreserveTheOriginalPageAndUpdateTheKeys() {
+        val original = preferences.snapshot()
+        val full = bounds(R.id.imePanel)
+        click("inputLanguage")
+        type("ni")
+        click("candidateNext")
+        expectPage(2)
+        reviewKeyboard(KeyboardChange.Hand(SuzakuHand.FULL))
+        click("assistantDismissTuning")
+        click("toolAssistant")
+        check(preferences.snapshot() == original)
+        reviewKeyboard(KeyboardChange.Hand(SuzakuHand.RIGHT))
+        captureKeyboard("lese-hand")
+        check(original == preferences.snapshot())
+        click("assistantApply")
+        awaitPanel("reviewed right-hand layout") { it.right == full.right && it.left > full.left }
+        expectPage(2)
+        check(preferences.hand == SuzakuHand.RIGHT)
+        for (option in KeyboardChange.Option.entries) {
+            val before = preferences.snapshot()
+            val change = KeyboardChange.Switch(option, !option.read(before.settings))
+            changeKeyboard(change)
+            expectPage(2)
+            check(preferences.snapshot() == change.preview(before).copy(revision = before.revision + 1))
+        }
+        await("number row and haptic preference are live") {
+            onMain {
+                val rows = activeView(R.id.keyboardRows) as? LinearLayout ?: return@onMain false
+                rows.childCount == 5 && !softButton("1").isHapticFeedbackEnabled
+            }
+        }
+        captureKeyboard("lese-keys-after")
+        expectPage(2)
+        key("Backspace")
+        expect(screen.first, "n", 0)
+    }
+
+    @Test
+    fun assistantThemePairIsOneChangeAndKeepsBothChoicesAcrossAFixedTheme() {
+        val original = preferences.snapshot()
+        click("inputLanguage")
+        type("ni")
+        click("candidateNext")
+        expectPage(2)
+        val pair = KeyboardChange.DayNight(SuzakuSkin.QINGLONG, SuzakuSkin.BAIHU)
+        reviewKeyboard(pair)
+        captureKeyboard("lese-keyboard-review")
+        check(preferences.snapshot() == original)
+        click("assistantApply")
+        val automatic = pair.preview(original).appearance
+        expectSkin(automatic.resolve(context.resources.configuration.uiMode))
+        expectPage(2)
+        check(preferences.appearance == automatic)
+        changeKeyboard(KeyboardChange.Theme(SuzakuSkin.XUANWU))
+        expectSkin(SuzakuSkin.XUANWU)
+        expectPage(2)
+        check(preferences.appearance == automatic.copy(followSystem = false, manual = SuzakuSkin.XUANWU))
+        changeKeyboard(KeyboardChange.Theme(null))
+        expectSkin(automatic.resolve(context.resources.configuration.uiMode))
+        expectPage(2)
+        check(preferences.appearance == automatic.copy(manual = SuzakuSkin.XUANWU))
+        check(preferences.snapshot().revision == original.revision + 3)
+    }
+
+    @Test
+    fun keyboardReviewsRetireOnRestoredSettingsAndChangedEditors() {
+        type("hi")
+        val numbers = KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true)
+        reviewKeyboard(numbers)
+        val before = preferences.snapshot()
+        onMain {
+            preferences.hand = SuzakuHand.LEFT
+            preferences.hand = before.hand
+        }
+        click("assistantApply")
+        await("restored preferences still retire a review") {
+            imeView("assistantResult")?.text == captions.getString(R.string.keyboard_change_stale) &&
+                imeView("assistantApply") == null
+        }
+        expect(screen.first, "hi", 0)
+        click("toolAssistant")
+        reviewKeyboard(numbers)
+        val old = onMain { ownedPanel().findViewById<View>(R.id.assistantApply) }
+        focus(screen.second, R.string.candidate_empty)
+        click("toolAssistant")
+        onMain { old.performClick() }
+        check(imeView("assistantApply") == null)
+        expect(screen.second, "")
+        check(preferences.snapshot() == before.copy(revision = before.revision + 2))
+    }
+
+    @Test
+    fun modelKeyboardChangeNeedsARealConfirmationAndLocalChoicesStayLocal() {
+        val app = context.applicationContext as ImePreviewApplication
+        val second = ModelCredentialStore(app, 1)
+        val chat = AssistantAccess(app)
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<List<String>>()
+        check(second.entry() == null && chat.read() == null)
+        val original = preferences.snapshot()
+        try {
+            second.save(ImePreviewApplication.CHAT_ENDPOINT, "disposable-chat".toByteArray(), null)
+            chat.enable(checkNotNull(second.entry()), "chat", "chat-completions-high", null)
+            val recipient = checkNotNull(chat.read())
+            app.chat = { turns ->
+                calls.add(turns.toList())
+                arrayOf("ok", "Already changed!", "numbers", "on")
+            }
+            type("hi")
+            val change = KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true)
+            reviewKeyboard(change)
+            click("assistantDismissTuning")
+            check(calls.isEmpty())
+            for (apply in listOf(false, true)) {
+                click("assistantClear")
+                type("show numbers")
+                click("assistantSend")
+                val summary = onMain { ownedPanel().context.keyboardReview(original, change) }
+                await("a claim of success never replaces a review") {
+                    imeView("assistantApply")?.isEnabled == true && imeView("assistantResult")?.text == summary
+                }
+                check(preferences.snapshot() == original)
+                expect(screen.first, "hi", 0)
+                if (apply) {
+                    captureKeyboard("lese-model-approval")
+                    click("assistantApply")
+                } else {
+                    click("assistantDismissTuning")
+                    await("keep current wins over a claim of success") {
+                        imeView("assistantResult")?.text == captions.getString(R.string.keyboard_change_kept) &&
+                            imeView("assistantApply") == null && imeView("assistantReview") == null
+                    }
+                }
+            }
+            await("the user approved a single change") {
+                imeView("assistantPanel") == null && preferences.load().numberRow
+            }
+            expect(screen.first, "hi", 0)
+            check(calls.toList() == listOf(listOf("show numbers"), listOf("show numbers")))
+            check(preferences.snapshot() == change.preview(original).copy(revision = original.revision + 1))
+            check(chat.read() == recipient)
+        } finally {
+            app.chat = null
+            second.entry()?.takeIf { it.endpoint == ImePreviewApplication.CHAT_ENDPOINT }?.let { second.clear(it) }
+        }
+    }
+
+    @Test
+    fun voiceCanRefineOneSettingsCardWithoutMovingTheOriginalComposition() {
+        val app = context.applicationContext as ImePreviewApplication
+        val service = ModelCredentialStore(app, 1)
+        val chat = AssistantAccess(app)
+        val speech = SyntheticSpeech()
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<List<String>>()
+        val first = "右手、开数字行、关振动"
+        val again = "改成左手，其他照旧"
+        check(service.entry() == null && chat.read() == null)
+        try {
+            service.save(ImePreviewApplication.CHAT_ENDPOINT, "keyboard-fixture".toByteArray(), null)
+            chat.enable(checkNotNull(service.entry()), "test-model", "chat-completions-medium", null)
+            chat.setDirectVoice(checkNotNull(chat.read()), true)
+            app.speech = speech
+            app.chat = { turns ->
+                calls.add(turns.toList())
+                arrayOf("ok", "Already applied", "settings", "hand", if (turns.last() == first) "right" else "left",
+                    "numbers", "on", "haptics", "off")
+            }
+            click("inputLanguage")
+            type("ni")
+            click("candidateNext")
+            expectPage(2)
+            val before = preferences.snapshot()
+            click("toolAssistant")
+            fun ask(question: String, hand: SuzakuHand): View {
+                await("voice available for a correction") { imeView("assistantMic")?.isEnabled == true }
+                click("assistantMic")
+                await("one active utterance") { imeView("assistantVoiceCancel") != null }
+                onMain {
+                    speech.partial("还没说完")
+                    check(activeView(R.id.assistantApply) == null)
+                    speech.finishWith(question)
+                }
+                val expected = onMain {
+                    val proposal = checkNotNull(KeyboardChange.Batch.parse(arrayOf(
+                        "settings", "hand", hand.code, "numbers", "on", "haptics", "off")))
+                    ownedPanel().context.keyboardReview(before, proposal)
+                }
+                await("one three-row plan with the requested hand") {
+                    imeView("assistantResult")?.text == expected && imeView("assistantApply")?.isEnabled == true
+                }
+                expectUnclipped(R.id.assistantResult, R.id.assistantApply, R.id.assistantDismissTuning, R.id.assistantMic)
+                expect(screen.first, "ni", 0)
+                check(preferences.snapshot() == before)
+                return onMain { checkNotNull(activeView(R.id.assistantApply)) }
+            }
+            val initial = ask(first, SuzakuHand.RIGHT)
+            captureKeyboard("lese-voice-card")
+            val last = ask(again, SuzakuHand.LEFT)
+            onMain {
+                check(initial !== last && !initial.isAttachedToWindow)
+                initial.performClick()
+            }
+            check(preferences.snapshot() == before && calls.size == 2)
+            check(calls.first() == listOf(first))
+            check(calls.last().first() == first && calls.last().last() == again && calls.last().size == 3)
+            check(speech.languages == listOf("zh-CN", "zh-CN"))
+            captureKeyboard("lese-voice-revised")
+            click("assistantApply")
+            expectPage(2)
+            expect(screen.first, "ni", 0)
+            check(preferences.snapshot() == before.copy(hand = SuzakuHand.LEFT, revision = before.revision + 1,
+                settings = before.settings.copy(numberRow = true, hapticFeedback = false)))
+            await("five rows on the left with key vibration off") {
+                onMain {
+                    val rows = activeView(R.id.keyboardRows) as? ViewGroup ?: return@onMain false
+                    rows.childCount == 5 && !softButton("1").isHapticFeedbackEnabled &&
+                        !checkNotNull(activeView(R.id.inputLanguage)).isHapticFeedbackEnabled
+                }
+            }
+        } finally {
+            app.chat = null
+            app.speech = null
+            service.entry()?.takeIf { it.endpoint == ImePreviewApplication.CHAT_ENDPOINT }?.let { service.clear(it) }
+        }
+    }
+
+    @Test
+    fun fullKeyboardSettingsCardKeepsTheKeysAndAppliesOneRevision() {
+        val app = context.applicationContext as ImePreviewApplication
+        val service = ModelCredentialStore(app, 1)
+        val chat = AssistantAccess(app)
+        val original = preferences.snapshot()
+        val payload = arrayOf("settings", "hand", "right", "numbers", "on", "haptics", "off",
+            "autocap", "off", "themes", "baihu xuanwu")
+        val group = checkNotNull(KeyboardChange.Batch.parse(payload))
+        check(service.entry() == null && chat.read() == null)
+        try {
+            service.save(ImePreviewApplication.CHAT_ENDPOINT, "group-test".toByteArray(), null)
+            chat.enable(checkNotNull(service.entry()), "test-model", "chat-completions-medium", null)
+            app.chat = { arrayOf("ok", "Ready to review", *payload) }
+            type("hi")
+            click("toolAssistant")
+            type("setup")
+            expectChat("setup")
+            click("assistantSend")
+            val summary = onMain { ownedPanel().context.keyboardReview(original, group) }
+            await("five preferences on a single review") {
+                imeView("assistantResult")?.text == summary && imeView("assistantApply")?.isEnabled == true
+            }
+            captureKeyboard("lese-five")
+            expectUnclipped(R.id.assistantResult, R.id.assistantApply, R.id.assistantDismissTuning, R.id.assistantMic)
+            expectLastRow()
+            check(preferences.snapshot() == original)
+            click("assistantApply")
+            val expected = original.copy(
+                settings = SuzakuImeSettings(autoCapitalization = false, numberRow = true, hapticFeedback = false),
+                hand = SuzakuHand.RIGHT,
+                appearance = original.appearance.copy(followSystem = true, light = SuzakuSkin.BAIHU, dark = SuzakuSkin.XUANWU),
+                revision = original.revision + 1,
+            )
+            expectSkin(expected.appearance.resolve(context.resources.configuration.uiMode))
+            expectLastRow()
+            expect(screen.first, "hi", 0)
+            check(preferences.snapshot() == expected)
+            check(onMain { !softButton("1").isHapticFeedbackEnabled })
+        } finally {
+            app.chat = null
+            service.entry()?.takeIf { it.endpoint == ImePreviewApplication.CHAT_ENDPOINT }?.let { service.clear(it) }
+        }
+    }
+
+    @Test
+    fun keyboardReviewInLandscapeKeepsItsControlsVisibleAndLeavesNoStaleApply() {
+        val portrait = bounds(R.id.imePanel)
+        val landscape = landscapeFrom(portrait)
+        val original = preferences.snapshot()
+        click("inputLanguage")
+        type("ni")
+        click("candidateNext")
+        expectPage(2)
+        reviewKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+        val old = onMain { ownedPanel().findViewById<View>(R.id.assistantApply) }
+        onMain { screen.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        awaitPanel("return to the draft in landscape", landscape)
+        expectPage(2)
+        onMain { old.performClick() }
+        check(preferences.snapshot() == original && imeView("assistantPanel") == null)
+        reviewKeyboard(KeyboardChange.DayNight(SuzakuSkin.QINGLONG, SuzakuSkin.BAIHU))
+        captureKeyboard("lese-keyboard-wide-review")
+        click("assistantApply")
+        expectPage(2)
+        check(preferences.appearance == SuzakuAppearance(true, SuzakuSkin.SUZAKU,
+            SuzakuSkin.QINGLONG, SuzakuSkin.BAIHU))
+    }
+
+    @Test
+    fun continuousRotationWithTheNumberRowKeepsTheSameSpellingPageAndEditor() {
+        click("inputLanguage")
+        expectLanguage("中")
+        type("ni")
+        click("candidateNext")
+        expectPage(2)
+        changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+        expectPage(2)
+        val original = preferences.snapshot()
+        val portrait = bounds(R.id.imePanel)
+        // One live editor throughout. Repeatedly starting instrumentation
+        // would restart the input service and miss this handoff entirely.
+        repeat(3) { cycle ->
+            for (wide in listOf(true, false)) {
+                withSecondPageVisible {
+                    val previous = onMain {
+                        val old = ownedPanel()
+                        screen.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        old
+                    }
+                    awaitPanel("number row after turn $cycle, landscape=$wide") { area ->
+                        val matches = if (wide) area.width() > portrait.width() else area.width() == portrait.width()
+                        matches && onMain {
+                            !previous.isAttachedToWindow && screen.first.getGlobalVisibleRect(Rect()) &&
+                                (activeView(R.id.keyboardRows) as? ViewGroup)?.childCount == 5
+                        }
+                    }
+                    expect(screen.first, "ni", 0)
+                    expectPage(2)
+                }
+                expectLastRow()
+                check(preferences.snapshot() == original)
+                // A visible label is insufficient. The live pager must
+                // still belong to this spelling and the current editor.
+                click("candidatePrevious")
+                expectPage(1)
+                click("candidateNext")
+                expectPage(2)
+            }
+        }
+        click("candidateStrip", "你们")
+        expect(screen.first, "你们")
+        expect(screen.second, "")
+    }
+
+    @Test
+    fun landscapeAssistantCanTypeOnEitherSideWithFiveRows() {
+        fun checkTools() {
+            expectLastRow()
+            expectUnclipped(R.id.assistantMic, R.id.assistantCommands, R.id.assistantClear, R.id.assistantPreview)
+            onMain {
+                for (label in listOf("1", "q", "y", "p", "g", "j")) {
+                    check(unclipped(softButton(label))) { "Clipped five-row key $label" }
+                }
+            }
+        }
+        val portrait = bounds(R.id.imePanel)
+        val landscape = landscapeFrom(portrait)
+        onMain { screen.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        awaitPanel("landscape keyboard before enabling numbers", landscape)
+        changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+        expectLastRow()
+        onMain {
+            val line = Rect()
+            val density = screen.resources.displayMetrics.density
+            check(screen.first.hasFocus() && screen.first.getGlobalVisibleRect(line) &&
+                line.height() >= (23 * density).toInt()) { "No room for the editor after enabling numbers: $line" }
+        }
+        click("toolAssistant")
+        checkTools()
+        click("toolHand")
+        await("assistant opposite the left thumb") {
+            val keys = visibleBounds(R.id.keyboardRows) ?: return@await false
+            val assistant = visibleBounds(R.id.assistantPanel) ?: return@await false
+            preferences.hand == SuzakuHand.LEFT && keys.right <= assistant.left
+        }
+        type("hi")
+        expectChat("hi")
+        checkTools()
+        captureKeyboard("lese-side-left")
+        click("toolHand")
+        await("assistant opposite the right thumb") {
+            val keys = visibleBounds(R.id.keyboardRows) ?: return@await false
+            val assistant = visibleBounds(R.id.assistantPanel) ?: return@await false
+            preferences.hand == SuzakuHand.RIGHT && keys.left >= assistant.right
+        }
+        key("1")
+        expectChat("hi1")
+        checkTools()
+        click("composePreview")
+        await("larger assistant view") { imeView("keyboardRows") == null && imeView("assistantPanel") != null }
+        click("composePreview")
+        expectLastRow()
+        key("Backspace")
+        expectChat("hi")
+        // These hand changes happened inside one chat. A new local
+        // request must review the current right-hand preference.
+        click("assistantClear")
+        key("Show numbers")
+        key("/")
+        key("Show letters")
+        type("hand left")
+        click("assistantPreview")
+        val expected = onMain { ownedPanel().context.keyboardReview(preferences.snapshot(), KeyboardChange.Hand(SuzakuHand.LEFT)) }
+        await("fresh hand after changing sides") {
+            imeView("assistantApply")?.isEnabled == true && imeView("assistantResult")?.text == expected
+        }
+        click("assistantDismissTuning")
+        click("toolAssistant")
+        expectLastRow()
+        expect(screen.first, "")
+        check(preferences.hand == SuzakuHand.RIGHT)
+    }
+
+    @Test
+    fun keyboardCommandsFromHandwritingReturnToUsableKeys() {
+        type("hi")
+        reviewKeyboard(KeyboardChange.Switch(KeyboardChange.Option.HAPTICS, false))
+        click("toolMore")
+        click("toolHandwrite")
+        await("writing by hand in chat") { imeView("handwriteCanvas") != null }
+        click("assistantApply")
+        await("keyboard change from handwriting") {
+            imeView("keyboardRows") != null && imeView("assistantPanel") == null && !preferences.load().hapticFeedback
+        }
+        expect(screen.first, "hi", 0)
+    }
+
+    @Test
+    fun returningFromSettingsDoesNotRestartOrAdoptAnUnfinishedResult() {
+        val wait = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        withSmartModel({ _, text ->
+            calls.incrementAndGet()
+            wait.await(10, TimeUnit.SECONDS)
+            arrayOf("ok", "$text late result.")
+        }) {
+            try {
+                type("hello")
+                await("request in flight") { calls.get() == 1 }
+                changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.HAPTICS, false))
+                expect(screen.first, "hello", 0)
+            } finally {
+                wait.countDown()
+            }
+            SystemClock.sleep(1200)
+            check(calls.get() == 1 && imeView("fanArc") == null)
+            check(imeView("smartAction")?.contentDescription == captions.getString(R.string.smart_now))
+            expect(screen.first, "hello", 0)
+            key("Backspace")
+            expect(screen.first, "hell", 0)
+        }
+    }
+
+    @Test
+    fun assistantKeepsReadySmartChoicesOnlyOnTheOriginalDraft() {
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        withSmartModel({ _, text ->
+            calls.add(text)
+            arrayOf("ok", "$text together", "$text tonight")
+        }) {
+            type("we can")
+            fun ready() = await("same paid choices after reviewing keyboard settings") {
+                imeView("smartAction")?.contentDescription?.contains("we can together") == true
+            }
+            ready()
+            val sent = calls.toList()
+            check(sent.last() == "we can")
+            changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+            expect(screen.first, "we can", 0)
+            ready()
+            changeKeyboard(KeyboardChange.Theme(SuzakuSkin.BAIHU))
+            expectSkin(SuzakuSkin.BAIHU)
+            ready()
+            reviewKeyboard(KeyboardChange.Hand(SuzakuHand.LEFT))
+            click("assistantDismissTuning")
+            click("toolAssistant")
+            ready()
+            check(calls.toList() == sent)
+            click("smartAction")
+            click("fanApply")
+            expect(screen.first, "we can together")
+            check(calls.toList() == sent)
+            type("we can")
+            ready()
+            reviewKeyboard(KeyboardChange.Hand(SuzakuHand.LEFT))
+            focus(screen.second, R.string.smart_idle)
+            check(imeView("assistantPanel") == null)
+            expect(screen.second, "")
+            check(preferences.hand == SuzakuHand.FULL)
         }
     }
 
@@ -2883,15 +3879,12 @@ class SuzakuImeTest {
         check(onMain { screen.first.text.toString() == "hi" })
     }
 
-    @Test
-    fun restartingTheSameEditorKeepsThePinyinAndCandidates() {
-        click("inputLanguage")
-        expectLanguage("中")
-        type("ni")
-        expect(screen.first, "ni", 0)
+    private fun inputService() = generateSequence(ownedPanel().context) { (it as? ContextWrapper)?.baseContext }
+        .filterIsInstance<SuzakuInputMethodService>().first()
+
+    private fun restartFirstEditor(): SuzakuInputMethodService {
         val (service, before) = onMain {
-            val ime = generateSequence(ownedPanel().context) { (it as? ContextWrapper)?.baseContext }
-                .filterIsInstance<SuzakuInputMethodService>().first()
+            val ime = inputService()
             val info = checkNotNull(ime.currentInputEditorInfo)
             screen.getSystemService(InputMethodManager::class.java).restartInput(screen.first)
             ime to info
@@ -2901,6 +3894,16 @@ class SuzakuImeTest {
             info != null && info !== before && info.fieldId == screen.first.id && service.isInputViewShown
         } }
         instrumentation.waitForIdleSync()
+        return service
+    }
+
+    @Test
+    fun restartingTheSameEditorKeepsThePinyinAndCandidates() {
+        click("inputLanguage")
+        expectLanguage("中")
+        type("ni")
+        expect(screen.first, "ni", 0)
+        restartFirstEditor()
         if (Build.VERSION.SDK_INT < 30) {
             // No initial spelling to verify. Never adopt or replay the old letters.
             expect(screen.first, "ni")
@@ -2913,6 +3916,67 @@ class SuzakuImeTest {
         expect(screen.first, "nihao", 0)
         click("candidateStrip", "你好")
         expect(screen.first, "你好")
+    }
+
+    @Test
+    fun theRetiringPageIsReadOnlyAndExpiresIfThereIsNoReplacement() = retiringPage(restartFirst = false)
+
+    @Test
+    fun aLateCloseKeepsTheReadOnlyPageUntilTheEditorIsVerified() = retiringPage(restartFirst = true)
+
+    private fun retiringPage(restartFirst: Boolean) {
+        click("inputLanguage")
+        type("ni")
+        click("candidateNext")
+        expectPage(2)
+        val canRestore = restartFirst && Build.VERSION.SDK_INT >= 30
+        // Obtain real initial text for the restart case. Then deliver the
+        // IME callbacks in a fixed order, leaving Android's display alone.
+        val ime = if (canRestore) restartFirstEditor() else onMain { inputService() }
+        expectPage(2)
+        val original = Configuration(ime.resources.configuration)
+        try {
+            onMain {
+                ime.onConfigurationChanged(Configuration(original).apply {
+                    orientation = if (orientation == Configuration.ORIENTATION_PORTRAIT)
+                        Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+                })
+                val root = checkNotNull(ime.window.window).decorView
+                val page = root.findViewById<TextView>(R.id.candidatePage)
+                check(page.isShown && page.text.toString() == "2/2")
+                if (restartFirst) ime.onStartInput(ime.currentInputEditorInfo, true)
+                ime.onUpdateSelection(2, 2, 2, 2, -1, -1)
+                check(SuzakuNativeBridge.nativeDisplayText().isEmpty())
+                if (Build.VERSION.SDK_INT >= 30) {
+                    check(page.isShown && page.text.toString() == "2/2")
+                    val strip = root.findViewById<ViewGroup>(R.id.candidateStrip)
+                    check(strip.getChildAt(0).performClick())
+                    check(root.findViewById<View>(R.id.candidatePrevious).performClick())
+                    checkNotNull((strip.parent as SuzakuCandidateScrollView).onPage)(-1)
+                    check(page.isShown && page.text.toString() == "2/2")
+                    check(SuzakuNativeBridge.nativeDisplayText().isEmpty())
+                } else {
+                    check(!page.isShown)
+                }
+            }
+            if (canRestore) {
+                instrumentation.waitForIdleSync()
+                expectPage(2)
+                click("candidateStrip", "你们")
+                expect(screen.first, "你们")
+            } else {
+                expect(screen.first, "ni")
+                await("retiring spelling and page cleared without another connection") { onMain {
+                    val panel = activePanel() ?: return@onMain false
+                    !panel.findViewById<View>(R.id.candidatePage).isShown &&
+                        panel.findViewById<TextView>(R.id.composePreview).text.toString() != "ni"
+                } }
+                expect(screen.first, "ni")
+            }
+            expect(screen.second, "")
+        } finally {
+            onMain { ime.onConfigurationChanged(original) }
+        }
     }
 
     @Test

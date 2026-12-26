@@ -308,6 +308,7 @@ impl NativeOperationBridge {
             | OperationId::CompletionRead
             | OperationId::CompletionSet
             | OperationId::CompletionTune
+            | OperationId::Keyboard(_)
             | OperationId::InputLanguageSet
             | OperationId::TranslationPrepare => {
                 return Err("operation_unavailable_for_target");

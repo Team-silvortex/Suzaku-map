@@ -32,12 +32,19 @@ internal object SmartRequests {
     ).apply { allowCoreThreadTimeOut(true) }
     private val flight = AssistantFlight(SystemClock::elapsedRealtime, SuzakuNativeBridge::nativeSmartCancel)
 
-    var paused = false
-        set(value) {
-            if (field == value) return
-            field = value
-            notifyStatus()
-        }
+    // A keyboard-wide source preference, independent of grants, secrets,
+    // themes and the assistant. Never persist a spelling or a model result.
+    private fun sources(context: Context) = context.applicationContext
+        .createDeviceProtectedStorageContext()
+        .getSharedPreferences("suzaku_candidate_source", Context.MODE_PRIVATE)
+
+    fun localSelected(context: Context) = sources(context).getBoolean("local", false)
+
+    fun selectLocal(context: Context, local: Boolean) {
+        if (localSelected(context) == local) return
+        sources(context).edit().putBoolean("local", local).apply()
+        notifyStatus()
+    }
 
     private val observers = mutableSetOf<() -> Unit>()
     fun observeStatus(observer: () -> Unit) { observers.add(observer) }

@@ -86,8 +86,8 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
     let local = target_capacity(catalog, registry::Target::Local)?;
     let native = target_capacity(catalog, registry::Target::Native)?;
     // A worker supporting only larger catalogs remains usable for the two
-    // established draft targets. Report the optional preview separately.
-    let settings = match target_capacity(catalog, registry::Target::Settings) {
+    // established draft targets. Report the optional previews separately.
+    let preview = |target| match target_capacity(catalog, target) {
         Ok(capacity) => capacity,
         Err(reason) => json!({"supported":false, "reason":reason}),
     };
@@ -127,7 +127,9 @@ fn compatible_summary(description: &Value) -> Result<Value, &'static str> {
             "execution_profile_v1": advertises(&description["execution_profile"], "v1"),
         },
         "entry": {"name": "main", "arguments": "named_strings"},
-        "targets": {"local": local, "native": native, "settings": settings},
+        "targets": {"local": local, "native": native,
+            "settings": preview(registry::Target::Settings),
+            "keyboard": preview(registry::Target::Keyboard)},
         "host_max_requests": MAX_EFFECTS,
         "authorization_granted": false,
         "worker_origin_verified": false,

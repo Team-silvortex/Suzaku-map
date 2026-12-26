@@ -22,6 +22,30 @@
       }
     },
     {
+      "source": "tests/README.md",
+      "translations": {}
+    },
+    {
+      "source": "android/README.md",
+      "translations": {}
+    },
+    {
+      "source": "android/typing.md",
+      "translations": {}
+    },
+    {
+      "source": "android/smart-mode.md",
+      "translations": {}
+    },
+    {
+      "source": "android/assistant.md",
+      "translations": {}
+    },
+    {
+      "source": "android/development.md",
+      "translations": {}
+    },
+    {
       "source": "docs/README.md",
       "translations": {
         "zh-CN": "docs/zh-CN/README.md"
@@ -216,6 +240,43 @@
       "候选偏好文件",
       "原生候选分页与光标定位2026-10-03",
       "离线词库包与制包-sdk"
+    ],
+    "android/README.md": [
+      "build-on-linux",
+      "candidate-actions-and-rendering",
+      "check-android-specific-rust-code",
+      "choose-a-typing-level",
+      "choose-how-much-to-share",
+      "compare-long-continuations",
+      "conversion-checks-on-2026-12-24",
+      "daily-input-checks-on-2026-12-24",
+      "enable-chat-in-suzaku-map",
+      "first-use-rotation-and-fast-edits",
+      "follow-up-on-continuous-typing",
+      "how-many-gestures",
+      "input-boundaries",
+      "keyboard-assistant",
+      "keyboard-handoff-checks-on-2026-12-22",
+      "keyboard-settings-with-the-assistant",
+      "keyboard-themes",
+      "layout-and-editor-boundaries",
+      "local-check-on-2026-12-13",
+      "local-suggestions-while-typing",
+      "manage-the-credential",
+      "mobile-chat-lifetime",
+      "personal-preview-and-model-credentials",
+      "shared-editor-lifecycle",
+      "smart-mode-with-your-own-api-key",
+      "stickers-and-emoji",
+      "suzaku-map-for-android",
+      "switching-keyboards-and-moving-the-bubble",
+      "try-a-sentence",
+      "try-the-keyboard",
+      "use-different-services-for-typing-and-chat",
+      "validate-with-an-isolated-emulator",
+      "when-an-app-turns-off-suggestions",
+      "write-a-longer-draft",
+      "write-and-revise-by-voice"
     ]
   }
 }

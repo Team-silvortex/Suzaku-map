@@ -29,14 +29,12 @@
     <string name="details_assistant">AI 助手</string>
     <string name="details_online">可选联网</string>
     <string name="details_offline">仅离线</string>
-    <string name="keyboard_summary">v%1$s  ·  %2$s ↔ %3$s  ·  %4$s</string>
     <string name="globe_hint">切回上一个键盘，长按选择其他键盘。</string>
     <string name="language_cancel">关闭语言选择</string>
     <string name="virtual_keyboard">键盘</string>
     <string name="voice_input">语音输入</string>
     <string name="handwriting_input">手写输入</string>
     <string name="clipboard_input">剪贴板</string>
-    <string name="settings">设置</string>
     <string name="collapse_input">收起键盘</string>
     <string name="switch_language">当前为 %1$s，轻点切换到 %2$s，长按选择语言。</string>
     <string name="show_tools">打开键盘工具</string>
@@ -81,7 +79,9 @@
     <string name="handwrite_status_writing">书写中…</string>
     <string name="handwrite_status_recognizing">正在识别…</string>
     <string name="handwrite_status_ready">识别到 %1$s</string>
-    <string name="handwrite_status_ready_count">%1$d 个候选 · %2$s</string>
+    <plurals name="handwrite_status_ready_count">
+        <item quantity="other">%1$d 个候选 · %2$s</item>
+    </plurals>
     <string name="handwrite_status_auto">已选 %1$s</string>
     <string name="handwrite_status_committed">已提交当前结果</string>
     <string name="handwrite_use_seed">采用</string>
@@ -96,16 +96,14 @@
     <string name="clipboard_paste_failed">应用未接受此次粘贴</string>
     <string name="clipboard_refresh">刷新</string>
     <string name="clipboard_paste">粘贴</string>
-    <string name="settings_drawer_title">键盘设置</string>
     <string name="settings_auto_capitalization">自动大写</string>
     <string name="settings_number_row">始终显示数字行</string>
     <string name="settings_haptic_feedback">按键振动</string>
     <string name="settings_number_short">数字行</string>
     <string name="settings_haptic_short">@string/settings_haptic_feedback</string>
     <string name="settings_saved">已自动保存更改</string>
-    <string name="settings_defaults_restored">已恢复默认设置</string>
-    <string name="settings_diagnostics">键盘信息</string>
-    <string name="settings_reset">重置</string>
+    <string name="settings_defaults_restored">已恢复默认输入设置</string>
+    <string name="settings_reset">重置布局与输入开关</string>
     <string name="setup_practice">本地试打 · 不发送给模型</string>
     <string name="credential_title">模型 API 凭证</string>
     <string name="credential_intro">为指定服务保存密钥。你可以决定它何时接收文字。</string>
@@ -165,6 +163,7 @@
     <string name="fan_back">轮盘</string>
     <string name="fan_apply">采用</string>
     <string name="skin_follow_system">跟随系统切换浅色与深色</string>
+    <string name="skin_heading">键盘主题</string>
     <string name="skin_manual">固定主题</string>
     <string name="skin_light">系统浅色模式</string>
     <string name="skin_dark">系统深色模式</string>

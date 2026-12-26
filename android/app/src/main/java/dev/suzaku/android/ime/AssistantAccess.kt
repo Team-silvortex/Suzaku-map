@@ -174,7 +174,7 @@ internal object AssistantRequests {
     fun stopActive() = flight.cancel()
     fun cancel(id: Long) = flight.cancel(id)
 
-    fun send(context: Context, grant: AssistantAccess.Grant, turns: Array<String>,
+    fun send(context: Context, grant: AssistantAccess.Grant, turns: Array<String>, settingsOnly: Boolean = false,
              done: (Long, Array<String>) -> Unit): Long {
         if (!BuildConfig.ASSISTANT_ONLINE) return 0L
         val id = ids.incrementAndGet()
@@ -204,7 +204,7 @@ internal object AssistantRequests {
                         app.chatPreview(entry.endpoint, turns)
                     } else null
                     preview ?: SuzakuNativeBridge.nativeAssistantSend(
-                        id, entry.endpoint, grant.model, grant.protocol, bytes, turns,
+                        id, entry.endpoint, grant.model, grant.protocol, bytes, turns, settingsOnly,
                     )
                 } finally {
                     bytes.fill(0)

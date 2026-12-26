@@ -49,5 +49,6 @@ object SuzakuNativeBridge {
     external fun nativeAssistantCancel(id: Long)
     external fun nativeAssistantSend(
         id: Long, endpoint: String, model: String, protocol: String, token: ByteArray, turns: Array<String>,
+        settingsOnly: Boolean,
     ): Array<String>?
 }

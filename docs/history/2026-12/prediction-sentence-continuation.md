@@ -34,7 +34,7 @@ duplicated calls and changed assertions. All old deadlines remain in place.
 
 - One scoped Rust run covered the library, panel, CLI and 13 integration
   targets. 1,568 passed, 32 were explicitly ignored, and none failed or were
-  filtered. The [protocol tests](../../../tests/prediction_protocol.rs) cover
+  filtered. The [protocol tests](../../../tests/draft_edits/prediction_protocol.rs) cover
   English, Chinese and Japanese candidate lists, explicit commits, disabling
   prediction during a request, stale replies and timeout fallback.
 - All 26 isolated UI checks passed under Xvfb and Mesa software rendering.

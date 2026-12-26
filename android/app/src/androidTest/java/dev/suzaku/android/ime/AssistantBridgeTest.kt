@@ -5,6 +5,32 @@ import org.junit.Test
 
 /** No socket, model credential or application text is required. */
 class AssistantBridgeTest {
+    @Test fun everyKeyboardSettingRoundTripsThroughTheShippedRustParser() {
+        val cases = buildList<KeyboardChange> {
+            SuzakuHand.entries.forEach { add(KeyboardChange.Hand(it)) }
+            for (option in KeyboardChange.Option.entries) {
+                add(KeyboardChange.Switch(option, true))
+                add(KeyboardChange.Switch(option, false))
+            }
+            add(KeyboardChange.Theme(null))
+            for (light in SuzakuSkin.entries) {
+                add(KeyboardChange.Theme(light))
+                for (dark in SuzakuSkin.entries) add(KeyboardChange.DayNight(light, dark))
+            }
+        }
+        assertEquals(30, cases.map { it.command() }.distinct().size)
+        for (change in cases) {
+            val line = change.command()
+            val result = requireNotNull(SuzakuNativeBridge.nativeAssistantCommand(line)) { line }
+            assertEquals(line, (ChatPlan.parse(result) as? KeyboardChange)?.command())
+        }
+        for (line in listOf("/hand auto", "/numbers 1", "/haptics Off", "/autocap yes",
+            "/theme default", "/themes suzaku", "/themes system baihu",
+            "/themes baihu xuanwu qinglong", "/theme suzaku\n/numbers on")) {
+            assertNull(line, SuzakuNativeBridge.nativeAssistantCommand(line))
+        }
+    }
+
     @Test fun keyboardPredictionsAreSingleUseAndDoNotShareTheChatTicket() {
         val native = SuzakuNativeBridge
         val id = 7_071_000L
@@ -61,7 +87,7 @@ class AssistantBridgeTest {
         val second = first + 1
         // Deliberately invalid endpoint and protocol. No network path exists.
         fun send(id: Long) = native.nativeAssistantSend(
-            id, "invalid", "fixture", "unknown", byteArrayOf(1), arrayOf("hello"),
+            id, "invalid", "fixture", "unknown", byteArrayOf(1), arrayOf("hello"), false,
         )
         try {
             assertFalse(native.nativeAssistantStart(0))

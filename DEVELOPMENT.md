@@ -11,6 +11,8 @@ and use isolated tests before trying a personal desktop installation.
 | Task | Guide |
 | --- | --- |
 | Build, lint and run tests | [Testing](docs/development/testing.md) |
+| Find the Rust suite for a change | [Integration test index](tests/README.md) |
+| Build or test the Android keyboard | [Android development](android/development.md) |
 | Trace input, prediction or panel state | [Architecture](docs/development/architecture.md) |
 | Add vocabulary without changing the decoder | [Lexicon maintenance](docs/development/lexicons.md) |
 | Author an optional language or topic pack | [Pack SDK](sdk/offline-packs/README.md) |

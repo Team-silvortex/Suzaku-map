@@ -563,18 +563,65 @@ class RepositoryArchitectureTests(unittest.TestCase):
         cls.data = json.loads((cls.root / "docs/functional-tensor.json").read_text(encoding="utf-8"))
         cls.document = (cls.root / "docs/functional-network.md").read_text(encoding="utf-8")
 
-    def test_daily_suites_compile_every_registered_fixture(self):
-        # Cargo discovers each suite's main.rs. Rust needs an explicit module
-        # declaration for every child, including newly added vocabulary cases.
+    def test_repository_sources_are_mapped_to_the_snapshot(self):
+        # The digest only follows declared paths. A new module omitted from every
+        # owner would otherwise be invisible to --check, even after it changed.
+        sources, tests = set(), set()
+        for item in self.data["implementations"]:
+            for field, inventory in (("paths", sources), ("tests", tests)):
+                names = item[field]
+                self.assertEqual(len(names), len(set(names)), f"{item['id']}: repeated {field}")
+                inventory.update(names)
+
+        def files(directory, suffixes):
+            return {p.relative_to(self.root).as_posix() for p in (self.root / directory).rglob("*")
+                    if p.is_file() and p.suffix in suffixes}
+
+        native = files("src", {".rs", ".c", ".cpp", ".h", ".m", ".mm", ".wgsl", ".py", ".tsv", ".plist"})
+        mobile = files("android/app/src", {".kt", ".java", ".xml"})
+        # The debug application and activity host the instrumented practice editors.
+        mobile_tests = {p for p in mobile if Path(p).parts[3] in {"test", "androidTest", "debug"}}
+        self.assertEqual(sorted(native - (sources | tests)), [], "Unmapped native modules")
+        self.assertEqual(sorted(mobile - mobile_tests - sources), [], "Unmapped Android sources")
+        self.assertEqual(sorted((files("tests", {".rs"}) | mobile_tests) - tests), [], "Unmapped tests")
+
+        scripts = files("scripts", {".py", ".sh", ".c", ".rs", ".js", ".html", ".json", ".XCompose"})
+        tools = scripts | files("examples", {".rs"}) | files("sdk", {".py"})
+        self.assertEqual(sorted(tools - (sources | tests)), [], "Unmapped tools or fixtures")
+        build = {".cargo/config.toml", "Cargo.toml", "Cargo.lock", "build.rs",
+                 "android/gradlew", "android/gradlew.bat", "android/gradle.properties",
+                 "android/gradle/wrapper/gradle-wrapper.properties", "android/app/proguard-rules.pro",
+                 "android/settings.gradle.kts", "android/build.gradle.kts", "android/app/build.gradle.kts"}
+        self.assertEqual(sorted(build - sources), [], "Unmapped build configuration")
+
+    def test_integration_entry_points_do_not_compile_each_other(self):
+        tests = self.root / "tests"
+        entries = set(tests.glob("*.rs")) | set(tests.glob("*/main.rs"))
+        self.assertEqual(len(entries), len({p.stem if p.parent == tests else p.parent.name
+                                            for p in entries}), "ambiguous Cargo test target")
+        for entry in entries:
+            source = entry.read_text(encoding="utf-8")
+            for path, name in re.findall(r'^(?:#\[path\s*=\s*"([^"]+)"\]\s*)?mod (\w+);$', source, re.M):
+                child = (entry.parent / (path or f"{name}.rs")).resolve()
+                self.assertNotIn(child, entries, f"{entry.name} imports another test target: {child}")
+
+    def test_grouped_suites_compile_every_registered_fixture(self):
+        # Every child must be compiled by Rust and tracked as test evidence.
         inventory = {name for item in self.data["implementations"] for name in item["tests"]}
-        for language in ("english", "chinese", "japanese", "compatibility"):
-            suite = self.root / "tests" / f"daily_{language}"
+        tests = self.root / "tests"
+        required = {"daily_english", "daily_chinese", "daily_japanese", "daily_compatibility",
+                    "ime_engine", "pinyin", "romaji", "english_context", "panel_layout", "draft_edits"}
+        suites = {path.parent for path in tests.glob("*/main.rs")}
+        self.assertLessEqual(required, {suite.name for suite in suites})
+        for suite in sorted(suites):
             with self.subTest(suite=suite.name):
                 entry = suite / "main.rs"
                 modules = re.findall(r"^mod (\w+);$", entry.read_text(encoding="utf-8"), re.M)
                 sources = set(suite.glob("*.rs"))
                 self.assertCountEqual(modules, [p.stem for p in sources if p != entry])
-                self.assertTrue(any(name.startswith("daily_") for name in modules))
+                self.assertTrue(modules)
+                if suite.name.startswith("daily_"):
+                    self.assertTrue(any(name.startswith("daily_") for name in modules))
                 self.assertLessEqual({p.relative_to(self.root).as_posix() for p in sources}, inventory)
 
     def test_current_architecture_counts_match_the_inventory(self):

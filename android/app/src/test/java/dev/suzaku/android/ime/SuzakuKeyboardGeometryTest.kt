@@ -66,6 +66,39 @@ class SuzakuKeyboardGeometryTest {
     }
 
     @Test
+    fun landscapeAssistantLeavesTheThumbSideToTheKeyboard() {
+        assertFalse(SuzakuKeyboardGeometry(640, 320, 320).sideAssistant)
+        assertFalse(SuzakuKeyboardGeometry(600, 600, 900).sideAssistant)
+        assertFalse(SuzakuKeyboardGeometry(320, 320, 559).sideAssistant)
+        for (width in 560..1100) {
+            val geometry = SuzakuKeyboardGeometry(320, 320, width)
+            val available = width - 8
+            for (hand in SuzakuHand.entries) {
+                val chat = geometry.assistantWidth(available, hand)
+                assertTrue(chat >= 248)
+                assertTrue(available - chat >= 300)
+                if (hand != SuzakuHand.FULL) assertTrue(available - chat <= 384)
+            }
+        }
+    }
+
+    @Test
+    fun shortLandscapeReservesTheCaretEvenWhilePortraitIsStillClosing() {
+        for (height in 320..440) {
+            val landscape = SuzakuKeyboardGeometry(height, height, 640)
+            val portrait = SuzakuKeyboardGeometry(640, height, height)
+            for (layout in listOf(landscape, portrait)) {
+                for (rows in 4..5) {
+                    val row = layout.rowHeight(rows)
+                    val header = if (layout.trimEdges) 96 else 110
+                    assertTrue(row >= 30)
+                    assertTrue("editor at ${height}dp with $rows rows", header + rows * row <= height - 72)
+                }
+            }
+        }
+    }
+
+    @Test
     fun shortWindowsKeepTheEditorVisibleEvenWithANumberRow() {
         for (height in listOf(320, 336, 360, 392, 480)) {
             val layout = SuzakuKeyboardGeometry(height)
@@ -77,6 +110,21 @@ class SuzakuKeyboardGeometryTest {
                 assertTrue(imeHeight <= height - 40)
             }
         }
+    }
+
+    @Test
+    fun shortPortraitWindowsKeepToolsOutOfTheSpellingAndPagingRows() {
+        for (width in listOf(244, 299, 300, 320, 360, 412, 439)) {
+            val layout = SuzakuKeyboardGeometry(480, width, width)
+            assertTrue(layout.compact)
+            assertTrue(layout.foldTools)
+            assertEquals(width < 300, layout.handInTools)
+            assertEquals(minOf(width, 300), layout.panelWidth(minOf(width, 320), SuzakuHand.LEFT))
+        }
+        val landscape = SuzakuKeyboardGeometry(320, 320, 640)
+        assertTrue(landscape.compact)
+        assertFalse(landscape.foldTools)
+        assertFalse(landscape.handInTools)
     }
 
     @Test

@@ -8,6 +8,7 @@ The selected native executables are trusted code, not a security sandbox.
 """
 import argparse
 import hashlib
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -266,8 +267,18 @@ class LeselangIntegrationTests(unittest.TestCase):
             {"name": "suzaku.translation.prepare", "parameters": {"target": "string", "revision": "integer"},
              "result": "integer", "capability": "suzaku.translation"},
         ])
-        self.assertEqual(len(coverage.get("operations", [])), 37)
-        for target, count in (("local", 27), ("native", 29), ("settings", 5)):
+        keyboard_process = self.invoke(["describe", "--target", "keyboard"])
+        self.assertEqual((keyboard_process.returncode, keyboard_process.stderr), (0, b""))
+        keyboard = self.object_json(keyboard_process.stdout)["operations"]
+        self.assertEqual(keyboard, [settings[0], *[
+            {"name": "suzaku.keyboard." + name, "capability": "suzaku.keyboard",
+             "parameters": {"revision": "integer", **dict.fromkeys(fields, "string")}, "result": "integer"}
+            for name, fields in (("hand", ["hand"]), ("number_row", ["state"]), ("haptics", ["state"]),
+                                 ("auto_capitalization", ["state"]), ("theme", ["theme"]),
+                                 ("day_night", ["light", "dark"]))
+        ]])
+        self.assertEqual(len(coverage.get("operations", [])), 43)
+        for target, count in (("local", 27), ("native", 29), ("settings", 5), ("keyboard", 7)):
             self.assertEqual(coverage["targets"][target]["operation_count"], count)
         self.assertEqual(coverage["assistant_proposals"], {
             "operation_count": 33,
@@ -282,6 +293,17 @@ class LeselangIntegrationTests(unittest.TestCase):
         published = {operation["name"]: operation for operation in (*operations, *native)}
         self.assertEqual(len(published), 32)
         published.update({operation["name"]: operation for operation in settings})
+        self.assertEqual(len(published), 37)
+        self.assertEqual({item["name"] for item in coverage["operations"][:37]}, set(published))
+        self.assertEqual(coverage["android_keyboard_proposals"], {
+            "operation_count": 13, "review_required": True, "device_attached": False,
+            "operations": ["suzaku.draft.replace", "suzaku.draft.append", "suzaku.draft.clear",
+                           "suzaku.candidates.page_next", "suzaku.candidates.page_previous",
+                           "suzaku.settings.language.set", "suzaku.completion.tune",
+                           *(op["name"] for op in keyboard[1:])],
+        })
+        published.update({operation["name"]: operation for operation in keyboard})
+        self.assertEqual({op["name"] for op in keyboard}, {name for name in support if support[name]["keyboard"]})
         self.assertEqual(set(support), set(published), "coverage and executable catalogs differ")
         for name, operation in published.items():
             self.assertIs(support[name]["requires_revision"],
@@ -293,8 +315,8 @@ class LeselangIntegrationTests(unittest.TestCase):
         self.result(report, "integer", "42")
         self.assertNotIn("worker_profile", report)
 
-    def test_portable_catalogs_match_the_three_distinct_bindings(self):
-        for target, expected in [("local", 10), ("native", 8), ("settings", 2)]:
+    def test_portable_catalogs_match_the_distinct_bindings(self):
+        for target, expected in [("local", 10), ("native", 8), ("settings", 2), ("keyboard", 1)]:
             with self.subTest(target=target):
                 def get(command):
                     process = self.invoke([command, "--target", target])
@@ -325,7 +347,7 @@ class LeselangIntegrationTests(unittest.TestCase):
                                            "tasks": projected})
 
     def test_fixed_tasks_run_with_only_read_authority_and_report_only_the_result(self):
-        for target in ("local", "settings"):
+        for target in ("local", "settings", "keyboard"):
             catalog = self.object_json(self.invoke(["tasks", "--target", target]).stdout)
             for task in catalog["tasks"]:
                 with self.subTest(task=task["id"]):
@@ -435,6 +457,9 @@ class LeselangIntegrationTests(unittest.TestCase):
             ("completion-mode", (*settings, "choice=deep"), (READ, "suzaku.completion"), 3),
             ("language-tools", (*settings, "inputId=ja", "--arg", "targetId=pt"),
              (READ, LANGUAGE, "suzaku.translation"), 3),
+            ("keyboard", ("--target", "keyboard", "--arg", "side=right",
+                          "--arg", "day=baihu", "--arg", "night=xuanwu"),
+             (READ, "suzaku.keyboard"), 3),
         ]
         for language, seed, suffix in (("en", "hel", "lo"), ("zh-Hans", "nihao", "呀"),
                                        ("ja", "nihongo", "です")):
@@ -505,7 +530,8 @@ class LeselangIntegrationTests(unittest.TestCase):
                                 "execution_profile_v1": True},
             "targets": {"local": target,
                         "native": {"operations": 29, "worker_capacity": 32, "remaining": 3},
-                        "settings": {"operations": 5, "worker_capacity": 32, "remaining": 27}},
+                        "settings": {"operations": 5, "worker_capacity": 32, "remaining": 27},
+                        "keyboard": {"operations": 7, "worker_capacity": 32, "remaining": 25}},
             "host_max_requests": 64,
             "authorization_granted": False,
             "worker_origin_verified": False,
@@ -1044,6 +1070,87 @@ class LeselangIntegrationTests(unittest.TestCase):
                                        "--arg", f"targetId={target}"]), code=code)
         self.assertEqual(before, set(self.root.rglob("*")))
 
+    def test_keyboard_example_is_an_isolated_review_list(self):
+        path = Path(__file__).resolve().parent.parent / "examples" / "leselang" / "keyboard.lese"
+        base = ["run", str(path), "--worker", str(WORKER), "--target", "keyboard",
+                "--arg", "side=right", "--arg", "day=baihu", "--arg", "night=xuanwu"]
+        grants = ["--allow", READ, "--allow", "suzaku.keyboard"]
+        before = set(self.root.rglob("*"))
+        for extra in ([], ["--execution-profile", "v1"]):
+            item = self.invoke([*base, *grants, *extra])
+            self.assertEqual((item.returncode, item.stderr), (0, b""))
+            report = self.object_json(item.stdout)
+            self.assertEqual(report["mode"], "isolated_keyboard_preview")
+            self.assertEqual(report["revision"], "2")
+            self.assertEqual(report["effects"], 3)
+            self.result(report, "integer", "2")
+            self.assertIs(report["device_attached"], False)
+            self.assertIs(report["persisted"], False)
+            self.assertEqual(report["proposals"], [
+                {"operation": "suzaku.keyboard.hand", "arguments": {"hand": "right"}},
+                {"operation": "suzaku.keyboard.day_night", "arguments": {"light": "baihu", "dark": "xuanwu"}},
+            ])
+        self.assertEqual(set(self.root.rglob("*")), before)
+        self.rejected(self.invoke([*base[:-1], "night=system", *grants]), code="invalid_keyboard_setting")
+        for options in (grants[:2], grants[2:], [*grants, "--text", "no"], [*grants, "--language", "ja"],
+                        [*grants, "--allow", EDIT], [*grants, "--allow", "suzaku.completion"]):
+            self.rejected(self.invoke([*base, *options]))
+
+    def test_keyboard_command_arguments_keep_their_order_for_every_setting(self):
+        skins = ["suzaku", "baihu", "qinglong", "xuanwu"]
+        switch = {"state": ["on", "off"]}
+        expected = {
+            "hand": ("/hand", {"hand": ["full", "left", "right"]}),
+            "number_row": ("/numbers", switch),
+            "haptics": ("/haptics", switch),
+            "auto_capitalization": ("/autocap", switch),
+            "theme": ("/theme", {"theme": [*skins, "system"]}),
+            "day_night": ("/themes", {"light": skins, "dark": skins}),
+        }
+        item = self.invoke(["coverage"])
+        self.assertEqual((item.returncode, item.stderr), (0, b""))
+        settings = self.object_json(item.stdout)["keyboard_settings"]
+        self.assertEqual(set(settings), {"suzaku.keyboard." + key for key in expected})
+        path = self.root / "settings.lese"
+        commands = set()
+        for name, (verb, signature) in expected.items():
+            operation = "suzaku.keyboard." + name
+            spec = settings[operation]
+            self.assertEqual(spec["command"], verb)
+            self.assertEqual(spec["command_arguments"], list(signature))
+            self.assertEqual(spec["arguments"], signature)
+            for values in product(*signature.values()):
+                command = " ".join((verb, *values))
+                with self.subTest(command=command):
+                    arguments = dict(zip(spec["command_arguments"], values, strict=True))
+                    fields = ", ".join(f'{key}: "{value}"' for key, value in arguments.items())
+                    path.write_text(f"fn main() = {operation}({fields}, revision: 0)", encoding="utf-8")
+                    item = self.invoke(["run", str(path), "--worker", str(WORKER),
+                                        "--target", "keyboard", "--allow", "suzaku.keyboard"])
+                    self.assertEqual((item.returncode, item.stderr), (0, b""))
+                    report = self.object_json(item.stdout)
+                    self.assertEqual(report["proposals"], [{"operation": operation, "arguments": arguments}])
+                    self.assertIs(report["persisted"], False)
+                    self.assertIs(report["device_attached"], False)
+                    commands.add(command)
+        self.assertEqual(len(commands), 30)
+
+    def test_keyboard_preview_rejects_stale_changes_and_unknown_values(self):
+        path = self.root / "preferences.lese"
+        base = ["run", str(path), "--worker", str(WORKER), "--target", "keyboard", "--allow", "suzaku.keyboard"]
+        for op, parameter, value in (("auto_capitalization", "state", "on"), ("number_row", "state", "on"),
+                                     ("haptics", "state", "off"), ("theme", "theme", "system")):
+            path.write_text(f'fn main(v: string) = suzaku.keyboard.{op}({parameter}: v, revision: 0)', encoding="utf-8")
+            item = self.invoke([*base, "--arg", f"v={value}"])
+            self.assertEqual((item.returncode, item.stderr), (0, b""))
+            report = self.object_json(item.stdout)
+            self.assertEqual(report["proposals"], [{"operation": "suzaku.keyboard." + op,
+                                                    "arguments": {parameter: value}}])
+            self.rejected(self.invoke([*base, "--arg", "v=unspecified"]), code="invalid_keyboard_setting")
+        path.write_text('fn main() = bind(first: suzaku.keyboard.hand(hand: "right", revision: 0), '
+                        'body: suzaku.keyboard.haptics(state: "off", revision: 0))', encoding="utf-8")
+        self.rejected(self.invoke(base), code="stale_revision")
+
     def test_controls_example_runs_on_the_real_worker(self):
         source = (Path(__file__).resolve().parent.parent / "examples" / "leselang" / "controls.lese")
         report = self.success(self.execute(source.read_text(encoding="utf-8"), grants=(READ, EDIT)),
@@ -1445,7 +1552,7 @@ def main():
     TOOL, WORKER = arguments.tool, arguments.worker
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LeselangIntegrationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    expected = 61
+    expected = 64
     if result.testsRun != expected or result.skipped:
         print(f"Expected {expected} worker tests, ran {result.testsRun}, "
               f"skipped {len(result.skipped)}", file=sys.stderr)
