@@ -59,7 +59,11 @@ internal object SuzakuClipboardPolicy {
         if (codePointCount <= limit) {
             return normalized
         }
-        val end = normalized.offsetByCodePoints(0, limit)
-        return normalized.substring(0, end) + "…"
+        // Names, URLs and repeated copies can differ only at the end.
+        val suffix = limit / 4
+        val boundaries = SuzakuTextElements(normalized)
+        val end = boundaries.beforeOrAt(normalized.offsetByCodePoints(0, limit - suffix))
+        val start = boundaries.afterOrAt(normalized.offsetByCodePoints(normalized.length, -suffix))
+        return normalized.substring(0, end) + "…" + normalized.substring(start)
     }
 }

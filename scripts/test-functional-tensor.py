@@ -7,6 +7,8 @@ import io
 import json
 from pathlib import Path
 import re
+import runpy
+import shlex
 import sys
 import tempfile
 import unittest
@@ -281,6 +283,72 @@ class TensorTests(unittest.TestCase):
             self.assertEqual(result[0]["evidence"][0]["id"], "E01")
         with self.assertRaisesRegex(TENSOR.TensorError, "unknown"):
             TENSOR.slice_cells(self.data, "missing")
+
+    def test_impact_preserves_file_roles_and_prefers_the_smaller_scope(self):
+        extra = copy.deepcopy(self.data["implementations"][0])
+        extra.update(id="edit", title="Edit")
+        self.data["implementations"][0]["paths"].append("docs/run.md")
+        self.data["implementations"].append(extra)
+        self.data["cells"].append(dict(self.data["cells"][0], i="edit"))
+        self.refresh_digest()
+        TENSOR.validate(self.data, self.root)
+        before = copy.deepcopy(self.data)
+        report = TENSOR.impact(self.data, ["tests/core.rs", "src/core.rs", "tests/core.rs"])
+        self.assertEqual(report["query"], ["src/core.rs", "tests/core.rs"])
+        self.assertEqual([m["id"] for m in report["implementations"]], ["edit", "core"])
+        for item in report["implementations"]:
+            self.assertEqual(item["source_hits"], ["src/core.rs"])
+            self.assertEqual(item["test_hits"], ["tests/core.rs"])
+            self.assertEqual(item["tests"], ["tests/core.rs"])
+            self.assertEqual(item["architecture"], "A01")
+            self.assertEqual(item["functions"], ["F01"])
+        self.assertEqual(report["contracts"], [])
+        self.assertEqual(report["dependent_ids"], [])
+        self.assertEqual(self.data, before)
+
+    def test_impact_follows_direct_contract_paths_and_only_their_downstream_edges(self):
+        first = self.enable_relations()
+        first["contract"]["paths"] = ["src/core.rs"]
+        self.add_relation("R02")["contract"]["paths"] = ["docs/run.md"]
+        for key, needs in (("R03", ["R01"]), ("R04", ["R01", "R02"]), ("R05", ["R03", "R04"])):
+            item = self.add_relation(key)
+            item["contract"]["paths"] = ["tests/core.rs"]
+            item["prerequisites"] = needs
+        self.data["relations"].reverse()
+        TENSOR.validate(self.data, self.root)
+        report = TENSOR.impact(self.data, ["src/core.rs"])
+        self.assertEqual([c["id"] for c in report["contracts"]], ["R01"])
+        self.assertEqual(report["dependent_ids"], ["R05", "R04", "R03"])
+        self.assertNotIn("evidence", report)
+        report = TENSOR.impact(self.data, ["docs/run.md"])
+        self.assertEqual(report["implementations"], [])
+        self.assertEqual(report["dependent_ids"], ["R05", "R04"])
+        report = TENSOR.impact(self.data, ["tests/core.rs", "src/core.rs"])
+        self.assertEqual(report["dependent_ids"], [])
+
+    def test_impact_needs_every_path_to_be_declared_and_ignores_evidence_only_files(self):
+        self.data["evidence"][0]["paths"].append("docs/run.md")
+        for query in ([], [""], ["core.rs"], ["src/core.rs", "missing"], ["docs/run.md"],
+                      ["../src/core.rs"], ["src/*.rs"], [str(self.root / "src/core.rs")]):
+            with self.subTest(query=query), self.assertRaisesRegex(TENSOR.TensorError, "impact:"):
+                TENSOR.impact(self.data, query)
+
+    def test_impact_helps_during_edits_without_passing_the_digest_gate(self):
+        path = self.root / "docs/functional-tensor.json"
+        path.write_text(json.dumps(self.data), encoding="utf-8")
+        before = path.read_bytes()
+        base = ["--root", str(self.root)]
+        for current in (True, False):
+            if not current:
+                (self.root / "src/core.rs").write_text("changed", encoding="utf-8")
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(TENSOR.main(base + ["--impact", "src/core.rs"]), 0 if current else 1)
+            self.assertIs(json.loads(out.getvalue())["source_matches_snapshot"], current)
+            self.assertEqual("digest drift" in err.getvalue(), not current)
+            self.assertEqual(path.read_bytes(), before)
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+            self.assertEqual(TENSOR.main(base + ["--check"]), 1)
+            self.assertEqual(out.getvalue(), "")
 
     def test_trace_a_feature_without_relations_preserves_unknowns(self):
         result = TENSOR.trace(self.data, "F01")
@@ -677,6 +745,38 @@ class RepositoryArchitectureTests(unittest.TestCase):
                  "android/gradle/wrapper/gradle-wrapper.properties", "android/app/proguard-rules.pro",
                  "android/settings.gradle.kts", "android/build.gradle.kts", "android/app/build.gradle.kts"}
         self.assertEqual(sorted(build - sources), [], "Unmapped build configuration")
+
+    def test_android_owners_select_existing_checks_without_an_sdk(self):
+        # A mapped file can still point to an obsolete test class or scenario.
+        # Use the real planner. Validate each distinct set of owners only once.
+        planner = runpy.run_path(str(self.root / "scripts/android-checks.py"))
+        src = planner["SRC"]
+        classes = {}
+        for path in (src / "test").rglob("*Test.kt"):
+            text = path.read_text(encoding="utf-8")
+            package = re.search(r"^package ([\w.]+)", text, re.M)
+            self.assertIsNotNone(package, path)
+            declared = re.search(rf"^(?:\w+ )*class {re.escape(path.stem)}\b", text, re.M)
+            self.assertIsNotNone(declared, f"{path.name} must declare {path.stem} for Gradle filters")
+            classes[path] = f"{package[1]}.{path.stem}"
+        suites = set(classes.values())
+        self.assertTrue(suites)
+
+        checked = {}
+        for path in sorted(src.rglob("*")):
+            if not path.is_file() or path.suffix not in {".kt", ".java", ".xml", ".properties"}:
+                continue
+            name = path.relative_to(self.root).as_posix()
+            owners = planner["owners"](TENSOR.impact(self.data, [name]))
+            key = tuple(item["id"] for item in owners)
+            if key not in checked:
+                commands, _ = planner["plan"](owners)  # resolves device filters against JUnit
+                args = shlex.split(commands[0])
+                selected = {args[i + 1] for i, arg in enumerate(args) if arg == "--tests"}
+                self.assertFalse(selected - suites, f"{name} selects unknown JVM tests {sorted(selected - suites)}")
+                checked[key] = (selected or suites) if ":app:testDebugUnitTest" in args else set()
+            if path in classes:
+                self.assertTrue(classes[path] in checked[key], f"{name} omits its own JVM class")
 
     def test_integration_entry_points_do_not_compile_each_other(self):
         tests = self.root / "tests"

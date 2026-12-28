@@ -1,9 +1,12 @@
 package dev.suzaku.android.ime
 
 import android.app.Application
+import android.content.ClipData
 
 /** Only the disposable instrumentation app has this injection point. */
-internal class ImePreviewApplication : Application(), SmartPreview, VoicePreview {
+internal class ImePreviewApplication : Application(), SmartPreview, VoicePreview, ClipboardPreview {
+    @Volatile override var sampleClipboard: (() -> ClipData?)? = null
+
     @Volatile var speech: VoiceInput? = null
     override fun voiceInput() = speech
 

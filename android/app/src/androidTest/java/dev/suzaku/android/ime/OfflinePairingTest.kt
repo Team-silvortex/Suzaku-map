@@ -143,7 +143,7 @@ class OfflinePairingTest {
             }
             instrumentation.waitForIdleSync()
         } finally {
-            instrumentation.runOnMainSync { view.finish() }
+            instrumentation.finishTestWindows(view)
         }
     }
 }

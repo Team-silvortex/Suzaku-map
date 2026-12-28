@@ -100,6 +100,10 @@ Write `wu'yu'ze'gang` so the [index](../../src/languages/chinese/whole.rs) can d
 Use 3–12 syllables with one Han character each. Mandatory separators exclude a reading.
 Initials apply only to a complete lowercase input without a normal full or prefix match.
 
+Keep the correct reading in the catalog. The [touch keyboard](../../android/development.md#input-boundaries)
+checks adjacent swaps only after ordinary lookup runs out of choices. A new homophone
+can intentionally remove a suggestion. Do not add a second entry for the typo.
+
 Run `cargo test --lib languages::chinese::whole` and the vocabulary and pack suites below.
 Check both readings, the literal spelling and the position of longer continuations.
 Android shares the decoder but does not load the Linux user's installed packs.

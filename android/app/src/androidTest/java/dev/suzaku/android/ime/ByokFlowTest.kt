@@ -16,7 +16,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.FutureTask
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -29,13 +29,10 @@ class ByokFlowTest {
     private val smart = AssistantAccess.smart(app)
     private val chat = AssistantAccess(app)
     private val calls = ConcurrentLinkedQueue<String>()
+    private var launcher: SuzakuPanelActivity? = null
     private lateinit var form: ModelCredentialActivity
 
-    private fun <T> ui(block: () -> T): T {
-        val task = FutureTask(block)
-        instrumentation.runOnMainSync(task)
-        return task.get()
-    }
+    private fun <T> ui(block: () -> T): T = instrumentation.testUi(block)
 
     private fun until(what: String, condition: () -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + 10_000
@@ -77,6 +74,23 @@ class ByokFlowTest {
         }
     }
 
+    // A label can be present and entirely within its button while a word is
+    // split between two lines. Check only the fixed captions on the selectors.
+    private fun checkSelectors(items: List<TextView>) {
+        val failures = items.mapNotNull { item ->
+            val layout = checkNotNull(item.layout)
+            val hits = Rect().also { item.getHitRect(it) }
+            val minimum = (48 * item.resources.displayMetrics.density + .5f).toInt()
+            val complete = layout.lineCount == 1 && layout.getLineEnd(0) == item.length() &&
+                layout.getEllipsisCount(0) == 0 && layout.getLineMax(0) <= layout.width + 1 &&
+                layout.height <= item.height - item.compoundPaddingTop - item.compoundPaddingBottom
+            if (complete && hits.width() >= minimum && hits.height() >= minimum) null
+            else "${item.resources.getResourceEntryName(item.id)} ${hits.width()}×${hits.height()} " +
+                "(${layout.lineCount} lines, text ${item.textSize}px)"
+        }
+        check(failures.isEmpty()) { "Split labels or small targets: ${failures.joinToString()}" }
+    }
+
     private fun click(id: Int) {
         until("enabled control " + app.resources.getResourceEntryName(id)) {
             form.hasWindowFocus() && view(id).isShown && view(id).isEnabled
@@ -110,26 +124,27 @@ class ByokFlowTest {
         val home = instrumentation.startActivitySync(
             Intent(app, SuzakuPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ) as SuzakuPanelActivity
+        launcher = home
+        until("launcher") { home.hasWindowFocus() }
+        val monitor = instrumentation.addMonitor(ModelCredentialActivity::class.java.name, null, false)
         try {
-            val monitor = instrumentation.addMonitor(ModelCredentialActivity::class.java.name, null, false)
-            until("launcher") { home.hasWindowFocus() }
-            try {
-                ui { check(home.findViewById<Button>(R.id.manageCredential).performClick()) }
-                form = instrumentation.waitForMonitorWithTimeout(monitor, 10_000) as ModelCredentialActivity
-            } finally {
-                instrumentation.removeMonitor(monitor)
-            }
-            until("first provider step") {
-                form.hasWindowFocus() && view(R.id.credentialSave).isEnabled && view(R.id.credentialForm).isShown
-            }
-            test(home)
+            ui { check(home.findViewById<Button>(R.id.manageCredential).performClick()) }
+            form = instrumentation.waitForMonitorWithTimeout(monitor, 10_000) as ModelCredentialActivity
         } finally {
-            app.sample = null
-            ui {
-                if (::form.isInitialized && !form.isDestroyed) form.finish()
-                home.finish()
-            }
-            instrumentation.waitForIdleSync()
+            instrumentation.removeMonitor(monitor)
+        }
+        until("first provider step") {
+            form.hasWindowFocus() && view(R.id.credentialSave).isEnabled && view(R.id.credentialForm).isShown
+        }
+        test(home)
+    }
+
+    @After fun closeFlow() {
+        app.sample = null
+        val home = launcher ?: return
+        try {
+            instrumentation.finishTestWindows(if (::form.isInitialized) form else null, home)
+        } finally {
             val entry = store.entry()
             if (entry?.endpoint == ImePreviewApplication.PREVIEW_ENDPOINT) store.clear(entry)
         }
@@ -186,16 +201,13 @@ class ByokFlowTest {
                 selected.scrollTo(0, selected.getChildAt(0).height)
                 val rect = Rect()
                 check(nav.getGlobalVisibleRect(rect) && rect.width() == nav.width && rect.height() == nav.height)
+                checkSelectors(tabs.map { section(it) as TextView })
                 for (tab in tabs) {
                     val button = section(tab) as Button
                     check(button.getGlobalVisibleRect(rect) && rect.width() == button.width && rect.height() == button.height) {
                         "Section $index, tab ${button.text}, visible $rect, measured ${button.width} x ${button.height}, " +
                             "bar ${nav.width} x ${nav.height}, parent scroll ${nav.scrollX}, ${nav.scrollY}"
                     }
-                    val layout = checkNotNull(button.layout)
-                    check(layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) == button.length())
-                    check((0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 &&
-                        layout.getLineMax(it) <= layout.width + 1 })
                 }
                 check(section(intArrayOf(R.id.manageCredential, R.id.voiceSetup, R.id.skinFollowSystem, R.id.showBubble)[index]).isShown)
             }
@@ -226,6 +238,7 @@ class ByokFlowTest {
         fun checkPage(index: Int) {
             readable(R.id.simpleToggle, R.id.advancedToggle, *tabs)
             ui {
+                checkSelectors((tabs + intArrayOf(R.id.simpleToggle, R.id.advancedToggle)).map { view(it) as TextView })
                 check(frame() == pinned && scroll.scrollY == 0)
                 check(tabs.indices.single { view(tabs[it]).isSelected } == index)
                 check(pages.indices.single { view(pages[it]).isShown } == index)
@@ -239,6 +252,10 @@ class ByokFlowTest {
         click(R.id.goToTyping)
         checkPage(2)
         readable(R.id.levelQuick, R.id.levelBalanced, R.id.levelDeep, R.id.smartEnable)
+        ui {
+            val selectors = intArrayOf(R.id.levelQuick, R.id.levelBalanced, R.id.levelDeep)
+            checkSelectors(selectors.map { view(it) as TextView })
+        }
         click(R.id.tabChat)
         checkPage(3)
         readable(R.id.assistantEnable)

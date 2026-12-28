@@ -1,27 +1,10 @@
 package dev.suzaku.android.ime
 
 import android.os.SystemClock
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
-
-internal fun EditText.onInput(change: () -> Unit) = addTextChangedListener(object : TextWatcher {
-    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-    override fun afterTextChanged(s: Editable?) = change()
-})
-
-internal fun View.visible(show: Boolean) {
-    visibility = if (show) View.VISIBLE else View.GONE
-}
-
-internal fun Button.markChoice(selected: Boolean) {
-    isSelected = selected
-    setBackgroundResource(if (selected) R.drawable.candidate_chip_primary else R.drawable.tool_button_bg)
-}
 
 /** No credential editor or bearer here. The configured model is only a
  * proposal until the user explicitly confirms one of the two tasks. */

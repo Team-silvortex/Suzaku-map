@@ -34,7 +34,7 @@ Follow [Assistant settings](assistant.md#configure-and-save) through R06–R08. 
 
 ## Current capability index
 
-The tensor contains 10 architecture domains, 90 features, 75 implementation slices, and 105 populated associations. Each association has four maturity slots, producing 420 COO records, not 420 separate features. The [initial v2 review](history/2026-12/functional-network-recalibration.md) separated contracts from scores. The [0.12.3 review](history/2026-12/input-contracts-0.12.3.md) preserves all 87 earlier associations and adds 18 scoped views. The 315 evidence records include the [LeseLang 0.5.1 comparison](history/2026-12/leselang-051.md), [K50 model and local typing trials](history/2026-12/android-live-input.md), historical results and design proposals.
+The tensor contains 10 architecture domains, 90 features, 75 implementation slices, and 105 populated associations. Each association has four maturity slots, producing 420 COO records, not 420 separate features. The [initial v2 review](history/2026-12/functional-network-recalibration.md) separated contracts from scores. The [0.12.3 review](history/2026-12/input-contracts-0.12.3.md) preserves all 87 earlier associations and adds 18 scoped views. The 318 evidence records include the [local model replay and Pinyin corrections](history/2026-12/android-typing-replay.md), [touch and recovery checks](history/2026-12/android-ergonomics.md), the [LeseLang 0.5.1 comparison](history/2026-12/leselang-051.md), [K50 model and local typing trials](history/2026-12/android-live-input.md), historical results and design proposals.
 
 Read the [lifecycle table](history/2026-12/input-contracts-0.12.3.md#asynchronous-work-and-editor-ownership) alongside the original [R06 deadline](history/2026-12/assistant-deadline-and-retry.md), [R06 focus](history/2026-12/assistant-composer-refocus.md) and [R07 settings reset](history/2026-12/assistant-explicit-form-reset.md) cases. Cancelling a result can leave a worker busy. A write may have taken effect before its receipt arrives.
 
@@ -176,11 +176,11 @@ Of 37 contracts, 33 have a scoped implementation, R12–R13 are previews and R36
 | R14–R15 | Preference persistence and frozen pack snapshots: clear needs its exact receipt; installed pack changes take effect on each process restart |
 | R16 | The [0.11.0 rollback](releases/0.11.0.md) has its own exact source and delivery receipt. |
 | R17 | Explicit commit: full text follows the host's commit path; application saving remains outside host confirmation |
-| R18–R20 | Android field policy, optional switching and live keys protect the current spelling across restarts, folds and page changes. |
+| R18–R20 | Android distinguishes hiding from folding. [Touch and recovery checks](history/2026-12/android-ergonomics.md) follow the spelling, field, page and held keys across interruptions. |
 | R21–R23 | A desktop slot, a phone task grant and a permitted offline import have separate owners. Issuance cannot prove receipt. |
-| R24–R25 | Only an eligible draft may display a result. Enter cannot accept a choice first seen after key-down. |
+| R24–R25 | A result belongs to the current draft. Enter requires the same fully visible choice at press and release. Editing disarms a held Send. Overlapping [a word and a letter](history/2026-12/android-ergonomics.md#selecting-a-word-with-the-other-thumb-already-down) must preserve release order and the new composing span. |
 | R26–R27 | The wheel compares branches. In Write, Use edits the workspace and Insert requests a write to the original field. |
-| R28–R29 | Chat and sticker review require separate gestures. A receiving app can act immediately on accepted content. |
+| R28–R29 | Opening the language picker interrupts listening. Image and text actions stay outside the original sticker grid. A [separate editor](history/2026-12/android-ergonomics.md#an-editor-in-a-different-app) exercised rejection and the temporary PNG grant. A receiving app can send an image immediately. |
 | R30–R31 | Only a current phone card can apply the proposed settings. A Linux keyboard preview is isolated. |
 | R32–R33 | Desktop focus return and long suggestions both recheck candidate identity before adoption. |
 | R34–R35 | [0.12.0](releases/0.12.0.md) has a publication receipt. The [0.12.3 gate](history/2026-12/input-contracts-0.12.3.md#build-and-evidence-boundaries) denied promotion. |
@@ -267,13 +267,13 @@ F01–F90 retain stable IDs. `--slice F56` gives the Android inventory. Use F76�
 | Platform preview | F73 Platform identity/login preview | [identity and login](development/silvortex-lan-handoff.md); `platform_identity_preview` has explicit registration and identity helpers; production login and host/panel wiring remain pending |
 | | F74 Platform task consent/gateway preview | [service boundary](development/silvortex-service-interface.md); `shared_gate` separates session, prediction/translation consent and task wire contracts; no assistant permission or installed provider selection |
 | Worker discovery | F75 Explicit worker compatibility discovery | [Worker check](development/leselang-integration.md#check-an-explicitly-selected-worker) checks capabilities without a script or grant. [Optional features](development/leselang-integration.md#request-compiler-reasons-or-timing) require a compatible reply. |
-| Android | F76 Field eligibility and restart | `android_field` · R18 separates private, direct, local conversion and ordinary text fields. |
-| | F77 Keyboard and bubble handoff | `android_handoff` · R19 checks the previous IME and caret. Folding requires no overlay permission. |
-| | F78 Current language, page and key | `android_keys` · R20 retires stale presses on a page or language change. |
+| Android | F76 Field eligibility and restart | `android_field` · R18 separates private, direct, local conversion and ordinary text fields. [Paste](../android/typing.md#check-a-paste) checks the current clip against the preview before insertion. |
+| | F77 Keyboard and bubble handoff | `android_handoff` · R19 checks the [previous keyboard and a cancelled picker](history/2026-12/android-ergonomics.md#returning-to-another-keyboard). Tapping the arrow hides. Holding it folds the keyboard without overlay permission. |
+| | F78 Current language, page and key | `android_keys` · R20 separates horizontal strokes on letters from paging, retires old presses on a page or language change and keeps the new spelling together during [fast corrections](history/2026-12/android-ergonomics.md#punctuation-and-immediate-corrections). |
 | Services | F79 Credentials and approvals | `ubuntu_slots` · `android_access` · R21–R22 separate storage, destination and permission. [First use on the keyboard](../android/smart-mode.md#start-on-the-keyboard) starts with typing and chat off. |
 | | F80 Trusted-device pairing | `ubuntu_pair` · `android_pair` · R23 distinguishes code issuance, import and later use. |
 | Smart typing | F81 Source and request lifetime | `android_source` · `mobile_prediction` · An existing spelling needs a tap after first approval or a return from Local. R24 retires late results without assuming remote work stopped. The [K50 comparison](history/2026-12/android-live-input.md#fixed-cases) separates Local, Balanced and Deep. |
-| | F82 Visible short choice | `android_choice` · R25 binds Enter to the same fully visible first choice across press and release. |
+| | F82 Visible short choice | `android_choice` · R25 binds Enter to the same fully visible first choice across press and release. [App suggestions](history/2026-12/android-ergonomics.md#suggestions-supplied-by-an-editor) require a fresh tap after a caret move. |
 | | F83 Wheel and branches | `android_wheel` · R26 restores earlier rounds without sending a new request. |
 | | F84 Write workspace | `android_write` · R27 separates highlighted context, adoption and Insert. |
 | Phone tools | F85 Assistant and voice | `android_assistant` · R28 keeps dictation, chat and approval separate. The [K50 exercise](history/2026-12/android-voice-entry.md) covers insertion and the assistant entry. A [live trial](history/2026-12/android-live-input.md#typing-with-the-regular-prompt) covered three scripted conversations and three settings previews. |
@@ -336,9 +336,14 @@ python3 scripts/functional-tensor.py --relations
 python3 scripts/functional-tensor.py --relation R09
 python3 scripts/functional-tensor.py --trace F81
 python3 scripts/functional-tensor.py --trace R24
+python3 scripts/functional-tensor.py --impact android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt
 python3 scripts/functional-tensor.py --coo
 python3 scripts/test-functional-tensor.py
 ```
+
+`--impact` takes exact repository paths and lists implementations with fewer files first. Start with F84 and the [language and writing tests](../android/development.md#work-on-one-keyboard-feature) in the example above.
+`contracts` lists direct file references. `dependent_ids` follows those contracts downstream. Shared features or logs create no dependency.
+An unmapped path fails the query. After a source edit, a valid map still prints the plan with `source_matches_snapshot: false` and exits with status 1.
 
 `--check` validates coordinates, evidence, relationships and the digest of declared files. [Repository tests](../scripts/test-functional-tensor.py) also check registration of sources, build inputs, tools, fixtures and [test suites](../tests/README.md). Review the changes before updating `snapshot.source_sha256` with `--digest`. Product acceptance, Git status and scoring need separate review. See the [maintenance record](history/2026-12/project-maintenance.md) for the prior note.
 

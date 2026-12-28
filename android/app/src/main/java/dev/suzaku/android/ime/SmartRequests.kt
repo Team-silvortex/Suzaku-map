@@ -53,6 +53,7 @@ internal object SmartRequests {
 
     // The foreground IME owns this observer only while it has an input view.
     var onAccessChanged: ((TypingRetune?, Long) -> Unit)? = null
+    var onWorkerReturned: (() -> Unit)? = null
     val version get() = revision.get()
 
     fun changeAccess(tuning: TypingRetune?, update: () -> Unit) {
@@ -118,7 +119,11 @@ internal object SmartRequests {
         if (!started) return 0L
         val app = context.applicationContext
         fun report(response: Array<String>?) {
-            val result = when (flight.poll(id, response != null)) {
+            val outcome = flight.poll(id, response != null)
+            // A timeout can already have retired this result. The physical
+            // worker returning still frees the slot for a future explicit tap.
+            if (response != null) onWorkerReturned?.invoke()
+            val result = when (outcome) {
                 AssistantFlight.Outcome.IGNORE -> return
                 AssistantFlight.Outcome.STOPPED -> arrayOf("cancelled")
                 AssistantFlight.Outcome.TIMEOUT -> arrayOf("timeout")

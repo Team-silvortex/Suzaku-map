@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartRoundsTest {
+    @Test fun theTailAndBackspaceUseTheSameClusterBoundaries() {
+        for (element in listOf("👩🏽‍💻", "🇯🇵", "1️⃣", "한", "e\u0301")) {
+            val rest = "a".repeat(WritingContext.RECENT - 1)
+            val text = "before" + element + rest
+            val tail = SmartRounds.contextTail(text, text.codePointCount(0, text.length))
+            assertEquals(rest, tail)
+            assertEquals("before", dropLastTextElement(text.dropLast(tail.length)))
+        }
+    }
+
     private val original = SmartChoices(SmartDraft(7L, "zh", "mingtianxiawu"),
         listOf("明天下午我们去散步。", "明天下午有空吗？"))
     private val grant = AssistantAccess.Grant("slot", "sample", "openai-compatible", "epoch")

@@ -6,16 +6,18 @@
     <LinearLayout style="@style/GuideGroup.Row">
         <Button
             android:id="@+id/levelQuick"
-            style="@style/GuideButton.Option"
+            style="@style/GuideButton.Selector"
             android:text="@string/tune_quick" />
         <Button
             android:id="@+id/levelBalanced"
-            style="@style/GuideButton.Option"
+            style="@style/GuideButton.Selector"
+            android:layout_width="0dp"
+            android:layout_weight="1.4"
             android:layout_marginStart="5dp"
             android:text="@string/tune_balanced" />
         <Button
             android:id="@+id/levelDeep"
-            style="@style/GuideButton.Option"
+            style="@style/GuideButton.Selector"
             android:layout_marginStart="5dp"
             android:text="@string/tune_deep" />
     </LinearLayout>

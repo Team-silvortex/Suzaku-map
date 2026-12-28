@@ -69,7 +69,9 @@ internal class SuzakuAppearancePicker(
                 isAccessibilityHeading = true
             })
             orientation = RadioGroup.HORIZONTAL
-            parent.addView(this, LinearLayout.LayoutParams.MATCH_PARENT, dp(58))
+            // Leave room for the typeface used by each script. Rounding the
+            // emblem, spacing and CJK line separately can exceed a fixed row.
+            parent.addView(this, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             for (skin in SuzakuSkin.entries) {
                 val sample = ContextThemeWrapper(context, skin.style)
                 val swatch = RadioButton(context).apply {
@@ -82,6 +84,8 @@ internal class SuzakuAppearancePicker(
                     gravity = Gravity.CENTER
                     isSaveEnabled = false
                     minWidth = 0
+                    minHeight = dp(58)
+                    textSize = 14f
                     setPadding(dp(2), dp(6), dp(2), dp(4))
                     // A singleLine TextView measures against a scrolling
                     // width. Fit the complete name within the actual tile.

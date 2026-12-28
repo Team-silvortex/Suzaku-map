@@ -9,7 +9,8 @@
 
 | 关注的内容 | 原始资料 |
 | --- | --- |
-| 源码版本 | [0.12.4 源码准备](../../history/2026-12/release-0.12.4.md) · [0.12.3 源码准备](../../history/2026-12/release-0.12.3.md) · [项目整理](../../history/2026-12/project-maintenance.md) |
+| 源码版本 | [0.12.5 源码准备](../../history/2026-12/release-0.12.5.md) · [0.12.4 源码准备](../../history/2026-12/release-0.12.4.md) · [0.12.3 源码准备](../../history/2026-12/release-0.12.3.md) · [项目整理](../../history/2026-12/project-maintenance.md) |
+| 模型与键盘 | [本机模型九条请求、拼音纠错与轮盘预览](../../history/2026-12/android-typing-replay.md) |
 | Android | [K50 真机模型与本地简拼对照](../../history/2026-12/android-live-input.md) · [K50 助手入口与听写](../../history/2026-12/android-voice-entry.md) · [真机与模拟器](../../history/2026-12/android-trials.md) · [日常输入](../../history/2026-12/android-everyday-input.md) · [语音和文字调整设置](../../history/2026-12/lese-keyboard-settings.md) |
 | 桌面 | [按键、候选与窗口](../../history/2026-12/input-performance-0.11.6.md) · [IBus 延迟](../../history/2026-12/candidate-latency-0.11.7.md) · [助手与面板焦点](../../history/2026-12/assistant-window-handoff.md) |
 | 接入与架构 | [0.12.3 输入契约与证据](../../history/2026-12/input-contracts-0.12.3.md) · [长句实测](../../history/2026-12/long-completion-0.11.9.md) · [LeseLang 0.5.0](../../history/2026-12/leselang-050.md) · [0.5.1 联调对照](../../history/2026-12/leselang-051.md) · [功能网络校准](../../history/2026-12/functional-network-recalibration.md) |

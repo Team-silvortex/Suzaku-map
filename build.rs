@@ -5,6 +5,10 @@ fn main() {
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     match target_os.as_str() {
+        // Android has no extra C bridge or generated input here. Without an
+        // explicit build-script input, editing the keyboard UI invalidates
+        // every Android ABI. rustc still tracks modules and include_* files.
+        "android" => println!("cargo:rerun-if-changed=build.rs"),
         "macos" => {
             cc::Build::new()
                 .file("src/macos/speech_bridge.m")

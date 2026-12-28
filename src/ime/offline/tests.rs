@@ -110,6 +110,40 @@ fn qwerty_correction_requires_an_explicit_layout_and_choice() {
 }
 
 #[test]
+fn touch_corrections_preserve_valid_readings_ambiguities_and_other_layouts() {
+    let mut touch = OfflineSession::for_touch_keyboard(ChineseSimplified);
+    for mode in [CorrectionMode::Disabled, CorrectionMode::EnglishQwerty] {
+        let mut normal = OfflineSession::new(ChineseSimplified, mode);
+        normal.replace("nihoa");
+        assert_eq!(normal.page().candidates.len(), 1);
+        assert_eq!(normal.page().text(0), Some("nihoa"));
+        for seed in [
+            "jiegou", "jieguo", "shouhou", "shouhuo", // swapped but already words
+            "niha", "wyzg", "xi'an", "teal", "sihjian", "fayni", "Nihoa", "ni hoa", "ni'hoa",
+            "ni3hoa", "nihoa.", "好nihoa", "nihoa ",
+        ] {
+            normal.clear();
+            touch.clear();
+            normal.replace(seed);
+            touch.replace(seed);
+            assert_eq!(touch.candidates(), normal.candidates(), "{seed}");
+        }
+    }
+    touch.clear();
+    touch.replace("wuyuzegnag");
+    assert_eq!(touch.page().text(1), Some("无欲则刚"));
+    assert_eq!(touch.candidates()[1].kind, CandidateKind::Sentence);
+    touch.replace("nihoa");
+    assert_eq!(touch.page().text(1), Some("你好"));
+    assert!(touch.set_language(Japanese));
+    assert!(!touch.candidates().iter().any(|row| row.text == "你好"));
+    assert!(touch.set_language(English));
+    assert!(!touch.candidates().iter().any(|row| row.text == "你好"));
+    touch.replace("hlelo");
+    choose(&mut touch, "hello");
+}
+
+#[test]
 fn only_adjacent_non_whitespace_edits_keep_slots() {
     assert!(adjacent_spellings("hel", "hell"));
     assert!(adjacent_spellings("界🍵", "界"));

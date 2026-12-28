@@ -86,8 +86,8 @@
                 android:layout_height="48dp"
                 android:layout_weight="1"
                 android:autoSizeMaxTextSize="17sp"
-                android:autoSizeMinTextSize="11sp"
-                android:autoSizeStepGranularity="1sp"
+                android:autoSizeMinTextSize="11dp"
+                android:autoSizeStepGranularity="1dp"
                 android:autoSizeTextType="uniform"
                 android:ellipsize="start"
                 android:filterTouchesWhenObscured="true"
@@ -227,7 +227,7 @@
                     android:layout="@layout/smart_strip" />
             </FrameLayout>
 
-            <Button
+            <dev.suzaku.android.ime.SuzakuActionButton
                 android:id="@+id/smartPause"
                 android:layout_width="52dp"
                 android:layout_height="match_parent"

@@ -10,15 +10,16 @@
     android:filterTouchesWhenObscured="true"
     android:importantForAutofill="noExcludeDescendants"
     android:orientation="vertical"
-    android:paddingHorizontal="12dp"
-    android:paddingVertical="6dp"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="4dp"
     android:saveEnabled="false">
 
-    <ScrollView
+    <dev.suzaku.android.ime.SmartApprovalScroll
         android:id="@+id/smartApprovalScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:scrollbarStyle="outsideOverlay"
         android:saveEnabled="false">
         <LinearLayout
             android:layout_width="match_parent"
@@ -29,33 +30,52 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:accessibilityHeading="true"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="13dp"
+                android:autoSizeMaxTextSize="16sp"
+                android:autoSizeStepGranularity="1dp"
                 android:drawableStart="@drawable/ic_smart_spark"
                 android:drawablePadding="6dp"
                 android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
                 android:paddingVertical="2dp"
                 android:text="@string/byok_smart_enable"
                 android:textColor="?attr/skinStrong"
                 android:textSize="16sp"
                 android:textStyle="bold" />
             <TextView
+                android:id="@+id/smartApprovalService"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:breakStrategy="simple"
+                android:hyphenationFrequency="none"
+                android:paddingVertical="1dp"
+                android:saveEnabled="false"
+                android:textColor="?attr/skinStrong"
+                android:textDirection="ltr"
+                android:textSize="13sp"
+                android:visibility="gone" />
+            <TextView
                 android:id="@+id/smartApprovalMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:accessibilityLiveRegion="polite"
+                android:includeFontPadding="false"
                 android:paddingVertical="2dp"
                 android:saveEnabled="false"
                 android:text="@string/credential_busy"
                 android:textColor="?attr/skinInk"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
             <TextView
-                android:id="@+id/smartApprovalService"
+                android:id="@+id/smartApprovalTuning"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingVertical="2dp"
                 android:saveEnabled="false"
-                android:textColor="?attr/skinStrong"
-                android:textDirection="ltr"
-                android:textSize="14sp"
+                android:textColor="?attr/skinSecondary"
+                android:textSize="13sp"
                 android:visibility="gone" />
             <TextView
                 android:id="@+id/smartApprovalScope"
@@ -67,13 +87,13 @@
                 android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>
-    </ScrollView>
+    </dev.suzaku.android.ime.SmartApprovalScroll>
 
     <LinearLayout
         style="?android:attr/buttonBarStyle"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="4dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="3dp"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -85,9 +105,9 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMinTextSize="11dp"
             android:autoSizeMaxTextSize="16sp"
-            android:autoSizeStepGranularity="1sp"
+            android:autoSizeStepGranularity="1dp"
             android:background="@drawable/ime_choice"
             android:filterTouchesWhenObscured="true"
             android:maxLines="1"
@@ -103,9 +123,9 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1.5"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMinTextSize="11dp"
             android:autoSizeMaxTextSize="16sp"
-            android:autoSizeStepGranularity="1sp"
+            android:autoSizeStepGranularity="1dp"
             android:background="@drawable/assistant_button"
             android:filterTouchesWhenObscured="true"
             android:maxLines="1"

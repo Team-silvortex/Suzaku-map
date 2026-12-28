@@ -29,8 +29,8 @@ internal object SmartChoiceLayout {
     fun directWidths(available: Int, measured: List<Int>, gap: Int, review: Int): List<Int> {
         val count = measured.takeWhile { it > 0 }.size
         for (n in count downTo 1) {
-            val more = if (n < measured.size) review + gap else 0
-            val extra = available - measured.take(n).sum() - gap * (n - 1) - more
+            val more = if (n < measured.size) review else null
+            val extra = CandidateSizing.labelBudget(available, n, gap, more) - measured.take(n).sum()
             if (extra >= 0) {
                 // Give the first choice a little more of the spare space.
                 val share = extra / (n + 1)

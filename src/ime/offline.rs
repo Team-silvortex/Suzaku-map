@@ -52,6 +52,11 @@ pub fn warm_language(language: BuiltinLanguage) -> bool {
     for sample in samples {
         scratch.replace(sample);
     }
+    // Prepare ordinary conversions first. A typo should not be the first
+    // time the touch keyboard has to sort the full readings on the UI thread.
+    if language == BuiltinLanguage::ChineseSimplified {
+        chinese::warm_transpositions();
+    }
     scratch.page().candidates.len() > 1
 }
 
@@ -59,6 +64,7 @@ pub fn warm_language(language: BuiltinLanguage) -> bool {
 pub struct OfflineSession {
     engine: XRTabletImeEngine,
     corrections: CorrectionMode,
+    pinyin_transpositions: bool,
     conversion_only: bool,
     // Browsing is independent of the engine's explicit selection lock.
     page: usize,
@@ -78,9 +84,19 @@ impl OfflineSession {
         Self {
             engine,
             corrections,
+            pinyin_transpositions: false,
             conversion_only: false,
             page: 0,
             continuations: None,
+        }
+    }
+
+    /// A touch QWERTY layout can suggest an English correction or an
+    /// unambiguous Pinyin swap. The literal remains the default in both cases.
+    pub fn for_touch_keyboard(language: BuiltinLanguage) -> Self {
+        Self {
+            pinyin_transpositions: true,
+            ..Self::new(language, CorrectionMode::EnglishQwerty)
         }
     }
 
@@ -135,15 +151,24 @@ impl OfflineSession {
         }
         self.engine
             .edit_offline_input(edit, |language, text, old, rows| {
-                if self.corrections == CorrectionMode::EnglishQwerty
-                    && language == "en"
-                    && rows.len() == 1
-                    && rows[0].text == text
-                {
-                    if let Some(fixed) = typo::suggest(text) {
-                        rows.push(suggestion(fixed, CandidateKind::Word));
+                if rows.len() == 1 && rows[0].text == text {
+                    let alternative = match language {
+                        "en" if self.corrections == CorrectionMode::EnglishQwerty => {
+                            typo::suggest(text).map(|fixed| suggestion(fixed, CandidateKind::Word))
+                        }
+                        "zh-Hans"
+                            if self.pinyin_transpositions
+                                && rows[0].kind == CandidateKind::Literal =>
+                        {
+                            chinese::pinyin_transposition(text)
+                                .map(|(fixed, kind)| suggestion(fixed.to_owned(), kind))
+                        }
+                        _ => None,
+                    };
+                    if let Some(row) = alternative {
+                        rows.push(row);
+                        return;
                     }
-                    return;
                 }
                 if let Some((trigger, phrases)) = self.continuations {
                     suggest_tail(trigger, phrases, rows);
@@ -271,7 +296,7 @@ impl OfflineSession {
     }
 }
 
-/// Never extend a reading or apply an English correction. Keep the original
+/// Never extend a reading or apply a spelling correction. Keep the original
 /// spelling reachable even if there are many exact homophones.
 fn conversions(language: &str, text: &str, confidence: f32) -> Vec<Candidate> {
     if text.is_empty() {

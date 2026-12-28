@@ -23,12 +23,22 @@ internal object SuzakuTouchFeedback {
 class SuzakuCandidateScrollView(context: Context, attrs: AttributeSet?) :
     HorizontalScrollView(context, attrs) {
     internal var onPage: ((Int) -> Unit)? = null
+    internal var onMeasureViewport: ((Int) -> Unit)? = null
     private var swipe: SuzakuPageSwipe? = null
     private var cancelGesture = false
     private data class Anchor(val label: String, val slot: Int, val offset: Int)
     private var anchor: Anchor? = null
 
     override fun shouldDelayChildPressedState() = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // The strip itself has unbounded width. Its viewport already
+        // excludes the source switch and the current page controls.
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+            onMeasureViewport?.invoke(MeasureSpec.getSize(widthMeasureSpec))
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
 
     internal fun cancelActiveGesture() {
         if (swipe != null) cancelGesture = true

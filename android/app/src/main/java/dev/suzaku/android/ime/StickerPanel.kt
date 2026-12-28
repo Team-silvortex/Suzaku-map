@@ -1,6 +1,7 @@
 package dev.suzaku.android.ime
 
 import android.graphics.Canvas
+import android.graphics.text.LineBreaker
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -55,16 +56,20 @@ internal class StickerPanel(
                        emoji: Boolean = false, action: () -> Unit) {
         val control = Button(context).apply {
             this.id = id
+            if (id == R.id.stickerInsert || id == R.id.stickerFallback) requireContainedTap()
             isAllCaps = false
             text = name
             minWidth = 0
             minHeight = 0
-            maxLines = 1
+            maxLines = if (id == R.id.stickerBack || id == R.id.stickerInsert || id == R.id.stickerFallback) 2 else 1
+            includeFontPadding = false
             setPadding(px(2), 0, px(2), 0)
             setTextColor(context.skinColor(if (primary) R.attr.skinOnAccent else R.attr.skinStrong))
             setBackgroundResource(if (primary) R.drawable.assistant_button else R.drawable.tool_button_bg)
-            setAutoSizeTextTypeUniformWithConfiguration(if (emoji) 17 else 10, if (emoji) 27 else 15, 1,
-                TypedValue.COMPLEX_UNIT_SP)
+            // Emoji are icons in a fixed grid. Keep their ink inside the
+            // cell even at large system text scales.
+            if (emoji) setAutoSizeTextTypeUniformWithConfiguration(14, 25, 1, TypedValue.COMPLEX_UNIT_DIP)
+            else fitControlLabel(15)
         }
         add(parent, control, action)
     }
@@ -81,25 +86,35 @@ internal class StickerPanel(
         }
     }
 
+    // The grid and its review use exactly the same two regions. A second
+    // tap on the same bird can never land on an insertion action. In a
+    // shallow drawer keep all three emoji rows beside the controls.
+    private fun sections(): Pair<LinearLayout, LinearLayout> {
+        if (height < 174) {
+            val body = row(root, height)
+            return layout(body, LayoutParams(px(72), -1), vertical = true) to
+                layout(body, LayoutParams(0, -1, 1f), vertical = true)
+        }
+        return row(root, 50) to layout(root, LayoutParams(-1, minOf(px(height) - px(50), px(174))),
+            vertical = true)
+    }
+
     fun open(emoji: Boolean = false) {
         clear()
-        // On short drawers keep all three emoji rows reachable without scrolling
-        // a grid of tap targets. Split the actual pixel height, including rounding.
-        val short = height < 164
-        val body = if (short) row(root, height) else root
-        val tabs = if (short) layout(body, LayoutParams(px(64), -1), vertical = true) else row(body, 42)
-        val pack = if (short) R.string.skin_suzaku else R.string.sticker_pack
+        val (tabs, grid) = sections()
+        val pack = if (tabs.orientation == LinearLayout.VERTICAL) R.string.skin_suzaku else R.string.sticker_pack
         button(tabs, R.id.stickerPack, context.getString(pack), !emoji) { open() }
         button(tabs, R.id.stickerEmoji, context.getString(R.string.sticker_emoji), emoji) { open(true) }
-        val gridSize = if (short) LayoutParams(0, -1, 1f) else {
-            LayoutParams(-1, minOf(px(height) - px(42), px(if (emoji) 174 else 168)))
-        }
-        val grid = layout(body, gridSize, vertical = true).apply { id = R.id.stickerGrid }
+        grid.id = R.id.stickerGrid
         fun gridRow() = layout(grid, LayoutParams(-1, 0, 1f))
         if (emoji) {
             for (group in EMOJI.chunked(6)) {
                 val line = gridRow()
-                for (glyph in group) button(line, View.NO_ID, glyph, emoji = true) { text(glyph) }
+                for (glyph in group) {
+                    // Smiling through tears was added after Android 10.
+                    val shown = if (glyph == "🥹" && !android.graphics.Paint().hasGlyph(glyph)) "🥺" else glyph
+                    button(line, View.NO_ID, shown, emoji = true) { text(shown) }
+                }
             }
         } else {
             for (group in SuzakuSticker.entries.chunked(4)) {
@@ -113,47 +128,42 @@ internal class StickerPanel(
         clear()
         reviewing = true
         val canInsert = acceptsImages()
-        // In a 120–179 dp drawer the back button belongs above the artwork.
-        // Give the warning and both choices the full height of the right column.
-        val short = height < 180
-        fun backRow(parent: LinearLayout) = row(parent, 42).apply {
-            button(this, R.id.stickerBack, context.getString(R.string.sticker_back)) { open() }
-        }
-        if (!short) {
-            backRow(root).addView(TextView(context).apply {
-                setText(item.label)
-                gravity = Gravity.CENTER
-                setTextColor(context.skinColor(R.attr.skinInk))
-                setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, TypedValue.COMPLEX_UNIT_SP)
-            }, LayoutParams(0, -1, 1.25f))
-        }
-        val available = if (short) px(height) else minOf(px(height) - px(42), px(174))
-        val content = layout(root, LayoutParams(-1, available))
-        val preview = layout(content, LayoutParams(0, -1, 1f), vertical = true)
-        if (short) backRow(preview)
-        preview.addView(art(item).apply { id = R.id.stickerReview }, LayoutParams(-1, 0, 1f))
-        val details = layout(content, LayoutParams(0, -1, 1.65f), vertical = true)
+        val (actions, slot) = sections()
+        val content = layout(slot, LayoutParams(-1, 0, 1.6f))
+        content.addView(art(item).apply { id = R.id.stickerReview }, LayoutParams(0, -1, 1f))
         val hint = TextView(context).apply {
             setText(if (canInsert) R.string.sticker_warn else R.string.sticker_text_only)
             setTextColor(context.skinColor(R.attr.skinSecondary))
-            setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+            fitControlLabel(14)
             gravity = Gravity.CENTER
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        details.addView(hint, LayoutParams(-1, 0, 1f))
-        val size = if (short) (height / 3).coerceAtMost(44) else 44
+        content.addView(hint, LayoutParams(0, -1, 2.1f))
+        slot.addView(TextView(context).apply {
+            text = item.fallback
+            maxLines = 2
+            breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
+            setTextColor(context.skinColor(R.attr.skinInk))
+            fitControlLabel(16)
+            gravity = Gravity.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(-1, 0, 1f))
+
+        button(actions, R.id.stickerBack, context.getString(R.string.sticker_back)) { open() }
+        button(actions, R.id.stickerFallback, context.getString(R.string.sticker_use_text), !canInsert) {
+            text(item.fallback)
+        }
+        actions.findViewById<View>(R.id.stickerFallback).contentDescription =
+            context.getString(R.string.sticker_alt, item.fallback)
         if (canInsert) {
-            val imageAction = row(details, size)
-            button(imageAction, R.id.stickerInsert, context.getString(R.string.sticker_send), true) {
+            button(actions, R.id.stickerInsert, context.getString(R.string.sticker_send), true) {
                 if (!acceptsImages() || !picture(item)) {
-                    imageAction.visibility = View.GONE
+                    // A retry at this position must never insert text.
+                    actions.findViewById<View>(R.id.stickerInsert).visibility = View.INVISIBLE
                     hint.setText(R.string.sticker_failed)
                 }
             }
         }
-        button(row(details, size), R.id.stickerFallback, item.fallback, !canInsert) { text(item.fallback) }
-        details.findViewById<View>(R.id.stickerFallback).contentDescription =
-            context.getString(R.string.sticker_alt, item.fallback)
     }
 
     fun back() {

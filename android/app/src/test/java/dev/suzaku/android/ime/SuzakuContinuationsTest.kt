@@ -46,6 +46,27 @@ class SuzakuContinuationsTest {
         assertEquals("明天下午去", mark.items.single().label)
     }
 
+    @Test fun differentMinutesAndPricesKeepTheWholeNumberInEachCue() {
+        for ((topic, a, b) in listOf(
+            Triple("集合时间", "14:15", "14:45"), Triple("集合时间", "１４：１５", "１４：４５"),
+            Triple("单程票价", "8.50 元", "8.90 元"), Triple("往返票价", "３，１００ 円", "３，２００ 円"),
+            Triple("地铁出口", "13 号", "15 号"),
+        )) {
+            val start = "周六见，${topic}："
+            val first = "$a，记得带票。"
+            val second = "$b，记得带票。"
+            val third = "先去駅前のカフェ。"
+            val p = page(start + first, "周六", start + second, "周六见，$third")
+            val item = p.items.single { it.grouped }
+            assertEquals(listOf(0, 2, 3), item.slots)
+            assertEquals(listOf(first, second, third), SuzakuContinuations.cues(item, p.labels))
+            val pair = listOf(start + first, start + second)
+            val choices = SuzakuContinuations.alternatives(pair)
+            assertEquals(start, choices.label)
+            assertEquals(listOf(first, second), SuzakuContinuations.cues(choices, pair))
+        }
+    }
+
     @Test fun shortCompletionsAndWholeSpellingsStayDirect() {
         val p = page("he", "her", "hello", "help", "hello, how are you?", "hello, nice to meet you.")
         assertEquals(p.labels, p.items.map { it.label })
@@ -61,6 +82,21 @@ class SuzakuContinuationsTest {
         for (mode in CandidateRenderMode.entries.filterNot { it == CandidateRenderMode.NATIVE }) {
             assertTrue(full.copy(mode = mode).items.isEmpty())
         }
+    }
+
+    @Test fun onlyCollapseRepeatedClausesWithDistinctNumbers() {
+        val later = "14:45，别忘了带票。"
+        val early = "14:15，别忘了带票。"
+        assertEquals(listOf("14:15", null, "14:45"),
+            SuzakuContinuations.sectorNumbers(listOf(early, "先喝咖啡。", later)))
+        assertEquals(listOf(null, null),
+            SuzakuContinuations.sectorNumbers(listOf(early, "14:45，改在东门见。")))
+        assertEquals(listOf(null, null),
+            SuzakuContinuations.sectorNumbers(listOf("3A，别忘了带票。", "4A，别忘了带票。")))
+        assertEquals(listOf(null, "14:45", null),
+            SuzakuContinuations.sectorNumbers(listOf(early, later, "14:15，在车站见。")))
+        assertEquals(listOf("14:15", "14:45"),
+            SuzakuContinuations.sectorNumbers(listOf("14:15", "14:45")))
     }
 
     @Test fun mixedPagesNeverLoseOrInventSlots() {

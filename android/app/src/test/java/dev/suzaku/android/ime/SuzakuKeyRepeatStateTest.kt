@@ -25,6 +25,30 @@ class SuzakuKeyRepeatStateTest {
     }
 
     @Test
+    fun cursorChangesBelongToOutstandingRepeatsOnly() {
+        val state = SuzakuKeyRepeatState()
+        state.begin()
+        assertFalse(state.acknowledgesDeletion(5, 4))
+        state.tick()
+        state.expectHostDeletion()
+        assertTrue(state.acknowledgesDeletion(5, 3))
+        assertFalse(state.acknowledgesDeletion(3, 2))
+        repeat(2) {
+            state.tick()
+            state.expectHostDeletion()
+        }
+        assertTrue(state.acknowledgesDeletion(5, 2))
+        state.tick()
+        state.expectHostDeletion()
+        assertFalse(state.acknowledgesDeletion(4, 1))
+        assertFalse(state.acknowledgesDeletion(2, 3))
+        assertFalse(state.acknowledgesDeletion(1, -1))
+        state.finish()
+        state.begin()
+        assertFalse(state.acknowledgesDeletion(3, 2))
+    }
+
+    @Test
     fun quickTapAndInactiveTicksNeverReportARepeat() {
         val state = SuzakuKeyRepeatState()
 

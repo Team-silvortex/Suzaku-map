@@ -57,6 +57,7 @@ internal data class SuzakuSoftKey(
     val weight: Float = 1f,
     val active: Boolean = false,
     val accessibilityLabel: String = label,
+    val editorAction: SuzakuEnterKey? = null,
 )
 
 internal sealed class SuzakuKeyboardEffect {
@@ -74,6 +75,12 @@ internal class SuzakuKeyboardState {
         private set
     var shift: SuzakuShiftState = SuzakuShiftState.OFF
         private set
+    // An editor-supplied capital is not the first half of a double tap.
+    // Unlocking also overrides the editor for one key, without arming Caps.
+    private enum class ShiftTap { NONE, TOGGLED, UNLOCKED }
+    private var shiftTap = ShiftTap.NONE
+    val acceptsAutomaticShift get() = layout == SuzakuKeyboardLayout.LETTERS &&
+        shift != SuzakuShiftState.LOCKED && shiftTap == ShiftTap.NONE
     var numberRowEnabled: Boolean = false
         private set
     var profile: SuzakuKeyboardProfile = SuzakuKeyboardProfile.TEXT
@@ -94,6 +101,7 @@ internal class SuzakuKeyboardState {
         this.signedNumbers = signedNumbers
         this.decimalNumbers = decimalNumbers
         this.enterKey = enterKey
+        clearShiftTap()
         layout = if (profile.usesDedicatedNumberPad) {
             SuzakuKeyboardLayout.NUMBERS
         } else {
@@ -114,10 +122,12 @@ internal class SuzakuKeyboardState {
         return true
     }
 
+    fun clearShiftTap() {
+        shiftTap = ShiftTap.NONE
+    }
+
     fun applyAutomaticShift(enabled: Boolean): Boolean {
-        if (layout != SuzakuKeyboardLayout.LETTERS || shift == SuzakuShiftState.LOCKED) {
-            return false
-        }
+        if (!acceptsAutomaticShift) return false
         val next = if (enabled) SuzakuShiftState.ONCE else SuzakuShiftState.OFF
         if (shift == next) {
             return false
@@ -136,7 +146,12 @@ internal class SuzakuKeyboardState {
         SuzakuKeyboardLayout.SYMBOLS -> symbolRows()
     }
 
-    fun press(key: SuzakuSoftKey): SuzakuKeyboardEffect = when (key.action) {
+    fun press(key: SuzakuSoftKey): SuzakuKeyboardEffect {
+        if (key.action != SuzakuSoftKeyAction.SHIFT) clearShiftTap()
+        return effect(key)
+    }
+
+    private fun effect(key: SuzakuSoftKey): SuzakuKeyboardEffect = when (key.action) {
         SuzakuSoftKeyAction.INSERT -> {
             val consumedOneShotShift = layout == SuzakuKeyboardLayout.LETTERS &&
                 shift == SuzakuShiftState.ONCE
@@ -147,11 +162,14 @@ internal class SuzakuKeyboardState {
         }
         SuzakuSoftKeyAction.COMMIT_LITERAL -> SuzakuKeyboardEffect.CommitLiteral(key.value)
         SuzakuSoftKeyAction.SHIFT -> {
-            shift = when (shift) {
-                SuzakuShiftState.OFF -> SuzakuShiftState.ONCE
-                SuzakuShiftState.ONCE -> SuzakuShiftState.LOCKED
-                SuzakuShiftState.LOCKED -> SuzakuShiftState.OFF
+            val unlock = shift == SuzakuShiftState.LOCKED
+            shift = when {
+                unlock -> SuzakuShiftState.OFF
+                shiftTap == ShiftTap.TOGGLED -> SuzakuShiftState.LOCKED
+                shift == SuzakuShiftState.ONCE -> SuzakuShiftState.OFF
+                else -> SuzakuShiftState.ONCE
             }
+            shiftTap = if (unlock) ShiftTap.UNLOCKED else ShiftTap.TOGGLED
             SuzakuKeyboardEffect.KeysChanged
         }
         SuzakuSoftKeyAction.BACKSPACE -> SuzakuKeyboardEffect.Backspace
@@ -180,29 +198,29 @@ internal class SuzakuKeyboardState {
             add(characterKeys(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")))
         }
         add(characterRow("qwertyuiop"))
-        add(characterRow("asdfghjkl"))
+        add(characterRow("asdfghjkl", staggered = true))
         add(listOf(shiftKey()) + characterRow("zxcvbnm") + backspaceKey())
         add(
             when (profile) {
                 SuzakuKeyboardProfile.EMAIL -> listOf(
+                    numbersKey(),
                     switchInputMethodKey(),
-                    controlKey("?123", SuzakuSoftKeyAction.SHOW_NUMBERS, 1.4f, "Show numbers"),
                     literalKey("@"),
                     literalKey(".com", weight = 2.8f),
                     literalKey("."),
                     enterKey(),
                 )
                 SuzakuKeyboardProfile.URI -> listOf(
+                    numbersKey(),
                     switchInputMethodKey(),
-                    controlKey("?123", SuzakuSoftKeyAction.SHOW_NUMBERS, 1.4f, "Show numbers"),
                     literalKey("/"),
                     literalKey(".com", weight = 2.8f),
                     literalKey("."),
                     enterKey(),
                 )
                 else -> listOf(
+                    numbersKey(),
                     switchInputMethodKey(),
-                    controlKey("?123", SuzakuSoftKeyAction.SHOW_NUMBERS, 1.4f, "Show numbers"),
                     literalKey(","),
                     spaceKey(),
                     literalKey("."),
@@ -244,7 +262,7 @@ internal class SuzakuKeyboardState {
     private fun numberRows(): List<List<SuzakuSoftKey>> = listOf(
         literalKeys(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")),
         literalKeys(listOf("@", "#", "\$", "%", "&", "-", "+", "(", ")", "/")),
-        listOf(controlKey("#+=", SuzakuSoftKeyAction.SHOW_SYMBOLS, 1.4f, "Show symbols")) +
+        listOf(controlKey("#+=", SuzakuSoftKeyAction.SHOW_SYMBOLS, 1.5f, "Show symbols")) +
             literalKeys(listOf("*", "\"", "'", ":", ";", "!", "?")) + backspaceKey(),
         navigationRow(),
     )
@@ -252,22 +270,28 @@ internal class SuzakuKeyboardState {
     private fun symbolRows(): List<List<SuzakuSoftKey>> = listOf(
         literalKeys(listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "=")),
         literalKeys(listOf("_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•")),
-        listOf(controlKey("123", SuzakuSoftKeyAction.SHOW_NUMBERS, 1.4f, "Show numbers")) +
+        listOf(controlKey("123", SuzakuSoftKeyAction.SHOW_NUMBERS, 1.5f, "Show numbers")) +
             literalKeys(listOf("@", "&", "-", "+", "(", ")", "/")) + backspaceKey(),
         navigationRow(),
     )
 
+    private fun numbersKey() = controlKey("?123", SuzakuSoftKeyAction.SHOW_NUMBERS, 1.55f, "Show numbers")
+
     private fun navigationRow(): List<SuzakuSoftKey> = listOf(
+        controlKey("ABC", SuzakuSoftKeyAction.SHOW_LETTERS, 1.55f, "Show letters"),
         switchInputMethodKey(),
-        controlKey("ABC", SuzakuSoftKeyAction.SHOW_LETTERS, 1.4f, "Show letters"),
         literalKey(","),
         spaceKey(),
         literalKey("."),
         enterKey(),
     )
 
-    private fun characterRow(characters: String): List<SuzakuSoftKey> =
-        characters.map { characterKey(it.toString(), shiftable = true) }
+    private fun characterRow(characters: String, staggered: Boolean = false): List<SuzakuSoftKey> =
+        characters.mapIndexed { index, character ->
+            // A and L own the outer half-key as well as their painted cap.
+            val outer = staggered && (index == 0 || index == characters.lastIndex)
+            characterKey(character.toString(), if (outer) 1.5f else 1f, shiftable = true)
+        }
 
     private fun characterKeys(values: List<String>): List<SuzakuSoftKey> = values.map(::characterKey)
 
@@ -307,7 +331,7 @@ internal class SuzakuKeyboardState {
     private fun shiftKey(): SuzakuSoftKey = SuzakuSoftKey(
         label = if (shift == SuzakuShiftState.LOCKED) "⇪" else "⇧",
         action = SuzakuSoftKeyAction.SHIFT,
-        weight = 1.4f,
+        weight = 1.5f,
         active = shift != SuzakuShiftState.OFF,
         accessibilityLabel = when (shift) {
             SuzakuShiftState.OFF -> "Shift"
@@ -319,28 +343,30 @@ internal class SuzakuKeyboardState {
     private fun backspaceKey(): SuzakuSoftKey = controlKey(
         label = "⌫",
         action = SuzakuSoftKeyAction.BACKSPACE,
-        weight = 1.4f,
+        weight = 1.5f,
         accessibilityLabel = "Backspace",
     )
 
-    private fun enterKey(): SuzakuSoftKey = controlKey(
+    private fun enterKey(): SuzakuSoftKey = SuzakuSoftKey(
         label = enterKey.label,
         action = SuzakuSoftKeyAction.ENTER,
-        weight = if (enterKey.label.length > 2) 1.8f else 1.4f,
+        editorAction = enterKey,
+        // Space and period must stay put when Done changes to Send or Go.
+        weight = 1.65f,
         accessibilityLabel = enterKey.accessibilityLabel,
     )
 
     private fun spaceKey(): SuzakuSoftKey = controlKey(
         label = "space",
         action = SuzakuSoftKeyAction.SPACE,
-        weight = 4f,
+        weight = 4.2f,
         accessibilityLabel = "Space",
     )
 
     private fun switchInputMethodKey(): SuzakuSoftKey = controlKey(
         label = "🌐",
         action = SuzakuSoftKeyAction.SWITCH_INPUT_METHOD,
-        weight = 1.2f,
+        weight = 1.15f,
         accessibilityLabel = "Switch keyboard",
     )
 
@@ -358,74 +384,9 @@ internal class SuzakuKeyboardState {
 }
 
 internal fun dropLastTextElement(text: String): String {
-    if (text.isEmpty()) {
-        return text
-    }
-
-    var start = previousCodePointStart(text, text.length)
-    var codePoint = text.codePointAt(start)
-
-    if (codePoint == '\n'.code && start > 0 && text.codePointBefore(start) == '\r'.code) {
-        start = previousCodePointStart(text, start)
-        return text.substring(0, start)
-    }
-
-    if (isRegionalIndicator(codePoint)) {
-        var cursor = start
-        var regionalIndicatorCount = 1
-        while (cursor > 0) {
-            val previous = previousCodePointStart(text, cursor)
-            if (!isRegionalIndicator(text.codePointAt(previous))) {
-                break
-            }
-            regionalIndicatorCount += 1
-            cursor = previous
-        }
-        if (regionalIndicatorCount % 2 == 0) {
-            start = previousCodePointStart(text, start)
-        }
-        return text.substring(0, start)
-    }
-
-    while (isGraphemeExtension(codePoint) && start > 0) {
-        start = previousCodePointStart(text, start)
-        codePoint = text.codePointAt(start)
-    }
-
-    while (start > 0) {
-        val joinerStart = previousCodePointStart(text, start)
-        if (text.codePointAt(joinerStart) != ZERO_WIDTH_JOINER) {
-            break
-        }
-        start = joinerStart
-        if (start == 0) {
-            break
-        }
-        start = previousCodePointStart(text, start)
-        codePoint = text.codePointAt(start)
-        while (isGraphemeExtension(codePoint) && start > 0) {
-            start = previousCodePointStart(text, start)
-            codePoint = text.codePointAt(start)
-        }
-    }
-
-    return text.substring(0, start)
-}
-
-private const val ZERO_WIDTH_JOINER = 0x200D
-
-private fun previousCodePointStart(text: String, end: Int): Int =
-    end - Character.charCount(text.codePointBefore(end))
-
-private fun isRegionalIndicator(codePoint: Int): Boolean = codePoint in 0x1F1E6..0x1F1FF
-
-private fun isGraphemeExtension(codePoint: Int): Boolean {
-    val category = Character.getType(codePoint)
-    return category == Character.NON_SPACING_MARK.toInt() ||
-        category == Character.COMBINING_SPACING_MARK.toInt() ||
-        category == Character.ENCLOSING_MARK.toInt() ||
-        codePoint in 0x1F3FB..0x1F3FF ||
-        codePoint in 0xFE00..0xFE0F ||
-        codePoint in 0xE0100..0xE01EF ||
-        codePoint in 0xE0020..0xE007F
+    if (text.length < 2) return ""
+    // The common two-ASCII tail has a guaranteed boundary before the last
+    // printable character. A preceding non-ASCII prepend mark needs Unicode.
+    if (text.last() in ' '..'~' && text[text.length - 2].code < 128) return text.dropLast(1)
+    return text.substring(0, SuzakuTextElements(text).lastStart())
 }

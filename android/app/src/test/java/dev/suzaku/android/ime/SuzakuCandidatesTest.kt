@@ -7,6 +7,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SuzakuCandidatesTest {
+    @Test fun onlyAnExactNewEndingCanStandInForARepeatedDraft() {
+        val draft = "could you send me the"
+        val page = CandidateRenderState(
+            CandidateRenderMode.NATIVE, 1, "en",
+            listOf(draft, "$draft details", "$draft receipt?", "$draft details?", "$draft receipt"), draft,
+            pages = 1,
+        )
+        assertEquals(SpellingPair(" details".length), page.spellingPair())
+        assertEquals("$draft details", page.choose(1)?.text)
+        assertEquals(listOf(1), page.items[1].slots)
+        assertEquals(listOf(2, 3), page.items[2].slots)
+        assertNull(page.copy(page = 1, pages = 2).spellingPair())
+        assertNull(page.copy(mode = CandidateRenderMode.EDITOR_COMPLETIONS).spellingPair())
+        assertNull(page.copy(spelling = "another editor").spellingPair())
+        assertNull(page.copy(labels = listOf(draft, "$draft details?", "$draft receipt?")).spellingPair())
+        fun pair(seed: String, next: String) = page.copy(spelling = seed, labels = listOf(seed, next)).spellingPair()
+        assertEquals(SpellingPair(), pair("nihoa", "你好"))
+        assertEquals(SpellingPair(), pair("we can", "we cannot"))
+        assertEquals(SpellingPair(), pair("we can", "we can !"))
+        assertEquals(SpellingPair(), pair("we can", "we can a\nb"))
+        assertEquals(SpellingPair(), pair("we can", "We can go"))
+        assertEquals(SpellingPair(2), pair("we can ", "we can go"))
+    }
+
     private val second = SuzakuImeRenderSnapshot.fromPage(
         arrayOf("ni", "-1", "1", "2", "你们", "你好，很高兴认识你。"),
     )

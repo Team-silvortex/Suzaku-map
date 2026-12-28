@@ -5,9 +5,10 @@
     <string name="sticker_emoji">Emoji</string>
     <string name="sticker_back">全部贴纸</string>
     <string name="sticker_send">使用图片</string>
+    <string name="sticker_use_text">插入文字</string>
     <string name="sticker_alt">插入文字表情 · %1$s</string>
     <string name="sticker_warn">部分应用会直接发出图片。</string>
-    <string name="sticker_text_only">这里仅可用文字表情，点下方插入。</string>
+    <string name="sticker_text_only">这里只能用文字表情。点「插入文字」即可。</string>
     <string name="sticker_failed">未接收图片，可选择文字表情。</string>
     <string name="sticker_wave">嗨</string>
     <string name="sticker_heart">比心</string>

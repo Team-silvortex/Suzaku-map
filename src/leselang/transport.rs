@@ -981,11 +981,31 @@ mod linux {
             assert_helper_stopped(helper);
         }
 
+        #[test]
+        fn helper_exit_rechecks_a_disappearing_proc_entry() {
+            let mut readings = [
+                Err(io::Error::from_raw_os_error(libc::ESRCH)),
+                Ok("42 (test helper) S 1".to_owned()),
+                Err(io::Error::from_raw_os_error(libc::ENOENT)),
+            ]
+            .into_iter();
+            wait_for_helper_exit(|| readings.next().unwrap());
+            assert_eq!(readings.len(), 0);
+        }
+
         fn assert_helper_stopped(pid: u32) {
+            let path = format!("/proc/{pid}/stat");
+            wait_for_helper_exit(|| fs::read_to_string(&path));
+        }
+
+        fn wait_for_helper_exit(mut read_stat: impl FnMut() -> io::Result<String>) {
             let until = Instant::now() + Duration::from_secs(1);
             loop {
-                match fs::read_to_string(format!("/proc/{pid}/stat")) {
+                match read_stat() {
                     Err(error) if error.kind() == io::ErrorKind::NotFound => return,
+                    // The helper can exit between opening stat and reading it.
+                    // Reopen within the same deadline to confirm it stopped.
+                    Err(error) if error.raw_os_error() == Some(libc::ESRCH) => {}
                     Ok(stat) => {
                         // proc's comm field may contain spaces or parentheses;
                         // the state follows its final closing parenthesis.

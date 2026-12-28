@@ -51,8 +51,17 @@ pub struct OfflineEditor {
 
 impl OfflineEditor {
     pub fn new(language: BuiltinLanguage, corrections: CorrectionMode) -> Self {
+        Self::detached(OfflineSession::new(language, corrections))
+    }
+
+    /// Use the optional corrections from [`OfflineSession::for_touch_keyboard`].
+    pub fn for_touch_keyboard(language: BuiltinLanguage) -> Self {
+        Self::detached(OfflineSession::for_touch_keyboard(language))
+    }
+
+    fn detached(input: OfflineSession) -> Self {
         Self {
-            input: OfflineSession::new(language, corrections),
+            input,
             lifecycle: EditorLifecycle::detached(),
         }
     }

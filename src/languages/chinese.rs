@@ -11,6 +11,7 @@ use std::{
 };
 
 mod whole;
+pub(crate) use whole::{pinyin_transposition, warm_transpositions};
 
 #[derive(Default)]
 pub struct ChineseLanguagePlugin;

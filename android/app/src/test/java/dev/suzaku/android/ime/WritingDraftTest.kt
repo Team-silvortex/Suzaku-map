@@ -17,6 +17,59 @@ class WritingDraftTest {
         compositionEnabled = true, editorLabels = null,
     )
 
+    @Test fun returningWithOnlyALanguageChoiceRetainsNoTextOrContext() {
+        val quick = SuzakuLanguagePair()
+        val draft = draft("hi", en = true)
+        assertNull(WritingReturn.capture(draft, quick, null))
+        draft.switchLanguage(SuzakuInputLanguage.CHINESE)
+        draft.selectScope(42L)
+        draft.type("a")
+        draft.backspace()
+        assertTrue(draft.canUndo)
+        val pending = SmartKeyboard.Bookmark(2, 1, draft.seed!!, SmartCompletions.Preview(null, true))
+        val saved = checkNotNull(WritingReturn.capture(draft, quick, pending))
+        assertEquals(7L, saved.field)
+        assertEquals(quick.select(SuzakuInputLanguage.CHINESE), saved.languages)
+        assertNull(saved.draft)
+        assertNull(saved.preview)
+        val rotated = saved.rebound(8L)
+        assertEquals(8L, rotated.field)
+        assertEquals(saved.languages, rotated.languages)
+        assertNull(rotated.draft)
+        assertNull(rotated.preview)
+    }
+
+    @Test fun returningWithAnEmptyLocalDraftKeepsOnlyTheRecentLanguagePair() {
+        val quick = SuzakuLanguagePair()
+        val draft = draft("hi", local = true, en = true)
+        draft.switchLanguage(SuzakuInputLanguage.JAPANESE)
+        draft.clear()
+        draft.switchLanguage(SuzakuInputLanguage.ENGLISH)
+        val saved = checkNotNull(WritingReturn.capture(draft, quick, null))
+        assertEquals(quick.current, saved.languages.current)
+        assertEquals(SuzakuInputLanguage.JAPANESE, saved.languages.previous)
+        assertNull(saved.draft)
+        assertNull(saved.preview)
+    }
+
+    @Test fun returningWithAnAnswerRequiresItsExactSeedAndRebindingRetiresThePreview() {
+        val draft = draft("hi", en = true)
+        val quick = draft.languages
+        val mark = SmartKeyboard.Bookmark(2, 1, draft.seed!!, SmartCompletions.Preview(listOf("hi there"), true))
+        val saved = checkNotNull(WritingReturn.capture(draft, quick, mark))
+        assertSame(draft, saved.draft)
+        assertSame(mark, saved.preview)
+        val rotated = saved.rebound(9L)
+        assertSame(draft, rotated.draft)
+        assertEquals(9L, draft.seed!!.field)
+        assertNull(rotated.preview)
+        assertNull(WritingReturn.capture(draft, quick, mark))
+        draft.type("!")
+        val edited = checkNotNull(WritingReturn.capture(draft, quick, mark))
+        assertSame(draft, edited.draft)
+        assertNull(edited.preview)
+    }
+
     @Test fun oneFieldKeepsLocalSelectionsAndOnlyConvertsTheUnfinishedSegment() {
         val draft = draft("ni")
         val page1 = page(draft)
@@ -128,6 +181,40 @@ class WritingDraftTest {
         assertTrue(draft.backspace())
         assertFalse(draft.full)
         assertNotNull(draft.seed)
+    }
+
+    @Test fun theFinalReadingConvertsAtTheScalarLimitWithoutSharingAnExtraCharacter() {
+        val draft = draft()
+        val hidden = "早".repeat(3839) + "🌲"
+        val visible = "🦊" + "晚".repeat(253)
+        assertTrue(draft.type(hidden + visible))
+        assertTrue(draft.finishSegment(false))
+        assertTrue(draft.type("ni"))
+        assertEquals(0, draft.remaining)
+        assertFalse(draft.type("x"))
+        val near = checkNotNull(draft.seed)
+        assertEquals(256, near.excerptSize)
+        assertEquals(visible, near.workspace!!.before)
+        assertEquals("ni", near.spelling)
+        assertNull(near.delayMs())
+        draft.selectScope(41L)
+        val full = checkNotNull(draft.seed)
+        assertEquals(4096, full.excerptSize)
+        assertEquals(hidden + visible, full.workspace!!.before)
+        assertNull(full.delayMs())
+        assertFalse(draft.adopt(near, "你"))
+        assertFalse(draft.adopt(full, "你们好"))
+        assertEquals(hidden + visible + "ni", draft.text)
+        draft.selectScope(null)
+        val back = checkNotNull(draft.seed)
+        assertEquals(visible, back.workspace!!.before)
+        assertFalse(draft.adopt(full, "你"))
+        assertTrue(draft.adopt(back, "你"))
+        assertEquals(1, draft.remaining)
+        assertEquals(hidden + visible + "你", draft.text)
+        assertTrue(draft.undo())
+        assertEquals(hidden + visible + "ni", draft.text)
+        assertNull(draft.fullFor)
     }
 
     @Test fun scopeIsLocalToTheDraftAndNeverMakesItsEarlierParagraphEditable() {

@@ -83,8 +83,11 @@ internal class SmartKeyboard(
         changed = ::render,
     )
 
+    private val returned = state::workerReturned
+
     init {
         SmartRequests.onAccessChanged = reload
+        SmartRequests.onWorkerReturned = returned
         load()
     }
 
@@ -169,6 +172,14 @@ internal class SmartKeyboard(
 
     fun bookmark(): Bookmark? = typed?.takeIf { allowed && state.canSend && version == SmartRequests.version }
         ?.let { Bookmark(version, sourceRevision, it, state.preview()) }
+
+    // Return only a displayed answer for this verified quick draft. The
+    // previous network operation, timer and automatic-send right stay retired.
+    fun resumeQuickDraft(mark: Bookmark, owner: InputConnection, field: Long) {
+        if (mark.draft.workspace != null) return
+        val value = SmartDraft(field, mark.draft.language, mark.draft.spelling)
+        resume(Bookmark(mark.version, mark.source, value, SmartCompletions.Preview(mark.preview.labels, true)), owner)
+    }
 
     fun resume(mark: Bookmark?, owner: InputConnection, target: SmartDraft? = null) {
         if (mark == null || !allowed || !state.enabled || version != mark.version ||
@@ -319,6 +330,7 @@ internal class SmartKeyboard(
     fun destroy() {
         destroyed = true
         if (SmartRequests.onAccessChanged === reload) SmartRequests.onAccessChanged = null
+        if (SmartRequests.onWorkerReturned === returned) SmartRequests.onWorkerReturned = null
         clear()
         strip = null
         dock = null

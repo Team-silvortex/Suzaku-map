@@ -63,6 +63,7 @@ python3 -B scripts/functional-tensor.py --check
 python3 -B scripts/test-functional-tensor.py
 python3 -B scripts/test-offline-pack-shipping.py
 python3 -B scripts/test-local-artifacts.py
+python3 -B scripts/test-android-emulator.py
 python3 -B scripts/check-package-audit-links.py .
 python3 -B scripts/test-ast-guard.py
 python3 -B scripts/run-ast-guard.py test-native-model-fixture.py

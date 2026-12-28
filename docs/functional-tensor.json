@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "snapshot": {
-    "date": "2026-12-26",
-    "head": "e86b7bf4b7986e7532c371383406565eb0083e91",
+    "date": "2026-12-28",
+    "head": "e92086663743b424eecf660baefb08b88c48a940",
     "dirty": true,
-    "source_sha256": "a31105412e00b0e8297b25e92791122e364e5bfb213b293d6256bef83748c2d4",
-    "note": "0.12.4 / build 73 source preparation with Android voice, assistant and AI typing entry, Chinese initials, LeseLang 0.5.1, documentation and tensor tooling over 0.12.3 / build 72 at e86b7bf. The R02, R10 and R11 consumers and the R22, R24 and R28 endpoints are unpinned pending a commit. See docs/history/2026-12/input-contracts-0.12.3.md for the prior source review. K50 exercises leave maturity scores unchanged. R34 records the 0.12.0 download, R35 the failed 0.12.3 CI gate. R36 and R37 are design only."
+    "source_sha256": "d2f5304878d1266c02641469732a621b040c32086ffc5a9fadb935e7e0d6ef37",
+    "note": "Android keyboard ergonomics, view ownership, local Pinyin corrections and test groups over the 0.12.4 source commit e920866. This 0.12.5 preparation snapshot is identified by its parent and source digest. A source digest and emulator regressions do not establish handset readiness. Earlier external pins, the 0.12.0 download in R34 and the historical 0.12.3 failure in R35 retain their original scope. R36 and R37 are design only. No maturity scores changed."
   },
   "architectures": [
     {
@@ -1884,7 +1884,38 @@
         "android/app/src/main/res/xml/method.xml",
         "android/gradlew",
         "android/gradlew.bat",
-        "android/app/proguard-rules.pro"
+        "android/app/proguard-rules.pro",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDismissSwipe.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateTouch.kt",
+        "android/app/src/main/res/drawable/ic_ime_backspace.xml",
+        "android/app/src/main/res/drawable/ic_ime_caps.xml",
+        "android/app/src/main/res/drawable/ic_ime_confirm.xml",
+        "android/app/src/main/res/drawable/ic_ime_return.xml",
+        "android/app/src/main/res/drawable/ic_ime_shift.xml",
+        "android/app/src/main/res/drawable/ic_ime_switch.xml",
+        "android/app/src/main/res/drawable/ime_control_key.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCursorCaps.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardEntry.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuViewUpdates.kt",
+        "build.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+        "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+        "android/app/src/main/res/layout/ime_voice_drawer.xml",
+        "android/app/src/main/res/layout/ime_clipboard_drawer.xml",
+        "android/app/src/main/res/layout/ime_sticker_drawer.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCandidatesTest.kt",
@@ -1930,7 +1961,37 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyRepeatStateTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
         "scripts/android-emulator.py",
-        "scripts/test-android-emulator.py"
+        "scripts/test-android-emulator.py",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuDismissSwipeTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCursorCapsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAppearanceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAssistantCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeBubbleCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeClipboardCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeContinuationCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeDeletionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEditorCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeOverlapCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeRestartCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSettingsCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTypingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWritingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestInteractions.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/CandidateSizingTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNativeCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt",
+        "scripts/android-checks.py",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TestActivityWindows.kt"
       ]
     },
     {
@@ -2090,7 +2151,9 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
         "src/assistant/mobile.rs",
         "src/model/transport.rs",
-        "android/app/src/test/java/dev/suzaku/android/ime/KeyboardChangeTest.kt"
+        "android/app/src/test/java/dev/suzaku/android/ime/KeyboardChangeTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAssistantCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSettingsCases.kt"
       ]
     },
     {
@@ -2249,7 +2312,26 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCompositionSelectionPolicy.kt",
         "src/ime/editor.rs",
         "src/platform/android_jni_bridge/session.rs",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPolicy.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPolicy.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCursorCaps.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardEntry.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+        "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteCanvasView.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteRecognizer.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceLevelMeter.kt",
+        "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+        "android/app/src/main/res/layout/ime_voice_drawer.xml",
+        "android/app/src/main/res/layout/ime_clipboard_drawer.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt",
@@ -2258,7 +2340,20 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCompositionSelectionPolicyTest.kt",
         "tests/draft_edits/editor_lifecycle.rs",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
-        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt"
+        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCursorCapsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuClipboardPolicyTest.kt",
+        "android/app/src/debug/java/dev/suzaku/android/ime/ImePreviewApplication.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEditorCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeRestartCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeClipboardCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeDeletionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt"
       ]
     },
     {
@@ -2279,13 +2374,35 @@
         "android/app/src/main/res/layout/bubble_menu.xml",
         "android/app/src/main/res/xml/keyboard_shortcut.xml",
         "android/app/src/main/res/values/quick_switch.xml",
-        "android/app/src/main/AndroidManifest.xml"
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDismissSwipe.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuImePanelAnimator.kt",
+        "android/app/src/main/res/drawable/compact_bubble_baihu.xml",
+        "android/app/src/main/res/drawable/compact_bubble_bg.xml",
+        "android/app/src/main/res/drawable/compact_bubble_dot.xml",
+        "android/app/src/main/res/drawable/compact_bubble_qinglong.xml",
+        "android/app/src/main/res/drawable/compact_bubble_suzaku.xml",
+        "android/app/src/main/res/drawable/compact_bubble_xuanwu.xml",
+        "android/app/src/main/res/values/shortcuts.xml",
+        "android/app/src/main/res/values-zh-rCN/shortcuts.xml",
+        "android/app/src/main/res/layout/keyboard_shortcuts.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuBubblePositionTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuImeSetupStatusTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
-        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt"
+        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuDismissSwipeTest.kt",
+        "android/app/src/debug/AndroidManifest.xml",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeBubbleCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt"
       ]
     },
     {
@@ -2306,7 +2423,30 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTouchFeedback.kt",
         "src/ime/candidates.rs",
         "src/ime/presentation/pages.rs",
-        "src/platform/android_jni_bridge/session.rs"
+        "src/platform/android_jni_bridge/session.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDismissSwipe.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateTouch.kt",
+        "android/app/src/main/res/drawable/ic_ime_backspace.xml",
+        "android/app/src/main/res/drawable/ic_ime_caps.xml",
+        "android/app/src/main/res/drawable/ic_ime_confirm.xml",
+        "android/app/src/main/res/drawable/ic_ime_return.xml",
+        "android/app/src/main/res/drawable/ic_ime_shift.xml",
+        "android/app/src/main/res/drawable/ic_ime_switch.xml",
+        "android/app/src/main/res/drawable/ime_control_key.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCursorCaps.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLanguageWarmup.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCandidatesTest.kt",
@@ -2317,7 +2457,26 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyRepeatStateTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
-        "src/platform/android_jni_bridge/session/tests.rs"
+        "src/platform/android_jni_bridge/session/tests.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuDismissSwipeTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCursorCapsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTypingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeOverlapCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeDeletionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAppearanceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/CandidateSizingTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNativeCandidatesTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt"
       ]
     },
     {
@@ -2361,14 +2520,28 @@
         "android/app/src/main/res/layout/smart_approval.xml",
         "android/app/src/main/res/values/byok.xml",
         "android/app/src/main/res/values-zh-rCN/byok.xml",
-        "android/app/src/main/AndroidManifest.xml"
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/main/res/values/byok_styles.xml",
+        "android/app/src/main/res/layout/activity_credential.xml",
+        "android/app/src/main/res/layout/byok_tuning.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/res/values/byok_review.xml",
+        "android/app/src/main/res/values/byok_services.xml",
+        "android/app/src/main/res/values/byok_tuning.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_review.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_services.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_tuning.xml",
+        "android/app/src/main/res/layout/byok_tasks.xml",
+        "android/app/src/main/res/layout/byok_format.xml",
+        "android/app/src/main/res/layout/byok_service_item.xml"
       ],
       "tests": [
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ModelCredentialStoreTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/ModelCredentialTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokServicesTest.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt"
       ]
     },
     {
@@ -2406,7 +2579,9 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/OfflinePairingTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ModelCredentialStoreTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
-        "src/model/pairing/tests.rs"
+        "src/model/pairing/tests.rs",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt"
       ]
     },
     {
@@ -2429,14 +2604,24 @@
         "android/app/src/main/res/values/smart.xml",
         "android/app/src/main/res/values-zh-rCN/smart.xml",
         "android/app/src/main/res/values/assistant.xml",
-        "android/app/src/main/res/values-zh-rCN/assistant.xml"
+        "android/app/src/main/res/values-zh-rCN/assistant.xml",
+        "android/app/src/main/res/layout/smart_approval.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SmartChoiceLayoutTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/AssistantFlightTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
-        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt"
+        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt"
       ]
     },
     {
@@ -2458,7 +2643,9 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
         "src/model/mobile.rs",
         "src/platform/android_jni_bridge/ticket.rs",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeContinuationCases.kt"
       ]
     },
     {
@@ -2472,12 +2659,32 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/res/layout/smart_strip.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SmartChoiceLayoutTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/CandidateSizingTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNativeCandidatesTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeOverlapCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeContinuationCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEditorCases.kt"
       ]
     },
     {
@@ -2491,12 +2698,18 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuations.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuContinuationsTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SmartRoundsTest.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeContinuationCases.kt"
       ]
     },
     {
@@ -2512,7 +2725,17 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
         "src/model/mobile.rs",
-        "android/app/src/main/res/layout/writing_workspace.xml"
+        "android/app/src/main/res/layout/writing_workspace.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardState.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt",
@@ -2520,7 +2743,12 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/AssistantBridgeTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SmartRoundsTest.kt",
-        "src/model/mobile.rs"
+        "src/model/mobile.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWritingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt"
       ]
     },
     {
@@ -2544,7 +2772,22 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
         "android/app/src/main/res/layout/activity_panel.xml",
         "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
-        "android/app/src/main/res/layout/voice_setup.xml"
+        "android/app/src/main/res/layout/voice_setup.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteCanvasView.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwriteRecognizer.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceLevelMeter.kt",
+        "android/app/src/main/res/values/voice.xml",
+        "android/app/src/main/res/values-zh-rCN/voice.xml",
+        "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+        "android/app/src/main/res/layout/ime_voice_drawer.xml"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuChatTest.kt",
@@ -2552,7 +2795,14 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/AssistantBridgeTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SyntheticSpeech.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
-        "src/assistant/mobile.rs"
+        "src/assistant/mobile.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAssistantCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt"
       ]
     },
     {
@@ -2565,11 +2815,21 @@
         "android/app/src/main/java/dev/suzaku/android/ime/StickerProvider.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/StickerArt.kt",
-        "android/app/src/main/AndroidManifest.xml"
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/main/res/values/stickers.xml",
+        "android/app/src/main/res/values-zh-rCN/stickers.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+        "android/app/src/main/res/layout/ime_sticker_drawer.xml",
+        "android/app/src/main/res/layout/ime_auxiliary_drawers.xml"
       ],
       "tests": [
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
-        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt"
+        "android/app/src/debug/java/dev/suzaku/android/ime/ImeTestActivity.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt"
       ]
     },
     {
@@ -2589,7 +2849,14 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuPanelActivity.kt",
         "src/assistant/mobile.rs",
         "android/app/src/main/res/layout/keyboard_request.xml",
-        "android/app/src/main/res/layout/keyboard_review.xml"
+        "android/app/src/main/res/layout/keyboard_review.xml",
+        "android/app/src/main/res/values/byok_styles.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+        "android/app/src/main/res/layout/appearance_settings.xml",
+        "android/app/src/main/res/layout/keyboard_example.xml",
+        "android/app/src/main/res/layout/keyboard_examples.xml"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/KeyboardChangeTest.kt",
@@ -2597,7 +2864,13 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuAppearanceTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/AssistantBridgeTest.kt",
-        "src/assistant/mobile.rs"
+        "src/assistant/mobile.rs",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
+        "android/app/src/debug/AndroidManifest.xml",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAppearanceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSettingsCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt"
       ]
     },
     {
@@ -7521,6 +7794,144 @@
       ],
       "scope": "Direct Linux worker comparison on the local 0.12.3 tree using the same headless CLI and synthetic examples.",
       "note": "64 checks passed on each of 0.5.0 and 0.5.1 with separate version pins. Matching discovery bytes, 21 task descriptions, 13 generated read comparisons and 10 upstream nesting checks. No native script execution, Android worker installation or expanded grants."
+    },
+    {
+      "id": "E-android-touch-source",
+      "kind": "source",
+      "paths": [
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuImeHandoff.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardEntry.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPolicy.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDismissSwipe.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartApproval.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/StickerPanel.kt",
+        "android/app/src/main/res/layout/input_view.xml",
+        "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+        "android/app/src/main/res/layout/smart_strip.xml",
+        "android/app/src/main/res/layout/smart_approval.xml",
+        "android/app/src/main/res/values/byok_styles.xml",
+        "android/app/src/main/res/layout/activity_credential.xml",
+        "android/app/src/main/res/layout/byok_tuning.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokServicePanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuAppearancePicker.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCursorCaps.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardState.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuViewUpdates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "build.rs",
+        "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+        "android/app/src/main/res/layout/ime_voice_drawer.xml",
+        "android/app/src/main/res/layout/ime_clipboard_drawer.xml",
+        "android/app/src/main/res/layout/ime_sticker_drawer.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuRotationDraftTest.kt"
+      ],
+      "scope": "Android quick typing, interruption and review. F56, F76–F79 and F81–F87.",
+      "note": "Uncommitted input and layout changes over e920866. The service owns field identity, the dock recognizes strokes and rendered controls limit what each gesture can adopt. Toolbar actions and language menus belong to the current dock. The native candidate adapter takes a prepared choice once."
+    },
+    {
+      "id": "E-android-touch-2026-12-27",
+      "kind": "historical_run",
+      "paths": [
+        "android/app/src/debug/AndroidManifest.xml",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartRoundsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuClipboardPolicyTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/KeyboardSettingsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuDismissSwipeTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyTouchTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCursorCapsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuEditorPolicyTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardStateTest.kt",
+        "android/development.md",
+        "docs/history/2026-12/android-ergonomics.md",
+        "docs/history/2026-12/android-iteration.md",
+        "scripts/android-emulator.py",
+        "scripts/test-android-emulator.py",
+        "android/app/src/test/java/dev/suzaku/android/ime/CandidateSizingTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNativeCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuChatTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAppearanceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAssistantCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeBubbleCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeClipboardCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeContinuationCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeDeletionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEditorCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeOverlapCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeRestartCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSettingsCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTypingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWritingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestInteractions.kt",
+        "scripts/android-checks.py"
+      ],
+      "scope": "Android disposable editor regressions. F56, F76–F79 and F81–F87.",
+      "note": "Touches in the test editor and keyboard windows, compact layouts, candidate review, interrupted requests, voice fixtures and sticker boundaries. The receipt separates failures, retests and outstanding device checks. No live provider, user data or promotion. See the keyboard module record for phased cold editor binding, deliberately detached view clicks, incremental build checks and JVM adapter calls."
+    },
+    {
+      "id": "E-android-typing-replay-2026-12-28",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/android-typing-replay.md",
+        "src/ime/offline.rs",
+        "src/languages/chinese/whole.rs",
+        "tests/offline_pack_quality.rs",
+        "src/platform/android_jni_bridge/session/tests.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeContinuationCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt"
+      ],
+      "scope": "Nine synthetic local Ollama generations on Linux and separate debug keyboard replay on Android API 29 and 35 emulators. Offline checks include embedded readings, optional packs, full and one-handed layouts and the first drawn line of a selected ending. No paid service, handset or user input.",
+      "note": "Five replies passed structure checks. The script accepted three AI choices, chose five local alternatives after switching and kept one timed-out spelling. The keyboard offers one unambiguous transposition after the literal only on a local miss. No automatic selection or model retry."
     }
   ],
   "cells": [
@@ -8086,7 +8497,8 @@
         "E-release-0.10.0-preparation",
         "E-release-0.10.0-published",
         "E-chinese-initials-source",
-        "E-android-live-2026-12-26"
+        "E-android-live-2026-12-26",
+        "E-android-typing-replay-2026-12-28"
       ],
       "limit": "Initials require 3–12 uninterrupted lowercase letters and aligned syllables. The index cannot resolve arbitrary typos or infer the intended meaning of an abbreviation."
     },
@@ -8954,7 +9366,9 @@
         "E-android-wheel-2026-12-22",
         "E-offline-provisioning-2026-12-22",
         "E-platform-contract",
-        "E-lese-keyboard-2026-12-26"
+        "E-lese-keyboard-2026-12-26",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27"
       ],
       "limit": "Typing starts offline. Saving or pairing credentials grants no access. Smart completion can send unfinished drafts after authorization. The emulator and local HTTPS fixtures do not establish provider quality or hardware latency. The candidate-action build passed 68 JVM tests and nine flows together on a fresh Android 10 x86_64 emulator. Coverage includes rapid edits, overlapping presses, handwriting cancellation and removed chips, English correction and continuation, stable scroll position, held presses across coalesced edits, paging, handedness and stale callbacks after rotation. Earlier builds encountered a rotation timeout and six setup timeouts while System UI held focus. Chinese and Japanese continuation checks ran in Rust. That earlier run did not cover physical devices. See the separate handset checks for the current trial. No live speech service, vibration motor, Android CI or published Android package is covered."
     },
@@ -9587,7 +10001,9 @@
         "E-android-trial-guide",
         "E-build-72-checks",
         "E-android-conversion-2026-12-24",
-        "E-lese-keyboard-2026-12-26"
+        "E-lese-keyboard-2026-12-26",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27"
       ],
       "limit": "A no-suggestions plain text field may convert Pinyin or Romaji locally. Passwords stay direct. Repeating the same characters cannot establish field identity. Some editors restart or refuse composition."
     },
@@ -9605,7 +10021,9 @@
         "E-android_handoff-source",
         "E-android-trial-guide",
         "E-android-switching-2026-12-22",
-        "E-android-trials-through-71"
+        "E-android-trials-through-71",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27"
       ],
       "limit": "Normal typing needs neither optional service. Android owns switching and may stop the overlay. Its own accessibility shortcut can add another system button. Earlier K50 tests do not cover build 72."
     },
@@ -9624,7 +10042,9 @@
         "E-android-trial-guide",
         "E-build-72-checks",
         "E-android-everyday-2026-12-26",
-        "E-lese-keyboard-2026-12-26"
+        "E-lese-keyboard-2026-12-26",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27"
       ],
       "limit": "The selected page and editor must still match. Narrow-screen and retired-key checks do not measure two-thumb speed, touch accuracy or physical haptics."
     },
@@ -9661,7 +10081,9 @@
         "E-android-trial-guide",
         "E-android-smart-2026-12-24",
         "E-build-72-checks",
-        "E-android-live-2026-12-26"
+        "E-android-live-2026-12-26",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27"
       ],
       "limit": "The personal Online build can store eight services, Preview one. Preview has no Internet permission. Replacing a credential or changing an endpoint must not silently grant another task."
     },
@@ -9714,7 +10136,10 @@
         "E-android-trial-guide",
         "E-android-everyday-2026-12-26",
         "E-build-72-checks",
-        "E-android-live-2026-12-26"
+        "E-android-live-2026-12-26",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27",
+        "E-android-typing-replay-2026-12-28"
       ],
       "limit": "AI failure retains the spelling. Retry and changing the source are user actions. A private practice field does not exercise the approved smart path."
     },
@@ -9752,7 +10177,10 @@
         "E-android_choice-source",
         "E-android-trial-guide",
         "E-android-everyday-2026-12-26",
-        "E-build-72-checks"
+        "E-build-72-checks",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27",
+        "E-android-typing-replay-2026-12-28"
       ],
       "limit": "No eligible first choice means literal spelling. A late reply cannot become a pending key action. This rule covers an active AI spelling, not all editor actions or hardware keyboards."
     },
@@ -9771,7 +10199,10 @@
         "E-android-trial-guide",
         "E-android-trials-through-71",
         "E-android-wheel-2026-12-22",
-        "E-build-72-checks"
+        "E-build-72-checks",
+        "E-android-touch-2026-12-27",
+        "E-android-touch-source",
+        "E-android-typing-replay-2026-12-28"
       ],
       "limit": "Continue may incur a charge. Previous and Cancel send nothing. A label cannot substitute for a full payload. Closing the wheel discards the branches."
     },
@@ -9791,7 +10222,9 @@
         "E-android-trials-through-71",
         "E-android-writing-2026-12-24",
         "E-build-72-checks",
-        "E-android-live-2026-12-26"
+        "E-android-live-2026-12-26",
+        "E-android-touch-2026-12-27",
+        "E-android-touch-source"
       ],
       "limit": "The editable suffix stays at most 256 code points. A choice edits only this workspace. Insert targets the original field without pressing Send. A field or cursor change can dismiss the draft."
     },
@@ -9814,7 +10247,9 @@
         "E-build-72-checks",
         "E-android-voice-entry-source",
         "E-android-voice-entry-2026-12-26",
-        "E-android-live-2026-12-26"
+        "E-android-live-2026-12-26",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27"
       ],
       "limit": "K50 evidence covers owner-operated dictation and separate scripted text conversations. Live voice-to-chat, approvals and third-party editors need their own trials. The speech provider may use the network. A transcript cannot approve a change."
     },
@@ -9832,7 +10267,9 @@
         "E-android_stickers-source",
         "E-android-trial-guide",
         "E-android-daily-input-2026-12-24",
-        "E-build-72-checks"
+        "E-build-72-checks",
+        "E-android-touch-source",
+        "E-android-touch-2026-12-27"
       ],
       "limit": "An editor may send an image as soon as it accepts it. A rejected or uncertain image request never authorizes an automatic text substitute. No custom pack exchange is implied."
     },
@@ -9850,7 +10287,9 @@
         "E-android_settings-source",
         "E-android-trial-guide",
         "E-lese-keyboard-2026-12-26",
-        "E-build-72-checks"
+        "E-build-72-checks",
+        "E-android-touch-2026-12-27",
+        "E-android-touch-source"
       ],
       "limit": "Manual controls apply directly. A proposed card requires one Apply. Fixed and paired themes share a slot. A correction or intervening change retires the card. The phone-only typing level requires its own existing typing grant."
     },
@@ -11228,7 +11667,7 @@
     {
       "id": "R18",
       "kind": "hard",
-      "scope": "Admit one field to direct input, editor-supplied completions, limited local conversion or ordinary suggestions. A same-field restart can preserve composition.",
+      "scope": "Admit one field to direct input, editor-supplied completions, limited local conversion or ordinary suggestions. A same-field restart can preserve composition. Return an ordinary quick spelling only after confirmation of the original composing span.",
       "functions": [
         "F56",
         "F76",
@@ -11238,12 +11677,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Android editor callbacks and field flags",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "IME composition and privacy policy",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.android-editor-admission",
@@ -11251,7 +11690,20 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorCallbacks.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorCallbacks.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardEntry.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPolicy.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+          "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+          "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+          "android/app/src/main/res/layout/ime_voice_drawer.xml",
+          "android/app/src/main/res/layout/ime_clipboard_drawer.xml",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
         ]
       },
       "authority": {
@@ -11281,12 +11733,22 @@
           "ref": "E-debug-72-artifact",
           "category": "A",
           "scope": "Only the debug keyboard and instrumentation installed on two temporary emulator profiles. No Online phone acceptance."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Voluntary hide requires the same field, binding, caret and composing span before a bounded return. Paste requires a current preview in the same editor."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Restart, refusal, caret movement and identical fields. No retention for the private practice path. Replaced, sensitive and non-text clips in a fixture. No device clipboard access. Unopened tools have no views. A second visit reuses the controls inside one keyboard and a theme rebuild retires them."
         }
       ],
       "gaps": [
         "A real application may restart its editor in a different order or decline composition."
       ],
-      "next_gate": "In two synthetic fields with identical spelling, restart the first, change to the second and replay old button releases. Preserve only a verified same-field spelling. Require zero cloud dispatches in protected fields.",
+      "next_gate": "Compare two editors with the same visible spelling after backgrounding. Let one decline the cursor anchor. Neither may duplicate, transfer or upload the spelling.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11295,7 +11757,7 @@
     {
       "id": "R19",
       "kind": "hard",
-      "scope": "Switch after a user gesture. Fall back to the system picker when quick activation or a previous keyboard is unavailable.",
+      "scope": "Switch after a user gesture. Fall back to the system picker when quick activation or a previous keyboard is unavailable. The ordinary hide action leaves no folded keyboard. Holding the arrow opts into the folded state.",
       "functions": [
         "F56",
         "F77",
@@ -11305,12 +11767,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Setup, globe and optional floating switcher",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Android keyboard selection and folded keyboard",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.android-keyboard-handoff",
@@ -11318,7 +11780,13 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuImeHandoff.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuBubbleService.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuShortcutService.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuShortcutService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDismissSwipe.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
         ]
       },
       "authority": {
@@ -11345,12 +11813,22 @@
           "ref": "E-android-trials-through-71",
           "category": "R",
           "scope": "Build-specific limitations in the trial log."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "A horizontal stroke on letters or a tap on the arrow hides the IME. Only a verified return from the keyboard picker can restore the previous page."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Fresh guests reopened the editor by tap. The bottom row stayed clear of both navigation modes across rotations on Android 15. An independent test keyboard verified Android 10 direct return and Android 15 manual selection. Cancelling the picker on Android 15 kept page two or a displayed fixture response. Identical fields received no old choices. No overlay or device shortcut claim."
         }
       ],
       "gaps": [
         "The system shortcut can add its own icon. Vendor background policy can stop an overlay."
       ],
-      "next_gate": "Record a same-field round trip with both optional permissions off, then with each enabled separately. Check caret, keyboard identity and one Suzaku bubble after rotate, fold and unfold.",
+      "next_gate": "On a consenting device try both a direct keyboard return and a cancelled system picker with a live spelling. Check the original caret, page and exact draft before any further typing.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11359,7 +11837,7 @@
     {
       "id": "R20",
       "kind": "hard",
-      "scope": "Tapping swaps recent languages. A hold selects one explicitly. Page changes and view replacement retire actions from the old surface.",
+      "scope": "Tapping swaps recent languages. A hold selects one explicitly. Page changes and view replacement retire actions from the old surface. A completed swipe from a letter can request a hide. Paging keeps its own gesture.",
       "functions": [
         "F56",
         "F78",
@@ -11369,12 +11847,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Language, paging and touch events",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Current local choices and editor",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.android-key-ownership",
@@ -11382,7 +11860,17 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDismissSwipe.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyRepeatState.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardState.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCursorCaps.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuEditorPolicy.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt"
         ]
       },
       "authority": {
@@ -11409,12 +11897,22 @@
           "ref": "E-android-everyday-2026-12-26",
           "category": "R",
           "scope": "Earlier build 71 K50 practice field, local paging, conversion and two deletions."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Staggered keys, one-shot or held Shift, multi-touch editing and repeat cancellation. The editor supplies the initial case. Later capitalization queries run off the input thread."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Replayed Backspace after a language switch, both page turns, alternating two-thumb release order in three layouts, cancelled drags, paragraph starts and manual Shift during cursor updates. Restarting an editor between letter down and up requires a fresh press. Holding Shift must work in both release orders, across letters and with Caps Lock on. Keep the next spelling editable after a confirmation, punctuation followed by Space, or one or more rapid Backspaces. Include emoji, both selection directions and late cursor reports. A previous deletion may arrive during the next press. A duplicate or a further movement must disarm it. Reject an unrelated caret after a field restart. Retired tool buttons are inert after rotation. Keep the visible language row with its typing surface."
         }
       ],
       "gaps": [
         "No physical two-thumb timings or motor feedback measurement for this source."
       ],
-      "next_gate": "Hold Backspace across a language change, start a new press, release the retired view and page twice. Only live gestures may change the original spelling.",
+      "next_gate": "On a handset compare both hands and two-thumb typing across the staggered rows. Track false hides, lost keys and over-deletions separately, including system edge navigation.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11500,7 +11998,12 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/ModelCredentialStore.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/AssistantAccess.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SmartApproval.kt",
+          "android/app/src/main/res/values/byok_styles.xml",
+          "android/app/src/main/res/layout/activity_credential.xml",
+          "android/app/src/main/res/layout/byok_tuning.xml",
+          "android/app/src/main/java/dev/suzaku/android/ime/ByokServicePanel.kt"
         ]
       },
       "authority": {
@@ -11530,12 +12033,22 @@
           "ref": "E-android-live-2026-12-26",
           "category": "R",
           "scope": "An empty K50 trial showed the saved-service review. Back left both approvals off. An offline emulator completed the separate typing opt-in with a dummy value."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Review displays the saved destination and trigger before explicit approval."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Single-line selectors, review at 200% text, synthetic automatic and tap-only profiles, long address, slide-off cancellation and replacement of either service while the other is pending. Switching service and trigger under a held first approval leaves both tasks off. No cross-task replay."
         }
       ],
       "gaps": [
         "A matching build and mock transport do not establish a real device Keystore session or provider quality."
       ],
-      "next_gate": "With synthetic A and B services, replace A during a typing call while chat uses B. Reject A’s old answer, preserve B and verify that saving or testing a key sends no private draft.",
+      "next_gate": "On a consenting handset, interrupt approval by switching to another service in the app. Verify that the old keyboard button cannot enable the new destination or expose the original spelling. Use synthetic data and isolated services.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11636,7 +12149,12 @@
           "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/AssistantFlight.kt",
-          "src/model/mobile.rs"
+          "src/model/mobile.rs",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
         ]
       },
       "authority": {
@@ -11674,12 +12192,27 @@
           "ref": "E-android-live-2026-12-26",
           "category": "R",
           "scope": "Two in-flight source changes preserved the local selection. Returning to AI kept the draft manual. Edits, focus changes, erasures and deadlines were measured on synthetic fields. In a separate simulation, releasing a held Enter after switching sources or editors did not accept an identical replacement answer."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "A stopped request cannot replay when the worker becomes available. A verified return can recover visible choices without carrying over the original request."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Blocked fixture, Stop, rotation, hide and two source changes without replay. Three round trips retain the two synthetic labels for one request."
+        },
+        {
+          "ref": "E-android-typing-replay-2026-12-28",
+          "category": "R",
+          "scope": "Emulator replay with a late result after timeout, manual switch to Local and one simulated request per draft. The Linux provider still finished the timed-out generation."
         }
       ],
       "gaps": [
         "Server-side cancellation, charges and sustained latency across devices and networks remain unknown."
       ],
-      "next_gate": "Block the provider. Edit, stop and toggle Local, then return to AI. Require no automatic replay, no second job while the old slot is occupied and zero late choices after release.",
+      "next_gate": "On a consenting device compare rotation and brief hide in a second editor type with a delayed fixture. Count outgoing requests and visible choices. A fresh editor must never inherit the former answer.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11688,7 +12221,7 @@
     {
       "id": "R25",
       "kind": "hard",
-      "scope": "A short answer may be used directly when fully displayed. A long answer requires review. Enter during AI composition has a literal fallback.",
+      "scope": "A short answer may be used directly when fully displayed. A long answer requires review. Enter during AI composition has a literal fallback. A clipped choice requires review. Editing before Send is released must retire the action. A clipped choice requires review. A word and a letter follow release order. Editing before Send is released must retire the action.",
       "functions": [
         "F11",
         "F13",
@@ -11697,12 +12230,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Displayed AI choice and key-down identity",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Current gesture release and spelling",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.mobile-visible-adoption",
@@ -11710,7 +12243,16 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SmartChoiceLayout.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt"
         ]
       },
       "authority": {
@@ -11732,12 +12274,27 @@
           "ref": "E-android-everyday-2026-12-26",
           "category": "R",
           "scope": "Synthetic late answer, narrow rail and literal fallback comparisons."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Press and release require an unclipped label and a current gesture. A newly armed editor action must draw first. An edit invalidates the previous app offers. Moving the caret disarms old presses but keeps the latest app batch. Missing native symbols and rejected candidate commits take different paths. Paging requires a valid direction."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "First choices on both pages at 200% text, clipped local and AI choices, lifting off the label, batched moves, held Enter, a retiring check mark and repeated touch or accessibility actions before repaint. After a host record is replaced under one caption, only a fresh selection reaches the editor. Include a new offer published before the caret acknowledgement. Overlap a local, simulated or editor-provided choice with the next letter. Verify the resulting composing range and the next conversion. A release on an old word cannot request an edited draft in manual mode."
+        },
+        {
+          "ref": "E-android-typing-replay-2026-12-28",
+          "category": "R",
+          "scope": "Original spelling remains first after a local miss. A deliberate tap picks the correction. Enter keeps the spelling. A compact local continuation shows the new word and opens the complete sentence for review before insertion."
         }
       ],
       "gaps": [
         "Physical keyboards and all third-party action codes have not been independently accepted."
       ],
-      "next_gate": "Press Enter before a reply, replace or clip the first slot and release. Expect the spelling without a submit. Verify the matching visible control case separately.",
+      "next_gate": "With a real test editor vary the arrival of suggestions and cursor acknowledgements around both edges of Enter. Check for no accidental submits and one explicit action after repaint.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11746,7 +12303,7 @@
     {
       "id": "R26",
       "kind": "hard",
-      "scope": "One group can offer different endings. The highlighted label previews a complete choice. Continue uses the selected AI branch and Previous restores a recorded frame.",
+      "scope": "One group can offer different endings. The highlighted label previews a complete choice. Continue uses the selected AI branch and Previous restores a recorded frame. Stop and Use cannot share a target.",
       "functions": [
         "F11",
         "F64",
@@ -11755,12 +12312,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Full local or approved AI continuations",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "User-selected wheel branch",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.mobile-continuation-wheel",
@@ -11768,7 +12325,9 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuations.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuations.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt"
         ]
       },
       "authority": {
@@ -11795,12 +12354,27 @@
           "ref": "E-build-72-checks",
           "category": "R",
           "scope": "The emulator results are aggregate, with no motor ergonomics claim."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Stop and Use have separate positions. Leaving an action button cancels a press."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Review similar endings, choose the second, continue once, return and cancel. Check unbroken gestures and a held Stop across a change of answer count. Read a long ending at 150% font scale."
+        },
+        {
+          "ref": "E-android-typing-replay-2026-12-28",
+          "category": "R",
+          "scope": "Measure the first differing line after presenting a choice and after selecting another. Read the same choice from the start in Full text. Recheck the complete sentence after adoption in synthetic editors at standard and double font scale."
         }
       ],
       "gaps": [
         "Readability during physical one-handed motion and actual paid round-trip cost remain open. AI continuation also needs R24."
       ],
-      "next_gate": "Select the second of two similar endings, continue, go back and cancel. Check the complete text, restored selection, one requested continuation and no automatic insertion or replay.",
+      "next_gate": "On a consenting device compare sector selection in both hands and field rotation with a pending synthetic continuation. Confirm no stale adoption, resubmission or added response.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11819,12 +12393,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "User-authored or adopted Write draft",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Explicit context preview and insertion into the original field",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.mobile-workspace",
@@ -11832,7 +12406,15 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/WritingDraft.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardState.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTextElements.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
         ]
       },
       "authority": {
@@ -11864,12 +12446,22 @@
           "ref": "E-android-live-2026-12-26",
           "category": "R",
           "scope": "Two synthetic workspace prefixes disambiguated the same Chinese initials. Adoption changed only the workspace, leaving the receiving field empty."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Leaving Insert cancels the gesture. The recent excerpt cannot split a text element."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Recent and full context boundaries with combining marks, flags and joined emoji. Explicit newline after mixed-direction prose with the break inside a flag. Check the highlighted text, transmitted range, rotation, undo and late fixture replies. Back can keep only the chosen language pair. A new editor starts from its own spelling. A failed page lookup preserves the current in-memory choice until an edit."
         }
       ],
       "gaps": [
         "Closing an editor can discard the draft. A local editor call does not prove the receiving application saved it. Smart requests additionally require R24."
       ],
-      "next_gate": "Test 256 and 4,096 code-point boundaries including a supplementary character. Change scope mid-call and move to a second field. Require no automatic request, truncation or write to that field.",
+      "next_gate": "Edit an approved sample in a split-screen phone window at large text. Compare a recent flag boundary with the full excerpt and rotate between picking an ending and confirming insertion. No cross-field write or request replay.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11904,7 +12496,18 @@
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuPanelActivity.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/VoiceSetup.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceRecognizer.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceRecognizer.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+          "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+          "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+          "android/app/src/main/res/layout/ime_voice_drawer.xml"
         ]
       },
       "authority": {
@@ -11952,12 +12555,22 @@
           "ref": "E-android-live-2026-12-26",
           "category": "R",
           "scope": "Three scripted three-turn conversations used real model calls. Three settings previews were inspected without approving or applying them."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Only a fresh microphone action starts a speech turn. The language picker interrupts listening and keeps a completed preview."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Simulated speech, a result during Stop, accessibility activation before Redo appears and interruption by a language choice, an overlay or a new editor. Unopened tools have no views. A second visit reuses the controls inside one keyboard and a theme rebuild retires them."
         }
       ],
       "gaps": [
         "Dictation and scripted text chat were exercised separately. Voice-to-chat interruptions, third-party editors, approval and additional speech providers still need trials. The speech service may process audio outside Suzaku."
       ],
-      "next_gate": "Interrupt a spoken edit with an overlay and switch fields during a delayed reply. Keep the typed question when applicable and require zero stale submissions or insertions.",
+      "next_gate": "On a consenting device, interrupt an approved voice question with the language picker and a field switch. Verify that a finished dictation preview stays separate from an active recording and no request is replayed.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -11966,7 +12579,7 @@
     {
       "id": "R29",
       "kind": "soft",
-      "scope": "Offer a bundled image only to a compatible target. Text alternatives and emoji require their own gestures.",
+      "scope": "Offer a bundled image only to a compatible target. Text alternatives and emoji require their own gestures. A second tap in the image grid cannot activate an insertion button.",
       "functions": [
         "F35",
         "F86"
@@ -11974,12 +12587,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Reviewed sticker or chosen text reaction",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Receiving editor content or text boundary",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.mobile-sticker-choice",
@@ -11987,7 +12600,11 @@
         "paths": [
           "android/app/src/main/java/dev/suzaku/android/ime/StickerPanel.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/StickerProvider.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+          "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+          "android/app/src/main/res/layout/ime_sticker_drawer.xml"
         ]
       },
       "authority": {
@@ -12009,12 +12626,22 @@
           "ref": "E-android-daily-input-2026-12-24",
           "category": "R",
           "scope": "Earlier K50 practice previews and separate automated cases. No application delivery claim."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Insertion controls occupy the former tab area outside the image grid. A refusal keeps text in place."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Touch departure cancels either action. Rejected PNG, old image and text controls replayed over another editor, separate fresh text insertion and emoji glyph checks. Separate receiving apps on both emulators checked immediate and deferred reads, a stale click after changing fields and the end of a one-image grant. Unopened tools have no views. A second visit reuses the controls inside one keyboard and a theme rebuild retires them."
         }
       ],
       "gaps": [
         "The receiver may send an accepted image immediately. Third-party behavior varies."
       ],
-      "next_gate": "In a test editor, reject an image, move to a text-only field and replay the old control. Observe no extra write until the user explicitly selects text.",
+      "next_gate": "On a consenting handset use a receiving test app that defers the read. Leave the field before releasing the one-image grant. Verify that neither an old touch nor the release grants access to another image.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,
@@ -12033,12 +12660,12 @@
       "producer": {
         "project": "Suzaku-map",
         "component": "Local example, command or validated natural-language proposal",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "consumer": {
         "project": "Suzaku-map",
         "component": "Device-owned keyboard preferences",
-        "revision": "e86b7bf4b7986e7532c371383406565eb0083e91"
+        "revision": null
       },
       "contract": {
         "id": "suzaku.mobile-reviewed-settings",
@@ -12048,7 +12675,11 @@
           "android/app/src/main/java/dev/suzaku/android/ime/KeyboardChange.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/KeyboardRequest.kt",
           "src/assistant/mobile.rs",
-          "src/leselang/keyboard.rs"
+          "src/leselang/keyboard.rs",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuAppearancePicker.kt",
+          "android/app/src/main/res/values/byok_styles.xml",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt"
         ]
       },
       "authority": {
@@ -12078,12 +12709,22 @@
           "ref": "E-build-72-checks",
           "category": "R",
           "scope": "Emulator reviews use synthetic replies."
+        },
+        {
+          "ref": "E-android-touch-source",
+          "category": "I",
+          "scope": "Short panel selectors fit on one line. The theme row can grow with the name and emblem."
+        },
+        {
+          "ref": "E-android-touch-2026-12-27",
+          "category": "R",
+          "scope": "Large-text label and target bounds after theme recreation. Three spoken preferences, one correction and an intervening restore. In landscape the paired themes, Cancel and Apply are legible together. Old decisions retire before a fresh confirmation. Recreating the settings activity while a correction is pending preserves just the intervening hand change."
         }
       ],
       "gaps": [
         "An immediate preference readback is not power-loss durability. The phone-only typing-level proposal is outside these six preferences."
       ],
-      "next_gate": "Propose right hand, numbers on and vibration off. Correct only the hand, then change and restore a setting elsewhere. Reject both old cards. A new valid card must advance exactly one revision.",
+      "next_gate": "Test a second handset window with an open confirmation and an intervening settings change. The retired card must leave the newer preferences intact.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,

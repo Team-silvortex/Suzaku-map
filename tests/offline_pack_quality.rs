@@ -464,6 +464,23 @@ mod prediction_wait_tests {
     }
 }
 
+fn touch_corrections_follow_the_merged_catalog() {
+    use suzaku_map::{ime::offline::OfflineSession, languages::BuiltinLanguage};
+
+    let mut input = OfflineSession::for_touch_keyboard(BuiltinLanguage::ChineseSimplified);
+    for (spelling, second) in [
+        ("xingkongguanec", Some("星空观测")), // Added by the outdoors pack.
+        ("acnkaowenxian", Some("参考文献")),  // Shared with the study pack.
+        ("yuecuh", None),                     // Outdoors adds 月出 alongside the built-in 月初.
+    ] {
+        input.clear();
+        input.replace(spelling);
+        assert_eq!(input.page().text(0), Some(spelling));
+        assert_eq!(input.page().text(1), second, "{spelling}");
+        assert_eq!(input.explicit_selection(), None);
+    }
+}
+
 #[test]
 fn recommended_collections_keep_word_sentence_and_fallback_workflows() {
     const CHILD: &str = "SUZAKU_PACK_QUALITY_COHORT";
@@ -536,6 +553,9 @@ fn recommended_collections_keep_word_sentence_and_fallback_workflows() {
     let report = packs::initialize(&store).unwrap();
     assert_eq!(report.loaded.len(), 16);
     assert!(report.errors.is_empty(), "{report:?}");
+    if mode == "historical-sixteen" {
+        touch_corrections_follow_the_merged_catalog();
+    }
 
     // Two reference/classifier readings, unchanged cohorts, limits and old cases.
     for (reading, word, seed, sentence) in [

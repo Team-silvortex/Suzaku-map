@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/voiceDrawer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.6"
+            android:layout_marginEnd="6dp"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11dp"
+            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeStepGranularity="1dp"
+            android:text="@string/voice_drawer_title"
+            android:textColor="?attr/skinInk"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/voiceStatus"
+            android:accessibilityLiveRegion="polite"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:gravity="end|center_vertical"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="10dp"
+            android:autoSizeMaxTextSize="12sp"
+            android:autoSizeStepGranularity="1dp"
+            android:text="@string/voice_status_idle"
+            android:textColor="?attr/skinSecondary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:id="@+id/voiceLevelRow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/voiceLevelBar1"
+                android:layout_width="8dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="6dp"
+                android:alpha="0.45"
+                android:background="@drawable/gboard_action_button_bg" />
+
+            <View
+                android:id="@+id/voiceLevelBar2"
+                android:layout_width="8dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="6dp"
+                android:alpha="0.55"
+                android:background="@drawable/gboard_action_button_bg" />
+
+            <View
+                android:id="@+id/voiceLevelBar3"
+                android:layout_width="8dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="6dp"
+                android:alpha="0.45"
+                android:background="@drawable/gboard_action_button_bg" />
+
+            <View
+                android:id="@+id/voiceLevelBar4"
+                android:layout_width="8dp"
+                android:layout_height="20dp"
+                android:alpha="0.4"
+                android:background="@drawable/gboard_action_button_bg" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/voicePrivacyHint"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical|start"
+        android:paddingHorizontal="6dp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="11dp"
+        android:autoSizeMaxTextSize="14sp"
+        android:autoSizeStepGranularity="1dp"
+        android:text="@string/assistant_voice_hint"
+        android:textColor="?attr/skinSecondary" />
+
+    <EditText
+        android:id="@+id/voiceTranscriptInput"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="3dp"
+        android:background="@drawable/gboard_compose_surface"
+        android:gravity="top|start"
+        android:hint="@string/voice_sample_hint"
+        android:visibility="gone"
+        android:scrollbars="vertical"
+        android:importantForAutofill="no"
+        android:saveEnabled="false"
+        android:inputType="textMultiLine|textNoSuggestions"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp"
+        android:textSize="16sp"
+        android:textColor="?attr/skinInk"
+        android:textColorHint="?attr/skinSecondary"
+        tools:text="ni hao voice sample" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="3dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            style="?android:attr/buttonBarButtonStyle"
+            android:id="@+id/voiceClearButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:maxLines="1"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11dp"
+            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeStepGranularity="1dp"
+            android:text="@string/voice_clear" />
+
+        <Button
+            style="?android:attr/buttonBarButtonStyle"
+            android:id="@+id/voiceUseTranscriptButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.75"
+            android:layout_marginStart="4dp"
+            android:minWidth="0dp"
+            android:maxLines="1"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11dp"
+            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeStepGranularity="1dp"
+            android:text="@string/voice_use_transcript" />
+
+        <dev.suzaku.android.ime.SuzakuActionButton
+            style="?android:attr/buttonBarButtonStyle"
+            android:id="@+id/voiceListenButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:minWidth="0dp"
+            android:maxLines="1"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11dp"
+            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeStepGranularity="1dp"
+            android:text="@string/voice_listen" />
+    </LinearLayout>
+</LinearLayout>

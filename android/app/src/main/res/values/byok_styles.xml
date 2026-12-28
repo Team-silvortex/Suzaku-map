@@ -72,15 +72,26 @@
         <item name="android:layout_weight">1</item>
         <item name="android:paddingHorizontal">4dp</item>
     </style>
-    <style name="GuideButton.Tab" parent="GuideButton.Option">
+    <!-- Keep short selectors on one baseline at large font scales. Long
+         descriptions and ordinary actions still wrap at the system size. -->
+    <style name="GuideButton.Selector" parent="GuideButton.Option">
+        <item name="android:layout_height">48dp</item>
+        <item name="android:paddingVertical">5dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+    </style>
+    <style name="GuideButton.Tab" parent="GuideButton.Selector">
         <item name="android:background">@drawable/ime_tool</item>
         <item name="android:textColor">@color/ime_tab_label</item>
         <item name="android:layout_marginHorizontal">2dp</item>
         <item name="android:layout_marginTop">2dp</item>
         <item name="android:layout_marginBottom">2dp</item>
         <item name="android:paddingHorizontal">2dp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:breakStrategy">simple</item>
     </style>
     <style name="GuideButton.Link">
         <item name="android:background">?android:attr/selectableItemBackground</item>

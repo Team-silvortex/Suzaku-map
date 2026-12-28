@@ -8,6 +8,7 @@ internal class SuzakuKeyRepeatState(
         private set
     var hasRepeated: Boolean = false
         private set
+    private var pendingDeletes = 0
 
     init {
         require(initialDelayMillis > 0L)
@@ -17,7 +18,22 @@ internal class SuzakuKeyRepeatState(
     fun begin(): Long {
         isActive = true
         hasRepeated = false
+        pendingDeletes = 0
         return initialDelayMillis
+    }
+
+    // A host deletion consumes one Unicode scalar, while Android reports
+    // cursor offsets in UTF-16. An editor may acknowledge several at once.
+    fun expectHostDeletion() {
+        if (isActive && hasRepeated) pendingDeletes++
+    }
+
+    fun acknowledgesDeletion(old: Int, new: Int): Boolean {
+        if (pendingDeletes == 0 || new < 0 || new >= old) return false
+        val distance = old - new
+        if (distance > pendingDeletes * 2) return false
+        pendingDeletes = (pendingDeletes - distance).coerceAtLeast(0)
+        return true
     }
 
     fun tick(): Long? {
@@ -32,6 +48,7 @@ internal class SuzakuKeyRepeatState(
         val repeated = isActive && hasRepeated
         isActive = false
         hasRepeated = false
+        pendingDeletes = 0
         return repeated
     }
 }

@@ -64,6 +64,21 @@ internal data class CandidateRenderState(
     // always use the ungrouped labels above.
     val items by lazy(LazyThreadSafetyMode.NONE) { SuzakuContinuations.items(this) }
 
+    /** Keep the native slots intact. Only a complete new word after an
+     * exact, multiword draft can be shown by its ending alone. */
+    fun spellingPair(): SpellingPair? {
+        if (page != 0 || spelling.isEmpty() || items.size < 2 ||
+            items[0].preview || items[1].preview || items[0].label != spelling
+        ) return null
+        val next = items[1].label
+        if (' ' in spelling && next.length > spelling.length && next.startsWith(spelling) &&
+            (spelling.last() == ' ' || next[spelling.length] == ' ') &&
+            next.none { it.isISOControl() } &&
+            (spelling.length until next.length).any { next[it].isLetterOrDigit() }
+        ) return SpellingPair(next.length - spelling.length)
+        return if (pages == 1 && items.size == 2) SpellingPair() else null
+    }
+
     val hasActivity get() = labels.isNotEmpty() || spelling.isNotEmpty()
     val showPager get() = mode == CandidateRenderMode.NATIVE && pages > 1
     val hasPrevious get() = showPager && page > 0
@@ -85,7 +100,11 @@ internal data class CandidateRenderState(
         if (mode == CandidateRenderMode.NATIVE && slot in labels.indices) CandidateIntent.Choose(this, slot)
         else null
 
+    fun canTurn(delta: Int) = (delta == -1 && hasPrevious) || (delta == 1 && hasNext)
+
     fun turnPage(delta: Int): CandidateIntent.TurnPage? =
-        if ((delta == -1 && hasPrevious) || (delta == 1 && hasNext)) CandidateIntent.TurnPage(this, delta)
-        else null
+        if (canTurn(delta)) CandidateIntent.TurnPage(this, delta) else null
 }
+
+/** A zero ending length requires the entire second label to fit. */
+internal data class SpellingPair(val endingLength: Int = 0)

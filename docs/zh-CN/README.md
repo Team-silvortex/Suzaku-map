@@ -26,7 +26,7 @@
 
 ## 查看版本与历史
 
-[版本目录](releases/README.md)区分源码更新和公开下载。[0.12.4](../releases/0.12.4.md)
+[版本目录](releases/README.md)区分源码更新和公开下载。[0.12.5](../releases/0.12.5.md)
 的 Android 新功能需要从源码构建。Linux 当前下载版是 [0.12.0](../releases/0.12.0.md)，
 回退版是 [0.11.0](../releases/0.11.0.md)。
 

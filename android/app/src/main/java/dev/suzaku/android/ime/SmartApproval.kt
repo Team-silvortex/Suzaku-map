@@ -1,13 +1,35 @@
 package dev.suzaku.android.ime
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import android.widget.TextView
+
+/** Let the destination and trigger share the first screen. Preserve
+ * system text sizes when they fit and keep long addresses scrollable. */
+internal class SmartApprovalScroll(context: Context, attrs: AttributeSet) : ScrollView(context, attrs) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val service = findViewById<TextView>(R.id.smartApprovalService)
+        if (measuredHeight == 0 || service.visibility != VISIBLE) return
+        val trigger = findViewById<TextView>(R.id.smartApprovalMessage)
+        val title = findViewById<TextView>(R.id.smartApprovalTitle)
+        val required = title.measuredHeight + service.measuredHeight + trigger.measuredHeight
+        val compact = resources.displayMetrics.density * 18f
+        if (required <= measuredHeight || service.textSize <= compact) return
+        service.setTextSize(TypedValue.COMPLEX_UNIT_PX, compact)
+        trigger.setTextSize(TypedValue.COMPLEX_UNIT_PX, compact)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
 
 /** An explicit user gesture on the typing rail. This surface has no draft,
  * network or chat access. Read and recheck the exact service on the BYOK worker. */
@@ -60,6 +82,7 @@ internal class SmartApproval(
         // Replace the hidden panel's canvas, including on transparent IME windows.
         surface.setBackgroundColor(host.context.skinColor(R.attr.skinCanvas))
         surface.accessibilityPaneTitle = host.context.getString(R.string.byok_smart_enable)
+        confirm.requireContainedTap()
         cancel.setOnClickListener { if (surface.parent === host) close() }
         host.addView(surface, FrameLayout.LayoutParams(width, height, Gravity.CENTER))
         byokWorker.execute {
@@ -96,13 +119,18 @@ internal class SmartApproval(
         val context = host.context
         surface.findViewById<TextView>(R.id.smartApprovalTitle).setText(R.string.smart_start_title)
         surface.findViewById<TextView>(R.id.smartApprovalService).apply {
-            text = listOf(proposal.entry.endpoint, profile.model, context.describeTyping(profile)).joinToString("\n")
+            text = context.getString(R.string.smart_start_destination, proposal.entry.endpoint, profile.model)
             visibility = View.VISIBLE
         }
         val trigger = if (profile.typing.automatic) R.string.smart_start_auto else R.string.smart_start_manual
         message.setText(trigger)
+        surface.findViewById<TextView>(R.id.smartApprovalTuning).apply {
+            text = context.describeTyping(profile)
+            visibility = View.VISIBLE
+        }
         surface.findViewById<TextView>(R.id.smartApprovalScope).visibility = View.VISIBLE
-        confirm.setText(R.string.smart_start_confirm)
+        confirm.setText(if (profile.typing.automatic) R.string.smart_start_confirm_auto
+            else R.string.smart_start_confirm_manual)
         confirm.setOnClickListener {
             if (!current() || !confirm.isEnabled) return@setOnClickListener
             confirm.isEnabled = false

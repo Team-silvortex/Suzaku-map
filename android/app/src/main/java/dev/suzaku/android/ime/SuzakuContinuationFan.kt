@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
 import android.graphics.text.LineBreaker
+import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
@@ -21,6 +23,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.abs
@@ -100,6 +103,9 @@ internal class SuzakuContinuationFan(
         val actionSize = if (sideActions) LayoutParams(px(88), LayoutParams.MATCH_PARENT)
             else LayoutParams(LayoutParams.MATCH_PARENT, px(48))
         addView(actions, if (side == SuzakuHand.LEFT) 0 else 1, actionSize)
+        fun slot(weight: Float = 1f) = if (sideActions) LayoutParams(LayoutParams.MATCH_PARENT, 0, weight)
+            else LayoutParams(0, LayoutParams.MATCH_PARENT, weight)
+
         fun action(viewId: Int, label: Int, listener: (Button) -> Unit) {
             val button = Button(context).apply {
                 id = viewId
@@ -108,11 +114,16 @@ internal class SuzakuContinuationFan(
                 minHeight = 0
                 maxLines = 1
                 filterTouchesWhenObscured = true
-                setPadding(0, 0, 0, 0)
-                setBackgroundResource(if (viewId == R.id.fanApply) R.drawable.candidate_chip_primary else R.drawable.tool_button_bg)
+                requireContainedTap()
+                val face = if (viewId == R.id.fanApply) R.drawable.candidate_chip_primary else R.drawable.tool_button_bg
+                background = InsetDrawable(context.getDrawable(face), gap / 2)
+                setPadding(gap, 0, gap, 0)
                 setTextColor(context.skinColor(R.attr.skinStrong))
-                setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+                val maxSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
+                setAutoSizeTextTypeUniformWithConfiguration(px(10), maxSize.roundToInt().coerceAtLeast(px(10) + 1),
+                    1, TypedValue.COMPLEX_UNIT_PX)
                 setText(label)
+                if (viewId == R.id.fanStop) contentDescription = context.getString(R.string.round_stop)
                 if (viewId == R.id.fanContinue && rounds != null) {
                     val whole = rounds.origin.draft.workspace?.fullFor != null
                     val request = if (whole) R.string.round_reason_full else R.string.round_reason
@@ -126,10 +137,10 @@ internal class SuzakuContinuationFan(
                     }
                 }
             }
-            actions.addView(button, (if (sideActions) LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-                else LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)).apply {
-                setMargins(gap / 2, gap / 2, gap / 2, gap / 2)
-            })
+            // Keep Continue and Use in their own columns even if the next
+            // round has a single answer and no Full text button.
+            val back = viewId == R.id.fanCancel || viewId == R.id.fanPrevious
+            actions.addView(button, slot(if (rounds != null && !group.grouped && back) 2f else 1f))
         }
         if (rounds?.canGoBack == true && !rounds.working) {
             action(R.id.fanPrevious, R.string.round_back) { rounds.previous() }
@@ -139,7 +150,14 @@ internal class SuzakuContinuationFan(
             it.setText(if (ring.full) R.string.fan_back else R.string.fan_full)
         }
         if (rounds?.working == true) {
-            action(R.id.fanStop, R.string.round_stop) { rounds.stop() }
+            action(R.id.fanStop, R.string.assistant_stop) { rounds.stop() }
+            // Stop replaces Continue. Nothing can be adopted while waiting.
+            actions.addView(FrameLayout(context).apply {
+                val indicator = ProgressBar(context, null, android.R.attr.progressBarStyleSmall)
+                indicator.indeterminateTintList = android.content.res.ColorStateList.valueOf(context.skinColor(R.attr.skinStrong))
+                indicator.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                addView(indicator, FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }, slot())
         } else {
             if (rounds != null && source is SmartChoices) {
                 action(R.id.fanContinue, R.string.round_write) {
@@ -168,7 +186,6 @@ internal class SuzakuContinuationFan(
         private var thumbAngle: Double? = null
         private val preview = TextView(context).apply {
             id = R.id.fanPreview
-            breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
             includeFontPadding = false
             gravity = Gravity.CENTER
             setTextColor(context.skinColor(R.attr.skinInk))
@@ -187,7 +204,14 @@ internal class SuzakuContinuationFan(
             addView(preview)
         }
         private val labels = if (item.grouped) SuzakuContinuations.cues(item, target.labels) else emptyList()
+        private val numbers = SuzakuContinuations.sectorNumbers(labels)
+        private val numberPaint = Paint()
         private val singleContinuation = if (item.grouped) 0 else (target as? SmartChoices)?.continuedFrom ?: 0
+        // A third choice can make the group stem much shorter than the
+        // opening shared by the first two. Use the full, untrimmed cue.
+        private val endingStart: Int
+            get() = if (item.grouped) target.labels[item.slots[index]].length - labels[index].length
+                else singleContinuation
         private val arc = FanArc(0f, 0f, labels.size)
         private var positionPreview = true
         private var reader: ValueAnimator? = null
@@ -251,7 +275,7 @@ internal class SuzakuContinuationFan(
             setWillNotDraw(false)
             labels.forEachIndexed { i, cue ->
                 addView(TextView(context).apply {
-                    text = cue.trimEnd { it in ".,;!?。，、！？； " }.ifEmpty { cue }
+                    text = numbers[i] ?: cue.trimEnd { it in ".,;!?。，、！？； " }.ifEmpty { cue }
                     breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
                     contentDescription = target.labels[item.slots[i]]
                     gravity = Gravity.CENTER
@@ -301,9 +325,11 @@ internal class SuzakuContinuationFan(
                 }
             }
             val whole = target.labels[item.slots[index]]
-            val shared = if (item.grouped) item.label.length else singleContinuation
+            // Balancing the paragraph can split an otherwise fitting
+            // time across two lines in the one-line wheel viewport.
+            preview.breakStrategy = if (full) LineBreaker.BREAK_STRATEGY_BALANCED else LineBreaker.BREAK_STRATEGY_SIMPLE
             preview.text = SpannableString(whole).apply {
-                setSpan(ForegroundColorSpan(context.skinColor(R.attr.skinStrong)), shared, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(context.skinColor(R.attr.skinStrong)), endingStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             requestLayout()
             invalidate()
@@ -336,7 +362,22 @@ internal class SuzakuContinuationFan(
                     val height = limit * 0.58f
                     val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
                         if (index == i) 13f else 12f, resources.displayMetrics)
-                    val fitted = minOf(size, height * 0.75f)
+                    // Keep a pair of full-width characters together even on
+                    // narrow arcs. A single glyph per line doubles the time
+                    // taken to read the selected ending at large font scales.
+                    val pair = maxOf(px(10).toFloat(), (width - px(2)) / 2f)
+                    val normal = minOf(size, height * 0.75f, pair)
+                    val fitted = numbers[i]?.let { number ->
+                        // Keep both times readable even on the inactive sector.
+                        // Leave scrolling available if one line cannot fit.
+                        numberPaint.set(label.paint)
+                        val minimum = minOf(normal, px(11).toFloat())
+                        val range = normal - minimum
+                        minimum + range * CandidateSizing.fitLine {
+                            numberPaint.textSize = minimum + range * it
+                            numberPaint.measureText(number) <= width.roundToInt()
+                        }
+                    } ?: normal
                     if (label.textSize != fitted) label.setTextSize(TypedValue.COMPLEX_UNIT_PX, fitted)
                     // TextView.lineHeight describes the primary typeface.
                     // A fallback CJK font can have a taller baseline. Measure
@@ -364,11 +405,34 @@ internal class SuzakuContinuationFan(
             if (!full) {
                 val text = preview.layout
                 if (text.height > hub.measuredHeight) {
-                    val last = text.getLineForVertical(hub.measuredHeight)
-                    val bottom = text.getLineTop(last.coerceAtLeast(1))
-                    if (bottom in 1 until hub.measuredHeight) hub.measure(hubWidth, exact(bottom.toFloat()))
+                    val height = endingHeight(text, hub.measuredHeight)
+                    if (height in 1 until hub.measuredHeight) hub.measure(hubWidth, exact(height.toFloat()))
                 }
             }
+        }
+
+        // Keep the shared lead-in when the distinguishing line still fits.
+        // Jumping straight to that line on a tall wheel can skip the
+        // entire scroll and leave a moving sector next to a finished hub.
+        private fun openingLine(text: Layout, room: Int): Int {
+            val lead = text.getLineForOffset(item.label.length)
+            val change = text.getLineForOffset(endingStart)
+            return if (text.getLineBottom(change) - text.getLineTop(lead) <= room) lead else change
+        }
+
+        // The first English line can be shorter than the CJK line being
+        // read. Fit complete lines from the selected ending. At the end
+        // of the text, use spare space for complete preceding lines.
+        private fun endingHeight(text: Layout, room: Int): Int {
+            var first = openingLine(text, room)
+            var last = first
+            while (last + 1 < text.lineCount && text.getLineBottom(last + 1) - text.getLineTop(first) <= room) {
+                last++
+            }
+            if (last == text.lineCount - 1) {
+                while (first > 0 && text.getLineBottom(last) - text.getLineTop(first - 1) <= room) first--
+            }
+            return text.getLineBottom(last) - text.getLineTop(first)
         }
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -391,13 +455,12 @@ internal class SuzakuContinuationFan(
                 val line = when {
                     singleContinuation > 0 -> (layout.getLineForOffset(singleContinuation) - 1).coerceAtLeast(0)
                     full -> 0
-                    else -> layout.getLineForOffset(item.label.length)
+                    else -> openingLine(layout, hub.height)
                 }
+                // Clamp in pixels. Rounding the bottom offset back to the
+                // previous line can leave only the shared opening visible.
                 val last = (preview.height - hub.height).coerceAtLeast(0)
-                val lastStart = layout.getLineForVertical((last - 1).coerceAtLeast(0))
-                val origin = if (singleContinuation > 0) minOf(layout.getLineTop(line), last)
-                    else layout.getLineTop(minOf(line, lastStart))
-                hub.scrollTo(0, origin)
+                hub.scrollTo(0, minOf(layout.getLineTop(line), last))
                 positionPreview = false
                 if (!full || singleContinuation > 0) postDelayed(beginReading, 650)
             }

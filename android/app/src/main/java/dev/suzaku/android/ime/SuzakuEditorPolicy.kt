@@ -61,11 +61,12 @@ internal data class SuzakuEditorPolicy(
             val editorCompletionsEnabled = inputClass == InputType.TYPE_CLASS_TEXT &&
                 !secureInput &&
                 autoComplete
-            val capitalizationFlags = inputType.and(
+            // Signed/decimal numbers reuse the same bits as text capitalization.
+            val capitalizationFlags = if (inputClass == InputType.TYPE_CLASS_TEXT && !secureInput) inputType.and(
                 InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
                     InputType.TYPE_TEXT_FLAG_CAP_WORDS or
                     InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            )
+            ) else 0
             val requestedAction = imeOptions.and(EditorInfo.IME_MASK_ACTION)
             val editorAction = if (imeOptions.and(EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) {
                 EditorInfo.IME_ACTION_NONE

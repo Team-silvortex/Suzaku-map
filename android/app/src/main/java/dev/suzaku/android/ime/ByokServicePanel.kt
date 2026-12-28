@@ -29,7 +29,8 @@ internal class ByokServicePanel(
         private set
 
     init {
-        view<View>(R.id.setupModes).visible(true)
+        basic.visible(true)
+        details.visible(true)
         basic.setOnClickListener { mode(false) }
         details.setOnClickListener { mode(true) }
         choose.setOnClickListener { picker() }

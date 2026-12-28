@@ -10,8 +10,12 @@ editor behavior. For an app that suppresses predictions, see
 
 Use **Local practice** for these examples. In an ordinary text field, tap
 **Local** if AI typing is active. If you see the [**AI typing** star](smart-mode.md#start-on-the-keyboard),
-local suggestions are already selected. The keyboard
-opens expanded. The arrow folds it into a [draggable bubble](#switching-keyboards-and-moving-the-bubble).
+local suggestions are already selected. The keyboard opens expanded.
+**Slide left or right across about three letters** and lift to hide it.
+Slide back to cancel. You can also tap the down arrow. Tap the text field
+to reopen. Try [returning to an unfinished word](#hide-and-return-to-a-spelling)
+in an ordinary field, since Local practice clears its draft when hidden.
+
 On small phones the four-square icon opens the tools. Tap the keyboard icon
 to return. For the first examples, start in English.
 
@@ -26,22 +30,30 @@ to return. For the first examples, start in English.
 | Tap **日** once, then tap **中** | The keyboard switches to Pinyin and back to Romaji. Hold to select English again. |
 | Type a phrase with spaces | Spaces stay in the draft. Scroll the candidate row to see more choices. |
 | Type `mingtianxiawu` in Pinyin | Tap **明天下午** for the short conversion, or open the fan with two continuations. Try **明天下午我会提前到。** |
+| Swap two letters in Local Pinyin | Try `nihoa`. Tap **你好** to use the second choice. Press Enter to keep `nihoa`. |
 | Type `please send` in English | On page two, open the fan for **please send me…** and compare three endings. |
 | In Pinyin, type `ni` and tap the right arrow next to **1/2** | The second page starts with **你们**. Tap it to replace `ni` once. |
-| Tap the width icon beside the fold arrow | Cycle through full width, left hand and right hand. The setting survives switching fields. |
+| Tap the width icon beside the down arrow | Cycle through full width, left hand and right hand. The setting survives switching fields. |
 | In a one-handed layout with room beside the keys | Use the two side buttons to switch hands or restore full width in one tap. |
-| Press Enter with a local draft | Accept the spelling. A second press can trigger the editor's action, such as Send. [AI typing has different rules](smart-mode.md#try-a-sentence). |
-| Delete the final draft character | The composition disappears from the app and keyboard. |
+| Tap the check mark while spelling a word | In Local mode this keeps the spelling. [AI typing can accept a visible short choice](smart-mode.md#try-a-sentence). To submit, wait until **Send** appears and tap again. |
+| Hold **Send** while editing with the other thumb | If you change the text or the app reports a cursor move, lifting your thumb won't send. Review the change and tap **Send** again. |
+| Hold Backspace while spelling a word | Deletion stops at the start of this draft. Lift your thumb and press again to delete earlier text. |
+| Select text in the app, then press or hold Backspace | The selected text is deleted once. The characters on either side stay in place. |
+| Move the cursor while holding Backspace | When the app reports the move, deletion stops. Press again to delete at the new position. |
 
 Each page shows up to six local suggestions. Scroll to an edge, then
 swipe outward again to change pages. Arrows give the same control without
-a gesture. Browsing leaves the spelling untouched. If speech or handwriting
+a gesture. If you tap a word cut off at the edge, read the whole word in
+the preview and choose **Use** or **Cancel**. A fully visible short word
+still takes one tap. Browsing leaves the spelling untouched. If speech or handwriting
 returns the same draft again, the current page stays open. Editing the text
 or switching languages returns to page one. The arrows disappear for a single page.
 
 In a narrow window with a source switch, a two-page list puts the page
 count and its one available arrow in a single button. Tap anywhere on
-the button to change pages. Short portrait windows fold the extra tools
+the button to change pages. On compact keyboards with little space or large
+text, the words can appear without rank numbers. Their order stays the same.
+Short portrait windows fold the extra tools
 behind the grid button so they leave room for the spelling.
 
 As you add or delete a letter, the first two positions follow the engine's
@@ -56,16 +68,24 @@ Long suggestions on the same page can share one fan icon and a count.
 Tap the icon or its label. Follow the curved track between the center
 and the labels with your thumb, or tap a sector. The handle follows your
 finger and the selected ending grows. Lifting your finger keeps the
-selection for review. The center previews the full replacement and
-highlights the ending. A long selection scrolls once after a pause. Switching
-sectors restarts the preview. Touching the center stops automatic scrolling.
+selection for review.
+
+The center highlights what sets the selected ending apart, even when
+two of three suggestions share a longer opening. The preview keeps a
+little context when there's room. If two meeting times are followed by
+the same reminder, the sectors can show just **14:15** and **14:45**.
+The preview and screen reader labels keep the entire sentence.
+
+Switching sectors moves to the new ending. If more text follows, it scrolls once
+after a pause. Touch the center to stop automatic scrolling.
 The other sectors stay still. With animations disabled or touch exploration
-active, use manual scrolling. Select **Full text** for a wider, scrollable view,
+active, use manual scrolling. Select **Full text** to read from the start,
 then **Wheel** to compare again. An unusually long suggestion without
 alternatives opens directly in the full view.
 
-**Use** applies one original suggestion. Releasing a finger never commits
-it. **Cancel** returns to the unchanged spelling. Editing, paging, changing
+**Use** applies one original suggestion. You can change your mind while
+pressing the button. Slide off it before lifting your finger to keep the
+preview. **Cancel** returns to the unchanged spelling. Editing, paging, changing
 language, rotating or leaving the field closes the wheel. On short displays
 it temporarily takes the letter keys' space. The feature uses the keyboard
 window and requires no overlay permission.
@@ -75,8 +95,10 @@ more round. Each tap can incur a charge. In quick typing the selected
 ending's last 256 Unicode code points and its language go with the task
 instructions. In Write, the [selected context](smart-mode.md#choose-how-much-to-share)
 applies. The result must preserve the editable prefix
-exactly. A failed request keeps the current round. **Stop writing**
-cancels the wait. **Previous** restores the selected sector from up to
+exactly. A failed request keeps the current round. While you wait, **Stop**
+takes the place of **Continue** and **Use** is unavailable. Stopping the
+wait cannot cancel a charge the provider has already made.
+**Previous** restores the selected sector from up to
 12 prior rounds. Closing the wheel discards its branches. A complete
 branch can contain up to 4,096 code points. The offline wheel stays local.
 
@@ -108,6 +130,22 @@ and repeated letters. Valid words, unfinished dictionary prefixes and
 ambiguous nearby-key matches keep their ordinary behavior. Corrections
 require a tap. They never change the spelling on Space or Enter.
 
+In **Local** Pinyin, if the keyboard would show only the typed letters,
+it can offer a second choice for two letters typed out of order. Try
+`mingtianxiauw` for **明天下午**. Only one swap of neighboring letters
+is considered, and only when it points to a single dictionary reading.
+If AI has no useful answer, tap **Local** to check the same spelling
+without making another model request.
+
+When the strip has just a spelling and one alternative, a narrow keyboard
+can hide the slot numbers and shorten the middle of the spelling to show
+the alternative in full. Tap a shortened spelling to review it first.
+Screen readers still get both slot numbers and the complete text.
+
+Try `could you send me the` in Local English. On a narrow screen, look
+for **…details** next to your draft. Tap it to read the complete sentence
+before choosing **Use**. The keyboard keeps the space before `details`.
+
 ### Layout and editor boundaries
 
 On short screens, the tools move up next to the draft. The app stays in
@@ -122,14 +160,35 @@ It never retypes the draft or forwards the snapshot to a model. A different
 field or an unverified restart starts a new session. On Android 10, a new
 connection leaves existing letters in the app and starts a fresh spelling.
 
+If an AI answer was already visible, a verified return can show it again
+under the same typing settings. A pending answer is cancelled. Tap to ask
+again. A check mark on a retiring page only finishes the spelling. Wait
+for **Send** or **Next** to appear before tapping the app action.
+
 In narrow windows the one-handed layout uses the available width. Pressed keys
 light up even when **Haptic feedback** is off. Vibration also depends on the
 device and system preferences.
 
-Release a key slightly outside its edge and it still registers. Sliding farther
-away cancels that press, even if your thumb moves back. With two thumbs, the
-keys take effect in release order. Holding Backspace starts repeat deletion.
-Switching editors or rotating cancels held keys, including a pending repeat.
+In English, an app can ask for a capital at the start of a sentence.
+Tap **Shift** once to reverse the case of the next letter. Tap it twice to
+lock capitals, even when the keyboard already shows an automatic capital.
+Tap it again to unlock. A delayed cursor update leaves your choice alone.
+
+With two thumbs, hold **Shift** and tap letters with your other thumb.
+Press Shift first. The letters change case even if you lift Shift first.
+Try holding Shift for `a` and `b`, then letting go and typing `c`. You get
+`ABc`. With Caps Lock on, hold Shift for a lowercase letter without
+unlocking.
+
+Letter keys allow a little drift. Enter, Backspace and the globe require a
+release inside the key. Sliding off cancels the press even if your thumb moves
+back. With two thumbs, short words, letters and deletions take effect in
+release order. For example, after typing `nihao`, release **你好** before
+**H** to start a new spelling at `你好h`. Release **H** first to keep
+editing `nihaoh`. The old suggestion can no longer replace it.
+
+Choosing a word disarms a held Enter or Backspace. Changing language, switching editors or
+rotating cancels held keys, including a pending repeat.
 Cancelling a handwriting stroke discards only the unfinished line.
 
 Each letter and deletion updates the editor and offline engine immediately.
@@ -158,22 +217,59 @@ follow-up suggestions and the assistant stay off in this field.
 
 Passwords, numbers, phone numbers, dates, email addresses and URLs use direct
 input. An app that explicitly supplies its own completions retains control of
-the candidate strip. Switching editors discards the previous composition and
-pending results. The keyboard does not move drafts between apps.
+the candidate strip. If you type another character or move the cursor while
+holding an app suggestion, lifting your finger won't choose the old item.
+Tap the current suggestion again to select it, even if its label looks the same. Switching editors
+discards the previous composition and pending results.
 
 The offline candidate engine runs locally alongside optional
 [smart completion](smart-mode.md#smart-mode-with-your-own-api-key). It does not load a desktop model
-configuration, store candidate preferences or require an account. The optional
-clipboard drawer reads the current clip when opened. To [try dictation](assistant.md#dictate-a-sentence),
+configuration, store candidate preferences or require an account.
+To [try dictation](assistant.md#dictate-a-sentence),
 open **Home → Voice input**. Local practice keeps the mic off. The device's
 speech service may use the network.
 Speech, handwriting and physical keyboards have separate acceptance requirements.
 
+## Check a paste
+
+Open **Clipboard** in the keyboard tools. Check the preview and tap **Paste**.
+With `nihao` still underlined, pasting `!` inserts `nihao!`. To get `你好!`,
+choose 你好 before opening Clipboard.
+
+* To see a more recent copy, tap **Refresh**. The preview can shorten long
+  text and combine spaces. Paste keeps the original text.
+* If the copy changes after preview, the first tap updates the preview and
+  leaves your spelling in place. Check it before tapping **Paste** again.
+* Sensitive clips stay hidden. Paste still inserts them into the current
+  app. Use this only in a field you trust. Files and pictures without an
+  accompanying text value do not enable Paste.
+
+## Hide and return to a spelling
+
+In the regular keyboard, start on a letter and slide left or right across
+about three keys. Release to hide, or slide back to cancel. A second finger
+cancels the gesture. Swiping the suggestion row still scrolls or turns pages.
+You can also tap the down arrow or use Android Back. These actions leave
+the keyboard selected. They do not turn on the floating switcher.
+
+Try this in an ordinary text field. Type `ni` in **中**, go to page two, hide
+the keyboard and tap just after `ni` in the same field. If the app confirms
+the same underlined spelling and caret, you can continue with `hao` and
+choose **你好**. Suzaku remembers the page for up to a minute. Returning
+does not send another AI request.
+
+If you move the caret, the editor changes, or verification takes too long,
+the app keeps its text and Suzaku starts a fresh spelling. **Local practice**
+does not retain a hidden draft. Finish important text in **Write** before
+leaving the field.
+
 ## Switching keyboards and moving the bubble
 
-Tap the globe to return to the previous keyboard. Hold it for Android's
-keyboard picker. **Previous keyboard** on the home screen does the same
-as a tap. Under **Tools**, open **Keyboard details** to check the build and local engine.
+Tap the globe to go back to the previous keyboard. If Android cannot
+switch back directly, choose the keyboard in the system picker. Hold the
+globe to open that picker yourself. **Previous keyboard** on the home
+screen works like a tap. Under **Tools**, open **Keyboard details** to
+check the build and local engine.
 
 The two settings under **Keyboard shortcuts** work independently.
 
@@ -188,7 +284,8 @@ The two settings under **Keyboard shortcuts** work independently.
   turn the bubble off. It runs until stopped by you or Android. After an
   update or restart, turn it on again if needed.
 
-Folding the keyboard works without either permission. The folded keyboard
+Hold the down arrow to fold the keyboard into a draggable bubble.
+This works without either permission. The folded keyboard
 takes over from the floating switcher until you expand or hide it. Tap to
 expand. Dragging never applies a suggestion. The switcher also hides on
 the lock screen and during credential management and pairing.

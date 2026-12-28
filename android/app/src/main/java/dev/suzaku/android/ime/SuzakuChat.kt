@@ -38,23 +38,22 @@ internal sealed interface ChatPlan {
 internal class SuzakuChat(
     initial: SuzakuLanguagePair,
     numberRow: Boolean,
-    private val lookup: (String, String, Int) -> Array<String>? = SuzakuNativeBridge::nativeAssistantPage,
+    private val lookup: InlineLookup = SuzakuNativeBridge::nativeAssistantPage,
     private val parse: (String) -> Array<String>? = SuzakuNativeBridge::nativeAssistantCommand,
     private val stop: (Long) -> Unit = AssistantRequests::cancel,
     private val readPreferences: () -> KeyboardPreferences = { KeyboardPreferences() },
     private val settingsOnly: Boolean = false,
-) {
+) : InlineDraft {
     // Pin a fresh snapshot for each explicit request, never when its result
     // arrives. A thumb can switch sides without leaving this conversation.
     var preferences = readPreferences()
         private set
-    val keyboard = SuzakuKeyboardState().apply { setNumberRowEnabled(numberRow) }
-    var languages = initial
+    override val keyboard = SuzakuKeyboardState().apply { setNumberRowEnabled(numberRow) }
+    override var languages = initial
         private set
-    val language get() = languages.current
     private var confirmed = ""
     private var spelling = ""
-    val text get() = confirmed + spelling
+    override val text get() = confirmed + spelling
     val command get() = text.trimStart().startsWith('/')
     private val exchanges = mutableListOf<Pair<String, String>>()
     var answer: String? = null
@@ -73,6 +72,14 @@ internal class SuzakuChat(
     var typing: AssistantAccess.Grant? = null
     fun tuning(plan: ChatPlan.Tune): ByokProfile? = typing?.takeUnless { checking }
         ?.let(ByokProfile::from)?.tune(plan.level)
+
+    // The button and the final review use the same local preview. The IME
+    // must still check the live field and preferences before applying it.
+    fun changesSettings(proposal: ChatPlan.Settings) = when (proposal) {
+        is KeyboardChange -> proposal.preview(preferences) != preferences
+        is ChatPlan.Tune -> tuning(proposal)?.let { it != typing?.let(ByokProfile::from) } == true
+    }
+
     var checking = false
     class Dictation(val recipient: AssistantAccess.Grant?, val finish: () -> Unit, val cancel: () -> Unit) {
         var phase = SuzakuVoicePhase.STARTING
@@ -132,19 +139,14 @@ internal class SuzakuChat(
 
     var showCommands = false
         private set
-    var snapshot = SuzakuImeRenderSnapshot.EMPTY
+    override var snapshot = SuzakuImeRenderSnapshot.EMPTY
         private set
 
-    private fun refresh(page: Int = 0) {
-        snapshot = if (spelling.isBlank() || command || spelling.length > 256) {
-            SuzakuImeRenderSnapshot.EMPTY
-        } else {
-            lookup(language.code, spelling, page)?.let { SuzakuImeRenderSnapshot.fromPage(it) }
-                ?.takeIf { it.displayText == spelling && it.page == page } ?: SuzakuImeRenderSnapshot.EMPTY
-        }
+    private fun refresh() {
+        snapshot = if (command) SuzakuImeRenderSnapshot.EMPTY else lookup.readPage(language.code, spelling)
     }
 
-    fun switchLanguage(next: SuzakuInputLanguage) {
+    override fun switchLanguage(next: SuzakuInputLanguage) {
         if (language == next) return
         stopDictation()
         languages = languages.select(next)
@@ -176,7 +178,7 @@ internal class SuzakuChat(
         return true
     }
 
-    fun type(value: String) = edit(confirmed, spelling + value)
+    override fun type(value: String) = edit(confirmed, spelling + value)
     // The settings page owns a normal text field. Android handles composing
     // there. Only the explicitly submitted question becomes a chat turn.
     fun editQuestion(value: String): Boolean {
@@ -187,23 +189,21 @@ internal class SuzakuChat(
         }
         return edit(value, "")
     }
-    fun backspace() = if (spelling.isNotEmpty()) edit(confirmed, dropLastTextElement(spelling))
+    override fun backspace() = if (spelling.isNotEmpty()) edit(confirmed, dropLastTextElement(spelling))
         else edit(dropLastTextElement(confirmed), "")
 
     // Finalize a phonetic segment without ever pressing Send on the app.
     fun finishSegment() = edit(text, "")
 
-    fun candidate(intent: CandidateIntent): Boolean {
+    override fun candidate(intent: CandidateIntent): Boolean {
         if (intent.target.language != language.code || !intent.target.matches(snapshot)) return false
         stopDictation()
         return when (intent) {
             is CandidateIntent.Choose -> intent.slot in snapshot.candidateLabels.indices &&
                 edit(confirmed + intent.text, "")
             is CandidateIntent.TurnPage -> {
-                val page = snapshot.page + intent.delta
-                if (page !in 0 until snapshot.pages) return false
-                refresh(page)
-                snapshot.pages > 0 && snapshot.page == page
+                snapshot = lookup.neighbor(intent) ?: return false
+                true
             }
         }
     }

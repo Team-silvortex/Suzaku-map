@@ -1,8 +1,6 @@
 package dev.suzaku.android.ime
 
-import android.animation.LayoutTransition
 import android.content.ActivityNotFoundException
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
@@ -13,49 +11,27 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewStub
 import android.view.inputmethod.CompletionInfo
+import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 
-private enum class DrawerMode { KEYBOARD, STICKERS, VOICE, HANDWRITE, CLIPBOARD }
 private const val MAX_EDITOR_COMPLETIONS = 6
 
-private data class ClipboardRead(
-    val text: String?,
-    val sensitive: Boolean,
-    val hasContent: Boolean,
-)
-
-private data class DrawerRenderState(
-    val mode: DrawerMode,
-    val panelExpanded: Boolean,
-    val secureInput: Boolean,
-    val compositionEnabled: Boolean,
-    val voicePhase: SuzakuVoicePhase,
-    val voiceListening: Boolean,
-    val clipboardCanPaste: Boolean,
-    val selectedHandwriteSeed: String?,
-    val handwriteStatus: String,
-)
+// The dialog exists before Android gives its window an IME token. The
+// decor view's windowToken, by contrast, needs an already displayed view.
+internal fun hasImeWindowToken(window: android.view.Window?) = window?.attributes?.token != null
 
 class SuzakuInputMethodService : InputMethodService() {
     private lateinit var dock: SuzakuKeyboardDock
-    private lateinit var pager: View
-    private lateinit var previousPage: ImageButton
-    private lateinit var nextPage: ImageButton
-    private lateinit var pageNumber: TextView
     private var drawers: SuzakuDrawerViews? = null
-    private val aux get() = checkNotNull(drawers)
     private var hand = SuzakuHand.FULL
     private var rebuildingEditor: EditorInfo? = null
     private var rebuildingConnection: InputConnection? = null
@@ -63,59 +39,54 @@ class SuzakuInputMethodService : InputMethodService() {
     private var orientation = Configuration.ORIENTATION_UNDEFINED
     // Android has already replaced currentInputEditorInfo by the time
     // onStartInput(restarting = true) runs. Keep only the previous identity.
-    private class DraftOwner(val token: Any, info: EditorInfo) {
-        val app: String = info.packageName
-        val field = info.fieldId
-        val type = info.inputType
-        val options = info.imeOptions
-        var caret = info.initialSelStart.takeIf { it == info.initialSelEnd && it >= 0 }
-        fun sameEditor(next: EditorInfo?, binding: Any?) = token === binding &&
-            next != null && field > 0 && field == next.fieldId && app == next.packageName &&
-            type == next.inputType && options == next.imeOptions &&
-            caret != null && caret == next.initialSelStart && caret == next.initialSelEnd
+    private class DraftOwner(val identity: SuzakuDraftField) {
+        var lastUnmarkedCaret: Int? = null
     }
     private class WritingHandoff(val draft: WritingDraft, val spelling: String, val open: Boolean)
+    private class QuickHandoff(val draft: SuzakuRotationDraft, val choices: SmartKeyboard.Bookmark?)
     private var queuedWriting: WritingHandoff? = null
     private var draftOwner: DraftOwner? = null
-    private var rotationDraft: SuzakuRotationDraft? = null
+    private var rotationHandoff: QuickHandoff? = null
     private val rotationHandler by lazy { Handler(Looper.getMainLooper()) }
     private var holdingRotationPage = false
     private val expireRotation = Runnable { forgetRotation() }
-    private var queuedRotation: SuzakuRotationDraft? = null
+    private var queuedRotation: QuickHandoff? = null
     private val restoreAfterClose = Runnable {
         val saved = queuedRotation ?: return@Runnable
         queuedRotation = null
         val writing = queuedWriting
         queuedWriting = null
-        currentInputEditorInfo?.let {
-            restoreRotation(saved, it)
-            if (writing != null) restoreWriting(writing)
-        }
+        val quick = currentInputEditorInfo?.let { restoreRotation(saved, it) }
+        if (writing != null && currentInputEditorInfo != null) restoreWriting(writing)
         if (::imePanel.isInitialized) refreshImeUi()
+        resumeQuick(quick)
     }
     private var foldedEditor: FoldedEditor? = null
-    private lateinit var composePreview: TextView
-    private lateinit var inputLanguage: Button
+    private var requestedHide: SuzakuHiddenDraft? = null
+    private var hiddenDraft: SuzakuHiddenDraft? = null
+    private val expireHideRequest = Runnable { requestedHide = null }
+    private var pickerRequested = false
+    private var pickerReturn: QuickHandoff? = null
+    private val expirePickerReturn = Runnable { pickerReturn = null }
+    private lateinit var composeBar: SuzakuComposeBar
     private var languages = SuzakuLanguagePair()
     private val language get() = languages.current
-    private var languagePicker: View? = null
+    private val choosingLanguage get() = ::composeBar.isInitialized && composeBar.picking
     private val editor = SuzakuEditorCallbacks { currentInputConnection }
+    private val cursorCaps by lazy { SuzakuCursorCaps() }
     private var composingStart = -1
+    // Only selection boundaries reported by Android. Never fetch the selected text.
+    private var selectionStart = -1
+    private var selectionEnd = -1
+    private val editorHasSelection get() = selectionStart >= 0 && selectionEnd >= 0 && selectionStart != selectionEnd
+    private val editorCaret get() = selectionStart.takeIf { it >= 0 && it == selectionEnd }
     private var writingDraft = false
     private var nextWord: SuzakuNextWord? = null
     private val choiceUpdates = SuzakuChoiceUpdates()
-    private lateinit var candidateScroll: SuzakuCandidateScrollView
-    private lateinit var candidateChips: SuzakuCandidateChips
-    private val candidateStrip get() = candidateChips.strip
+    private lateinit var candidateRow: SuzakuCandidateRow
     private lateinit var keyboardDrawer: View
-    private lateinit var toolKeyboard: ImageButton
-    private lateinit var toolStickers: ImageButton
+    private lateinit var toolbar: SuzakuKeyboardToolbar
     private var stickers: StickerPanel? = null
-    private lateinit var toolVoice: ImageButton
-    private lateinit var toolHandwrite: ImageButton
-    private lateinit var toolClipboard: ImageButton
-    private lateinit var toolSettings: ImageButton
-    private lateinit var toolCollapse: ImageButton
     private lateinit var imePanel: LinearLayout
     private var fan: SuzakuContinuationFan? = null
     private var smart: SmartKeyboard? = null
@@ -125,12 +96,8 @@ class SuzakuInputMethodService : InputMethodService() {
     private lateinit var compactBubbleDot: View
     private var drawerMode = DrawerMode.KEYBOARD
     private var imePanelExpanded = false
-    private var selectedHandwriteSeed: String? = null
-    private var voicePhase = SuzakuVoicePhase.IDLE
     private var editorPolicy = SuzakuEditorPolicy.from(InputType.TYPE_CLASS_TEXT)
     private var editorCompletions: List<CompletionInfo> = emptyList()
-    private var lastCandidateRenderState: CandidateRenderState? = null
-    private var lastEmptyHint = 0
     private var editRenderPending = false
     private val renderLatestEdit = Runnable {
         if (editRenderPending) {
@@ -138,58 +105,50 @@ class SuzakuInputMethodService : InputMethodService() {
             refreshImeUi()
         }
     }
-    private var lastDrawerRenderState: DrawerRenderState? = null
-    private var nativePagingAvailable = true
-    private var nativeCheckedCommitAvailable = true
+    private val nativeCandidates = SuzakuNativeCandidates()
     private var nativeActive = false
-    private var clipboardSnapshot = SuzakuClipboardPolicy.inspect(null, secureInput = false)
     private var imeSettings = SuzakuImeSettings()
     private val applicationKeyboard = SuzakuKeyboardState()
-    private var chat: SuzakuChat? = null
-    private var chatPreview: SmartKeyboard.Bookmark? = null
-    private var chatSource: SuzakuImeRenderSnapshot? = null
-    private var chatField = -1L
-    private var chatConnection: InputConnection? = null
-    private var chatPanel: SuzakuChatPanel? = null
+    // The panel, original composition and return destination retire together.
+    // Asynchronous callbacks capture only the chat, never this binding.
+    private class ChatBinding(
+        val panel: SuzakuChatPanel,
+        val field: Long,
+        val connection: InputConnection,
+        val original: SuzakuImeRenderSnapshot,
+        val preview: SmartKeyboard.Bookmark?,
+    )
+
+    private var chatBinding: ChatBinding? = null
+    private val chatPanel get() = chatBinding?.panel
+    private val chat get() = chatPanel?.chat
     private var workspace: WritingPanel? = null
-    private var parked: WritingDraft? = null
+    private var parked: WritingReturn? = null
     private var shortPreview: SmartKeyboard.Bookmark? = null
-    private var longPreview: SmartKeyboard.Bookmark? = null
-    private val typingLanguages get() = workspace?.draft?.languages ?: chat?.languages ?: languages
+    private val inlineDraft: InlineDraft? get() = workspace?.draft ?: chat
+    private val typingLanguages get() = inlineDraft?.languages ?: languages
     private val typingLanguage get() = typingLanguages.current
-    private val keyboardState get() = workspace?.draft?.keyboard ?: chat?.keyboard ?: applicationKeyboard
+    private val keyboardState get() = inlineDraft?.keyboard ?: applicationKeyboard
     private val keyboardRows = SuzakuKeyboardRows(
-        onPress = { view, key ->
-            tap(view)
-            handleSoftKeyPress(key)
-        },
+        onPress = ::handleSoftKeyPress,
         onRepeat = { view ->
             tap(view)
+            editorCompletions = emptyList()
             deleteLastCharacter()
             refreshAfterEdit()
         },
         onRepeatEnd = ::refreshAutomaticShift,
         onRebuild = ::closeKeyPopups,
-        showPicker = {
-            cancelKeyPresses()
-            SuzakuImeHandoff.picker(this)
-        },
+        showPicker = { switchInputMethod(choose = true) },
         visibleChoice = { smart?.firstDirect() },
+        enterDraft = {
+            inlineDraft?.text ?: if (nativeActive) SuzakuNativeBridge.nativeDisplayText() else null
+        },
     )
     private lateinit var settingsStore: SuzakuImeSettingsStore
     private var renderedSkin: SuzakuSkin? = null
     private lateinit var panelAnimator: SuzakuImePanelAnimator
-    private var voiceRecognizer: SuzakuVoiceRecognizer? = null
-    private lateinit var clipboardManager: ClipboardManager
-    private val clipboardChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
-        if (
-            drawers != null &&
-            imePanelExpanded &&
-            drawerMode == DrawerMode.CLIPBOARD
-        ) {
-            refreshClipboardDrawer()
-        }
-    }
+    private val dictation get() = drawers?.dictation
 
     override fun onCreate() {
         super.onCreate()
@@ -198,7 +157,7 @@ class SuzakuInputMethodService : InputMethodService() {
         if (BuildConfig.ASSISTANT_ONLINE) {
             smart = SmartKeyboard(this, ::ownsSmart, ::reviewSmart, ::chooseSmart, {
                 cancelKeyPresses()
-                cancelCandidatePresses()
+                candidateRow.cancelPresses()
             }, {
                 if (fan?.target is SmartChoices) closeFan()
             }, ::tap, ::refreshImeUi, {
@@ -216,6 +175,13 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onEvaluateFullscreenMode() = false
+
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
+        // Q can dispatch a show while rebinding the service. SoftInputWindow
+        // throws in that state. Do not queue a show for a later editor.
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && !hasImeWindowToken(window?.window)) return false
+        return super.onShowInputRequested(flags, configChange)
+    }
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
@@ -244,6 +210,8 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onWindowHidden() {
+        forgetPickerReturn()
+        cursorCaps.cancel()
         clearParked()
         cancelDrawerInput()
         forgetRotation()
@@ -262,13 +230,18 @@ class SuzakuInputMethodService : InputMethodService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         val writing = workspace?.takeIf(::ownsWriting)
         val dormant = parked
+        // Keep the visible reply only for the same live editor. A pending
+        // operation retires here and can resume only through a fresh tap.
+        val quick = currentInputConnection?.let { connection ->
+            smart?.bookmark()?.takeIf { it.draft.workspace == null && ownsSmart(it.draft, connection) }
+        }
         chat?.stopDictation()
         cancelDrawerInput()
-        smart?.clear()
         // Keep the ordinary synchronous view rebuild separate from an editor
         // restarting its own connection immediately after a rotation.
         forgetRotation()
         if (orientation != newConfig.orientation) rememberRotation()
+        smart?.clear()
         orientation = newConfig.orientation
         cancelKeyPresses(updateAutomaticShift = false)
         rebuildingEditor = currentInputEditorInfo
@@ -277,10 +250,10 @@ class SuzakuInputMethodService : InputMethodService() {
         try {
             super.onConfigurationChanged(newConfig)
             if (sameEditorDuringRebuild(currentInputEditorInfo)) {
+                resumeQuick(quick)
                 if (writing != null) rebindWriting(writing)
                 else if (dormant != null && isInputViewShown && canWrite()) {
-                    dormant.rebind(editor.generation)
-                    parked = dormant
+                    parked = dormant.rebound(editor.generation)
                     refreshImeUi()
                 }
             }
@@ -293,9 +266,9 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun forgetRotation(redraw: Boolean = true) {
         queuedWriting = null
-        if (rotationDraft != null) {
+        if (rotationHandoff != null) {
             rotationHandler.removeCallbacks(expireRotation)
-            rotationDraft = null
+            rotationHandoff = null
         }
         if (queuedRotation != null) {
             rotationHandler.removeCallbacks(restoreAfterClose)
@@ -309,11 +282,12 @@ class SuzakuInputMethodService : InputMethodService() {
 
     // A new dock can draw while Android is between closing the old composing
     // span and restarting its editor. Leave just the already painted local
-    // page in place. No native composition, clickable target or AI result
-    // survives the close. An ordinary loss of composition has no such page.
+    // page in place. There is no active composition, click target or visible
+    // AI answer until verification. An ordinary close has no such page.
     private fun canHoldPage(saved: SuzakuRotationDraft): Boolean {
-        val page = lastCandidateRenderState ?: return false
-        return saved === rotationDraft && saved.freshAt(SystemClock.elapsedRealtime()) &&
+        if (!::candidateRow.isInitialized) return false
+        val page = candidateRow.page ?: return false
+        return saved === rotationHandoff?.draft && saved.freshAt(SystemClock.elapsedRealtime()) &&
             isInputViewShown && imePanelExpanded && drawerMode == DrawerMode.KEYBOARD &&
             chat == null && workspace == null && smart?.usesModel != true && !editRenderPending &&
             page.mode == CandidateRenderMode.NATIVE && page.field == editor.generation &&
@@ -322,25 +296,35 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun holdRotationPage() {
         closeFan()
-        cancelCandidatePresses()
-        lastCandidateRenderState = null
+        candidateRow.cancelPresses()
+        candidateRow.invalidateTargets()
         holdingRotationPage = true
     }
 
-    private fun captureDraft(): SuzakuRotationDraft? {
-        if (Build.VERSION.SDK_INT < 30 || !isInputViewShown || !editorPolicy.compositionEnabled ||
-            composingStart < 0 || writingDraft || !hasDraft()
-        ) return null
-        val owner = draftOwner ?: return null
-        val snapshot = readImeRenderSnapshot()
-        return SuzakuRotationDraft(
-            owner.token, owner.app, owner.field, owner.type, owner.options,
-            language, composingStart, snapshot.displayText, snapshot.page, SystemClock.elapsedRealtime(),
+    private fun draftField(info: EditorInfo?) = info?.let {
+        SuzakuDraftField.identify(
+            currentInputBinding?.connectionToken, it.packageName, it.fieldId, it.inputType, it.imeOptions,
         )
     }
 
+    private fun captureDraft(forHide: Boolean = false): QuickHandoff? {
+        if ((!forHide && Build.VERSION.SDK_INT < 30) || !isInputViewShown || !editorPolicy.compositionEnabled ||
+            composingStart < 0 || writingDraft || !hasDraft()
+        ) return null
+        val owner = draftOwner ?: return null
+        val snapshot = nativeCandidates.snapshot()
+        val draft = SuzakuRotationDraft(
+            owner.identity, language, composingStart, snapshot.displayText, snapshot.page, SystemClock.elapsedRealtime(),
+        )
+        val choices = smart?.bookmark()?.takeIf {
+            editorCaret == draft.end && it.draft.workspace == null && it.draft.field == editor.generation &&
+                it.draft.language == language.code && it.draft.spelling == draft.spelling
+        }
+        return QuickHandoff(draft, choices)
+    }
+
     private fun rememberRotation() {
-        rotationDraft = captureDraft() ?: return
+        rotationHandoff = captureDraft() ?: return
         rotationHandler.postDelayed(expireRotation, SuzakuRotationDraft.LIFETIME_MS)
     }
 
@@ -348,26 +332,33 @@ class SuzakuInputMethodService : InputMethodService() {
         if (Build.VERSION.SDK_INT < 30 || !nativeActive || !editorPolicy.compositionEnabled ||
             !isInputViewShown || !saved.freshAt(SystemClock.elapsedRealtime())
         ) return false
-        return saved.matches(
-            currentInputBinding?.connectionToken, info.packageName, info.fieldId, info.inputType,
-            info.imeOptions, language, info.initialSelStart, info.initialSelEnd,
-        ) { length -> info.getInitialTextBeforeCursor(length, 0) }
+        return saved.matches(draftField(info), language, info.initialSelStart, info.initialSelEnd) { length ->
+            info.getInitialTextBeforeCursor(length, 0)
+        }
     }
 
-    private fun restoreRotation(saved: SuzakuRotationDraft, info: EditorInfo) {
-        val connection = currentInputConnection ?: return
+    private fun restoreRotation(handoff: QuickHandoff, info: EditorInfo): SmartKeyboard.Bookmark? {
+        val saved = handoff.draft
+        val connection = currentInputConnection ?: return null
         val generation = editor.generation
         // Only mark the existing letters. Never send a replacement or a
         // commit to a restarting editor, even when it refuses the span.
         if (!matchesRotation(saved, info) || !connection.setComposingRegion(saved.start, saved.end) ||
             !editor.owns(generation, connection)
-        ) return
+        ) return null
         if (!SuzakuNativeBridge.nativeReplaceMarkedText(saved.spelling)) {
             connection.finishComposingText()
-            return
+            return null
         }
         composingStart = saved.start
-        if (saved.page > 0) SuzakuNativeBridge.nativePageCandidates(saved.page)
+        if (saved.page > 0) nativeCandidates.move(saved.page)
+        return handoff.choices
+    }
+
+    // Rebind only after the new view has evaluated this field's policy.
+    // SmartKeyboard checks the current source, grant and exact draft again.
+    private fun resumeQuick(mark: SmartKeyboard.Bookmark?) {
+        if (mark != null) currentInputConnection?.let { smart?.resumeQuickDraft(mark, it, editor.generation) }
     }
 
     private fun foldedAndVisible() = ::dock.isInitialized && !imePanelExpanded &&
@@ -388,10 +379,8 @@ class SuzakuInputMethodService : InputMethodService() {
         dismissChat(render = false)
         closeFan()
         cancelDrawerInput()
-        drawers?.voiceLevelMeter?.refresh(SuzakuVoicePhase.IDLE, false)
         cancelEditRender()
-        voiceRecognizer?.cancel()
-        voiceRecognizer = null
+        dictation?.cancel()
         drawers = null
         val skin = activeSkin()
         val themed = keyboardTheme(skin)
@@ -400,7 +389,6 @@ class SuzakuInputMethodService : InputMethodService() {
         setCandidatesViewShown(false)
         bindViews(root)
         keyboardRows.render(keyboardState.rows())
-        configureToolButtons()
         drawerMode = DrawerMode.KEYBOARD
         refreshPanelVisibility()
         return root
@@ -419,28 +407,43 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        val afterPicker = pickerReturn
+        forgetPickerReturn()
+        forgetHiddenDraft(finish = false)
         super.onStartInput(attribute, restarting)
         val rebuilding = restarting && sameEditorDuringRebuild(attribute)
+        val priorCaret = draftOwner?.takeIf {
+            restarting && it.identity.matches(draftField(attribute))
+        }?.lastUnmarkedCaret
         // Text editors can restart the connection without a configuration
         // change. Verify the old owner, caret and exact suffix before marking
         // anything. Never restore an in-flight request or retype the letters.
-        val saved = if (restarting && !rebuilding) rotationDraft ?: queuedRotation ?: captureDraft() else null
+        val saved = when {
+            rebuilding -> null
+            restarting -> rotationHandoff ?: queuedRotation ?: captureDraft()
+            else -> afterPicker
+        }
         // Many editors open a second connection just after the synchronous
-        // configuration rebuild. Carry only the local draft, never the old
-        // view, connection, model tickets or pending gestures.
+        // configuration rebuild. Keep the draft and any displayed labels
+        // separate from the old view, connection, tickets and gestures.
         val writing = if (restarting && !rebuilding && isInputViewShown && nativeActive &&
-            draftOwner?.sameEditor(attribute, currentInputBinding?.connectionToken) == true
+            attribute != null && draftOwner?.identity?.matchesAt(
+                draftField(attribute), editorCaret, attribute.initialSelStart, attribute.initialSelEnd,
+            ) == true
         ) {
             queuedWriting ?: workspace?.let { WritingHandoff(it.draft, it.original.displayText, true) }
-                ?: parked?.let { WritingHandoff(it, SuzakuNativeBridge.nativeDisplayText(), false) }
+                ?: parked?.draft?.let { WritingHandoff(it, SuzakuNativeBridge.nativeDisplayText(), false) }
         } else null
-        val awaitingClose = saved != null && composingStart == saved.start && hasDraft()
-        val keepPage = awaitingClose && canHoldPage(saved)
+        val awaitingClose = saved != null && composingStart == saved.draft.start && hasDraft()
+        val keepPage = awaitingClose && canHoldPage(saved.draft)
         if (restarting && !rebuilding && saved == null && hasDraft()) currentInputConnection?.finishComposingText()
         resetField(keepDraft = rebuilding)
         // Android will immediately build and start a fresh view. Keep the active
         // session, spelling, page and shift state; never repaint the outgoing dock.
         if (rebuilding) return
+        selectionStart = attribute?.initialSelStart ?: -1
+        selectionEnd = attribute?.initialSelEnd ?: -1
+        if (priorCaret != null) choiceUpdates.restarted(priorCaret, editorCaret)
         imeSettings = settingsStore.load()
         hand = settingsStore.hand
         if (::dock.isInitialized) dock.dock(hand)
@@ -448,9 +451,8 @@ class SuzakuInputMethodService : InputMethodService() {
         languages = settingsStore.languages
         resetKeyboardForEditor(attribute)
         if (keyboardRows.bound) syncKeyHaptics()
-        draftOwner = if (editorPolicy.compositionEnabled &&
-            attribute != null && attribute.fieldId > 0 && !attribute.packageName.isNullOrEmpty()
-        ) currentInputBinding?.connectionToken?.let { DraftOwner(it, attribute) } else null
+        draftOwner = if (editorPolicy.compositionEnabled) draftField(attribute)?.let(::DraftOwner) else null
+        var quick: SmartKeyboard.Bookmark? = null
         // Passwords and direct fields can be the first editor after process
         // start. They do not need to load the native library or its dictionaries.
         if (editorPolicy.compositionEnabled) {
@@ -466,10 +468,10 @@ class SuzakuInputMethodService : InputMethodService() {
                     // restart. Drain queued selection events before marking
                     // the new range, without extending the original expiry.
                     queuedRotation = saved
-                    if (keepPage && matchesRotation(saved, attribute)) holdRotationPage()
+                    if (keepPage && matchesRotation(saved.draft, attribute)) holdRotationPage()
                     rotationHandler.post(restoreAfterClose)
                 } else {
-                    restoreRotation(saved, attribute)
+                    quick = restoreRotation(saved, attribute)
                 }
             }
             SuzakuLanguageWarmup.request(language)
@@ -481,6 +483,7 @@ class SuzakuInputMethodService : InputMethodService() {
             else restoreWriting(writing)
         }
         if (::imePanel.isInitialized) refreshImeUi()
+        resumeQuick(quick)
     }
 
     override fun onStartInputView(attribute: EditorInfo?, restarting: Boolean) {
@@ -502,6 +505,11 @@ class SuzakuInputMethodService : InputMethodService() {
         SuzakuBubbleService.folded(this, keepFolded)
         refreshPanelVisibility()
         refreshImeUi()
+        hiddenDraft?.let { saved ->
+            val connection = currentInputConnection
+            if (connection != null && matchesHiddenOwner(saved)) saved.check(connection)
+            else forgetHiddenDraft()
+        }
         showRequestedPracticeTool()
     }
 
@@ -523,11 +531,36 @@ class SuzakuInputMethodService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         if (!finishingInput && sameEditorDuringRebuild(currentInputEditorInfo)) return
+        // Cancelling Android's IME picker can close the span and synchronously
+        // finish/start the same editor with restarting=false. Only carry the
+        // observed close to that next start. restoreRotation still verifies
+        // binding, field, flags, language, caret and exact existing suffix.
+        if (pickerRequested && finishingInput && isInputViewShown && !hasDraft()) {
+            pickerReturn = rotationHandoff
+            if (pickerReturn != null) rotationHandler.post(expirePickerReturn)
+        }
+        pickerRequested = false
+        val saved = requestedHide?.takeIf {
+            !finishingInput && it.draft.freshAt(SystemClock.elapsedRealtime()) &&
+                matchesHiddenOwner(it) && it.draft.start == composingStart &&
+                it.draft.spelling == SuzakuNativeBridge.nativeDisplayText()
+        }
+        forgetHiddenDraft(finish = false)
         resetField()
-        super.onFinishInputView(finishingInput)
+        if (saved == null) {
+            super.onFinishInputView(finishingInput)
+        } else {
+            // Android's default finish would strip the app's composing span.
+            // Keep only this span. All former input and model callbacks retired.
+            hiddenDraft = saved
+            saved.hide { if (hiddenDraft === saved) forgetHiddenDraft() }
+        }
     }
 
     override fun onFinishInput() {
+        forgetHiddenDraft(finish = false)
+        selectionStart = -1
+        selectionEnd = -1
         draftOwner = null
         deactivateSession()
         resetField()
@@ -535,6 +568,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun resetField(keepDraft: Boolean = false) {
+        cursorCaps.cancel()
         clearParked()
         dismissWriting(render = false)
         smart?.clear()
@@ -555,16 +589,10 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!::imePanel.isInitialized) return
         dock.cancelPendingInputEvents()
         drawerMode = DrawerMode.KEYBOARD
-        lastCandidateRenderState = null
+        candidateRow.invalidateTargets()
         if (drawers == null) return
-        voiceRecognizer?.cancel()
-        refreshVoiceLevelMeter()
-        aux.voiceTranscriptInput.setText("")
-        voicePhase = SuzakuVoicePhase.IDLE
-        selectedHandwriteSeed = null
-        aux.handwriteCanvas.clearCanvas()
-        aux.handwriteCandidateStrip.removeAllViews()
-        aux.handwriteStatus.text = captions.getString(R.string.handwrite_status_idle)
+        dictation?.cancel()
+        drawers?.handwriting?.clear()
         clearClipboardPreview()
     }
 
@@ -574,9 +602,9 @@ class SuzakuInputMethodService : InputMethodService() {
         nativeActive = false
     }
 
-    private fun canSwitchLanguage(source: View) = source === inputLanguage && imePanelExpanded &&
+    private fun canSwitchLanguage(source: View) = imePanelExpanded && isInputViewShown &&
         editorPolicy.compositionEnabled && source.isShown && source.isAttachedToWindow &&
-        currentInputConnection != null && (chat?.let(::ownsChat) ?: true) && (workspace?.let(::ownsWriting) ?: true)
+        currentInputConnection != null && (inlineDraft?.let(::ownsInlineDraft) ?: true)
 
     private fun chooseLanguage(source: View, next: SuzakuInputLanguage) {
         forgetRotation()
@@ -584,66 +612,44 @@ class SuzakuInputMethodService : InputMethodService() {
         cancelKeyPresses()
         if (next == typingLanguage) return
         if (drawerMode == DrawerMode.VOICE) cancelDrawerInput()
-        cancelCandidatePresses()
-        workspace?.let {
-            if (ownsWriting(it)) {
-                it.draft.switchLanguage(next)
-                refreshImeUi()
-            }
-            return
-        }
-        val owner = chat
-        if (owner == null) {
+        candidateRow.cancelPresses()
+        val draft = inlineDraft
+        if (draft == null) {
             setLanguage(languages.select(next))
-        } else if (ownsChat(owner)) {
-            owner.switchLanguage(next)
+        } else if (ownsInlineDraft(draft)) {
+            draft.switchLanguage(next)
             refreshImeUi()
         }
     }
 
-    // Replace one row in place. An Android popup would take focus from the
-    // composing editor on some devices. Never reuse an old menu's buttons.
     private fun showLanguagePicker() {
         val connection = currentInputConnection ?: return
         val field = editor.generation
         val owner = chat
         cancelKeyPresses()
-        cancelCandidatePresses()
-        val bar = workspace?.actions ?: imePanel.findViewById<View>(R.id.composeBar)
-        val parent = bar.parent as LinearLayout
-        val row = LayoutInflater.from(dock.context).inflate(R.layout.keyboard_languages, imePanel, false)
-        fun bind(id: Int, option: SuzakuInputLanguage?) {
-            val button = row.findViewById<Button>(id)
-            if (option == typingLanguage) {
-                button.isSelected = true
-                button.setBackgroundResource(R.drawable.assistant_button)
-                button.setTextColor(dock.context.skinColor(R.attr.skinOnAccent))
-            }
-            button.setOnClickListener { source ->
-                if (row !== languagePicker || !source.isShown || !source.isAttachedToWindow) return@setOnClickListener
-                if (option == null || !editor.owns(field, connection) || chat !== owner ||
-                    !editorPolicy.compositionEnabled || (owner != null && !ownsChat(owner))) {
-                    closeLanguagePicker()
-                } else {
-                    chooseLanguage(source, option)
-                }
+        candidateRow.cancelPresses()
+        // A language decision interrupts the current utterance, including a
+        // pending final result after Stop. Keep typed questions and completed
+        // transcripts. Cancelling the menu never restarts the microphone.
+        if (owner?.dictation != null) {
+            owner.stopDictation()
+            refreshImeUi()
+        } else if (drawerMode == DrawerMode.VOICE && dictation?.active == true) {
+            cancelDrawerInput()
+            refreshImeUi()
+        }
+        val writing = workspace
+        composeBar.openPicker(typingLanguage) { source, option ->
+            if (editor.owns(field, connection) && editorPolicy.compositionEnabled &&
+                chat === owner && (owner == null || ownsChat(owner)) &&
+                workspace === writing && (writing == null || ownsWriting(writing))) {
+                chooseLanguage(source, option)
             }
         }
-        bind(R.id.languageEnglish, SuzakuInputLanguage.ENGLISH)
-        bind(R.id.languageChinese, SuzakuInputLanguage.CHINESE)
-        bind(R.id.languageJapanese, SuzakuInputLanguage.JAPANESE)
-        bind(R.id.languageCancel, null)
-        languagePicker = row
-        bar.visibility = View.GONE
-        parent.addView(row, parent.indexOfChild(bar))
     }
 
     private fun closeLanguagePicker() {
-        val row = languagePicker ?: return
-        languagePicker = null
-        row.cancelPendingInputEvents()
-        (row.parent as? LinearLayout)?.removeView(row)
-        (workspace?.actions ?: imePanel.findViewById<View>(R.id.composeBar)).visibility = View.VISIBLE
+        if (choosingLanguage) composeBar.closePicker()
     }
 
     private fun setLanguage(pair: SuzakuLanguagePair) {
@@ -655,6 +661,7 @@ class SuzakuInputMethodService : InputMethodService() {
         languages = pair
         if (nativeActive) SuzakuLanguageWarmup.request(next)
         settingsStore.languages = languages
+        keyboardState.clearShiftTap()
         if (!useAutomaticShift() && keyboardState.applyAutomaticShift(false)) {
             keyboardRows.render(keyboardState.rows())
         }
@@ -663,6 +670,9 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        forgetPickerReturn()
+        cursorCaps.cancel()
+        forgetHiddenDraft()
         clearParked()
         dismissWriting(render = false)
         clearStickers()
@@ -678,11 +688,8 @@ class SuzakuInputMethodService : InputMethodService() {
         cancelEditRender()
         cancelKeyPresses(updateAutomaticShift = false)
         editorCompletions = emptyList()
-        if (::clipboardManager.isInitialized) {
-            clipboardManager.removePrimaryClipChangedListener(clipboardChangedListener)
-        }
-        voiceRecognizer?.cancel()
-        voiceRecognizer = null
+        clearClipboardPreview()
+        dictation?.cancel()
         drawers = null
         deactivateSession()
         super.onDestroy()
@@ -697,8 +704,12 @@ class SuzakuInputMethodService : InputMethodService() {
         } else {
             emptyList()
         }
-        lastCandidateRenderState = null
+        rebindEditorCompletions()
+    }
+
+    private fun rebindEditorCompletions() {
         if (::imePanel.isInitialized) {
+            candidateRow.invalidateTargets()
             refreshImeUi()
         }
     }
@@ -719,20 +730,49 @@ class SuzakuInputMethodService : InputMethodService() {
             candidatesStart,
             candidatesEnd,
         )
+        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+            forgetPickerReturn()
+            // The app can publish the next batch from afterTextChanged, before
+            // Android reports the new caret. Disarm old touches but retain that batch.
+            if (editorCompletions.isNotEmpty()) rebindEditorCompletions()
+        }
+        val wasErase = choiceUpdates.erasing
+        val acknowledged = nativeActive && choiceUpdates.consume(
+            oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
+        )
+        val selected = newSelStart >= 0 && newSelEnd >= 0 && newSelStart != newSelEnd
+        if (selected != editorHasSelection || selected && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+            keyboardRows.finishDraftPresses()
+        } else if (oldSelStart != newSelStart) {
+            keyboardRows.cancelEditorAction()
+            if (keyboardRows.repeating && !hasDraft()) {
+                val priorDeletion = wasErase && acknowledged && editorCaret == oldSelStart && oldSelStart == oldSelEnd
+                keyboardRows.hostCaretMoved(oldSelStart, newSelStart, priorDeletion)
+            }
+        }
+        hiddenDraft?.draft?.let {
+            if (!it.sameCaret(newSelStart, newSelEnd) || candidatesStart != it.start || candidatesEnd != it.end) {
+                forgetHiddenDraft(finish = candidatesStart == it.start && candidatesEnd == it.end)
+            }
+        }
+        selectionStart = newSelStart
+        selectionEnd = newSelEnd
         if (nativeActive) {
-            draftOwner?.caret = newSelStart.takeIf { it == newSelEnd && it >= 0 }
-            val closing = rotationDraft?.isClosingRange(
+            draftOwner?.lastUnmarkedCaret = editorCaret.takeIf { candidatesStart == -1 && candidatesEnd == -1 }
+            val closing = rotationHandoff?.draft?.isClosingRange(
                 oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
             ) == true
-            if (rotationDraft?.sameCaret(newSelStart, newSelEnd) == false ||
-                (holdingRotationPage && rotationDraft != null && !closing)
+            if (rotationHandoff?.draft?.sameCaret(newSelStart, newSelEnd) == false ||
+                (holdingRotationPage && rotationHandoff != null && !closing)
             ) forgetRotation()
-            if (queuedRotation?.isClosingRange(
+            if (queuedRotation?.draft?.isClosingRange(
                     oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
                 ) == false
             ) forgetRotation()
-            if (choiceUpdates.consume(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
-                return
+            if (acknowledged) {
+                // A host deletion normally follows the regular caret path.
+                // Only a new spelling started before its echo needs protection.
+                if (!wasErase || writingDraft || composingStart < 0 && hasDraft()) return
             }
             if ((stickers != null || drawerMode == DrawerMode.VOICE) &&
                 (oldSelStart != newSelStart || oldSelEnd != newSelEnd)
@@ -745,7 +785,7 @@ class SuzakuInputMethodService : InputMethodService() {
             // Some editors remove the span immediately before asking Android
             // for a replacement connection. A lost span is still cancelled,
             // but an exact, same-caret restart can verify the spelling again.
-            if (hasComposition && rotationDraft == null && queuedRotation == null &&
+            if (hasComposition && rotationHandoff == null && queuedRotation == null &&
                 candidatesStart == -1 && candidatesEnd == -1 &&
                 oldSelStart == newSelStart && oldSelEnd == newSelEnd &&
                 newSelStart == newSelEnd && newSelStart == composingStart + SuzakuNativeBridge.nativeDisplayText().length
@@ -765,16 +805,18 @@ class SuzakuInputMethodService : InputMethodService() {
                 dismissWriting(render = false)
                 smart?.clear()
                 SuzakuNativeBridge.nativeClearMarkedText()
-                selectedHandwriteSeed = null
+                drawers?.handwriting?.forgetSelection()
                 currentInputConnection?.finishComposingText()
-                if (closing && rotationDraft?.let(::canHoldPage) == true) {
+                if (closing && rotationHandoff?.draft?.let(::canHoldPage) == true) {
                     holdRotationPage()
                 } else if (::imePanel.isInitialized) {
                     refreshImeUi()
                 }
             }
         }
-        if (keyboardRows.bound && !keyboardRows.repeating) {
+        if (keyboardRows.bound && !keyboardRows.repeating &&
+            (oldSelStart != newSelStart || oldSelEnd != newSelEnd)
+        ) {
             refreshAutomaticShift()
         }
     }
@@ -784,13 +826,11 @@ class SuzakuInputMethodService : InputMethodService() {
         dock = root as SuzakuKeyboardDock
         smart?.bind(dock)
         dock.dock(hand)
-        pager = root.findViewById(R.id.candidatePager)
-        pageNumber = root.findViewById(R.id.candidatePage)
-        previousPage = root.findViewById(R.id.candidatePrevious)
-        nextPage = root.findViewById(R.id.candidateNext)
-        previousPage.setOnClickListener { changePage(it, -1) }
-        nextPage.setOnClickListener { changePage(it, 1) }
-        dock.onHandChange = { source, next ->
+        toolbar = SuzakuKeyboardToolbar(
+            dock,
+            current = { root === dock && imePanelExpanded && isInputViewShown },
+            onTool = ::useTool,
+        ) { source, next ->
             cancelKeyPresses()
             tap(source)
             hand = next
@@ -801,54 +841,37 @@ class SuzakuInputMethodService : InputMethodService() {
         compactBubbleShell = root.findViewById(R.id.compactBubbleShell)
         compactBubbleButton = root.findViewById(R.id.compactBubbleButton)
         compactBubbleDot = root.findViewById(R.id.compactBubbleDot)
-        composePreview = root.findViewById(R.id.composePreview)
-        composePreview.setOnClickListener {
-            if (it !== composePreview || !canUseCandidate(it)) return@setOnClickListener
-            val surface = chatPanel
-            if (surface != null) surface.setExpanded(!surface.expanded) else openWriting(it)
-        }
-        inputLanguage = root.findViewById(R.id.inputLanguage)
-        inputLanguage.isHapticFeedbackEnabled = imeSettings.hapticFeedback
-        inputLanguage.setOnClickListener { source ->
-            if (canSwitchLanguage(source)) chooseLanguage(source, typingLanguages.previous)
-        }
-        inputLanguage.setOnLongClickListener { source ->
-            if (canSwitchLanguage(source)) showLanguagePicker()
-            true
-        }
-        candidateChips = SuzakuCandidateChips(dock, ::onCandidateClicked)
-        val scroll = candidateStrip.parent as SuzakuCandidateScrollView
-        candidateScroll = scroll
-        scroll.onPage = { changePage(scroll, it) }
+        composeBar = SuzakuComposeBar(
+            dock, imeSettings.hapticFeedback,
+            onPreview = { source ->
+                if (root === dock && canUseCandidate(source)) {
+                    val surface = chatPanel
+                    if (surface != null) surface.setExpanded(!surface.expanded) else openWriting(source)
+                }
+            },
+            onSwitch = { source ->
+                if (root === dock && canSwitchLanguage(source)) chooseLanguage(source, typingLanguages.previous)
+            },
+            onHold = { source ->
+                if (root === dock && canSwitchLanguage(source)) showLanguagePicker()
+            },
+        )
+        candidateRow = SuzakuCandidateRow(
+            dock, ::dispatchCandidate, ::showFan, ::commitEditorCompletion, ::closeFan,
+        )
         keyboardDrawer = root.findViewById(R.id.keyboardDrawer)
         keyboardRows.bind(dock, imeSettings.hapticFeedback)
-        toolKeyboard = root.findViewById(R.id.toolKeyboard)
-        toolStickers = root.findViewById(R.id.toolStickers)
-        toolVoice = root.findViewById(R.id.toolVoice)
-        toolHandwrite = root.findViewById(R.id.toolHandwrite)
-        toolClipboard = root.findViewById(R.id.toolClipboard)
-        toolSettings = root.findViewById(R.id.toolSettings)
-        toolCollapse = root.findViewById(R.id.toolCollapse)
         panelAnimator = SuzakuImePanelAnimator(imePanel, compactBubbleShell)
-        lastCandidateRenderState = null
-        lastDrawerRenderState = null
+        bindDismissGestures(dock)
     }
 
     private fun ensureDrawer(mode: DrawerMode) {
         if (mode == DrawerMode.KEYBOARD) return
-        if (drawers == null) {
-            val root = dock.findViewById<ViewStub>(R.id.auxiliaryStub).inflate()
-            drawers = SuzakuDrawerViews(root)
-            aux.handwriteCandidateStrip.layoutTransition = buildStripTransition()
-            configureHandwriteDrawer()
-            configureClipboardDrawer()
-        }
-        if (mode == DrawerMode.STICKERS && stickers == null) configureStickers()
-        if (mode == DrawerMode.VOICE && voiceRecognizer == null) configureVoiceDrawer()
-        if (mode == DrawerMode.CLIPBOARD && !::clipboardManager.isInitialized) {
-            clipboardManager = getSystemService(ClipboardManager::class.java)
-            clipboardManager.addPrimaryClipChangedListener(clipboardChangedListener)
-        }
+        val owner = drawers ?: SuzakuDrawerViews(
+            dock.findViewById<ViewStub>(R.id.auxiliaryStub).inflate(),
+            ::bindHandwriting, ::bindClipboard, ::createDictation,
+        ).also { drawers = it }
+        if (mode == DrawerMode.STICKERS && stickers == null) configureStickers(owner)
     }
 
     private fun ownsDrawer(owner: SuzakuDrawerViews, mode: DrawerMode) =
@@ -859,20 +882,18 @@ class SuzakuInputMethodService : InputMethodService() {
         when (drawerMode) {
             DrawerMode.STICKERS -> clearStickers()
             // stopListening can leave a final result pending after isListening turns false.
-            DrawerMode.VOICE -> {
-                voiceRecognizer?.cancel()
-                drawers?.voiceTranscriptInput?.apply {
-                    text.clear()
-                    setHint(R.string.voice_sample_hint)
-                }
-                voicePhase = SuzakuVoicePhase.IDLE
-            }
-            DrawerMode.HANDWRITE -> drawers?.handwriteCanvas?.cancelPendingStroke()
+            DrawerMode.VOICE -> dictation?.cancel()
+            DrawerMode.HANDWRITE -> drawers?.handwriting?.cancelPendingStroke()
+            DrawerMode.CLIPBOARD -> clearClipboardPreview()
             else -> Unit
         }
     }
 
-    private fun tap(view: View) = SuzakuTouchFeedback.tap(view, imeSettings.hapticFeedback)
+    private fun tap(view: View) {
+        forgetPickerReturn()
+        if (hiddenDraft != null || requestedHide != null) forgetHiddenDraft()
+        SuzakuTouchFeedback.tap(view, imeSettings.hapticFeedback)
+    }
 
     private fun inLocalPractice() = imePanelExpanded && drawerMode == DrawerMode.KEYBOARD &&
         !editorPolicy.secureInput && currentInputEditorInfo?.let {
@@ -885,20 +906,20 @@ class SuzakuInputMethodService : InputMethodService() {
             it.imeOptions.and(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
         } == true
 
-    private fun ownsChat(owner: SuzakuChat) = chat === owner && canOpenChat() && imePanelExpanded &&
-        editor.owns(chatField, chatConnection)
+    private fun ownsChat(owner: SuzakuChat) = chatBinding?.let {
+        it.panel.chat === owner && canOpenChat() && imePanelExpanded && editor.owns(it.field, it.connection)
+    } == true
+
+    private fun ownsInlineDraft(draft: InlineDraft) = when (draft) {
+        is SuzakuChat -> ownsChat(draft)
+        is WritingDraft -> workspace?.let { it.draft === draft && ownsWriting(it) } == true
+    }
 
     private fun clearDrawerDrafts() {
         cancelDrawerInput()
-        selectedHandwriteSeed = null
-        drawers?.let {
-            it.voiceTranscriptInput.setText("")
-            it.handwriteCanvas.clearCanvas()
-            it.handwriteCandidateStrip.removeAllViews()
-            it.handwriteStatus.setText(R.string.handwrite_status_idle)
-            clearClipboardPreview()
-        }
-        lastDrawerRenderState = null
+        dictation?.cancel()
+        drawers?.handwriting?.clear()
+        clearClipboardPreview()
         drawerMode = DrawerMode.KEYBOARD
         dock.setToolsVisible(false)
     }
@@ -906,12 +927,8 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun retireTypingSurface() {
         cancelEditRender()
         cancelKeyPresses(updateAutomaticShift = false)
-        cancelCandidatePresses()
+        candidateRow.clear()
         clearDrawerDrafts()
-        // A queued click from an old target cannot become a press in the
-        // newly bound editor, even if the keys and candidate labels match.
-        candidateStrip.removeAllViews()
-        lastCandidateRenderState = null
         keyboardRows.clear()
     }
 
@@ -926,24 +943,24 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!canWrite() || workspace != null || !isInputViewShown) return
         closeFan()
         closeLanguagePicker()
-        val original = readImeRenderSnapshot()
+        val original = nativeCandidates.snapshot()
         // A predicted next word is already in the app. Never import it or
         // ask the connection for the contents of the surrounding paragraph.
         val seed = if (nextWord == null) original.displayText else ""
         val field = editor.generation
-        val draft = parked?.takeIf { it.field == field } ?: WritingDraft(field, languages, imeSettings.numberRow, seed,
+        val saved = parked?.takeIf { it.field == field }
+        val draft = saved?.draft ?: WritingDraft(field, saved?.languages ?: languages, imeSettings.numberRow, seed,
             smart?.canCarry(field, connection, seed) == true)
         parked = null
         shortPreview = smart?.bookmark()
         tap(source)
         mountWriting(draft, connection, original)
-        smart?.resume(longPreview, connection, draft.seed)
-        longPreview = null
+        smart?.resume(saved?.preview, connection, draft.seed)
     }
 
     private fun rebindWriting(old: WritingPanel) {
         if (workspace != null || !isInputViewShown || !canWrite() ||
-            currentInputConnection !== old.connection || readImeRenderSnapshot() != old.original) return
+            currentInputConnection !== old.connection || nativeCandidates.snapshot() != old.original) return
         old.draft.rebind(editor.generation)
         mountWriting(old.draft, old.connection, old.original)
     }
@@ -951,12 +968,12 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun restoreWriting(saved: WritingHandoff) {
         val connection = currentInputConnection ?: return
         if (workspace != null || !isInputViewShown || !canWrite()) return
-        val current = readImeRenderSnapshot()
+        val current = nativeCandidates.snapshot()
         // A nonempty app spelling returns only after restoreRotation has
         // verified its actual suffix and marked the original range again.
         if (current.displayText != saved.spelling) return
         saved.draft.rebind(editor.generation)
-        if (saved.open) mountWriting(saved.draft, connection, current) else parked = saved.draft
+        if (saved.open) mountWriting(saved.draft, connection, current) else parked = WritingReturn.restored(saved.draft)
     }
 
     private fun mountWriting(draft: WritingDraft, connection: InputConnection, original: SuzakuImeRenderSnapshot) {
@@ -973,20 +990,13 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun clearParked() {
         parked = null
-        longPreview = null
         shortPreview = null
     }
 
     private fun parkWriting(panel: WritingPanel) {
         if (!ownsWriting(panel)) return
         val quick = shortPreview
-        val mark = smart?.bookmark()
-        // A requested answer is worth keeping even before the user adopts
-        // anything. Never carry timers or a pending call to another surface.
-        if (panel.draft.canInsert && (panel.draft.dirty || mark?.preview?.labels != null)) {
-            parked = panel.draft
-            longPreview = mark
-        }
+        parked = WritingReturn.capture(panel.draft, languages, smart?.bookmark())
         dismissWriting()
         smart?.resume(quick, panel.connection)
     }
@@ -1005,9 +1015,9 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun insertWriting(panel: WritingPanel) {
-        if (!ownsWriting(panel) || !panel.draft.canInsert || readImeRenderSnapshot() != panel.original) return
+        if (!ownsWriting(panel) || !panel.draft.canInsert || nativeCandidates.snapshot() != panel.original) return
         forgetRotation()
-        val written = panel.connection.commitText(panel.draft.text, 1)
+        val written = commitDraft(panel.connection, panel.original.displayText.length, panel.draft.text)
         if (!ownsWriting(panel)) return
         if (!written) {
             Toast.makeText(this, R.string.writing_refused, Toast.LENGTH_SHORT).show()
@@ -1015,28 +1025,10 @@ class SuzakuInputMethodService : InputMethodService() {
         }
         dismissWriting(render = false)
         nextWord = null
-        choiceUpdates.clear()
         composingStart = -1
         SuzakuNativeBridge.nativeClearMarkedText()
         refreshAutomaticShift()
         refreshImeUi()
-    }
-
-    private fun writingKey(panel: WritingPanel, key: SuzakuSoftKey) {
-        if (!ownsWriting(panel)) return
-        val draft = panel.draft
-        when (val effect = draft.keyboard.press(key)) {
-            is SuzakuKeyboardEffect.Insert -> draft.type(effect.text)
-            is SuzakuKeyboardEffect.CommitLiteral -> draft.type(effect.text)
-            SuzakuKeyboardEffect.Space -> draft.type(" ")
-            SuzakuKeyboardEffect.Backspace -> draft.backspace()
-            SuzakuKeyboardEffect.Enter ->
-                draft.finishSegment(editorPolicy.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0)
-            SuzakuKeyboardEffect.SwitchInputMethod -> return switchInputMethod()
-            SuzakuKeyboardEffect.KeysChanged -> Unit
-        }
-        keyboardRows.render(keyboardState.rows())
-        refreshAfterEdit()
     }
 
     private fun openChat() {
@@ -1044,11 +1036,9 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!canOpenChat() || !imePanelExpanded || chat != null || workspace != null) return
         val owner = SuzakuChat(languages, imeSettings.numberRow, readPreferences = settingsStore::snapshot)
         retireTypingSurface()
-        chatField = editor.generation
-        chatConnection = connection
-        chatSource = readImeRenderSnapshot()
-        chatPreview = smart?.bookmark()
-        chat = owner
+        val field = editor.generation
+        val original = nativeCandidates.snapshot()
+        val preview = smart?.bookmark()
         typingHeight = dock.height
         val surface = SuzakuChatPanel(
             dock, owner, hasDraft() && nextWord == null, { ownsChat(owner) }, ::tap, ::refreshImeUi,
@@ -1062,7 +1052,7 @@ class SuzakuInputMethodService : InputMethodService() {
                 }
             },
         )
-        chatPanel = surface
+        chatBinding = ChatBinding(surface, field, connection, original, preview)
         dock.mountAssistant(surface.root)
         keyboardRows.render(keyboardState.rows())
         if (BuildConfig.ASSISTANT_ONLINE) {
@@ -1072,7 +1062,7 @@ class SuzakuInputMethodService : InputMethodService() {
                     owner.grant = grant
                     owner.typing = typing
                     owner.checking = false
-                    surface.render()
+                    chatPanel?.render()
                 }
             }
         }
@@ -1085,7 +1075,7 @@ class SuzakuInputMethodService : InputMethodService() {
         closeFan()
         if (drawerMode != DrawerMode.KEYBOARD) expandIme(DrawerMode.KEYBOARD)
         dock.setToolsVisible(false)
-        cancelCandidatePresses()
+        candidateRow.cancelPresses()
         cancelKeyPresses()
         owner.speakOnce(this,
             active = { ownsChat(owner) && isInputViewShown && drawerMode == DrawerMode.KEYBOARD },
@@ -1107,22 +1097,17 @@ class SuzakuInputMethodService : InputMethodService() {
     // Only an explicit return to the same draft can restore a completed
     // answer. Lifecycle dismissal, other editors and edits drop this mark.
     private fun returnFromChat() {
-        val mark = chatPreview
-        val connection = chatConnection
+        val saved = chatBinding ?: return
         dismissChat()
-        if (connection != null) smart?.resume(mark, connection)
+        if (editor.owns(saved.field, saved.connection)) smart?.resume(saved.preview, saved.connection)
     }
 
     private fun dismissChat(render: Boolean = true) {
-        val owner = chat ?: return
-        owner.clear()
+        val current = chatBinding ?: return
+        chatBinding = null
+        current.panel.chat.clear()
         retireTypingSurface()
-        chat = null
-        chatSource = null
-        chatPreview = null
-        chatConnection = null
-        chatPanel?.root?.let { dock.unmountAssistant(it) }
-        chatPanel = null
+        dock.unmountAssistant(current.panel.root)
         imePanel.findViewById<View>(R.id.drawerContainer).visibility = View.VISIBLE
         keyboardRows.render(keyboardState.rows())
         if (render) refreshImeUi()
@@ -1131,8 +1116,9 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun applyChat(owner: SuzakuChat, plan: ChatPlan) {
         if (!ownsChat(owner) || !isInputViewShown || owner.plan !== plan || owner.pending != 0L ||
             owner.dictation != null) return
-        val original = chatSource ?: return
-        if (original != readImeRenderSnapshot()) {
+        val binding = chatBinding ?: return
+        val original = binding.original
+        if (original != nativeCandidates.snapshot()) {
             dismissChat()
             return
         }
@@ -1140,9 +1126,8 @@ class SuzakuInputMethodService : InputMethodService() {
         // It is already committed and is never a new editable draft.
         val seed = if (nextWord == null) original.displayText else ""
         val valid = when (plan) {
-            is KeyboardChange -> owner.preferences == settingsStore.snapshot() &&
-                plan.preview(owner.preferences) != owner.preferences
-            is ChatPlan.Tune -> owner.tuning(plan)?.let { it != owner.typing?.let(ByokProfile::from) } == true
+            is ChatPlan.Settings -> owner.changesSettings(plan) &&
+                (plan !is KeyboardChange || owner.preferences == settingsStore.snapshot())
             is ChatPlan.Page -> original.page + plan.delta in 0 until original.pages
             is ChatPlan.Append -> seed.length + plan.text.length <= 4096
             ChatPlan.Clear -> seed.isNotEmpty()
@@ -1153,11 +1138,11 @@ class SuzakuInputMethodService : InputMethodService() {
             refreshImeUi()
             return
         }
-        val field = chatField
-        val connection = chatConnection
+        val field = binding.field
+        val connection = binding.connection
         val typing = owner.typing
         val sender = owner.grant
-        val mark = chatPreview.takeIf { plan is KeyboardChange }
+        val mark = binding.preview.takeIf { plan is KeyboardChange }
         dismissChat(render = false)
         if (!editor.owns(field, connection) || !canOpenChat()) return
         val applied = when (plan) {
@@ -1167,14 +1152,14 @@ class SuzakuInputMethodService : InputMethodService() {
                 if (language != plan.language) setLanguage(languages.select(plan.language))
                 language == plan.language
             }
-            is ChatPlan.Page -> SuzakuNativeBridge.nativePageCandidates(plan.delta)
+            is ChatPlan.Page -> nativeCandidates.move(plan.delta)
             is ChatPlan.Replace -> replaceDraft(plan.text)
             is ChatPlan.Append -> replaceDraft(seed + plan.text)
             ChatPlan.Clear -> replaceDraft("")
         }
         if (editor.owns(field, connection)) {
             refreshImeUi()
-            if (connection != null) smart?.resume(mark, connection)
+            smart?.resume(mark, connection)
             when {
                 !applied -> Toast.makeText(this, R.string.assistant_failed, Toast.LENGTH_SHORT).show()
                 plan is KeyboardChange -> Toast.makeText(this, R.string.keyboard_change_saved, Toast.LENGTH_SHORT).show()
@@ -1194,21 +1179,6 @@ class SuzakuInputMethodService : InputMethodService() {
         if (next.settings != imeSettings) renderImeSettings(next.settings)
         if (next.appearance != original.appearance) updateSkin()
         return true
-    }
-
-    private fun chatKey(owner: SuzakuChat, key: SuzakuSoftKey) {
-        if (!ownsChat(owner)) return
-        when (val effect = owner.keyboard.press(key)) {
-            is SuzakuKeyboardEffect.Insert -> owner.type(effect.text)
-            is SuzakuKeyboardEffect.CommitLiteral -> owner.type(effect.text)
-            SuzakuKeyboardEffect.Backspace -> owner.backspace()
-            SuzakuKeyboardEffect.Space -> owner.type(" ")
-            SuzakuKeyboardEffect.Enter -> owner.finishSegment()
-            SuzakuKeyboardEffect.SwitchInputMethod -> return switchInputMethod()
-            SuzakuKeyboardEffect.KeysChanged -> Unit
-        }
-        keyboardRows.render(keyboardState.rows())
-        refreshAfterEdit()
     }
 
     // Navigation only. A launch never carries a draft, model, proposal
@@ -1231,63 +1201,49 @@ class SuzakuInputMethodService : InputMethodService() {
         }
     }
 
-    private fun configureToolButtons() {
-        fun tool(button: ImageButton, action: () -> Unit) {
-            styleToolButton(button)
-            button.setOnClickListener {
-                closeLanguagePicker()
-                closeFan()
-                tap(it)
-                action()
-            }
-        }
-        dock.findViewById<Button>(R.id.toolPanel).setOnClickListener { source ->
-            if (source !== dock.findViewById<View>(R.id.toolPanel) || !source.isShown ||
-                !isInputViewShown || !imePanelExpanded) return@setOnClickListener
-            tap(source)
+    private fun useTool(source: View, tool: KeyboardTool) {
+        if (tool != KeyboardTool.FOLD) {
             closeLanguagePicker()
             closeFan()
-            openPanel()
-        }
-        dock.findViewById<Button>(R.id.toolAssistant).setOnClickListener { source ->
-            if (source !== dock.findViewById<View>(R.id.toolAssistant) || !source.isShown) return@setOnClickListener
             tap(source)
-            closeFan()
-            if (chat == null) openChat() else returnFromChat()
         }
-        val more = dock.findViewById<ImageButton>(R.id.toolMore)
-        tool(more) {
-            if (drawerMode != DrawerMode.KEYBOARD) expandIme(DrawerMode.KEYBOARD)
-            else dock.setToolsVisible(!more.isSelected)
-        }
-        tool(toolKeyboard) { expandIme(DrawerMode.KEYBOARD) }
-        tool(toolStickers) {
-            if (toolStickers.isShown && editorPolicy.compositionEnabled && !editorPolicy.secureInput) {
+        when (tool) {
+            KeyboardTool.PANEL -> openPanel()
+            KeyboardTool.ASSISTANT -> if (chat == null) openChat() else returnFromChat()
+            KeyboardTool.MORE -> if (drawerMode != DrawerMode.KEYBOARD) expandIme(DrawerMode.KEYBOARD)
+                else dock.setToolsVisible(!source.isSelected)
+            KeyboardTool.KEYBOARD -> expandIme(DrawerMode.KEYBOARD)
+            KeyboardTool.STICKERS -> if (editorPolicy.compositionEnabled && !editorPolicy.secureInput) {
                 expandIme(DrawerMode.STICKERS)
             }
-        }
-        val mic = toolVoice
-        mic.filterTouchesWhenObscured = true
-        tool(mic) {
-            if (mic === toolVoice && mic.isShown && !editorPolicy.secureInput &&
-                isInputViewShown && imePanelExpanded) {
+            KeyboardTool.VOICE -> if (!editorPolicy.secureInput) {
                 expandIme(DrawerMode.VOICE)
-                // Only the actual mic gesture starts listening. Rebuilding a
-                // drawer, returning from permission setup or changing fields
-                // never retries an utterance.
-                if (canOpenChat() && voiceReady()) listenOrStop()
+                // Only a mic gesture starts listening. Rebuilding a drawer or
+                // returning from permission setup never retries an utterance.
+                if (canOpenChat() && dictation?.ready == true) listenOrStop()
+            }
+            KeyboardTool.HANDWRITE -> expandIme(DrawerMode.HANDWRITE)
+            KeyboardTool.CLIPBOARD -> expandIme(DrawerMode.CLIPBOARD)
+            KeyboardTool.SETTINGS -> if (chat == null) openPanel(Intent.ACTION_APPLICATION_PREFERENCES)
+            KeyboardTool.HIDE -> hideTyping()
+            KeyboardTool.FOLD -> if (workspace == null) {
+                closeKeyPopups()
+                collapseIme()
             }
         }
-        tool(toolHandwrite) { expandIme(DrawerMode.HANDWRITE) }
-        tool(toolClipboard) { expandIme(DrawerMode.CLIPBOARD) }
-        val settings = toolSettings
-        tool(settings) {
-            if (settings === toolSettings && settings.isShown && isInputViewShown && imePanelExpanded && chat == null) {
-                openPanel(Intent.ACTION_APPLICATION_PREFERENCES)
+    }
+
+    private fun bindDismissGestures(owner: SuzakuKeyboardDock) {
+        owner.maySwipeToHide = {
+            owner === dock && drawerMode == DrawerMode.KEYBOARD && chat == null && workspace == null &&
+                fan == null && !choosingLanguage && smart?.starting != true
+        }
+        owner.hideKeyboard = {
+            if (owner.maySwipeToHide?.invoke() == true) {
+                tap(owner)
+                hideTyping()
             }
         }
-        tool(toolCollapse) { collapseIme() }
-        val owner = dock
         compactBubbleButton.setOnTouchListener(SuzakuBubbleDrag(
             compactBubbleButton,
             { owner.foldedPosition ?: initialPosition() },
@@ -1307,8 +1263,7 @@ class SuzakuInputMethodService : InputMethodService() {
         stickers = null
     }
 
-    private fun configureStickers() {
-        val owner = aux
+    private fun configureStickers(owner: SuzakuDrawerViews) {
         val field = editor.generation
         val connection = currentInputConnection ?: return
         val assistant = chat
@@ -1353,76 +1308,43 @@ class SuzakuInputMethodService : InputMethodService() {
         panel.open()
     }
 
-    private fun voiceReady() = canUseMicrophone() || previewSpeech() != null
-
     private fun listenOrStop() {
-        val recognizer = voiceRecognizer ?: return
-        if (!ownsDrawer(aux, DrawerMode.VOICE) || !canOpenChat() || !isInputViewShown) return
-        if (recognizer.isListening) recognizer.stop() else recognizer.start(typingLanguage)
+        val owner = drawers ?: return
+        if (!ownsDrawer(owner, DrawerMode.VOICE) || !canOpenChat() || !isInputViewShown) return
+        owner.dictation?.listenOrStop(typingLanguage)
     }
 
-    private fun configureVoiceDrawer() {
-        val owner = aux
-        // Other tools can scroll the entire drawer. Keep the voice actions at
-        // the same height from Listen through review, even on a short phone.
-        owner.voiceDrawer.layoutParams.height = owner.root.layoutParams.height
-        listOf(owner.voiceListenButton, owner.voiceUseTranscriptButton, owner.voiceClearButton)
-            .forEach(::styleDrawerAction)
-        owner.voiceUseTranscriptButton.apply {
-            setBackgroundResource(R.drawable.assistant_button)
-            setTextColor(context.skinColor(R.attr.skinOnAccent))
-            filterTouchesWhenObscured = true
-        }
-        val recognizer = SuzakuVoiceRecognizer(this) { event ->
-            if (ownsDrawer(owner, DrawerMode.VOICE)) {
-                voicePhase = event.phase
-                val input = owner.voiceTranscriptInput
-                if (event.phase == SuzakuVoicePhase.STARTING) input.text.clear()
-                if (event.phase == SuzakuVoicePhase.READY) {
-                    input.setText(event.transcript)
-                    input.setSelection(event.transcript.length)
-                }
-                if (event.phase == SuzakuVoicePhase.HEARING && event.transcript.isNotEmpty()) {
-                    input.hint = event.transcript
-                } else if (voiceRecognizer?.active != true) {
-                    input.setHint(R.string.voice_sample_hint)
-                }
-                if (event.error != null) owner.voiceStatus.setText(event.error)
-                syncVoiceStatusFromPhase()
-                updateVoiceListenButton()
-                refreshVoiceLevelMeter()
+    private fun dictationTarget(): DictationTarget = when {
+        !canOpenChat() -> if (currentInputEditorInfo?.let {
+            it.packageName == packageName && it.fieldId == R.id.practiceField
+        } == true) DictationTarget.PRACTICE else DictationTarget.BLOCKED
+        chat != null -> DictationTarget.ASSISTANT
+        literalPrefix().isNotEmpty() -> DictationTarget.APPEND
+        else -> DictationTarget.INSERT
+    }
+
+    private fun createDictation(owner: SuzakuDrawerViews, drawer: View): SuzakuDictationPanel {
+        return SuzakuDictationPanel(
+            this, drawer, { ownsDrawer(owner, DrawerMode.VOICE) }, ::dictationTarget,
+        ) { action ->
+            if (!ownsDrawer(owner, DrawerMode.VOICE) || !isInputViewShown) return@SuzakuDictationPanel
+            when (action) {
+                DictationAction.LISTEN_OR_STOP -> listenOrStop()
+                DictationAction.SETUP -> if (canOpenChat()) openPanel(VoiceSetup.ACTION)
+                DictationAction.USE -> insertDictation(owner)
+                DictationAction.CLOSE -> expandIme(DrawerMode.KEYBOARD)
             }
         }
-
-        voiceRecognizer = recognizer
-        owner.voiceTranscriptInput.onInput {
-            if (ownsDrawer(owner, DrawerMode.VOICE)) updateVoiceActions()
-        }
-        aux.voiceListenButton.filterTouchesWhenObscured = true
-        aux.voiceListenButton.setOnClickListener {
-            if (!ownsDrawer(owner, DrawerMode.VOICE) || !isInputViewShown || !it.isShown) return@setOnClickListener
-            if (canOpenChat() && !recognizer.active && !voiceReady()) {
-                openPanel(VoiceSetup.ACTION)
-            } else listenOrStop()
-        }
-        owner.voiceUseTranscriptButton.setOnClickListener {
-            if (it.isShown && it.isEnabled && !recognizer.active) insertDictation(owner)
-        }
-        owner.voiceClearButton.setOnClickListener {
-            if (ownsDrawer(owner, DrawerMode.VOICE) && it.isShown) expandIme(DrawerMode.KEYBOARD)
-        }
-        syncVoiceStatusFromPhase()
-        updateVoiceListenButton()
-        refreshVoiceLevelMeter()
     }
 
-    private fun voicePrefix(): String =
+    private fun literalPrefix(): String =
         if (chat == null && nextWord == null && nativeActive && editorPolicy.compositionEnabled)
             SuzakuNativeBridge.nativeDisplayText() else ""
 
     private fun insertDictation(owner: SuzakuDrawerViews) {
         if (!ownsDrawer(owner, DrawerMode.VOICE) || !isInputViewShown || !canOpenChat()) return
-        val transcript = owner.voiceTranscriptInput.text.toString().trim()
+        val panel = owner.dictation ?: return
+        val transcript = panel.transcript
         if (transcript.isEmpty()) return
         val field = editor.generation
         val connection = currentInputConnection ?: return
@@ -1437,12 +1359,12 @@ class SuzakuInputMethodService : InputMethodService() {
             // A commit replaces the composing span. Preserve its literal spelling
             // in the same write, without accepting a candidate or pressing Enter.
             // A next-word suggestion belongs to text already committed.
-            val text = voicePrefix() + transcript
+            val prefix = literalPrefix()
             forgetRotation()
-            val written = connection.commitText(text, 1)
+            val written = commitDraft(connection, prefix.length, prefix + transcript)
             if (!editor.owns(field, connection) || !ownsDrawer(owner, DrawerMode.VOICE) || chat != null) return
             if (!written) {
-                owner.voiceStatus.setText(R.string.voice_insert_failed)
+                panel.showInsertFailure()
                 return
             }
             nextWord = null
@@ -1451,86 +1373,53 @@ class SuzakuInputMethodService : InputMethodService() {
         expandIme(DrawerMode.KEYBOARD)
     }
 
-    private fun configureHandwriteDrawer() {
-        val owner = aux
-        styleDrawerAction(owner.handwriteApplyButton)
-        styleDrawerAction(owner.handwriteClearButton)
-        owner.handwriteCanvas.layoutParams.height = dp((dock.geometry.drawerHeight - 69).coerceIn(68, 242))
-        aux.handwriteCanvas.onStrokeStarted = {
-            if (ownsDrawer(owner, DrawerMode.HANDWRITE)) {
-                owner.handwriteStatus.text = captions.getString(R.string.handwrite_status_writing)
-            }
-        }
-        aux.handwriteCanvas.onStrokeCancelled = {
-            owner.handwriteStatus.text = selectedHandwriteSeed?.let {
-                captions.getString(R.string.handwrite_status_ready, it)
-            } ?: captions.getString(R.string.handwrite_status_idle)
-        }
-        aux.handwriteCanvas.onStrokeFinished = secureStroke@ { strokes ->
-            if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return@secureStroke
-            owner.handwriteStatus.text = captions.getString(R.string.handwrite_status_recognizing)
-            val field = editor.generation
-            val canvas = owner.handwriteCanvas
-            val revision = canvas.revision
-            canvas.post {
-                if (field != editor.generation || revision != canvas.revision ||
-                    !ownsDrawer(owner, DrawerMode.HANDWRITE)
-                ) {
-                    return@post
-                }
-                val seeds = SuzakuHandwriteRecognizer.candidateSeeds(strokes)
-                refreshHandwriteCandidates(seeds)
-                if (seeds.isNotEmpty()) {
-                    applyHandwriteSeed(seeds.first(), auto = true, totalSeeds = seeds.size)
-                }
-            }
-        }
-        aux.handwriteApplyButton.setOnClickListener {
-            if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return@setOnClickListener
-            selectedHandwriteSeed?.let { seed ->
-                val field = editor.generation
-                val ownerChat = chat
-                if (ownerChat != null) {
-                    if (ownsChat(ownerChat) && ownerChat.type(seed)) {
-                        ownerChat.finishSegment()
-                        expandIme(DrawerMode.KEYBOARD)
-                    } else refreshImeUi()
-                    return@setOnClickListener
-                }
-                if (!applyHandwriteSeed(seed, auto = false, totalSeeds = owner.handwriteCandidateStrip.childCount)) {
-                    return@setOnClickListener
-                }
-                if (editorPolicy.compositionEnabled) {
-                    if (!commitSelected(force = true)) return@setOnClickListener
-                } else {
-                    val connection = currentInputConnection ?: return@setOnClickListener
-                    if (!connection.commitText(seed, 1) || !editor.owns(field, connection)) return@setOnClickListener
-                    selectedHandwriteSeed = null
-                }
-                owner.handwriteStatus.text = captions.getString(R.string.handwrite_status_committed)
-                refreshImeUi()
-            }
-        }
-        aux.handwriteClearButton.setOnClickListener {
-            if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return@setOnClickListener
-            aux.handwriteCanvas.clearCanvas()
-            selectedHandwriteSeed = null
-            aux.handwriteCandidateStrip.removeAllViews()
-            aux.handwriteStatus.text = captions.getString(R.string.handwrite_status_idle)
-        }
+    private fun bindHandwriting(owner: SuzakuDrawerViews, panel: SuzakuHandwritingPanel) {
+        panel.bind(
+            dock.geometry.drawerHeight, candidateRow.chips,
+            field = { editor.generation.takeIf { ownsDrawer(owner, DrawerMode.HANDWRITE) } },
+            onSelect = { seed -> selectHandwriting(owner, seed) },
+            onApply = { seed -> commitHandwriting(owner, seed) },
+        )
     }
 
-    private fun configureClipboardDrawer() {
-        val owner = aux
-        styleActionButton(aux.clipboardRefreshButton, compact = true)
-        styleActionButton(aux.clipboardPasteButton, compact = true)
-        owner.clipboardRefreshButton.setOnClickListener {
-            if (ownsDrawer(owner, DrawerMode.CLIPBOARD)) refreshClipboardDrawer()
+    private fun selectHandwriting(owner: SuzakuDrawerViews, seed: String): Boolean {
+        if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return false
+        if (editorPolicy.compositionEnabled && chat == null) {
+            if (!replaceDraft(seed) || !ownsDrawer(owner, DrawerMode.HANDWRITE)) return false
+            refreshImeUi()
         }
-        owner.clipboardPasteButton.setOnClickListener {
-            if (ownsDrawer(owner, DrawerMode.CLIPBOARD)) pasteClipboard(owner)
+        return true
+    }
+
+    private fun commitHandwriting(owner: SuzakuDrawerViews, seed: String) {
+        if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return
+        val field = editor.generation
+        val assistant = chat
+        if (assistant != null) {
+            if (ownsChat(assistant) && assistant.type(seed)) {
+                assistant.finishSegment()
+                expandIme(DrawerMode.KEYBOARD)
+            } else refreshImeUi()
+            return
         }
-        clearClipboardPreview()
+        if (!selectHandwriting(owner, seed) || field != editor.generation) return
+        if (editorPolicy.compositionEnabled) {
+            if (!commitSelected(force = true)) return
+        } else {
+            val connection = currentInputConnection ?: return
+            if (!connection.commitText(seed, 1) || !editor.owns(field, connection)) return
+        }
+        owner.handwriting?.committed()
+        refreshImeUi()
+    }
+
+    private fun bindClipboard(owner: SuzakuDrawerViews, panel: SuzakuClipboardPanel) {
+        panel.bind(
+            dock.geometry.drawerHeight,
+            onRefresh = { if (ownsDrawer(owner, DrawerMode.CLIPBOARD)) refreshClipboardDrawer() },
+            onPaste = { if (ownsDrawer(owner, DrawerMode.CLIPBOARD)) pasteClipboard(owner) },
+        )
+        panel.clear(editorPolicy.secureInput)
     }
 
     private fun renderImeSettings(updated: SuzakuImeSettings) {
@@ -1552,7 +1441,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun syncKeyHaptics() {
-        inputLanguage.isHapticFeedbackEnabled = imeSettings.hapticFeedback
+        composeBar.updateHaptics(imeSettings.hapticFeedback)
         keyboardRows.updateHaptics(imeSettings.hapticFeedback)
     }
 
@@ -1566,14 +1455,36 @@ class SuzakuInputMethodService : InputMethodService() {
         keyboardRows.cancelPresses(updateAutomaticShift)
     }
 
-    private fun handleSoftKeyPress(key: SuzakuSoftKey) {
+    private fun handleSoftKeyPress(view: View, key: SuzakuSoftKey) {
+        // Both tap and forgetRotation can retire a span and repaint ✓ as
+        // Send in this same call. Preserve what the user actually pressed.
+        val finishOnly = key.action == SuzakuSoftKeyAction.ENTER &&
+            (keyboardRows.confirming || hiddenDraft != null || queuedRotation != null)
+        tap(view)
         forgetRotation()
         closeLanguagePicker()
         closeFan()
-        workspace?.let { return writingKey(it, key) }
-        chat?.let { return chatKey(it, key) }
+        inlineDraft?.let { draft ->
+            if (!ownsInlineDraft(draft)) return
+            val multiline = editorPolicy.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+            when (draft.press(key, multiline)) {
+                InlineDraft.AfterKey.SWITCH_INPUT_METHOD -> switchInputMethod()
+                InlineDraft.AfterKey.REDRAW -> {
+                    keyboardRows.render(keyboardState.rows())
+                    refreshAfterEdit()
+                }
+            }
+            return
+        }
         var textChanged = false
-        when (val effect = keyboardState.press(key)) {
+        val effect = keyboardState.press(key)
+        // Retire the batch before calling the editor. The other thumb can
+        // lift before a remote editor acknowledges the edit, and a local
+        // editor can supply its replacement synchronously.
+        if (editorCompletions.isNotEmpty() && effect != SuzakuKeyboardEffect.KeysChanged &&
+            effect != SuzakuKeyboardEffect.SwitchInputMethod
+        ) editorCompletions = emptyList()
+        when (effect) {
             is SuzakuKeyboardEffect.Insert -> {
                 appendCharacter(effect.text)
                 textChanged = true
@@ -1584,7 +1495,8 @@ class SuzakuInputMethodService : InputMethodService() {
             is SuzakuKeyboardEffect.CommitLiteral -> {
                 discardNextWord()
                 if (!hasDraft() || commitSelected(force = true)) {
-                    currentInputConnection?.commitText(effect.text, 1)
+                    val connection = currentInputConnection ?: return
+                    if (!commitSeparator(connection, effect.text)) return
                 }
                 textChanged = true
             }
@@ -1593,14 +1505,13 @@ class SuzakuInputMethodService : InputMethodService() {
                 textChanged = true
             }
             SuzakuKeyboardEffect.Enter -> {
-                handleEnter()
+                handleEnter(finishOnly)
                 textChanged = true
             }
             SuzakuKeyboardEffect.Space -> {
                 if (hasDraft()) {
                     appendCharacter(" ")
                 } else {
-                    val field = editor.generation
                     val connection = currentInputConnection ?: return discardNextWord()
                     // A local editor can report the caret synchronously from
                     // commitText. Register the expected move before delivery.
@@ -1608,12 +1519,9 @@ class SuzakuInputMethodService : InputMethodService() {
                     if (continuation == null) {
                         discardNextWord()
                     } else {
-                        choiceUpdates.space(continuation.caret - 1)
                         nextWord = continuation
                     }
-                    val written = connection.commitText(" ", 1)
-                    if (!editor.owns(field, connection)) return
-                    if (!written) discardNextWord()
+                    if (!commitSeparator(connection, " ")) return
                 }
                 textChanged = true
             }
@@ -1626,15 +1534,35 @@ class SuzakuInputMethodService : InputMethodService() {
         }
     }
 
-    private fun switchInputMethod() {
+    private fun switchInputMethod(choose: Boolean = false) {
         cancelKeyPresses()
-        cancelCandidatePresses()
+        candidateRow.cancelPresses()
         // onWindowHidden/onFinishInput own teardown. A declined handoff must
         // not erase the assistant message or commit the current suggestion.
-        SuzakuImeHandoff.previous(this)
+        if (choose) openKeyboardPicker() else SuzakuImeHandoff.previous(this, ::openKeyboardPicker)
     }
 
-    private fun handleEnter() {
+    private fun openKeyboardPicker() {
+        pickerRequested = Build.VERSION.SDK_INT >= 30 && chat == null && workspace == null &&
+            nextWord == null && editorPolicy.compositionEnabled && hasDraft() &&
+            currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
+        SuzakuImeHandoff.picker(this)
+    }
+
+    private fun forgetPickerReturn() {
+        pickerRequested = false
+        if (pickerReturn != null) {
+            pickerReturn = null
+            rotationHandler.removeCallbacks(expirePickerReturn)
+        }
+    }
+
+    override fun onUnbindInput() {
+        forgetPickerReturn()
+        super.onUnbindInput()
+    }
+
+    private fun handleEnter(finishOnly: Boolean) {
         // Finishing a draft must never double as pressing Send or Next.
         if (hasDraft()) {
             val first = keyboardRows.enterChoice()
@@ -1642,6 +1570,8 @@ class SuzakuInputMethodService : InputMethodService() {
             else commitSelected(force = true)
             return
         }
+        // A coalesced edit may still be showing the check mark.
+        if (finishOnly || keyboardRows.confirming) return
         discardNextWord()
         val editorAction = editorPolicy.editorAction
         val hasEditorAction = editorAction != EditorInfo.IME_ACTION_NONE &&
@@ -1666,22 +1596,32 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun deleteLastCharacter() {
-        workspace?.let {
-            if (ownsWriting(it)) it.draft.backspace()
+        inlineDraft?.let {
+            if (ownsInlineDraft(it)) it.backspace()
             return
         }
-        chat?.let {
-            if (ownsChat(it)) it.backspace()
-            return
-        }
-        if (!editorPolicy.compositionEnabled) {
-            currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0)
-            return
-        }
-        val current = SuzakuNativeBridge.nativeDisplayText()
+        val current = if (editorPolicy.compositionEnabled) SuzakuNativeBridge.nativeDisplayText() else ""
         if (current.isEmpty()) {
             discardNextWord()
-            currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0)
+            val connection = currentInputConnection ?: return
+            val field = editor.generation
+            if (nativeActive && editorPolicy.compositionEnabled) {
+                choiceUpdates.erase(selectionStart, selectionEnd)
+            }
+            if (editorHasSelection) {
+                // deleteSurroundingText skips the selection and can erase
+                // its neighbour. Never fall back to that on a refused edit.
+                val written = connection.commitText("", 1)
+                if (!editor.owns(field, connection)) return
+                if (!written) choiceUpdates.clear()
+                keyboardRows.finishDraftPresses()
+            } else {
+                keyboardRows.expectHostDeletion()
+                if (!connection.deleteSurroundingTextInCodePoints(1, 0) && editor.owns(field, connection)) {
+                    choiceUpdates.clear()
+                    keyboardRows.finishDraftPresses()
+                }
+            }
             return
         }
 
@@ -1694,9 +1634,25 @@ class SuzakuInputMethodService : InputMethodService() {
     // Only set between a successful chip commit and the next composition.
     private fun discardNextWord() {
         if (nextWord == null) return
-        choiceUpdates.clear()
+        // Prediction can end before the editor reports our last replacement.
         nextWord = null
         SuzakuNativeBridge.nativeClearMarkedText()
+    }
+
+    private fun commitSeparator(connection: InputConnection, value: String): Boolean {
+        val field = editor.generation
+        if (editorPolicy.compositionEnabled && !editorHasSelection && value.length == 1) {
+            choiceUpdates.separator(editorCaret)
+        } else {
+            choiceUpdates.clear()
+        }
+        val written = connection.commitText(value, 1)
+        if (!editor.owns(field, connection)) return false
+        if (!written) {
+            choiceUpdates.clear()
+            discardNextWord()
+        }
+        return true
     }
 
     // Only edits write to the editor. A redraw or a language switch must not
@@ -1710,10 +1666,11 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!typing || nextWord?.needsSpace == true) discardNextWord()
         val field = editor.generation
         if (text.isEmpty()) {
-            if (hasDraft() && connection.commitText("", 1) && editor.owns(field, connection)) {
-                choiceUpdates.clear()
+            val before = typedBefore ?: SuzakuNativeBridge.nativeDisplayText()
+            if (before.isNotEmpty() && commitDraft(connection, before.length, "") && editor.owns(field, connection)) {
                 composingStart = -1
                 SuzakuNativeBridge.nativeClearMarkedText()
+                keyboardRows.finishDraftPresses()
                 return true
             }
             return false
@@ -1744,127 +1701,55 @@ class SuzakuInputMethodService : InputMethodService() {
         return false
     }
 
+    // Read only in response to opening, refreshing or explicitly pasting.
+    // A preview limits what is on screen, never what has to match on Paste.
+    private fun currentClip(): SuzakuClipboardEntry = runCatching {
+        val sample = if (BuildConfig.DEBUG) (applicationContext as? ClipboardPreview)?.sampleClipboard else null
+        val clip = if (sample != null) sample() else getSystemService(ClipboardManager::class.java).primaryClip
+        SuzakuClipboardEntry.read(clip)
+    }.getOrElse { SuzakuClipboardEntry.read(null) }
+
     private fun refreshClipboardDrawer() {
-        val clipboard = readClipboard()
-        clipboardSnapshot = SuzakuClipboardPolicy.inspect(
-            text = clipboard.text,
-            secureInput = editorPolicy.secureInput,
-            sensitiveContent = clipboard.sensitive,
-            contentAvailable = clipboard.hasContent,
-        )
-        renderClipboardSnapshot(clipboardSnapshot)
+        val owner = drawers ?: return
+        val panel = owner.clipboard ?: return
+        if (!ownsDrawer(owner, DrawerMode.CLIPBOARD) || chat != null) return
+        val field = editor.generation
+        val entry = currentClip()
+        if (field != editor.generation || !ownsDrawer(owner, DrawerMode.CLIPBOARD)) return
+        panel.show(entry.snapshot, entry.stamp)
     }
 
     private fun pasteClipboard(owner: SuzakuDrawerViews) {
-        if (chat != null) return
+        val panel = owner.clipboard ?: return
+        if (chat != null || !isInputViewShown || !panel.canPaste) return
         val field = editor.generation
         val connection = currentInputConnection ?: return
         fun stillHere() = editor.owns(field, connection) && ownsDrawer(owner, DrawerMode.CLIPBOARD)
-        val clipboard = readClipboard(includeSensitiveText = true)
-        if (!stillHere()) return
-        val snapshot = SuzakuClipboardPolicy.inspect(
-            text = clipboard.text,
-            secureInput = editorPolicy.secureInput,
-            sensitiveContent = clipboard.sensitive,
-            contentAvailable = clipboard.hasContent,
-        )
-        clipboardSnapshot = snapshot
-        renderClipboardSnapshot(snapshot)
-        val text = clipboard.text
-        if (!snapshot.canPaste || text.isNullOrEmpty()) {
+        val shown = panel.stamp ?: return
+        val entry = currentClip()
+        if (!stillHere() || panel.stamp !== shown) return
+        if (!shown.matches(entry.stamp)) {
+            panel.show(entry.snapshot, entry.stamp, changed = true)
             return
         }
-        discardNextWord()
-        connection.beginBatchEdit()
-        val pasted = try {
-            if (!stillHere()) return
-            if (hasDraft() && !commitSelected(force = true)) return
-            if (!stillHere()) return
+        val text = entry.text ?: return
+        // Inserting text is one edit. Do not choose a conversion behind the
+        // drawer, nor finish the spelling before the editor accepts the paste.
+        val prefix = literalPrefix()
+        forgetRotation()
+        val pasted = commitDraft(connection, prefix.length, prefix + text)
+        if (!stillHere()) return
+        if (pasted) {
+            nextWord = null
             editorCompletions = emptyList()
-            selectedHandwriteSeed = null
-            connection.commitText(text, 1)
-        } finally {
-            connection.endBatchEdit()
+            finishSmartDraft()
         }
-        if (!stillHere()) return
-        renderClipboardSnapshot(
-            snapshot,
-            statusText = captions.getString(
-                if (pasted) R.string.clipboard_pasted else R.string.clipboard_paste_failed
-            ),
-        )
+        panel.showResult(pasted)
         refreshImeUi()
-        refreshAutomaticShift()
-    }
-
-    private fun readClipboard(
-        includeSensitiveText: Boolean = false,
-    ): ClipboardRead = runCatching {
-        val clip = clipboardManager.primaryClip
-            ?: return@runCatching ClipboardRead(
-                text = null,
-                sensitive = false,
-                hasContent = false,
-            )
-        if (clip.itemCount == 0) {
-            return@runCatching ClipboardRead(
-                text = null,
-                sensitive = false,
-                hasContent = false,
-            )
-        }
-        val sensitive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            clip.description.extras?.getBoolean(
-                ClipDescription.EXTRA_IS_SENSITIVE,
-                false,
-            ) == true
-        val text = if (sensitive && !includeSensitiveText) {
-            null
-        } else {
-            clip.getItemAt(0).coerceToText(this)?.toString()
-        }
-        ClipboardRead(
-            text = text,
-            sensitive = sensitive,
-            hasContent = if (sensitive && !includeSensitiveText) {
-                true
-            } else {
-                !text.isNullOrEmpty()
-            },
-        )
-    }.getOrDefault(
-        ClipboardRead(
-            text = null,
-            sensitive = false,
-            hasContent = false,
-        )
-    )
-
-    private fun renderClipboardSnapshot(
-        snapshot: SuzakuClipboardSnapshot,
-        statusText: String = captions.getString(R.string.clipboard_privacy_note),
-    ) {
-        if (drawers == null) {
-            return
-        }
-        aux.clipboardPreview.text = when (snapshot.availability) {
-            SuzakuClipboardAvailability.BLOCKED -> captions.getString(R.string.clipboard_secure)
-            SuzakuClipboardAvailability.EMPTY -> captions.getString(R.string.clipboard_empty)
-            SuzakuClipboardAvailability.SENSITIVE -> captions.getString(R.string.clipboard_sensitive)
-            SuzakuClipboardAvailability.READY -> snapshot.preview
-                ?: captions.getString(R.string.clipboard_whitespace)
-        }
-        aux.clipboardStatus.text = statusText
-        aux.clipboardPasteButton.isEnabled = snapshot.canPaste
-        aux.clipboardPasteButton.alpha = if (snapshot.canPaste) 1f else 0.45f
     }
 
     private fun clearClipboardPreview() {
-        clipboardSnapshot = SuzakuClipboardPolicy.inspect(
-            text = null,
-            secureInput = editorPolicy.secureInput,
-        )
-        renderClipboardSnapshot(clipboardSnapshot)
+        drawers?.clipboard?.clear(editorPolicy.secureInput)
     }
 
     private fun resetKeyboardForEditor(attribute: EditorInfo?) {
@@ -1875,7 +1760,10 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!editorPolicy.editorCompletionsEnabled) {
             editorCompletions = emptyList()
         }
-        val capitalize = useAutomaticShift() && (cursorCapitalization() ?: true)
+        // At the start of a paragraph Android can report CAP_MODE_WORDS
+        // even for a sentence-only editor. Use its initial decision directly.
+        val capitalize = useAutomaticShift() && editorPolicy.capitalizationFlags != 0 &&
+            attribute != null && attribute.initialCapsMode != 0
         keyboardState.setNumberRowEnabled(imeSettings.numberRow)
         keyboardState.reset(
             profile = editorPolicy.keyboardProfile,
@@ -1893,21 +1781,23 @@ class SuzakuInputMethodService : InputMethodService() {
         imeSettings.autoCapitalization && !editorPolicy.secureInput &&
             (!editorPolicy.compositionEnabled || language == SuzakuInputLanguage.ENGLISH)
 
-    // Avoid a round trip to the editor when it has requested no capitalization.
-    private fun cursorCapitalization(): Boolean? {
-        val flags = editorPolicy.capitalizationFlags
-        if (flags == 0) return false
-        val mode = currentInputConnection?.getCursorCapsMode(editorPolicy.inputType) ?: return null
-        return mode.and(flags) != 0
-    }
-
     private fun refreshAutomaticShift() {
-        if (chat != null || workspace != null || !useAutomaticShift()) {
-            return
+        cursorCaps.cancel()
+        if (chat != null || workspace != null || !useAutomaticShift() ||
+            !applicationKeyboard.acceptsAutomaticShift
+        ) return
+        val flags = editorPolicy.capitalizationFlags
+        val connection = currentInputConnection ?: return
+        val field = editor.generation
+        fun update(capitalize: Boolean) {
+            if (editor.owns(field, connection) && chat == null && workspace == null &&
+                useAutomaticShift() && applicationKeyboard.applyAutomaticShift(capitalize) && keyboardRows.bound
+            ) keyboardRows.render(applicationKeyboard.rows())
         }
-        val capitalize = cursorCapitalization() ?: return
-        if (keyboardState.applyAutomaticShift(capitalize) && keyboardRows.bound) {
-            keyboardRows.render(keyboardState.rows())
+        when {
+            flags == 0 -> update(false)
+            flags and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0 -> update(true)
+            else -> cursorCaps.request({ connection.getCursorCapsMode(flags) }, ::update)
         }
     }
 
@@ -1917,14 +1807,12 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun refreshAfterEdit() {
         closeFan()
         if (editRenderPending) return
-        if (nativeActive && lastCandidateRenderState?.mode == CandidateRenderMode.NATIVE &&
-            candidateStrip.isShown && candidateStrip.isLayoutRequested && dock.isAttachedToWindow
-        ) {
+        if (nativeActive && candidateRow.awaitingLayout) {
             editRenderPending = dock.post(renderLatestEdit)
             if (editRenderPending) {
                 // A second edit can restore the exact same spelling before
                 // the next frame. The old press still belongs to an earlier edit.
-                cancelCandidatePresses()
+                candidateRow.cancelPresses()
                 return
             }
         }
@@ -1942,18 +1830,20 @@ class SuzakuInputMethodService : InputMethodService() {
         cancelEditRender()
         val owner = chat
         val panel = workspace
-        if (holdingRotationPage && queuedRotation != null && panel == null && owner == null) return
+        val activeDraft = inlineDraft
+        if (holdingRotationPage && queuedRotation != null && activeDraft == null) return
         holdingRotationPage = false
         // The AI lane needs the live spelling, not a JNI array of hidden
         // local labels. Read the full page only when it can be presented.
         val snapshot = when {
             !nativeActive -> SuzakuImeRenderSnapshot.EMPTY
-            panel != null -> panel.draft.snapshot
-            owner != null -> owner.snapshot
+            activeDraft != null -> activeDraft.snapshot
             smart?.usesModel == true -> null
-            else -> readImeRenderSnapshot()
+            else -> nativeCandidates.snapshot()
         }
         val spelling = snapshot?.displayText ?: SuzakuNativeBridge.nativeDisplayText()
+        keyboardRows.showDraftConfirmation(activeDraft == null &&
+            (spelling.isNotEmpty() || hiddenDraft != null))
         dock.showAssistant(canOpenChat() && panel == null, owner != null)
         panel?.draft?.let { draft ->
             if (draft.fullFor != null && draft.fullFor != SmartRequests.version) draft.selectScope(null)
@@ -1976,62 +1866,38 @@ class SuzakuInputMethodService : InputMethodService() {
             spelling.isEmpty() -> captions.getString(R.string.compose_placeholder)
             else -> spelling
         }
-        val offer = panel == null && canWrite()
-        val entry = offer && preview.isEmpty()
-        val shortcut = if (parked == null) R.string.writing_title else R.string.writing_saved
-        setTextIfChanged(composePreview, if (entry) captions.getString(shortcut) else preview)
-        composePreview.isClickable = owner != null || offer
-        composePreview.isActivated = offer && parked != null
-        val alignment = if (entry) Gravity.CENTER else Gravity.CENTER_VERTICAL or Gravity.START
-        if (composePreview.gravity != alignment) composePreview.gravity = alignment
-        val title = when {
-            offer && parked != null -> captions.getString(R.string.writing_resume)
-            entry -> captions.getString(R.string.writing_open)
-            else -> null
+        val action = when {
+            owner != null -> SuzakuComposeBar.Action.CHAT
+            panel != null || !canWrite() -> SuzakuComposeBar.Action.NONE
+            parked?.draft != null -> SuzakuComposeBar.Action.RESUME
+            else -> SuzakuComposeBar.Action.WRITE
         }
-        if (title != composePreview.contentDescription) composePreview.contentDescription = title
-        setVisibilityIfChanged(inputLanguage, if (editorPolicy.compositionEnabled) View.VISIBLE else View.GONE)
-        setTextIfChanged(inputLanguage, typingLanguage.label)
-        inputLanguage.contentDescription = captions.getString(R.string.switch_language, typingLanguage.label, typingLanguages.previous.label)
+        composeBar.render(preview, action, typingLanguages, editorPolicy.compositionEnabled)
         // Keep Back under the same thumb when the first assistant suggestion
         // appears, and when the last one is erased.
         dock.showCandidateBar(owner == null || drawerMode == DrawerMode.KEYBOARD)
         val hasActivity = if (smart?.usesModel == true) {
-            if (lastCandidateRenderState != null) {
+            if (candidateRow.page != null) {
                 if (fan?.target is CandidateRenderState) closeFan()
-                cancelCandidatePresses()
-                candidateStrip.removeAllViews()
-                pager.visibility = View.GONE
-                lastCandidateRenderState = null
+                candidateRow.clear()
             }
             spelling.isNotEmpty()
         } else {
             // show() may have just changed sources, e.g. on entering a
             // local-only field. Bind the real current page in the same turn.
             val candidates = CandidateRenderState.present(
-                snapshot ?: readImeRenderSnapshot(), editor.generation, typingLanguage.code,
+                snapshot ?: nativeCandidates.snapshot(), editor.generation, typingLanguage.code,
                 secure = editorPolicy.secureInput,
                 compositionEnabled = editorPolicy.compositionEnabled,
                 editorLabels = if (editorPolicy.editorCompletionsEnabled) {
                     editorCompletions.map(::editorCompletionLabel)
                 } else null,
             )
-            refreshCandidateStrip(candidates)
+            candidateRow.render(candidates, if (candidates.mode == CandidateRenderMode.EMPTY) emptyHint() else 0)
             candidates.hasActivity
         }
         setVisibilityIfChanged(compactBubbleDot, if (hasActivity) View.VISIBLE else View.GONE)
         refreshDrawerVisibility()
-    }
-
-    private fun readImeRenderSnapshot(): SuzakuImeRenderSnapshot {
-        if (nativePagingAvailable) {
-            try {
-                return SuzakuImeRenderSnapshot.fromPage(SuzakuNativeBridge.nativeRenderPage())
-            } catch (_: UnsatisfiedLinkError) {
-                nativePagingAvailable = false
-            }
-        }
-        return SuzakuImeRenderSnapshot.fromNativePayload(SuzakuNativeBridge.nativeRenderSnapshot())
     }
 
     private fun closeFan() {
@@ -2046,7 +1912,7 @@ class SuzakuInputMethodService : InputMethodService() {
             if (chatPanel?.expanded == true) View.GONE else View.VISIBLE
     }
 
-    private fun handlesBack() = smart?.starting == true || languagePicker != null ||
+    private fun handlesBack() = smart?.starting == true || choosingLanguage ||
         fan != null || chat != null || stickers != null || workspace != null
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -2056,10 +1922,18 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_BACK || !handlesBack()) return super.onKeyUp(keyCode, event)
+        if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyUp(keyCode, event)
+        if (!handlesBack()) {
+            // Let Android own the Back transition. Match its tracked release,
+            // never a cancelled edge gesture or a Back that closes a subpanel.
+            if (event.isTracking && !event.isCanceled && isInputViewShown && imePanelExpanded &&
+                drawerMode == DrawerMode.KEYBOARD
+            ) prepareTypingHide()
+            return super.onKeyUp(keyCode, event)
+        }
         if (!event.isCanceled) when {
             smart?.starting == true -> smart?.dismissApproval()
-            languagePicker != null -> closeLanguagePicker()
+            choosingLanguage -> closeLanguagePicker()
             fan != null -> fan?.back()
             workspace != null -> workspace?.back()
             stickers != null -> stickers?.back()
@@ -2076,10 +1950,10 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun showFan(source: View, page: CandidateRenderState, item: CandidateItem) {
         val connection = currentInputConnection ?: return
         if (!canUseCandidate(source) || !nativeActive || !editorPolicy.compositionEnabled ||
-            page !== lastCandidateRenderState || page.field != editor.generation ||
-            page.language != typingLanguage.code || !page.matches(workspace?.draft?.snapshot ?: chat?.snapshot ?: readImeRenderSnapshot())
+            page !== candidateRow.page || page.field != editor.generation ||
+            page.language != typingLanguage.code || !page.matches(workspace?.draft?.snapshot ?: chat?.snapshot ?: nativeCandidates.snapshot())
         ) return
-        openFan(source, page, item, { page === lastCandidateRenderState && editor.owns(page.field, connection) }) { root, slot ->
+        openFan(source, page, item, { page === candidateRow.page && editor.owns(page.field, connection) }) { root, slot ->
             page.choose(slot)?.let { dispatchCandidate(root, it) }
         }
     }
@@ -2117,18 +1991,31 @@ class SuzakuInputMethodService : InputMethodService() {
         }
         val connection = currentInputConnection ?: return false
         forgetRotation()
-        if (!connection.commitText(text, 1) || !editor.owns(choices.draft.field, connection)) return false
+        if (!commitDraft(connection, choices.draft.spelling.length, text) ||
+            !editor.owns(choices.draft.field, connection)
+        ) return false
         finishSmartDraft()
         refreshImeUi()
         return true
     }
 
+    // A fast following letter may be composing by the time Android reports
+    // this exact replacement. Register it before entering the host, which
+    // may also report the change synchronously. Keep no text in this guard.
+    private fun commitDraft(connection: InputConnection, previousLength: Int, replacement: String): Boolean {
+        val field = editor.generation
+        choiceUpdates.replace(composingStart, previousLength, replacement.length)
+        val written = connection.commitText(replacement, 1)
+        if (!written && editor.owns(field, connection)) choiceUpdates.clear()
+        return written
+    }
+
     private fun finishSmartDraft() {
         smart?.clear()
-        choiceUpdates.clear()
         composingStart = -1
         SuzakuNativeBridge.nativeClearMarkedText()
-        selectedHandwriteSeed = null
+        keyboardRows.finishDraftPresses()
+        drawers?.handwriting?.forgetSelection()
         refreshAutomaticShift()
     }
 
@@ -2140,7 +2027,7 @@ class SuzakuInputMethodService : InputMethodService() {
         closeFan()
         if (old?.target === page && old.item == item) return
         cancelKeyPresses()
-        cancelCandidatePresses()
+        candidateRow.cancelPresses()
         if (drawerMode != DrawerMode.KEYBOARD) expandIme(DrawerMode.KEYBOARD)
         if (!current()) return
         val drawer = imePanel.findViewById<View>(R.id.drawerContainer)
@@ -2172,256 +2059,46 @@ class SuzakuInputMethodService : InputMethodService() {
         tap(source)
     }
 
-    private fun changePage(source: View, delta: Int) {
-        if (source !== candidateScroll && source !== previousPage && source !== nextPage) return
-        val intent = lastCandidateRenderState?.turnPage(delta) ?: return
-        dispatchCandidate(source, intent)
-    }
-
     private fun canUseCandidate(source: View) = imePanelExpanded && !editRenderPending && !holdingRotationPage &&
         source.isEnabled && source.isAttachedToWindow && source.isShown
 
     private fun dispatchCandidate(source: View, intent: CandidateIntent) {
         val target = intent.target
         if (!canUseCandidate(source) || !nativeActive || !editorPolicy.compositionEnabled ||
-            target !== lastCandidateRenderState || target.field != editor.generation ||
+            target !== candidateRow.page || target.field != editor.generation ||
             target.language != typingLanguage.code
         ) return
         forgetRotation()
         closeLanguagePicker()
-        val accepted = workspace?.let { ownsWriting(it) && it.draft.candidate(intent) }
-            ?: chat?.let { ownsChat(it) && it.candidate(intent) } ?: when (intent) {
+        val accepted = inlineDraft?.let { ownsInlineDraft(it) && it.candidate(intent) } ?: when (intent) {
             is CandidateIntent.Choose -> commitSelected(force = true, candidate = intent)
-            is CandidateIntent.TurnPage -> target.matches(readImeRenderSnapshot()) &&
-                SuzakuNativeBridge.nativePageCandidates(intent.delta)
+            is CandidateIntent.TurnPage -> nativeCandidates.turn(intent)
         }
         if (accepted) tap(source)
         refreshImeUi()
     }
 
-    private fun refreshPager(state: CandidateRenderState) {
-        setVisibilityIfChanged(pager, if (state.showPager) View.VISIBLE else View.GONE)
-        if (!state.showPager) return
-        setEnabledState(previousPage, state.hasPrevious, disabledAlpha = 0.36f)
-        setEnabledState(nextPage, state.hasNext, disabledAlpha = 0.36f)
-        dock.showPageCount(state.pages)
-        setTextIfChanged(pageNumber, captions.getString(R.string.candidate_page, state.page + 1, state.pages))
-        pageNumber.contentDescription = captions.getString(R.string.candidate_page_description, state.page + 1, state.pages)
-    }
-
     private fun refreshDrawerVisibility() {
-        if (
-            editorPolicy.secureInput &&
-            (
-                drawerMode == DrawerMode.STICKERS ||
-                    drawerMode == DrawerMode.VOICE ||
-                    drawerMode == DrawerMode.HANDWRITE ||
-                    drawerMode == DrawerMode.CLIPBOARD
-            )
-        ) {
-            drawerMode = DrawerMode.KEYBOARD
-        }
-        val multimodalInputEnabled = !editorPolicy.secureInput
-        // Reuse the keyboard-return slot instead of shrinking the touch targets.
-        val offerStickers = drawerMode == DrawerMode.KEYBOARD && multimodalInputEnabled && editorPolicy.compositionEnabled
-        setVisibilityIfChanged(toolStickers, if (offerStickers) View.VISIBLE else View.GONE)
-        setVisibilityIfChanged(toolKeyboard, if (offerStickers) View.GONE else View.VISIBLE)
-        setEnabledState(toolVoice, multimodalInputEnabled, disabledAlpha = 0.38f)
-        setEnabledState(toolHandwrite, multimodalInputEnabled, disabledAlpha = 0.38f)
-        setEnabledState(toolClipboard, multimodalInputEnabled && chat == null, disabledAlpha = 0.38f)
-        setEnabledState(toolSettings, chat == null, disabledAlpha = 0.38f)
-        if (drawerMode == DrawerMode.KEYBOARD) {
-            setVisibilityIfChanged(keyboardDrawer, View.VISIBLE)
-            drawers?.root?.let { setVisibilityIfChanged(it, View.GONE) }
-            if (lastDrawerRenderState != null) {
-                lastDrawerRenderState = null
-                refreshVoiceLevelMeter()
-            }
-            return
-        }
-        val voiceListening = voiceRecognizer?.isListening == true
-        if (voiceRecognizer?.active != true) {
-            voicePhase = if (aux.voiceTranscriptInput.text?.isNotBlank() == true) {
-                SuzakuVoicePhase.READY
-            } else if (voicePhase == SuzakuVoicePhase.ERROR) {
-                SuzakuVoicePhase.ERROR
-            } else {
-                SuzakuVoicePhase.IDLE
-            }
-        }
-        val nextHandwriteStatus = when {
-            selectedHandwriteSeed != null ->
-                captions.getString(R.string.handwrite_status_ready, selectedHandwriteSeed)
-            aux.handwriteStatus.text == captions.getString(R.string.handwrite_status_writing) ->
-                aux.handwriteStatus.text.toString()
-            aux.handwriteStatus.text == captions.getString(R.string.handwrite_status_recognizing) ->
-                aux.handwriteStatus.text.toString()
-            else -> captions.getString(R.string.handwrite_status_idle)
-        }
-        val state = DrawerRenderState(
-            mode = drawerMode,
-            panelExpanded = imePanelExpanded,
-            secureInput = editorPolicy.secureInput,
-            compositionEnabled = editorPolicy.compositionEnabled,
-            voicePhase = voicePhase,
-            voiceListening = voiceListening,
-            clipboardCanPaste = clipboardSnapshot.canPaste,
-            selectedHandwriteSeed = selectedHandwriteSeed,
-            handwriteStatus = nextHandwriteStatus,
-        )
-        if (state == lastDrawerRenderState) {
-            if (drawerMode == DrawerMode.VOICE) updateVoiceActions()
-            return
-        }
-        if (state.mode != lastDrawerRenderState?.mode) aux.root.scrollTo(0, 0)
-        lastDrawerRenderState = state
-        setVisibilityIfChanged(aux.root, View.VISIBLE)
-        setVisibilityIfChanged(aux.stickerDrawer, if (drawerMode == DrawerMode.STICKERS) View.VISIBLE else View.GONE)
-        setVisibilityIfChanged(keyboardDrawer, View.GONE)
-        setVisibilityIfChanged(
-            aux.voiceDrawer,
-            if (drawerMode == DrawerMode.VOICE) View.VISIBLE else View.GONE,
-        )
-        setVisibilityIfChanged(
-            aux.handwriteDrawer,
-            if (drawerMode == DrawerMode.HANDWRITE) View.VISIBLE else View.GONE,
-        )
-        setVisibilityIfChanged(
-            aux.clipboardDrawer,
-            if (drawerMode == DrawerMode.CLIPBOARD) View.VISIBLE else View.GONE,
-        )
-        setEnabledState(
-            aux.clipboardPasteButton,
-            multimodalInputEnabled && clipboardSnapshot.canPaste,
-            disabledAlpha = 0.45f,
-        )
-        setTextIfChanged(aux.handwriteApplyButton,
-            captions.getString(if (chat == null) R.string.handwrite_use_seed else R.string.assistant_insert_voice))
-        setEnabledState(aux.handwriteCanvas, multimodalInputEnabled)
-        setEnabledState(aux.handwriteApplyButton, multimodalInputEnabled)
-        setEnabledState(aux.handwriteClearButton, multimodalInputEnabled)
-        syncVoiceStatusFromPhase()
-        updateVoiceListenButton()
-        refreshVoiceLevelMeter()
-        setTextIfChanged(aux.handwriteStatus, nextHandwriteStatus)
-    }
-
-    private fun updateVoiceActions() {
-        // The notice and the transcript share the space between the status
-        // and actions. Long results scroll inside the preview alone.
-        val preview = aux.voiceTranscriptInput
-        val hasWords = preview.text.isNotBlank()
-        val showPreview = hasWords || voicePhase == SuzakuVoicePhase.HEARING ||
-            voicePhase == SuzakuVoicePhase.PROCESSING || voicePhase == SuzakuVoicePhase.READY
-        aux.voicePrivacyHint.visible(!showPreview)
-        preview.visible(showPreview)
-        val action = when {
-            chat != null -> R.string.assistant_insert_voice
-            voicePrefix().isNotEmpty() -> R.string.voice_append
-            else -> R.string.voice_use_transcript
-        }
-        setTextIfChanged(aux.voiceUseTranscriptButton, captions.getString(action))
-        setEnabledState(
-            aux.voiceUseTranscriptButton,
-            canOpenChat() && voiceRecognizer?.active != true && hasWords,
-            disabledAlpha = 0.45f,
-        )
-    }
-
-    private fun updateVoiceListenButton() {
-        val recognizer = voiceRecognizer ?: return
-        val eligible = canOpenChat()
-        val setup = eligible && !recognizer.active && !voiceReady()
-        aux.voiceLevelRow.visible(recognizer.active)
-        val label = when {
-            recognizer.isListening -> R.string.voice_stop
-            setup -> R.string.voice_setup_action
-            aux.voiceTranscriptInput.text.isNotBlank() -> R.string.voice_retry
-            else -> R.string.voice_listen
-        }
-        setTextIfChanged(aux.voiceListenButton, captions.getString(label))
-        setEnabledState(
-            aux.voiceListenButton,
-            eligible && voicePhase != SuzakuVoicePhase.PROCESSING,
-            disabledAlpha = 0.45f,
-        )
-        updateVoiceActions()
-        aux.voicePrivacyHint.setText(when {
-            !eligible && currentInputEditorInfo?.let {
-                it.packageName == packageName && it.fieldId == R.id.practiceField
-            } == true -> R.string.voice_local_practice
-            !eligible -> R.string.voice_private
-            setup -> R.string.voice_permission_needed
-            else -> R.string.assistant_voice_hint
-        })
-        if (!eligible) aux.voiceStatus.setText(R.string.voice_status_blocked)
-        else if (setup) aux.voiceStatus.setText(R.string.voice_status_permission)
-    }
-
-    private fun cancelCandidatePresses() {
-        previousPage.cancelPendingInputEvents()
-        previousPage.isPressed = false
-        nextPage.cancelPendingInputEvents()
-        nextPage.isPressed = false
-        candidateScroll.cancelActiveGesture()
-        for (index in 0 until candidateStrip.childCount) {
-            candidateStrip.getChildAt(index).apply {
-                cancelPendingInputEvents()
-                isPressed = false
-            }
+        if (editorPolicy.secureInput) drawerMode = DrawerMode.KEYBOARD
+        toolbar.render(drawerMode, editorPolicy, chat != null)
+        val typing = drawerMode == DrawerMode.KEYBOARD
+        setVisibilityIfChanged(keyboardDrawer, if (typing) View.VISIBLE else View.GONE)
+        val panels = drawers ?: return
+        panels.show(drawerMode)
+        when (drawerMode) {
+            DrawerMode.VOICE -> dictation?.render()
+            DrawerMode.HANDWRITE -> panels.handwriting?.render(chat != null)
+            else -> Unit
         }
     }
 
-    private fun onCandidateClicked(view: View, index: Int) {
-        if (!candidateChips.owns(view, index)) return
-        val page = lastCandidateRenderState ?: return
-        val item = page.items.getOrNull(index) ?: return
-        if (item.preview) showFan(view, page, item)
-        else page.choose(item.slots.single())?.let { dispatchCandidate(view, it) }
-    }
-
-    private fun refreshCandidateStrip(state: CandidateRenderState) {
-        val strip = candidateStrip
-        val previous = lastCandidateRenderState
-        val emptyHint = if (state.mode == CandidateRenderMode.EMPTY) when {
-            chat?.plan is KeyboardChange -> R.string.keyboard_change_scope
-            workspace != null -> R.string.writing_notice
-            !editorPolicy.conversionOnly -> R.string.candidate_empty
-            language == SuzakuInputLanguage.ENGLISH -> R.string.candidate_switch_to_convert
-            language == SuzakuInputLanguage.CHINESE -> R.string.candidate_pinyin_only
-            else -> R.string.candidate_romaji_only
-        } else 0
-        if (state == previous && lastEmptyHint == emptyHint) return
-        lastEmptyHint = emptyHint
-        closeFan()
-        if (!state.sameTargets(previous)) {
-            cancelCandidatePresses()
-            val keepAnchor = state.mode == CandidateRenderMode.NATIVE && state.sharesPage(previous)
-            if (!keepAnchor || state.items != previous?.items) {
-                val prior = if (keepAnchor) previous?.items.orEmpty() else emptyList()
-                candidateScroll.rebind(prior.map { it.anchor }, state.items.map { it.anchor })
-            }
-        }
-        lastCandidateRenderState = state
-        refreshPager(state)
-        strip.suppressLayout(true)
-        try {
-            when (state.mode) {
-                CandidateRenderMode.EDITOR_COMPLETIONS -> {
-                    strip.removeAllViews()
-                    refreshEditorCompletions(strip)
-                }
-                CandidateRenderMode.NATIVE -> candidateChips.render(state)
-                CandidateRenderMode.SECURE -> candidateChips.hint(R.string.candidate_secure_input)
-                CandidateRenderMode.DIRECT -> candidateChips.hint(R.string.candidate_direct_input)
-                CandidateRenderMode.EMPTY -> candidateChips.hint(emptyHint)
-                CandidateRenderMode.EDITOR_WAITING ->
-                    candidateChips.hint(R.string.candidate_editor_completion_waiting)
-            }
-        } finally {
-            strip.suppressLayout(false)
-            strip.requestLayout()
-        }
+    private fun emptyHint() = when {
+        chat?.plan is KeyboardChange -> R.string.keyboard_change_scope
+        workspace != null -> R.string.writing_notice
+        !editorPolicy.conversionOnly -> R.string.candidate_empty
+        language == SuzakuInputLanguage.ENGLISH -> R.string.candidate_switch_to_convert
+        language == SuzakuInputLanguage.CHINESE -> R.string.candidate_pinyin_only
+        else -> R.string.candidate_romaji_only
     }
 
     private fun editorCompletionLabel(completion: CompletionInfo): String =
@@ -2430,30 +2107,12 @@ class SuzakuInputMethodService : InputMethodService() {
             ?.takeIf { it.isNotBlank() }
             ?: completion.text.toString()
 
-    private fun refreshEditorCompletions(strip: LinearLayout) {
+    private fun commitEditorCompletion(source: View, page: CandidateRenderState, index: Int) {
+        if (!canUseCandidate(source) || page !== candidateRow.page || page.field != editor.generation ||
+            !editorPolicy.editorCompletionsEnabled || editorPolicy.secureInput
+        ) return
         val choices = editorCompletions
-        choices.forEachIndexed { index, completion ->
-            val chip = candidateChips.auxiliary(
-                text = editorCompletionLabel(completion),
-                primary = index == 0,
-                selected = false,
-            )
-            chip.setOnClickListener {
-                if (canUseCandidate(it) && choices === editorCompletions && strip === candidateStrip &&
-                    strip.getChildAt(index) === it
-                ) {
-                    commitEditorCompletion(completion)
-                }
-            }
-            strip.addView(chip)
-        }
-    }
-
-    private fun commitEditorCompletion(completion: CompletionInfo) {
-        if (!editorPolicy.editorCompletionsEnabled || editorPolicy.secureInput) {
-            return
-        }
-        val choices = editorCompletions
+        val completion = choices.getOrNull(index) ?: return
         val text = completion.text?.toString().orEmpty()
         if (text.isEmpty()) {
             return
@@ -2467,72 +2126,6 @@ class SuzakuInputMethodService : InputMethodService() {
         refreshImeUi()
     }
 
-    private fun refreshHandwriteCandidates(seeds: List<String>) {
-        val owner = aux
-        val field = editor.generation
-        val strip = owner.handwriteCandidateStrip
-        strip.removeAllViews()
-        if (seeds.isEmpty()) {
-            aux.handwriteStatus.text = captions.getString(R.string.handwrite_status_idle)
-            return
-        }
-
-        seeds.forEachIndexed { index, seed ->
-            val chip = candidateChips.auxiliary(
-                seed,
-                primary = index == 0,
-                selected = seed == selectedHandwriteSeed,
-                animateAppearance = true,
-            )
-            chip.setOnClickListener {
-                // A disappearing chip can retain its parent during a strip transition.
-                if (field != editor.generation || !ownsDrawer(owner, DrawerMode.HANDWRITE) ||
-                    strip.getChildAt(index) !== it
-                ) return@setOnClickListener
-                if (applyHandwriteSeed(seed, auto = false)) {
-                    refreshHandwriteCandidates(seeds)
-                }
-            }
-            strip.addView(chip)
-        }
-    }
-
-    private fun applyHandwriteSeed(seed: String, auto: Boolean, totalSeeds: Int = 1): Boolean {
-        val owner = drawers ?: return false
-        if (!ownsDrawer(owner, DrawerMode.HANDWRITE)) return false
-        selectedHandwriteSeed = seed
-        if (editorPolicy.compositionEnabled && chat == null) {
-            if (!replaceDraft(seed) || !ownsDrawer(owner, DrawerMode.HANDWRITE)) return false
-            refreshImeUi()
-        }
-        owner.handwriteStatus.text = if (auto) {
-            captions.getString(R.string.handwrite_status_auto, seed)
-        } else if (totalSeeds > 1) {
-            captions.getQuantityString(R.plurals.handwrite_status_ready_count, totalSeeds, totalSeeds, seed)
-        } else {
-            captions.getString(R.string.handwrite_status_ready, seed)
-        }
-        return true
-    }
-
-    private fun prepareCandidate(choice: CandidateIntent.Choose): Boolean {
-        val page = choice.target
-        if (nativeCheckedCommitAvailable) {
-            try {
-                return SuzakuNativeBridge.nativeCommitCandidate(
-                    page.language, page.spelling, page.page, choice.slot, choice.text,
-                )
-            } catch (_: UnsatisfiedLinkError) {
-                nativeCheckedCommitAvailable = false
-            }
-        }
-        // Older libraries have no checked commit. All editor edits run on
-        // the main thread. Compare the entire page before using the old pair.
-        if (!page.matches(readImeRenderSnapshot())) return false
-        SuzakuNativeBridge.nativeSelectCandidate(choice.slot)
-        return SuzakuNativeBridge.nativeCommitSelected(true)
-    }
-
     private fun commitSelected(force: Boolean, candidate: CandidateIntent.Choose? = null): Boolean {
         if (workspace != null) return false
         chat?.let {
@@ -2542,34 +2135,30 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!editorPolicy.compositionEnabled) return false
         val field = editor.generation
         val start = composingStart
+        val original = candidate?.target?.spelling ?: SuzakuNativeBridge.nativeDisplayText()
         // With the AI lane visible, a hidden local first choice is never
         // implicit. Keep the existing composing span exactly as typed.
         if (candidate == null && smart?.usesModel == true) {
-            if (!connection.finishComposingText() || !editor.owns(field, connection)) return false
+            choiceUpdates.replace(start, original.length, original.length)
+            val finished = connection.finishComposingText()
+            if (!editor.owns(field, connection)) return false
+            if (!finished) {
+                choiceUpdates.clear()
+                return false
+            }
             finishSmartDraft()
             return true
         }
-        val original = candidate?.target?.spelling ?: SuzakuNativeBridge.nativeDisplayText()
-        val prepared = if (candidate == null) {
-            SuzakuNativeBridge.nativeCommitSelected(force)
-        } else {
-            prepareCandidate(candidate)
-        }
-        if (!prepared) return false
+        val text = nativeCandidates.take(force, candidate) ?: return false
         smart?.clear()
-        val text = SuzakuNativeBridge.nativeTakeLastCommittedText()
-        choiceUpdates.clear()
+        choiceUpdates.replace(start, original.length, text.length)
         composingStart = -1
         if (candidate != null) {
             val choice = if (editorPolicy.suggestionsEnabled) {
                 SuzakuNextWord.afterChoice(start, text.length, language)
             } else null
             nextWord = choice
-            if (choice != null) {
-                choiceUpdates.choice(start + original.length, choice.caret)
-            } else {
-                SuzakuNativeBridge.nativeClearMarkedText()
-            }
+            if (choice == null) SuzakuNativeBridge.nativeClearMarkedText()
         }
         // commitText replaces the composing region. Finishing it first would
         // keep the phonetic spelling and append the conversion a second time.
@@ -2583,89 +2172,13 @@ class SuzakuInputMethodService : InputMethodService() {
             SuzakuNativeBridge.nativeReplaceMarkedText(original)
             return false
         }
-        selectedHandwriteSeed = null
+        keyboardRows.finishDraftPresses()
+        drawers?.handwriting?.forgetSelection()
         refreshAutomaticShift()
         return true
     }
 
-    private fun setTextIfChanged(view: TextView, value: CharSequence) {
-        if (view.text.toString() != value.toString()) {
-            view.text = value
-        }
-    }
-
-    private fun setVisibilityIfChanged(view: View, visibility: Int) {
-        if (view.visibility != visibility) {
-            view.visibility = visibility
-        }
-    }
-
-    private fun setEnabledState(
-        view: View,
-        enabled: Boolean,
-        disabledAlpha: Float? = null,
-    ) {
-        if (view.isEnabled != enabled) {
-            view.isEnabled = enabled
-        }
-        disabledAlpha?.let { alpha ->
-            val nextAlpha = if (enabled) 1f else alpha
-            if (view.alpha != nextAlpha) {
-                view.alpha = nextAlpha
-            }
-        }
-    }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun styleToolButton(button: ImageButton) {
-        button.setBackgroundResource(R.drawable.ime_tool)
-        button.imageTintList = android.content.res.ColorStateList.valueOf(button.context.skinColor(R.attr.skinStrong))
-    }
-
-    private fun styleDrawerAction(button: Button) {
-        styleActionButton(button, compact = true)
-        button.setPadding(dp(4), 0, dp(4), 0)
-    }
-
-    private fun styleActionButton(button: Button, compact: Boolean = false) {
-        button.setBackgroundResource(R.drawable.gboard_action_button_bg)
-        button.setTextColor(button.context.skinColor(R.attr.skinStrong))
-        button.isAllCaps = false
-        button.textSize = if (compact) 13f else 14f
-        val minHeight = dp(if (compact) 38 else 42)
-        button.minHeight = minHeight
-        button.minimumHeight = minHeight
-        button.setPadding(
-            dp(if (compact) 12 else 14),
-            dp(if (compact) 8 else 10),
-            dp(if (compact) 12 else 14),
-            dp(if (compact) 8 else 10),
-        )
-    }
-
-    private fun buildStripTransition(): LayoutTransition = LayoutTransition().apply {
-        setDuration(LayoutTransition.APPEARING, 120L)
-        setDuration(LayoutTransition.CHANGE_APPEARING, 120L)
-        setDuration(LayoutTransition.DISAPPEARING, 90L)
-    }
-
-    private fun syncVoiceStatusFromPhase() {
-        val status = when (voicePhase) {
-            SuzakuVoicePhase.IDLE -> captions.getString(R.string.voice_status_idle)
-            SuzakuVoicePhase.STARTING -> captions.getString(R.string.voice_status_starting)
-            SuzakuVoicePhase.LISTENING -> captions.getString(R.string.voice_status_listening)
-            SuzakuVoicePhase.HEARING -> captions.getString(R.string.voice_status_hearing)
-            SuzakuVoicePhase.PROCESSING -> captions.getString(R.string.voice_status_processing)
-            SuzakuVoicePhase.READY -> captions.getString(R.string.voice_status_ready)
-            SuzakuVoicePhase.ERROR -> aux.voiceStatus.text?.takeIf { it.isNotBlank() }
-                ?: captions.getString(R.string.voice_status_idle)
-        }
-        setTextIfChanged(aux.voiceStatus, status)
-    }
-
-    private fun refreshVoiceLevelMeter() =
-        drawers?.voiceLevelMeter?.refresh(voicePhase, imePanelExpanded && drawerMode == DrawerMode.VOICE)
 
     private fun refreshPanelVisibility() {
         panelAnimator.sync(imePanelExpanded)
@@ -2676,19 +2189,7 @@ class SuzakuInputMethodService : InputMethodService() {
         if (chat != null && mode == DrawerMode.CLIPBOARD) return
         chatPanel?.setExpanded(false)
         cancelKeyPresses()
-        val next = if (
-            editorPolicy.secureInput &&
-            (
-                mode == DrawerMode.STICKERS ||
-                    mode == DrawerMode.VOICE ||
-                    mode == DrawerMode.HANDWRITE ||
-                    mode == DrawerMode.CLIPBOARD
-            )
-        ) {
-            DrawerMode.KEYBOARD
-        } else {
-            mode
-        }
+        val next = if (editorPolicy.secureInput) DrawerMode.KEYBOARD else mode
         if (next != drawerMode) {
             chat?.stopDictation()
             cancelDrawerInput()
@@ -2712,15 +2213,77 @@ class SuzakuInputMethodService : InputMethodService() {
         ?: if (SuzakuBubbleService.running) BubblePosition.switcher
         else BubblePosition(if (hand == SuzakuHand.LEFT) 0f else 1f, 1f)
 
+    private fun hideTyping() {
+        if (!isInputViewShown || !imePanelExpanded || workspace != null) return
+        prepareTypingHide()
+        requestHideSelf(0)
+    }
+
+    private fun prepareTypingHide() {
+        cancelKeyPresses()
+        candidateRow.cancelPresses()
+        forgetHiddenDraft()
+        if (nativeActive && chat == null && nextWord == null &&
+            currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
+        ) {
+            captureDraft(forHide = true)?.let {
+                requestedHide = SuzakuHiddenDraft(it.draft, it.choices)
+                rotationHandler.postDelayed(expireHideRequest, SuzakuRotationDraft.LIFETIME_MS)
+            }
+        }
+        smart?.clear()
+    }
+
+    private fun matchesHiddenOwner(saved: SuzakuHiddenDraft): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        val caret = editorCaret ?: return false
+        return nativeActive && editorPolicy.compositionEnabled && saved.draft.sameCaret(caret, caret) &&
+            saved.draft.sameOwner(draftField(info), language)
+    }
+
+    private fun forgetHiddenDraft(finish: Boolean = true) {
+        if (requestedHide != null) {
+            requestedHide = null
+            rotationHandler.removeCallbacks(expireHideRequest)
+        }
+        val saved = hiddenDraft ?: return
+        hiddenDraft = null
+        saved.cancel()
+        if (finish && matchesHiddenOwner(saved)) {
+            // A key can land before the app answers the anchor request. Keep
+            // the old spelling as literal text. Its delayed acknowledgement
+            // of a closed span must not cancel the new key's span.
+            val caret = saved.draft.end
+            choiceUpdates.choice(caret, caret)
+            if (currentInputConnection?.finishComposingText() != true) choiceUpdates.clear()
+        }
+        if (isInputViewShown && !hasDraft()) keyboardRows.showDraftConfirmation(false)
+    }
+
+    override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo?) {
+        val saved = hiddenDraft ?: return
+        // Ignore notifications that were already in flight before reopening.
+        if (!saved.checking) return
+        val connection = currentInputConnection
+        if (connection == null || !isInputViewShown || !matchesHiddenOwner(saved) ||
+            cursorAnchorInfo == null || !saved.matches(cursorAnchorInfo) ||
+            !SuzakuNativeBridge.nativeReplaceMarkedText(saved.draft.spelling)
+        ) return forgetHiddenDraft()
+        forgetHiddenDraft(finish = false)
+        composingStart = saved.draft.start
+        if (saved.draft.page > 0) nativeCandidates.move(saved.draft.page)
+        saved.choices?.let { smart?.resumeQuickDraft(it, connection, editor.generation) }
+        refreshImeUi()
+    }
+
     private fun collapseIme() {
         if (workspace != null) return
         dismissChat()
         smart?.show(false)
-        cancelCandidatePresses()
+        candidateRow.cancelPresses()
         cancelKeyPresses()
         cancelDrawerInput()
         clearClipboardPreview()
-        lastDrawerRenderState = null
         val wasExpanded = imePanelExpanded
         imePanelExpanded = false
         foldedEditor = FoldedEditor(currentInputBinding?.connectionToken, currentInputEditorInfo?.fieldId)
@@ -2728,6 +2291,6 @@ class SuzakuInputMethodService : InputMethodService() {
         SuzakuBubbleService.folded(this, true)
         if (wasExpanded) panelAnimator.collapse()
         else refreshPanelVisibility()
-        refreshVoiceLevelMeter()
+        dictation?.hideMeter()
     }
 }

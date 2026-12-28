@@ -144,6 +144,23 @@ class SuzakuChatTest {
         assertNull(chat.plan)
     }
 
+    @Test fun theReviewAndApplyChecksAgreeOnNoOpsAndMissingConfiguration() {
+        val chat = session()
+        assertFalse(chat.changesSettings(KeyboardChange.Hand(chat.preferences.hand)))
+        val other = SuzakuHand.entries.first { it != chat.preferences.hand }
+        assertTrue(chat.changesSettings(KeyboardChange.Hand(other)))
+        val plan = ChatPlan.Tune(SmartLevel.DEEP)
+        assertFalse(chat.changesSettings(plan))
+        chat.typing = recipient
+        chat.checking = true
+        assertFalse(chat.changesSettings(plan))
+        chat.checking = false
+        assertTrue(chat.changesSettings(plan))
+        val target = checkNotNull(chat.tuning(plan))
+        chat.typing = recipient.copy(typing = target.typing, protocol = target.protocol)
+        assertFalse(chat.changesSettings(plan))
+    }
+
     @Test fun tuningOnlyPreviewsTheExistingTypingGrant() {
         val chat = session().apply { grant = recipient }
         val manual = recipient.copy(model = "different", slot = 1, protocol = "compatible-low",

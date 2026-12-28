@@ -2,7 +2,8 @@
 
 [简体中文参考](../docs/zh-CN/android/development.md) · [Android start](README.md) · [Developer handbook](../docs/development/README.md) · [Dated checks](../docs/history/2026-12/android-trials.md)
 
-Run Gradle from this directory. For code ownership, see
+Run Gradle from this directory. For a small change, start with
+[one keyboard feature](#work-on-one-keyboard-feature). For editor ownership, see
 [input boundaries](#input-boundaries) and [chat lifetime](#mobile-chat-lifetime).
 Use an empty debug installation on a dedicated emulator for instrumentation.
 
@@ -40,6 +41,12 @@ Debug and release builds have separate outputs. `:app:assembleRelease` uses
 optimized Rust and produces an unsigned APK. A standalone
 `cargo android-build-native` writes to `app/src/main/jniLibs` by default.
 Gradle ignores that directory to avoid packaging stale libraries.
+
+Gradle always asks Cargo to check the selected targets. [The Android branch of
+the build script](../build.rs) has no generated inputs. A Kotlin or XML edit
+can reuse the Rust library. Cargo still checks Rust modules and data embedded
+by `include_*`. If a future build step reads an additional file, declare it as
+a build script input and test changing that file in an incremental build.
 
 ### Check both trial variants
 
@@ -99,7 +106,21 @@ Run one at a time. Each invocation creates a fresh device under the project's
 installs the two debug APKs and selects the test IME. The API 29 option places
 Dark theme in the disposable Quick Settings panel and checks that the test
 restores the original mode. Without that option the system theme test skips.
-Closing the test process normally removes its temporary device and data.
+To cancel a run, send the runner a single `SIGTERM`. The command exits
+with status 143 and runs the same guest and temporary directory cleanup
+as a normal exit. The runner collects its child first and then allows
+up to two seconds for ADB to remove that serial. It never disconnects
+a device. A port already listed at startup, even offline, stops the run.
+A forced kill (`SIGKILL`) can leave files behind. Check that the matching
+guest has stopped before removing its directory. An interrupted run
+never passes.
+
+For an additional full pass with large text, append `--font-scale 2.0` to
+either command. The other scales are `1.3` and `1.5`. The runner verifies
+the scale on the disposable guest before installing the two APKs. The
+default runs leave that setting alone. Keep the same tests and deadlines.
+The runner checks the class, method and reported position for each pass.
+A duplicate result cannot stand in for a missing one.
 
 Allow space for the guest disk. A read-only clone can put a multi-gigabyte
 overlay in `/tmp` even when `TMPDIR` points elsewhere. If Keystore reports a
@@ -110,6 +131,113 @@ To check just the launch and result handling, run
 `python3 -B ../scripts/test-android-emulator.py` in `android/`. It uses
 a fake SDK and mocked commands. See the [maintenance record](../docs/history/2026-12/project-maintenance.md#android)
 for the results and limits of the full device runs.
+
+### Work on one keyboard feature
+
+From `android/`, ask for a first pass across your edits or for a single
+feature by filename. The [planner](../scripts/android-checks.py) prints
+commands without starting Gradle, adb or a device.
+
+```sh
+python3 -B ../scripts/android-checks.py --changed
+python3 -B ../scripts/android-checks.py WritingReturn.kt
+python3 -B ../scripts/android-checks.py ime_voice_drawer.xml
+python3 -B ../scripts/android-checks.py InlineDraft.kt app/src/main/res/layout/writing_workspace.xml
+```
+
+`--changed` reads local Git status under `android/app/src`. It includes
+staged and unstaged edits and new files that Git does not ignore. If a
+deletion, rename or conflict prevents a complete plan, review the affected
+owners and run both full profiles. For a single feature use a unique name
+or an exact path instead. Explicit filenames work without Git.
+
+Review the owners, direct contracts and downstream checks. The plan takes
+the union of specialized [declarations](../docs/functional-network.md#querying-and-maintenance)
+for each file. A file with only the Android inventory, or a keyboard suite
+with no narrower scenarios, calls for both full profiles. Missing or
+ambiguous paths fail. When source hashes drift, the planner still shows the
+last declared scope and exits with an error. Review the map before updating
+it. The plan covers Android feedback only. Run the wider checks separately.
+
+After moving a file or renaming a suite, run
+`python3 -B ../scripts/test-functional-tensor.py`. The repository check
+resolves the plans against JVM class names and Android test entries from
+source, without an SDK. Gradle and the device still verify actual execution.
+
+For a manual selection, `--list` reads Kotlin sources only and `--help`
+shows the group names. Rebuild both APKs before starting a guest.
+
+```sh
+python3 -B ../scripts/android-emulator.py --list --group voice
+./gradlew :app:testDebugUnitTest --tests '*SuzakuNativeCandidatesTest' --tests '*CandidateSizingTest'
+SUZAKU_ANDROID_ABIS=x86_64 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+python3 -B ../scripts/android-emulator.py --api 35 --group voice --font-scale 2.0
+python3 -B ../scripts/android-emulator.py --api 29 --group appearance --night-mode
+python3 -B ../scripts/android-emulator.py --api 35 --focus retiredToolButtons --repeat 3
+python3 -B ../scripts/android-emulator.py --api 35 --app-locale zh-CN --font-scale 2.0 \
+  --focus choosingLanguagesNeverMoves --focus slidingBackCancelsTheHide --save-frames
+```
+
+`--focus` matches part of a `Class#method` name without regard to case.
+Combine it with other filters or groups to take their union. An empty match
+fails. A focused run requires every selected case to pass. The system theme
+case in `appearance` needs API 29 and `--night-mode`. For a timing issue,
+`--repeat` starts a new instrumentation process on the same disposable guest
+for each pass and stops on the first failure. Run the full profiles separately
+before accepting a shared change. If adb disconnects or times out, the
+runner can report the first failed case and the case still in progress.
+It uses only known names from complete events. An interrupted run fails
+even if Android already printed an apparent success.
+
+For a layout review, use `--save-frames` with tests that call
+[`captureKeyboard`](app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt).
+The last command captures the initial row, a second candidate page, the
+language menu and an unfinished hide gesture. The debug app draws its own
+keyboard. It never takes a device screenshot. The runner checks the reported
+dimensions and requested text scale, then keeps each pass under
+`target/keyboard-frames-Suzaku*/pass-*/` with a `frames.txt` index.
+No drawings, duplicate names or a failed pass stop the export. Omit the
+flag for the ordinary test run. `--app-locale` sets only the debug app's
+interface language (`en` or `zh-CN`) on API 35.
+
+| Change | Start here | Focused groups |
+| --- | --- | --- |
+| Candidate fit, paging or a held choice | [Sizing rules](app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt) · [Row](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt) | `candidate`, `continuation`, `overlap` |
+| Language, preview or workspace | [Compose bar](app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt) · [Writing](app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt) | `language`, `writing`, `assistant` |
+| Buttons, handwriting or clipboard | [Toolbar](app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt) · [Drawers](app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt) | `tool`, `clipboard` |
+| Listening and transcript review | [Dictation](app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt) | `voice`, `assistant` |
+| Hide, return or replace an editor | [Hidden draft](app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt) · [Service](app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt) | `hide`, `bubble`, `restart`, `editor` |
+
+When adding a keyboard scenario, put `internal fun ImeTestSession.example()`
+in the relevant `Ime*Cases.kt` file, such as [ImeVoiceCases](app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt).
+Add `@Test fun example() = ime.example()` to [SuzakuImeTest](app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt).
+This keeps existing AndroidJUnitRunner names usable. The runner checks both
+lists and compares the selected names with the device result. Keep helpers
+private to each file unless another feature uses them. Each test has its own
+[editor session](app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt).
+Use [finishTestWindows](app/src/androidTest/java/dev/suzaku/android/ime/TestActivityWindows.kt)
+for extra windows at teardown, passing the child before its parent.
+An activity can return from `finish()` while its window still has focus.
+The helper waits for detachment and a new focused application window.
+It checks window identity and focus without reading the next screen.
+Keep deliberate actions such as pressing Back in the scenario itself.
+
+For a field change, use `ImeTestSession.focus` to check the live IME
+connection, package and field ID. A second app can use fields with
+distinct actions (Done, Next, Search) and wait for the matching key.
+Wait for window motion to finish before tapping fixed screen coordinates.
+After a hide and return to the same layout, require matching key bounds
+within the display. [The first reported coordinates](../docs/history/2026-12/android-iteration.md#screen-taps-after-returning-to-the-keyboard)
+can still be off-screen after the animation ends.
+Verify the receiving text, selection and composing range in the host.
+An accepted click alone cannot establish delivery. Never replay a key
+on another field.
+
+Give every captured state a unique name **within one test process**.
+Use a different prefix per branch of a shared helper, as in
+[the two voice settings cases](app/src/androidTest/java/dev/suzaku/android/ime/ImeSettingsCases.kt).
+Run both branches together with `--save-frames`. Testing each alone
+cannot detect one case overwriting the other's image.
 
 ### Manual or focused runs
 
@@ -144,6 +272,35 @@ empty, continuous English, switching from an unfinished spelling to Pinyin,
 Japanese conversion, password and numeric fields. Other flows open the
 app's Typing tab, switch hands and orientation, cancel a
 backspace press, page by button and swipe, edit the draft and choose a Pinyin candidate from page two.
+The [two-thumb fixture](app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt)
+routes overlapping contacts through the keyboard view in release order.
+It checks both one-handed layouts and full width without waiting for a
+render between keys. For a word and a letter, check both release orders.
+After choosing **你好**, require an editable `h` at offset two, then type
+`ao` and select **好**. A matching string alone can hide a lost composing
+span. The app-completion fixture also counts calls and checks the selected
+record ID. Separate [window checks](../docs/history/2026-12/android-ergonomics.md#screen-coordinates-and-moving-keys)
+exercise the transition back from a hidden keyboard.
+
+For [immediate corrections](../docs/history/2026-12/android-ergonomics.md#punctuation-and-immediate-corrections),
+roll from punctuation to Space to H using two contacts. Also release
+Backspace just before H over a letter, an emoji and a selection in each
+direction. Repeat with two quick Backspaces over `x🌍`. Check the composing
+span again after typing I. Run `individualLateBackspaceReportsCannotDetachTheFirstLetter`
+to deliver both cursor updates separately after releasing H. A small
+in-process editor can combine them and mask a split word. Also deliver
+the first deletion while the second key is still down. In
+[`backspaceBetweenTaps`](../docs/history/2026-12/android-ergonomics.md#two-fast-backspaces)
+the first update must preserve the tap. A second cursor move before
+release must cancel it, even if both moves have the same width.
+
+In the editor restart test, a change to `inputType` may already have opened an interim
+connection. Match the marker in `privateImeOptions` from the explicit
+restart before pressing the keys. To repeat the Space and Enter gesture,
+pass `-e lineBreakTrials 60` to `aPlainLineBreakAfterTheOtherThumbsSpaceStillFollowsReleaseOrder`
+on the disposable guest. Each iteration must append one space and one
+line break to the same editor.
+
 Rotation checks also cover a nonempty prefix, moving the caret and a switch
 to another editor containing the same letters at the same position.
 Other flows check explicit corrections, English continuation across a space,
@@ -173,6 +330,16 @@ set to 130%. Check English and Simplified Chinese. Look for all three emoji
 rows and both sticker choices without scrolling. Check **AI typing** and
 **Chat**, then open chat and check the complete **Back** label. Android can wrap text outside a single-line
 button without displaying an ellipsis.
+Repeat the compact checks at 280 dp. Test 150% and 200% text at 320 dp
+and 200% at 1080 × 2400 px with a density of 420 dpi. With the source
+switch in view, enter `ni` in Local and verify the first word on each
+page. The whole line must fit the visible scroll area. Check that a
+short AI conversion also takes one tap. A clipped answer needs review.
+
+In the AI offer, inspect the last character of a long service address
+and model name. Scroll down to the workspace disclosure. Both actions
+must stay visible and stationary. Use the keyboard locale to check the
+trigger description when the system language differs.
 Before typing a letter, check all four rows down to the bottom edge
 of the space bar. Open the gear and check the **Typing** tab. Run
 `dev.suzaku.android.ime.KeyboardSettingsTest` for layout selection, typing
@@ -184,10 +351,22 @@ through rotation and expanding or collapsing the preview.
 
 Speech fixtures supply partial and final results without audio. The debug
 image editor checks MIME negotiation, URI metadata and sticker decoding.
+Compare the grid bounds with both insertion actions in screen coordinates.
+Require no overlap and no movement of **Use text** after refusal. Switch
+to a text-only editor and replay both retired controls before making a
+fresh selection. Each of the 18 emoji needs an actual font glyph.
 To check Android grants, also use a separate app which accepts PNG. Verify
 that selecting a sticker alone does nothing. After **Use sticker**, the
 editor should be able to request temporary read access to exactly one URI
 and release it. When the editor declines, the text option should remain.
+For clipboard checks, use the debug app's `sampleClipboard` reader. It
+owns empty and unavailable responses too. Keep the device clipboard out
+of these tests. Hold Paste, refresh from a second finger and release the
+old press. Then replace the sample between preview and tap, keeping the
+first 80 characters identical. Require a visible warning, unchanged
+spelling and a second explicit gesture. A marked item must never appear
+in the preview. Verify the action row without scrolling at large text.
+
 On a disposable English Android 10 emulator only, put **Dark theme** on the
 first page of Quick Settings. Add `-e toggleNightMode 1` to exercise the
 tile and restore the starting theme.
@@ -206,13 +385,35 @@ the last queued preview update. The test checks the preview and the editor's
 composing span. These values exclude physical touch delivery and display
 latency and have no fixed pass threshold.
 
+For a warm comparison run
+`#sentenceCapsUsesTheEditorsInitialModeAndKeepsTheFirstTwoLetters` with
+`-e capsTrials 12`. Each trial alternates two freshly focused empty
+editors, one plain and one requesting sentence capitals. Only the two
+key activations are timed. The editor must contain the expected case
+and composing span at the end of every pair. The output reports elapsed
+and main-thread CPU microseconds. Omit the option for the regular suite.
+
 ## Input boundaries
 
 The [shared offline session](../src/ime/offline.rs) owns spelling, ranking,
 page-local selection and short continuations. It accepts a language and an
-explicit correction mode. The keyboard opts into English QWERTY corrections.
+explicit correction mode. The Android bridge uses `for_touch_keyboard`
+for English QWERTY corrections and [Pinyin transpositions](../src/languages/chinese/whole.rs).
+Only a literal-only page in an ordinary composing field can gain a Pinyin
+alternative. Check 5–32 lowercase letters against complete, aligned
+multi-syllable readings. Skip required separators, homophones and multiple
+matching swaps. The original spelling stays first. Conversion-only fields
+bypass this step, and the AI rail never includes a local correction.
 The [pack preview](../src/bin/suzaku_tool/pack.rs) uses the same session
 without corrections and reads all pages.
+
+The [strip](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt)
+can show the ending of the second choice if it extends a multiword draft
+at a word boundary. Keep the full native label and slot. The
+[view](app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt)
+measures both labels before abbreviating. A clipped tap opens review.
+Test with `aSharedEnglishOpeningRevealsTheEndingBeforeReview` at both
+regular and large text sizes.
 
 The [offline editor](../src/ime/editor.rs) accepts the same events as the
 desktop host. Activate it before sending edits. Repeating activation keeps
@@ -238,25 +439,114 @@ exact `en`, `zh` and `ja` codes and encodes off-page selection as `-1`
 in the paged format and `0` in the legacy format. The JNI dependency is
 limited to Android builds and tests.
 
-The [candidate strip](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt)
+The [candidate state](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt)
 separates a tap from a page turn. Browsing keeps the current selection.
 The editor checks the language, spelling, page, slot and full text together
 before preparing a tapped candidate. Numbers and shortened labels stay in the
 view. An edit cancels a held press even if the next frame looks identical.
 The horizontal scroll position can follow a surviving suggestion independently.
-Older libraries without `nativeCommitCandidate` use the legacy select and
-commit calls after the service rechecks the live page.
+The [native page adapter](app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt)
+prepares a commit and takes its output once. A rejection ends the attempt.
+Only a missing `nativeCommitCandidate` entry point enables the legacy
+select and commit calls, with a fresh comparison of the full page.
+The [JVM tests](app/src/test/java/dev/suzaku/android/ime/SuzakuNativeCandidatesTest.kt)
+exercise both interfaces without loading the shared library. Use the
+emulator for actual JNI calls and delivery to the editor.
+
+### What survives a keyboard rebuild
+
+An editor connection, a draft and a set of Android views have different
+lifetimes. Rotation can replace all the views while the same spelling
+remains underlined. A field change can reuse those views with a different
+destination. Check both boundaries before acting.
+
+| Owner | What it keeps | What a callback may do |
+| --- | --- | --- |
+| [Input service](app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt) | Field generation, current connection, editor policy and the active typing surface | Confirm the destination, apply edits and decide whether a tool may start |
+| [Draft field](app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt) | Live binding identity, app, field ID, input type and IME options | Reject an unrelated restart before asking for the old spelling. Each surface still checks its own caret and draft |
+| [Inline draft](app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt) | Common key handling for Write and the assistant | Redraw or request a keyboard switch. Enter finishes a segment. Only multiline Write adds a line break |
+| [Return from Write](app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt) | A language pair or an edited draft and its matching answer | Reuse only the language for a new spelling when the user just changed languages |
+| [Candidate row](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt) | Visible page, scrolling, pressed chips and app suggestion labels | Return an intent for that page. The service resolves the app's original completion |
+| [Native candidates](app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt) | Availability of the paged and checked-commit interfaces | Compare pages, prepare a local candidate and take its text once. A rejected tap ends here |
+| [Toolbar](app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt) and [compose bar](app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt) | Buttons and the row replaced by the current language picker | Forward an action from the current dock or restore its original row |
+| [Drawers](app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt) | Controls inflated on demand, with separate [speech](app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt), [ink](app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt) and [clipboard](app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt) state | Update their own preview and ask the service to apply a current choice |
+
+The service binds the assistant panel to one connection, editor generation,
+original page and return preview. A settings lookup or answer can update
+only its original conversation. Closing that conversation retires the whole
+binding before cancelling its work.
+
+Change one tool in its own layout under [res/layout](app/src/main/res/layout).
+The [shared shell](app/src/main/res/layout/ime_auxiliary_drawers.xml) only
+positions and scrolls the active tool. The first visit constructs its views.
+Cleanup must check for an already loaded panel. A new field can reuse views
+but must clear the old speech, ink, paste preview and sticker actions.
+Run `--focus aToolLoadsOnly` and the affected group after changing a binding.
+
+Keep measurements and text budgets in [plain Kotlin](app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt).
+Verify the actual label, hit area and accessibility node in a [focused emulator
+group](#work-on-one-keyboard-feature). When a
+callback outlives its view, add a test that delivers it after replacement
+and checks both the editor and the new keyboard.
+
+The candidate row owns one passive status label. Keep it separate from
+the selectable chips. A direct choice requires a readable line at activation
+even when no pointer event preceded the click. For a compact layout, check
+`--group candidate --group overlap --font-scale 2.0` together. The
+[measurement record](../docs/history/2026-12/android-iteration.md#candidate-width-and-activation)
+includes a long sentence that stays anchored as the user types.
 
 ### View and editor ownership
 
 - [The service](app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt)
   coordinates the active field, page and connection. A view cannot commit on its own.
+  For a field with `TYPE_TEXT_FLAG_AUTO_COMPLETE`, hold an app suggestion and
+  type with the other thumb or move the caret. Publish two new records with
+  the same label and different IDs. Only a tap on the current record may
+  reach `commitCompletion`. Changing key layouts alone keeps that record.
+- [Keyboard handoff](app/src/main/java/dev/suzaku/android/ime/SuzakuImeHandoff.kt)
+  uses Android's picker if the system declines the previous keyboard.
+  Cancel the picker with page two or a fixture reply visible. Compare
+  the original editor with a second one containing the same letters.
+  Also check the [separate-keyboard trial](../docs/history/2026-12/android-ergonomics.md#returning-to-another-keyboard)
+  before claiming a direct return on a device.
 - [Key rows](app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt)
   own reusable buttons and repeat callbacks. A press belongs to the active dock.
   A detached key cannot take over a held Backspace or capture a new Enter choice.
+  A touch cannot trigger Send until the new key face has drawn. Check a double
+  tap in one frame, then a fresh tap in the next. Try holding Send while the
+  other thumb types or deletes, both before and after the editor replies.
+  Keep ordinary line breaks in release order. When testing repeat, move the
+  caret before and after deleting a supplementary character.
+  Press Shift before a letter, then swap the two release orders. Check that
+  only that letter changes case and that rolling off Shift cancels the
+  modifier. Hold across two letters and repeat with Caps Lock on.
+- [Dismissal](app/src/main/java/dev/suzaku/android/ime/SuzakuDismissSwipe.kt)
+  starts on a letter and ends on release. Reverse direction, use a second
+  finger or start on the candidate row to check cancellation. Test the
+  [hidden spelling](app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt)
+  with a real composing span, a refused anchor request and two editors with
+  identical letters. Only a confirmed span may reopen the original page.
+  On the disposable emulator, also route a stroke through both windows.
+  Type `ni`, turn the page, swipe from S to J, tap the same field, then
+  complete `nihao` and check for a single conversion. Use `-e routeTrials 12`
+  to repeat `windowTouchesCanHideTapTheFieldAndContinueTheSecondPage` in one
+  session. Between rounds the test taps Backspace twice and restarts the
+  input connection. Add `-e routeEditor continuous` for the same sequence
+  without a restart. Fixed screen coordinates wait for the window animation to end.
+  `rapidContinuationOnTheRestoredKeyboardNeedsNoAnimationDelay` dispatches
+  three letters in a single UI turn using coordinates local to the dock.
+  Compare both paths in the [touch checks](../docs/history/2026-12/android-ergonomics.md).
 - [Candidate chips](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt)
   bind labels, separators, hints and accessibility descriptions. A tap resolves
   through the current strip and page, even when the keyboard reuses a view.
+  [Touch visibility](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateTouch.kt)
+  checks both edges of the press. Clip a label or a parent, then compare with
+  a fully visible word. Include centered, horizontally scrolling labels.
+  For an app offering `CompletionInfo`, hold an item while the other thumb
+  types or the caret moves. Also publish a new item from `afterTextChanged`
+  before the editor reports the new caret. The old press must do nothing
+  and a fresh tap must choose the app's new record exactly once.
 
 ## Smart completion and settings
 

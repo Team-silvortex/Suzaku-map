@@ -37,8 +37,8 @@ internal class WritingDraft(
     numberRow: Boolean,
     private val original: String,
     canShareOriginal: Boolean,
-    private val lookup: (String, String, Int) -> Array<String>? = SuzakuNativeBridge::nativeAssistantPage,
-) {
+    private val lookup: InlineLookup = SuzakuNativeBridge::nativeAssistantPage,
+) : InlineDraft {
     private class Frame(val prefix: String, val reading: String, val localOnly: Boolean)
     private enum class Batch { TYPE, DELETE, STEP }
     private var frame = Frame("", original, original.isNotEmpty() && !canShareOriginal)
@@ -47,13 +47,12 @@ internal class WritingDraft(
     var field: Long = field
         private set
 
-    val keyboard = SuzakuKeyboardState().apply { setNumberRowEnabled(numberRow) }
-    var languages = initial
+    override val keyboard = SuzakuKeyboardState().apply { setNumberRowEnabled(numberRow) }
+    override var languages = initial
         private set
-    val language get() = languages.current
-    var text = original
+    override var text = original
         private set
-    var snapshot = SuzakuImeRenderSnapshot.EMPTY
+    override var snapshot = SuzakuImeRenderSnapshot.EMPTY
         private set
     var seed: SmartDraft? = null
         private set
@@ -86,17 +85,10 @@ internal class WritingDraft(
         seed = buildSeed()
     }
 
-    private fun page(index: Int): SuzakuImeRenderSnapshot {
-        val value = frame.reading
-        if (value.isBlank() || value.length > 256) return SuzakuImeRenderSnapshot.EMPTY
-        return lookup(language.code, value, index)?.let(SuzakuImeRenderSnapshot::fromPage)
-            ?.takeIf { it.displayText == value && it.page == index } ?: SuzakuImeRenderSnapshot.EMPTY
-    }
-
     private fun refresh() {
         text = frame.prefix + frame.reading
         if (text.isBlank()) fullFor = null
-        snapshot = page(0)
+        snapshot = lookup.readPage(language.code, frame.reading)
         remaining = LIMIT - text.codePointCount(0, text.length)
         overflow = false
         seed = buildSeed()
@@ -134,10 +126,10 @@ internal class WritingDraft(
         return true
     }
 
-    fun type(value: String) = change(frame.prefix, frame.reading + value, Batch.TYPE)
+    override fun type(value: String) = change(frame.prefix, frame.reading + value, Batch.TYPE)
     fun clear() = change("", "")
     fun replacesOtherSpelling(value: String) = value.isNotEmpty() && value != original
-    fun backspace() = if (frame.reading.isNotEmpty()) {
+    override fun backspace() = if (frame.reading.isNotEmpty()) {
         change(frame.prefix, dropLastTextElement(frame.reading), Batch.DELETE)
     } else change(dropLastTextElement(frame.prefix), "", Batch.DELETE)
 
@@ -151,24 +143,20 @@ internal class WritingDraft(
         return true
     }
 
-    fun switchLanguage(next: SuzakuInputLanguage) {
+    override fun switchLanguage(next: SuzakuInputLanguage) {
         if (next == language) return
         languages = languages.select(next)
         batch = Batch.STEP
         refresh()
     }
 
-    fun candidate(intent: CandidateIntent): Boolean {
+    override fun candidate(intent: CandidateIntent): Boolean {
         val source = intent.target
         if (source.field != field || source.language != language.code || !source.matches(snapshot)) return false
         return when (intent) {
             is CandidateIntent.Choose -> intent.slot in source.labels.indices && change(frame.prefix + intent.text, "")
             is CandidateIntent.TurnPage -> {
-                val index = snapshot.page + intent.delta
-                if (index !in 0 until snapshot.pages) return false
-                val next = page(index)
-                if (next.pages <= 0) return false
-                snapshot = next
+                snapshot = lookup.neighbor(intent) ?: return false
                 true
             }
         }

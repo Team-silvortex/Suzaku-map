@@ -90,6 +90,16 @@ class SuzakuEditorPolicyTest {
         assertEquals(SuzakuKeyboardProfile.NUMBER, policy.keyboardProfile)
         assertTrue(policy.signedNumbers)
         assertTrue(policy.decimalNumbers)
+        assertEquals(0, policy.capitalizationFlags)
+    }
+
+    @Test
+    fun onlyTextEditorsCanRequestCapitalization() {
+        val flags = InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        val text = InputType.TYPE_CLASS_TEXT or flags
+        assertEquals(flags, SuzakuEditorPolicy.from(text).capitalizationFlags)
+        assertEquals(0, SuzakuEditorPolicy.from(text or InputType.TYPE_TEXT_VARIATION_PASSWORD).capitalizationFlags)
+        assertEquals(0, SuzakuEditorPolicy.from(InputType.TYPE_CLASS_PHONE or flags).capitalizationFlags)
     }
 
     @Test

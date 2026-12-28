@@ -50,6 +50,45 @@ class SuzakuKeyboardStateTest {
     }
 
     @Test
+    fun automaticCapitalizationNeverCountsAsATapAndCannotOverrideTheNextLetter() {
+        val state = SuzakuKeyboardState()
+        fun shift() = state.press(keyWithAction(state, SuzakuSoftKeyAction.SHIFT))
+        fun letter() = state.press(state.rows().flatten().first { it.value.equals("h", ignoreCase = true) })
+        state.reset(capitalize = true)
+        shift()
+        assertEquals(SuzakuShiftState.OFF, state.shift)
+        assertFalse(state.applyAutomaticShift(true))
+        assertEquals(SuzakuKeyboardEffect.Insert("h", keysChanged = false), letter())
+        assertTrue(state.applyAutomaticShift(true))
+        shift()
+        shift()
+        assertEquals(SuzakuShiftState.LOCKED, state.shift)
+        assertEquals(SuzakuKeyboardEffect.Insert("H", keysChanged = false), letter())
+        shift()
+        assertFalse(state.applyAutomaticShift(true))
+        assertEquals(SuzakuShiftState.OFF, state.shift)
+        shift()
+        assertFalse(state.applyAutomaticShift(false))
+        assertEquals(SuzakuShiftState.ONCE, state.shift)
+        assertEquals(SuzakuKeyboardEffect.Insert("H", keysChanged = true), letter())
+        assertEquals(SuzakuShiftState.OFF, state.shift)
+    }
+
+    @Test
+    fun aNewEditorOrLayoutDoesNotInheritATapForCapsLock() {
+        val state = SuzakuKeyboardState()
+        fun press(action: SuzakuSoftKeyAction) = state.press(keyWithAction(state, action))
+        press(SuzakuSoftKeyAction.SHIFT)
+        state.reset(capitalize = true)
+        press(SuzakuSoftKeyAction.SHIFT)
+        assertEquals(SuzakuShiftState.OFF, state.shift)
+        press(SuzakuSoftKeyAction.SHOW_NUMBERS)
+        press(SuzakuSoftKeyAction.SHOW_LETTERS)
+        press(SuzakuSoftKeyAction.SHIFT)
+        assertEquals(SuzakuShiftState.ONCE, state.shift)
+    }
+
+    @Test
     fun numberAndSymbolPagesCanRoundTripBackToLetters() {
         val state = SuzakuKeyboardState()
         state.press(keyWithAction(state, SuzakuSoftKeyAction.SHOW_NUMBERS))
@@ -186,6 +225,19 @@ class SuzakuKeyboardStateTest {
             val switchKey = keyWithAction(state, SuzakuSoftKeyAction.SWITCH_INPUT_METHOD)
             assertEquals(SuzakuKeyboardEffect.SwitchInputMethod, state.press(switchKey))
         }
+    }
+
+    @Test
+    fun deleteDoesNotMergeOrdinaryLettersOrLeaveHalfOfACluster() {
+        assertEquals("a\u200D", dropLastTextElement("a\u200Db"))
+        assertEquals("や\u200D", dropLastTextElement("や\u200D中"))
+        assertEquals("x", dropLastTextElement("x한"))
+        assertEquals("x", dropLastTextElement("x🇨🇳\uFE0F"))
+        assertEquals("x🇨🇳", dropLastTextElement("x🇨🇳🇯"))
+        assertEquals("x", dropLastTextElement("x\u06001"))
+        assertEquals("x\n", dropLastTextElement("x\n\u0301"))
+        assertEquals("x", dropLastTextElement("x\r\n"))
+        assertEquals("x", dropLastTextElement("xか" + "\u3099".repeat(4094)))
     }
 
     @Test

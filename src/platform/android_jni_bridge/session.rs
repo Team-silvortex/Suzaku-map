@@ -5,7 +5,7 @@ use crate::{
         CommitOptions, InputSource,
         candidates::CandidateChoice,
         editor::{EditorEvent, OfflineEditor},
-        offline::{CorrectionMode, OfflineSession},
+        offline::OfflineSession,
     },
     languages::BuiltinLanguage,
 };
@@ -26,7 +26,7 @@ pub(super) struct AndroidSession {
 impl Default for AndroidSession {
     fn default() -> Self {
         Self {
-            editor: OfflineEditor::new(BuiltinLanguage::English, CorrectionMode::EnglishQwerty),
+            editor: OfflineEditor::for_touch_keyboard(BuiltinLanguage::English),
         }
     }
 }

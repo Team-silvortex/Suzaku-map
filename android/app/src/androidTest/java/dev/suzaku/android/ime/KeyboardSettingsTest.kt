@@ -18,7 +18,6 @@ import androidx.test.runner.lifecycle.Stage
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import java.util.concurrent.FutureTask
 
 /** Launcher settings on a disposable debug installation. Only Typing and
  * Theme can be captured, never an editor, credential screen or provider. */
@@ -30,11 +29,7 @@ class KeyboardSettingsTest {
     private val pair = store.languages
     private val bubble = store.bubblePosition
 
-    private fun <T> ui(block: () -> T): T {
-        val task = FutureTask(block)
-        instrumentation.runOnMainSync(task)
-        return task.get()
-    }
+    private fun <T> ui(block: () -> T): T = instrumentation.testUi(block)
 
     private fun current() = ActivityLifecycleMonitorRegistry.getInstance()
         .getActivitiesInStage(Stage.RESUMED).filterIsInstance<SuzakuPanelActivity>().singleOrNull()
@@ -54,14 +49,16 @@ class KeyboardSettingsTest {
 
     @After
     fun close() {
-        ui { current()?.finish() }
-        instrumentation.waitForIdleSync()
-        ui {
-            store.appearance = previous.appearance
-            store.hand = previous.hand
-            store.save(previous.settings)
-            store.languages = pair
-            store.bubblePosition = bubble
+        try {
+            instrumentation.finishTestWindows(ui { current() })
+        } finally {
+            ui {
+                store.appearance = previous.appearance
+                store.hand = previous.hand
+                store.save(previous.settings)
+                store.languages = pair
+                store.bubblePosition = bubble
+            }
         }
     }
 
@@ -87,7 +84,12 @@ class KeyboardSettingsTest {
         check(layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) == label.text.length &&
             layout.height <= label.height - label.compoundPaddingTop - label.compoundPaddingBottom &&
             (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineMax(it) <= available + 1 }
-        ) { "Clipped ${label.text} in ${label.width}×${label.height}" }
+        ) {
+            "Clipped ${label.text} in ${label.width}×${label.height}, " +
+                "available ${available}×${label.height - label.compoundPaddingTop - label.compoundPaddingBottom}, " +
+                "layout ${layout.width}×${layout.height} at ${label.textSize}px, " +
+                (0 until layout.lineCount).joinToString { "${layout.getLineMax(it)}/${layout.getLineEnd(it)}" }
+        }
     }
 
     private fun click(id: Int, select: (View) -> View = { it }) {
@@ -323,6 +325,55 @@ class KeyboardSettingsTest {
     }
 
     @Test
+    fun recreatingSettingsRetiresAPendingSpokenCorrection() = withChat(direct = true) { fake, speech ->
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val returned = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<List<String>>()
+        fake.chat = { turns ->
+            calls.add(turns.toList())
+            if (turns.size > 1) {
+                held.countDown()
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                returned.countDown()
+            }
+            arrayOf("ok", "Review", "settings", "hand", if (turns.size > 1) "left" else "right", "numbers", "on")
+        }
+        val before = store.snapshot()
+        click(R.id.keyboardSpeak)
+        ui { speech.finishWith("right and numbers") }
+        val old = waitFor(R.id.exampleApply)
+        try {
+            click(R.id.keyboardSpeak)
+            ui { speech.finishWith("left instead") }
+            check(held.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            val previous = ui { checkNotNull(current()).also { it.recreate() } }
+            waitFor(R.id.typingOptions, previous)
+            // The keyboard uses its own handle to the same preference store.
+            ui {
+                check(store.snapshot() == before)
+                SuzakuImeSettingsStore(app).hand = SuzakuHand.RIGHT
+                check(!old.isAttachedToWindow)
+                old.performClick()
+            }
+            click(R.id.typingExamples)
+            waitFor(R.id.keyboardQuestion)
+        } finally {
+            release.countDown()
+        }
+        check(returned.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        instrumentation.waitForIdleSync()
+        ui {
+            val screen = checkNotNull(current())
+            check(screen.findViewById<View>(R.id.exampleApply) == null)
+            check(screen.findViewById<EditText>(R.id.keyboardQuestion).text.isEmpty())
+            old.performClick()
+        }
+        check(calls.size == 2 && calls.last().last() == "left instead")
+        check(store.snapshot() == before.copy(hand = SuzakuHand.RIGHT, revision = before.revision + 1))
+    }
+
+    @Test
     fun aClosedSettingsTabCannotReceiveSpeechOrALatePlan() = withChat { fake, speech ->
         val started = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
@@ -456,9 +507,11 @@ class KeyboardSettingsTest {
                 }
                 check(label.text == group.context.getString(expected))
                 val buttons = group.getChildAt(1) as RadioGroup
+                val minimum = (48 * group.resources.displayMetrics.density + .5f).toInt()
                 for (skin in SuzakuSkin.entries) {
                     val swatch = buttons.getChildAt(skin.ordinal) as CompoundButton
                     readable(swatch)
+                    check(swatch.width >= minimum && swatch.height == buttons.height && swatch.height >= minimum)
                     check(swatch.text == swatch.context.getString(skin.label))
                     check((swatch.foreground != null) == swatch.isChecked)
                     check(swatch.isChecked == (skin == selection))

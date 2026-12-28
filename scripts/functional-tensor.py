@@ -369,12 +369,16 @@ def validate(data, root, check_digest=True):
     require(covered == set(functions), f"functions without cells: {sorted(set(functions) - covered)}")
     actual_digest = source_digest(data, root)
     if check_digest:
-        require(re.fullmatch(r"[0-9a-f]{64}", snapshot["source_sha256"]) is not None,
-                "snapshot.source_sha256: expected 64 lowercase hex digits; run --digest")
-        require(snapshot["source_sha256"] == actual_digest,
-                f"snapshot source digest drift: expected {snapshot['source_sha256']}, "
-                f"actual {actual_digest}; review changes before updating --digest")
+        require_digest(snapshot, actual_digest)
     return actual_digest
+
+
+def require_digest(snapshot, actual_digest):
+    require(re.fullmatch(r"[0-9a-f]{64}", snapshot["source_sha256"]) is not None,
+            "snapshot.source_sha256: expected 64 lowercase hex digits; run --digest")
+    require(snapshot["source_sha256"] == actual_digest,
+            f"snapshot source digest drift: expected {snapshot['source_sha256']}, "
+            f"actual {actual_digest}; review changes before updating --digest")
 
 
 def slice_cells(data, identifier):
@@ -454,12 +458,71 @@ def trace(data, identifier):
     }
 
 
+def impact(data, paths):
+    """Reverse declared paths only. A shared feature alone does not establish a dependency."""
+    requested = set(paths)
+    require(requested and all(requested), "impact: expected repository-relative file names")
+    found = set()
+    matches = []
+    # Show the narrowest declarations before platform-wide inventories.
+    for entry in sorted(data["implementations"], key=lambda i: (len(i["paths"]), i["id"])):
+        source = requested.intersection(entry["paths"])
+        tests = requested.intersection(entry["tests"])
+        if not source and not tests:
+            continue
+        found.update(source, tests)
+        matches.append({
+            "id": entry["id"], "title": entry["title"], "architecture": entry["a"],
+            "functions": [c["f"] for c in data["cells"] if c["i"] == entry["id"]],
+            "source_hits": sorted(source), "test_hits": sorted(tests), "tests": entry["tests"],
+        })
+
+    relations = data.get("relations", [])
+    contracts = []
+    dependents = {}
+    for edge in relations:
+        for key in edge["prerequisites"]:
+            dependents.setdefault(key, []).append(edge["id"])
+        hits = requested.intersection(edge["contract"]["paths"])
+        if hits:
+            found.update(hits)
+            contracts.append({"id": edge["id"], "paths": sorted(hits), "functions": edge["functions"],
+                              "next_gate": edge["next_gate"]})
+    require(requested == found, f"impact: unmapped paths: {sorted(requested - found)}")
+
+    # Traverse prerequisites in reverse. A downstream review is different
+    # from a contract naming the file, even when the graph has two routes.
+    direct = {match["id"] for match in contracts}
+    affected = direct.copy()
+    pending = list(direct)
+    while pending:
+        for key in dependents.get(pending.pop(), ()):
+            if key not in affected:
+                affected.add(key)
+                pending.append(key)
+    affected.difference_update(direct)
+    return {"query": sorted(requested), "implementations": matches, "contracts": contracts,
+            "dependent_ids": [r["id"] for r in relations if r["id"] in affected]}
+
+
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
         require(key not in result, f"JSON: duplicate object field {key!r}")
         result[key] = value
     return result
+
+
+def load_tensor(path):
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+
+
+def impact_report(data, root, paths):
+    # Local plans and --impact use the same checked map. Return the digest so
+    # both callers can display the report before failing a stale snapshot.
+    digest = validate(data, root, check_digest=False)
+    current = digest == data["snapshot"]["source_sha256"]
+    return {"source_matches_snapshot": current, **impact(data, paths)}, digest
 
 
 def main(argv=None):
@@ -474,11 +537,20 @@ def main(argv=None):
     mode.add_argument("--relations", action="store_true", help="show declared functional relations (empty for v1)")
     mode.add_argument("--relation", metavar="ID", help="show one declared functional relation")
     mode.add_argument("--trace", metavar="ID", help="join a feature or relation to direct evidence and prerequisite IDs")
+    mode.add_argument("--impact", nargs="+", metavar="PATH",
+                      help="show implementations, tests and downstream contracts for exact repository paths")
     args = parser.parse_args(argv)
     try:
         root = args.root.resolve()
         path = args.data if args.data.is_absolute() else root / args.data
-        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        data = load_tensor(path)
+        if args.impact:
+            # Keep the map useful while editing. Drift still fails the same
+            # digest gate and never updates the snapshot or maturity levels.
+            report, digest = impact_report(data, root, args.impact)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            require_digest(data["snapshot"], digest)
+            return 0
         digest = validate(data, root, check_digest=not args.digest)
         if args.digest:
             print(digest)

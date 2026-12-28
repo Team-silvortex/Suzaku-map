@@ -16,6 +16,12 @@ import android.widget.ScrollView
 
 /** Private editors used only by the debug IME instrumentation. */
 class ImeTestActivity : Activity() {
+    private lateinit var viewport: FrameLayout
+    val hasEditorViewport get() = viewport.height > viewport.paddingTop + viewport.paddingBottom &&
+        viewport.width > viewport.paddingLeft + viewport.paddingRight
+    var deferredLayouts = 0
+        private set
+
     val first by lazy {
         editor(InputType.TYPE_CLASS_TEXT).apply { imeOptions = EditorInfo.IME_ACTION_DONE }
     }
@@ -26,7 +32,31 @@ class ImeTestActivity : Activity() {
     val number by lazy { editor(InputType.TYPE_CLASS_NUMBER) }
     val pictures = java.util.concurrent.ConcurrentLinkedQueue<Pair<InputContentInfo, Int>>()
 
-    fun imageField(): EditText {
+    // Hosts may decline a cursor anchor or acknowledge it without ever
+    // sending one. Keep standard EditText behaviour for the actual edits.
+    fun cursorField(request: (Int) -> Boolean) = wrappedField { base ->
+        object : InputConnectionWrapper(base, false) {
+            override fun requestCursorUpdates(cursorUpdateMode: Int) = request(cursorUpdateMode)
+            override fun requestCursorUpdates(cursorUpdateMode: Int, cursorUpdateFilter: Int) =
+                request(cursorUpdateMode)
+        }
+    }
+
+    fun wrappedField(wrap: (InputConnection) -> InputConnection): EditText {
+        val field = object : EditText(this) {
+            override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+                val base = super.onCreateInputConnection(outAttrs) ?: return null
+                return wrap(base)
+            }
+        }
+        field.id = View.generateViewId()
+        field.inputType = InputType.TYPE_CLASS_TEXT
+        field.isSaveEnabled = false
+        (first.parent as LinearLayout).addView(field, 1)
+        return field
+    }
+
+    fun imageField(accept: Boolean = true): EditText {
         val field = object : EditText(this) {
             override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
                 val base = super.onCreateInputConnection(outAttrs) ?: return null
@@ -34,7 +64,7 @@ class ImeTestActivity : Activity() {
                 return object : InputConnectionWrapper(base, false) {
                     override fun commitContent(inputContentInfo: InputContentInfo, flags: Int, opts: Bundle?): Boolean {
                         pictures.add(inputContentInfo to flags)
-                        return true
+                        return accept
                     }
                 }
             }
@@ -79,10 +109,22 @@ class ImeTestActivity : Activity() {
         }
         // Keep system insets outside the scroll viewport. ScrollView uses
         // its entire height to decide whether the focused line is visible.
-        setContentView(FrameLayout(this).apply {
-            fitsSystemWindows = true
-            addView(form)
-        })
+        viewport = object : FrameLayout(this) {
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                // The first IME bind on Android 15 can briefly report an inset
+                // covering the entire content area. Laying out a focused form
+                // at height zero clears its focus. Keep its last layout until
+                // usable insets arrive. No requestFocus or keyboard restart.
+                if (!hasEditorViewport && form.hasFocus() && form.height > 0) {
+                    deferredLayouts++
+                    return
+                }
+                super.onLayout(changed, left, top, right, bottom)
+            }
+        }
+        viewport.fitsSystemWindows = true
+        viewport.addView(form)
+        setContentView(viewport)
         first.requestFocus()
     }
 }

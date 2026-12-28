@@ -171,6 +171,34 @@ class SmartCompletionsTest {
         assertEquals(listOf(1L, 2L), retired)
     }
 
+    @Test fun workerReturnClearsOnlyTheBlockedRetryForTheLiveDraft() {
+        var sent = 0
+        val rail = SmartCompletions(
+            schedule = { _, _ -> error("must stay manual") },
+            send = { _, _, _ -> sent++; 0L },
+            cancel = { error("no request started") },
+            owns = { owns },
+            changed = {},
+        )
+        rail.configure(grant)
+        rail.resume(SmartDraft(1, "zh", "nihao"), SmartCompletions.Preview(null, true))
+        rail.trigger()
+        assertEquals("busy", rail.problem)
+        owns = false
+        rail.workerReturned()
+        assertEquals("busy", rail.problem)
+        owns = true
+        rail.workerReturned()
+        assertNull(rail.problem)
+        assertTrue(rail.manualOnly)
+        assertNull(rail.choices)
+        assertEquals(1, sent)
+        rail.clear()
+        rail.workerReturned()
+        assertFalse(rail.canSend)
+        assertEquals(1, sent)
+    }
+
     @Test fun typingAfterResumeDoesNotSilentlySendThePausedPartOfTheSpelling() {
         smart.configure(grant)
         smart.togglePause()

@@ -154,6 +154,11 @@ no automatic retry. Providers may still process or bill a stopped request.
    combined draft. Tap **Cancel** to discard an unfinished turn. Approving a
    new chat configuration resets this preference.
 
+Opening the language menu stops an unfinished voice turn, even while
+Android is preparing the transcript. A late result cannot send a question.
+Dismiss the menu to keep editing the text you typed or to review a
+dictation transcript that was already complete. Tap the mic to start again.
+
 ### Dictate a sentence
 
 Choose **Home → Voice input**. For first use, read the disclosure, tap
@@ -187,9 +192,14 @@ the system speech service on the device.
 Tap the four squares on the keyboard, then the smiling sticker at the
 left of the toolbar. Pick one of eight birds to preview it.
 **Use sticker** shares a PNG only when the editor accepts images and there
-is no unfinished composition. Some apps send it immediately. The separate
-text button also works in the local practice field. **Emoji** adds one of
-18 reactions to the current draft or assistant message. The built-in
+is no unfinished composition. Some apps send it immediately. The actions
+appear where the tabs were, away from the bird you just tapped. If you
+press the wrong action, slide off the button to keep reviewing.
+**Use text** inserts the displayed alternative, including in the local
+practice field. If the app declines the image, nothing else is inserted
+until you choose text yourself. **Emoji** adds one of 18 reactions to
+the current draft or assistant message. If the device can't display 🥹,
+that key shows and inserts 🥺 instead. The built-in
 art requires no gallery access, network, or model. Android's [image keyboard
 contract](https://developer.android.com/develop/ui/views/touch-and-input/image-keyboard)
 lets each host choose which image types it accepts.

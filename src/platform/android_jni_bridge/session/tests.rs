@@ -2,6 +2,41 @@ use super::*;
 use crate::ime::candidate_mix::PAGE_SIZE;
 
 #[test]
+fn pinyin_transposition_is_a_second_choice_bound_to_the_original_draft() {
+    let mut host = AndroidSession::default();
+    host.activate();
+    assert!(host.set_language("zh"));
+    for (spelling, expected) in [
+        ("nihoa", "你好"),
+        ("mingtianxiauw", "明天下午"),
+        ("xieixe", "谢谢"),
+    ] {
+        for end in 1..=spelling.len() {
+            assert!(host.replace(&spelling[..end]));
+        }
+        assert_eq!(
+            host.render_page(),
+            [spelling, "0", "0", "1", spelling, expected]
+        );
+        assert_eq!(host.input().explicit_selection(), None);
+        assert!(host.commit_selected(true));
+        assert_eq!(host.take_last_commit().as_deref(), Some(spelling));
+        assert!(host.replace(spelling));
+        assert!(host.replace(&spelling[..spelling.len() - 1]));
+        assert!(!host.commit_candidate("zh", spelling, 0, 1, expected));
+        assert_eq!(host.take_last_commit(), None);
+        assert!(host.replace(spelling));
+        assert!(host.commit_candidate("zh", spelling, 0, 1, expected));
+        assert_eq!(host.take_last_commit().as_deref(), Some(expected));
+        assert_eq!(host.take_last_commit(), None);
+    }
+    host.activate_conversion_only();
+    assert!(host.replace("nihoa"));
+    assert_eq!(&host.render_page()[4..], &["nihoa"]);
+    assert!(!host.commit_candidate("zh", "nihoa", 0, 1, "你好"));
+}
+
+#[test]
 fn conversion_only_uses_complete_readings_and_never_follows_a_choice() {
     let mut host = AndroidSession::default();
     host.activate_conversion_only();

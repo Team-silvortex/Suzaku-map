@@ -81,6 +81,9 @@ Android [本地与 AI](../android/smart-mode.md)分开展示，切回本地会�
 [简拼索引](../../../src/languages/chinese/whole.rs)从每个音节取第一个字母，要求 3–12 个音节与汉字一一对应，跳过强制分隔的读音。
 例如应写 `wu'yu'ze'gang`。直接写 `wyzg` 会丢掉音节边界。只有连续的小写字母没有命中完整读音和前缀时，才查简拼。
 
+词库只写正确读音。[触屏键盘](../../../android/development.md#input-boundaries)在普通候选只剩原拼写时才尝试相邻字母换位。
+新增同音词后，原来唯一的纠错结果可能消失。不要把错拼另写成词条。
+
 修改后运行 `cargo test --lib languages::chinese::whole` 和 `cargo test --test offline_vocabulary_quality --test offline_packs`。
 核对多种读法、原拼写和续写的顺序。安卓和桌面共用解码器，安卓不加载 Linux 上用户安装的词包。
 

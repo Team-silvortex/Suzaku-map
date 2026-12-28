@@ -10,9 +10,13 @@ check the [context controls](#choose-how-much-to-share).
 
 Tap the **AI typing** star at the edge of the suggestion row in an ordinary
 text field. With one saved service and a proposed model, check the address,
-model and trigger, then tap **Enable completion**. No request goes out on
-confirmation. The current spelling needs a tap, even if you keep typing.
-New spellings follow the trigger you approved. Requests can cost money.
+model and trigger. The button shows **Enable on pause** or **Enable tap
+only**, depending on your saved setting. Scroll for a long address, the
+typing level and the limits for **Write**. Tap **Cancel** to keep typing
+locally. Requests can cost money.
+
+Confirming does not send text. The current spelling still needs a separate
+tap, even if you keep typing. New spellings follow the trigger you approved.
 
 With multiple saved services, tap **Choose service** to open the picker.
 With no key or a missing model, tap **Set up in app** to finish setup.
@@ -54,6 +58,10 @@ keyboard, tap the status label to reopen the control panel. **Local**
 means this field or draft is local. **AI auto** can request after a pause.
 **AI tap** waits for you. A busy label means a request is in progress.
 The label cannot tell whether the provider has billed a request.
+
+If you stop a request, switch to Local and return to AI, you can keep
+typing. **Previous request closing** clears when the old call ends.
+The keyboard leaves the draft in place and waits for a new tap to send it.
 
 ### Choose a typing level
 
@@ -132,6 +140,11 @@ current mode. Tap the opposite edge to switch sources.
   Tap to request it, or finish or clear it to start fresh. To revoke
   access, choose **Manage model & key → Turn off smart completion**.
 
+After a rotation or [brief hide](typing.md#hide-and-return-to-a-spelling),
+the same verified spelling can recover the choices you had already seen.
+The keyboard checks the service and source again. It drops pending replies.
+If no answer is visible, tap to ask again. Reopening alone sends nothing.
+
 Tap a fully visible short conversion to use it, or hold to preview.
 The keyboard allows a direct tap for a reading result of up to eight
 Unicode code points when the full label fits. Long or clipped results, English
@@ -142,7 +155,8 @@ goes back without another request. **Use** replaces the spelling.
 **Cancel** keeps it.
 
 With an active spelling in ordinary AI typing, **Enter** takes the first
-short conversion only if visible at key-down and still current at release.
+short conversion only if the same answer is fully visible both when you
+press the key and when you release it.
 Otherwise it finishes the literal spelling. Neither action submits the host form.
 
 Automatic completion waits 360–720 ms after ordinary eligible edits.
@@ -183,6 +197,11 @@ the app's text.
    **Replace** explicitly replaces that spelling with the longer draft.
    To empty the draft, expand it and choose **Clear**. You can undo this.
 
+If you only switch languages in Write, tap **Back** and keep typing in
+the same field. Reopening Write uses your latest spelling in the language
+you picked. Quick typing keeps its own language. A different field starts
+fresh.
+
 The workspace holds up to 4,096 Unicode code points and 12 undo steps
 in memory. With fewer than 100 characters left, the label beside the
 draft shows how many more you can type. Only complete suggestions that
@@ -201,9 +220,10 @@ or changes your chosen model or reasoning level.
 #### Choose how much to share
 
 Expand a draft with an eligible spelling and a typing service enabled.
-Under **AI sees**, pick **Recent** (the last 256 Unicode code points
-by default, which may span a paragraph break) or **Whole draft** (up
-to 4,096). The highlight shows the part
+Under **AI sees**, pick **Recent** (the default, up to 256 Unicode code
+points) or **Whole draft** (up to 4,096). Recent can cross paragraph
+breaks. If the cut lands between a letter and its accent, both stay
+outside the excerpt. The highlight shows the part
 of this draft included with the language and task instructions on your
 next request. Changing the selection only updates the preview. Switching
 scopes retires the old results. Clearing the draft, leaving the field or
@@ -226,11 +246,12 @@ separate steps. A wider toolbar can make a route shorter.
 | Previous language | Tap the language key | 1 |
 | Another language | Hold the language key, choose a language | 2 |
 | Assistant, Write or control panel | Tap **AI Assistant**, the spelling area or the mode label | 1 |
-| First activation with one configured service | Tap **AI typing**, review, tap **Enable completion** | 2 |
+| First activation with one configured service | Tap **AI typing**, check the service and confirm the trigger | 2 taps |
 | Candidate source after activation | Tap **Local** or **AI typing** on the suggestion row | 1 |
 | Writing context | Open **Write**, expand the draft, choose a scope | 3 |
 | Assistant microphone or command list | Tap **AI Assistant**, then the microphone or commands | 2 |
-| Collapse | Tap the collapse key | 1 |
+| [Hide and return](typing.md#hide-and-return-to-a-spelling) | Tap the down arrow or swipe across letters. Tap the field to return | 1 each way |
+| Fold to a draggable bubble | Hold the down arrow | 1 |
 | Handedness | Tap the width key. Below 300 dp, open tools first | 1–2 |
 | [Dictate one sentence](assistant.md#dictate-a-sentence) after microphone setup | In an eligible field, open tools if folded and tap the microphone. Review the words before inserting | 1–2 |
 | Handwriting, stickers, clipboard or settings | Open tools if folded, tap the tool | 1–2 |

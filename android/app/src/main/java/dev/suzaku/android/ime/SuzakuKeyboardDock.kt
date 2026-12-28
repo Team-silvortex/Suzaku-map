@@ -1,7 +1,9 @@
 package dev.suzaku.android.ime
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
@@ -12,7 +14,9 @@ import android.text.TextPaint
 import android.text.style.ImageSpan
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.FrameLayout
@@ -41,11 +45,139 @@ private class GuardianSpan(symbol: Drawable) : ImageSpan(symbol, ALIGN_CENTER) {
 
 /** Sizes the entire keyboard, including suggestions, against the actual IME window. */
 class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
+    // Observe the original stream before Android splits pointers among keys.
+    // Only a letter that actually received DOWN can arm this gesture.
+    internal var hideKeyboard: (() -> Unit)? = null
+    internal var maySwipeToHide: (() -> Boolean)? = null
+    private val dismissSwipe = SuzakuDismissSwipe(
+        resources.displayMetrics.density, ViewConfiguration.get(context).scaledTouchSlop,
+    )
+    private var letterRowWidth = 0
+    private var dismissHint: TextView? = null
+    private var releasing = false
+    private var releasedWord: View? = null
+
+    // The strip may remove its touched child when a word commits. Finish
+    // Android's pointer split first, then select before the next input event.
+    internal fun collectWord(view: View): Boolean {
+        if (!releasing) return false
+        releasedWord = view
+        return true
+    }
+
+    internal fun letterPressed(width: Int) {
+        letterRowWidth = width
+    }
+
+    internal fun cancelSwipe() {
+        letterRowWidth = 0
+        dismissSwipe.cancel()
+        showDismissHint(false)
+    }
+
+    override fun onCancelPendingInputEvents() {
+        releasedWord = null
+        super.onCancelPendingInputEvents()
+        // An editor handoff can reuse this whole dock. Android cancels
+        // queued clicks and long presses, but a button still held down
+        // could otherwise click the same control in the next editor.
+        isPressed = false
+        cancelSwipe()
+    }
+
+    // A temporary, non-interactive description over the toolbar. Never
+    // move the keys, cover suggestions or replace the spelling itself.
+    private fun showDismissHint(ready: Boolean) {
+        if (ready == (dismissHint != null)) return
+        if (!ready) {
+            collapse.isActivated = false
+            dismissHint = null
+            invalidate()
+            return
+        }
+        if (!compose.isShown || compose.width == 0 || compose.height == 0) return
+        val rect = Rect()
+        compose.getDrawingRect(rect)
+        offsetDescendantRectToMyCoords(compose, rect)
+        dismissHint = TextView(context).apply {
+            setText(R.string.release_to_hide)
+            setBackgroundColor(context.skinColor(R.attr.skinTint))
+            setTextColor(context.skinColor(R.attr.skinStrong))
+            gravity = Gravity.CENTER
+            maxLines = 1
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setPadding(px(6), 0, px(6), 0)
+            setAutoSizeTextTypeUniformWithConfiguration(px(10), px(16), 1, android.util.TypedValue.COMPLEX_UNIT_PX)
+            measure(MeasureSpec.makeMeasureSpec(compose.width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(compose.height, MeasureSpec.EXACTLY))
+            layout(rect.left, rect.top, rect.right, rect.bottom)
+        }
+        collapse.isActivated = true
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val hint = dismissHint ?: return
+        val checkpoint = canvas.save()
+        canvas.translate(hint.left.toFloat(), hint.top.toFloat())
+        hint.draw(canvas)
+        canvas.restoreToCount(checkpoint)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val action = event.actionMasked
+        if (event.pointerCount != 1 || action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_UP) {
+            cancelSwipe()
+        }
+        if (dismissSwipe.tracking) {
+            for (i in 0 until event.historySize) {
+                dismissSwipe.move(event.getHistoricalX(i), event.getHistoricalY(i))
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                showDismissHint(false)
+                if (dismissSwipe.release(event.x, event.y)) {
+                    val cancel = MotionEvent.obtain(event)
+                    try {
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                    } finally {
+                        cancel.recycle()
+                    }
+                    hideKeyboard?.invoke()
+                    return true
+                }
+            } else {
+                dismissSwipe.move(event.x, event.y)
+                showDismissHint(dismissSwipe.ready)
+            }
+        }
+        releasing = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
+        val handled = try {
+            super.dispatchTouchEvent(event)
+        } finally {
+            releasing = false
+        }
+        releasedWord?.let { word ->
+            releasedWord = null
+            if (word.isAttachedToWindow && word.isShown && word.isEnabled && word.isClickable) word.performClick()
+        }
+        if (handled && action == MotionEvent.ACTION_DOWN && letterRowWidth > 0 && maySwipeToHide?.invoke() == true) {
+            dismissSwipe.begin(event.x, event.y, letterRowWidth)
+        }
+        return handled
+    }
+
     internal val geometry = SuzakuKeyboardGeometry(
         resources.configuration.screenHeightDp,
         resources.configuration.smallestScreenWidthDp,
         resources.configuration.screenWidthDp,
     )
+    // Keep the word and both actions at the requested size. Visual slot
+    // numbers and the decorative settings icon can give up space first.
+    internal val wordsFirst = geometry.foldTools &&
+        (geometry.handInTools || resources.configuration.fontScale >= 1.2f)
+    private var plainControl = false
     private lateinit var panel: LinearLayout
     private var split: LinearLayout? = null
     private var assistantView: View? = null
@@ -70,7 +202,7 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     private var stackedPage = false
     private lateinit var candidateBar: LinearLayout
     private lateinit var localCandidates: LinearLayout
-    private lateinit var sourceSwitch: Button
+    private lateinit var sourceSwitch: SuzakuActionButton
     private lateinit var control: Button
     private var modeLabel = 0
     private var modeTier = 0
@@ -118,6 +250,8 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     }
 
     override fun onDetachedFromWindow() {
+        releasedWord = null
+        cancelSwipe()
         removeCallbacks(remeasureInsets)
         super.onDetachedFromWindow()
     }
@@ -149,6 +283,7 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         pageNumber = findViewById(R.id.candidatePage)
         handButton = findViewById(R.id.toolHand)
         handButton.setOnClickListener { onHandChange?.invoke(it, hand.next()) }
+        handButton.requireContainedTap()
         addHandShortcuts()
         compose = findViewById(R.id.composeBar)
         collapse = findViewById(R.id.toolCollapse)
@@ -244,6 +379,7 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
     private fun addHandShortcuts() {
         val size = px(geometry.handTarget)
         fun shortcut(viewId: Int, icon: Int) = ImageButton(context).apply {
+            requireContainedTap()
             id = viewId
             setBackgroundResource(R.drawable.tool_button_bg)
             setImageResource(icon)
@@ -328,6 +464,7 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         updatePageLayout()
         if (!canSwitch) return
         if (sourceSwitch.tag != action) {
+            sourceSwitch.changeAction()
             sourceSwitch.tag = action
             sourceSwitch.setText(when {
                 ai -> R.string.smart_switch_local
@@ -367,7 +504,11 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         if (stackedPage == stack) return
         stackedPage = stack
         val width = px(if (stack) 48 else 42)
-        val offset = if (stack) px(20) else 0
+        // Shift both faces up together if the counter needs more than
+        // the usual 28 dp at large text sizes. Keep one 48 dp hit area.
+        val normal = if (stack) px(20) else 0
+        val lift = if (stack) (pageNumber.lineHeight + px(1) - (width - normal)).coerceIn(0, px(4)) else 0
+        val offset = normal + lift
         previousPage.layoutParams.width = width
         nextPage.layoutParams.width = width
         // The previous arrow is the same drawable rotated by 180 degrees.
@@ -375,7 +516,7 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         nextPage.setPadding(0, 0, 0, offset)
         val side = if (stack) 0 else width
         (pageNumber.layoutParams as LayoutParams).setMargins(side, 0, side, 0)
-        pageNumber.setPadding(0, offset, 0, 0)
+        pageNumber.setPadding(0, normal - lift, 0, 0)
         pager.requestLayout()
     }
 
@@ -442,7 +583,26 @@ class SuzakuKeyboardDock(context: Context, attrs: AttributeSet?) : FrameLayout(c
         assistant.layoutParams.width = buttonPixels
         // Keep the panel target fixed while the pager comes and goes.
         val narrowPanel = width < 344 && geometry.foldTools
-        control.layoutParams.width = px(if (narrowPanel) 60 else 72)
+        // Both targets stay at least 48dp. Use only the mode and tier
+        // labels on very narrow strips, independent of the current answer.
+        val plain = narrowPanel && wordsFirst
+        if (plainControl != plain) {
+            plainControl = plain
+            control.setCompoundDrawablesRelativeWithIntrinsicBounds(if (plain) 0 else R.drawable.ic_ime_panel, 0, 0, 0)
+            val margin = if (plain) 0 else px(2)
+            (control.layoutParams as LinearLayout.LayoutParams).setMargins(margin, 0, margin, 0)
+        }
+        val inset = px(when {
+            plain -> 0
+            narrowPanel -> 1
+            else -> 3
+        })
+        if (candidateBar.paddingLeft != inset) candidateBar.setPadding(inset, 0, inset, 0)
+        control.layoutParams.width = px(when {
+            plain -> 48
+            narrowPanel -> 60
+            else -> 72
+        })
         sourceSwitch.layoutParams.width = px(if (narrowPanel) 48 else 52)
         val caption = when {
             chatting && buttonPixels < badgedBackWidth -> plainBack

@@ -107,6 +107,30 @@ Linux 助手把[本地指令与模型提议](../assistant.md#预览与确认)交
 [JNI 适配层](../../../src/platform/android_jni_bridge/session.rs)映射语言和分页。创建或预热离线会话前先加载可选包。
 每份待上屏文字只能领取一次，实际交付由服务负责。
 
+### 键盘重建时谁保管状态
+
+旋转后，原来的拼写可以继续保留，但控件已经换了一套。切到另一个输入框时，
+同一套控件又可能面对不同的编辑器。操作生效前要同时核对窗口和输入目标。
+
+| 归属 | 管理内容 |
+| --- | --- |
+| [输入法服务](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt) | 确认输入框、连接和当前模式，决定能否启动工具、向哪里写入。 |
+| [草稿归属](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt) | 随打、写作和收起返回共用绑定对象、应用、字段 ID、输入类型与选项的校验。匹配后，各入口还要核对光标和自己的草稿。 |
+| [候选栏](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt) | 持有当前页、按压和滚动状态。应用提供的候选只传回页和序号，服务核对后再取原始记录。 |
+| [原生候选适配层](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt) | 区分旧库缺少接口和当前接口拒绝选择。准备成功后只领取一次文本，交给输入法服务处理。 |
+| [工具栏](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt)和[组字栏](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt) | 只接受当前键盘的操作。语言菜单关掉时恢复它原来替换的那一行。 |
+| [工具面板](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt) | 贴纸、听写、手写、剪贴板各有一份独立布局。首次打开才创建，切换输入框时清掉临时内容，重建键盘时一起释放。 |
+
+改工具时只调整对应的 [`ime_*_drawer.xml`](../../../android/app/src/main/res/layout)，
+[公共容器](../../../android/app/src/main/res/layout/ime_auxiliary_drawers.xml)只管定位和滚动。
+清理旧状态时只访问已加载的面板。用 `--focus aToolLoadsOnly` 加上相关功能组，
+确认不会提前创建其他工具，主题切换后也没有旧控件继续响应。
+
+尺寸计算先用纯 Kotlin 测试，再用[分组回归](../android/development.md#按功能迭代)确认实际文字、触摸范围和无障碍位置。
+有可能迟到的操作，还要在更换窗口后触发一次，检查新键盘和编辑器都没有被改动。
+
+### 输入和设置的决定权
+
 | 操作 | 状态归属 |
 | --- | --- |
 | [智能补全](../android/smart-mode.md) | 输入框策略决定能否联想，候选栏只展示一种来源。输入目标或拼写已变时丢弃旧回复。 |

@@ -22,7 +22,7 @@
 ## 当前能力索引
 
 当前数据包含 **10 个架构域、90 个功能、75 个实现切片、105 条有效关联**。
-每条关联有四个评分槽位，展开为 **420 条 COO 记录**。另有 37 条契约关系和 315 条证据记录，包含 [LeseLang 0.5.1 对照](../history/2026-12/leselang-051.md)及本轮 [K50 真机模型与本地输入对照](../history/2026-12/android-live-input.md)。
+每条关联有四个评分槽位，展开为 **420 条 COO 记录**。另有 37 条契约关系和 318 条证据记录，包含[本机模型回放与拼音纠错](../history/2026-12/android-typing-replay.md)、[触控与恢复检查](../history/2026-12/android-ergonomics.md)、 [LeseLang 0.5.1 对照](../history/2026-12/leselang-051.md)及此前的 [K50 真机模型与本地输入对照](../history/2026-12/android-live-input.md)。
 [本次校准](../history/2026-12/input-contracts-0.12.3.md)保留原有 87 条关联。F56 仍是 Android 总入口，F76–F90 可以按具体操作定位。
 
 ### 四个轴如何读
@@ -190,11 +190,11 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | R14–R15 | 清除本地偏好要等待对应回执。词库包变化在各进程下次启动时生效。 |
 | R16 | 保留 0.11.0 的独立交付回执。 |
 | R17 | 核对完整候选与当前目标后才能提交。 |
-| R18–R20 | 输入框准入、切换与有效按键共同保护拼写。跨编辑器不移交草稿。 |
+| R18–R20 | [触控与恢复记录](../history/2026-12/android-ergonomics.md)区分收起和缩成球，核对输入框、拼写、页码与仍按住的键。跨输入框不移交草稿。 |
 | R21–R23 | 桌面密钥环、手机任务授权和离线导入分别确认。生成分享码不能证明已导入。 |
-| R24–R25 | 候选只属于当前草稿。回车按下后才到达的答案不能被该次按键采纳。 |
+| R24–R25 | 候选只属于当前草稿。按下与松开回车时须为同一条完整可见的首选。按住发送时编辑会取消这次发送。[双手选词和按字母](../history/2026-12/android-ergonomics.md#selecting-a-word-with-the-other-thumb-already-down)按松手顺序生效，新拼写要能继续编辑。 |
 | R26–R27 | 轮盘比较分支。写作区内采纳只改工作稿，插入才写回原框。 |
-| R28–R29 | 聊天和贴纸分别确认。接收应用可能立即发送已接受的图片。 |
+| R28–R29 | 打开语言菜单会中断收音。图片与文字操作避开原贴纸网格。[独立应用](../history/2026-12/android-ergonomics.md#an-editor-in-a-different-app)已核对拒收和单张 PNG 的临时读取权限。接收应用可能立即发送已接受的图片。 |
 | R30–R31 | 手机只接受当前提案的确认。Linux 脚本预览只改临时状态。 |
 | R32–R33 | 桌面焦点返回与长句采纳都会复核候选身份。 |
 | R34–R35 | [0.12.0](../releases/0.12.0.md) 有发布回执。[0.12.3](../history/2026-12/input-contracts-0.12.3.md#build-and-evidence-boundaries) 汇总失败。 |
@@ -282,13 +282,13 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | 平台预览 | F73 平台身份与登录预览 | [固定回调与联调](development/silvortex-lan-handoff.md) |
 | | F74 平台任务授权与网关预览 | [独立权限](development/silvortex-service-interface.md) |
 | worker | F75 显式检查 worker 的兼容性 | [核对 worker](development/leselang-integration.md#核对-worker-契约) |
-| Android | F76 输入框准入与重启 | `android_field` · R18 区分隐私、直输、仅本地转换和普通文本。 |
-| | F77 键盘与悬浮球交接 | `android_handoff` · R19 核对原输入法与光标。折叠不要求悬浮窗权限。 |
-| | F78 语言、分页和按键 | `android_keys` · R20 拒绝页面或语言变化前遗留的按压。 |
+| Android | F76 输入框准入与重启 | `android_field` · R18 区分隐私、直输、仅本地转换和普通文本。[粘贴](android/typing.md#粘贴前先核对)前核对当前内容和预览是否一致。 |
+| | F77 键盘与悬浮球交接 | `android_handoff` · R19 核对[切回上一键盘和取消系统选择器](../history/2026-12/android-ergonomics.md#returning-to-another-keyboard)后的光标和候选。点按箭头收起，长按缩成球。键盘内悬浮球无需悬浮窗权限。 |
+| | F78 语言、分页和按键 | `android_keys` · R20 区分字母区横滑与候选翻页，拒绝页面或语言变化前遗留的按压，[快速改字](../history/2026-12/android-ergonomics.md#punctuation-and-immediate-corrections)后仍可继续组字。 |
 | 服务 | F79 凭证与授权 | `ubuntu_slots` · `android_access` · R21–R22 分开核对存储、服务地址与任务授权。 |
 | | F80 可信设备间导入 | `ubuntu_pair` · `android_pair` · R23 区分生成、确认导入和后续使用。 |
 | 智能输入 | F81 候选来源和请求时限 | `android_source` · `mobile_prediction` · R24 让旧结果失效，远端是否停止另计。[K50 实测](../history/2026-12/android-live-input.md#fixed-cases)分别记录本地、均衡和深入档。 |
-| | F82 可见短首选 | `android_choice` · R25 要求按下与松开回车时首选一致且完整可见。 |
+| | F82 可见短首选 | `android_choice` · R25 要求按下与松开回车时首选一致且完整可见。移动光标后需要重新点选[应用自带候选](../history/2026-12/android-ergonomics.md#suggestions-supplied-by-an-editor)。 |
 | | F83 轮盘与分支 | `android_wheel` · R26 回到上一轮不重新请求。 |
 | | F84 写作工作区 | `android_write` · R27 区分上下文预览、采纳和插入。 |
 | 手机工具 | F85 助手和语音 | `android_assistant` · R28 分开处理听写、对话和批准操作。[K50 试用](../history/2026-12/android-voice-entry.md)验证了听写插入和助手入口。[真机 API 测试](../history/2026-12/android-live-input.md#typing-with-the-regular-prompt)覆盖三组三轮对话和三次设置预览。 |
@@ -344,9 +344,18 @@ python3 scripts/functional-tensor.py --relations
 python3 scripts/functional-tensor.py --relation R09
 python3 scripts/functional-tensor.py --trace F81
 python3 scripts/functional-tensor.py --trace R24
+python3 scripts/functional-tensor.py --impact android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt
 python3 scripts/functional-tensor.py --coo
 python3 scripts/test-functional-tensor.py
 ```
+
+用 `--impact` 传入一个或多个相对仓库根目录的完整文件名。结果先列文件较少的实现，
+并给出涉及的功能和测试。例如上面的长文改动可以先看 F84，跑[语言和长文两组测试](android/development.md#按功能迭代)。
+`contracts` 只列明文引用该文件的契约，`dependent_ids` 列依赖这些契约的后续链路。
+共享功能或历史记录不会自动建立依赖。任一路径未登记，整条查询都会报错。
+
+若结构有效但当前源码摘要与记录不符，查询仍会展示排查范围，同时标出
+`source_matches_snapshot: false` 并以状态码 1 退出。摘要一致也要另跑实际测试。
 
 `--check` 校验引用、关系、坐标、分数、路径和源码摘要，不运行产品测试，也不判断人工评分是否合理。
 修改源码后先复核受影响的实现、限制和证据，再用 `--digest` 更新 `snapshot.source_sha256`，

@@ -28,7 +28,7 @@ See [support and limitations](known-limitations.md) for other environments.
 ## Releases and evidence
 
 The [release index](releases/README.md) separates **source updates** from **downloads**.
-The Android changes in [0.12.4](releases/0.12.4.md) require a source build.
+The Android changes in [0.12.5](releases/0.12.5.md) require a source build.
 The current Linux download is [0.12.0](releases/0.12.0.md).
 For rollback use [0.11.0](releases/0.11.0.md).
 

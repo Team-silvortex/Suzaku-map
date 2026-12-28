@@ -1,8 +1,5 @@
 package dev.suzaku.android.ime
 
-import java.text.BreakIterator
-import java.util.Locale
-
 /** A single, explicitly opened AI wheel. The owner is always the original
  * typed draft. Continuations have no editor connection and never become new
  * typing events. No autonomous loop, no resending on Back or on a swipe. */
@@ -128,9 +125,7 @@ internal class SmartRounds(
         fun contextTail(text: String, size: Int): String {
             if (size <= WritingContext.RECENT) return text
             val cut = text.offsetByCodePoints(text.length, -WritingContext.RECENT)
-            val boundaries = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(text) }
-            val start = if (boundaries.isBoundary(cut)) cut else boundaries.following(cut)
-            return if (start < 0) "" else text.substring(start)
+            return text.substring(SuzakuTextElements(text).afterOrAt(cut))
         }
     }
 }

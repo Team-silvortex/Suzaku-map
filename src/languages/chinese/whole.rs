@@ -1,6 +1,8 @@
 //! Whole-spelling fallback for local Chinese conversion. The index holds
 //! dictionary references only. No drafts or previous choices are cached.
-use super::{PinyinEntry, ReadingMatch, is_han_scalar, is_pinyin_spacing, pinyin};
+use super::{
+    CandidateKind, EntryKind, PinyinEntry, ReadingMatch, is_han_scalar, is_pinyin_spacing, pinyin,
+};
 use std::sync::OnceLock;
 
 fn phrases() -> &'static [PinyinEntry] {
@@ -20,19 +22,26 @@ const MAX: usize = 12;
 type Key = [u8; MAX];
 type Row = (Key, &'static str);
 
-fn key(entry: &PinyinEntry) -> Option<Key> {
+fn aligned_syllables(entry: &PinyinEntry) -> Option<impl Iterator<Item = &'static str>> {
     if entry.require_separators {
         return None;
     }
-    let mut result = [0; MAX];
+    let syllables = entry.reading.split('\'');
     let mut text = entry.text.chars();
-    for (i, syllable) in entry.reading.split('\'').enumerate() {
-        if !is_han_scalar(text.next()?) {
+    for syllable in syllables.clone() {
+        if syllable.is_empty() || !is_han_scalar(text.next()?) {
             return None;
         }
-        *result.get_mut(i)? = *syllable.as_bytes().first()?;
     }
-    (result[MIN - 1] != 0 && text.next().is_none()).then_some(result)
+    text.next().is_none().then_some(syllables)
+}
+
+fn key(entry: &PinyinEntry) -> Option<Key> {
+    let mut result = [0; MAX];
+    for (i, syllable) in aligned_syllables(entry)?.enumerate() {
+        *result.get_mut(i)? = syllable.as_bytes()[0];
+    }
+    (result[MIN - 1] != 0).then_some(result)
 }
 
 pub(super) fn lookup(seed: &str) -> &'static [Row] {
@@ -55,6 +64,74 @@ pub(super) fn lookup(seed: &str) -> &'static [Row] {
     let first = index.partition_point(|row| row.0 < query);
     let count = index[first..].partition_point(|row| row.0 == query);
     &index[first..first + count]
+}
+
+// Short fragments collide with ordinary words and abbreviations. Bound both
+// the spelling and the number of probes on the input thread.
+const MIN_SWAP: usize = 5;
+const MAX_SWAP: usize = 32;
+type Spelling = [u8; MAX_SWAP];
+type SpellingRow = (Spelling, &'static PinyinEntry);
+
+fn spelling(entry: &PinyinEntry) -> Option<Spelling> {
+    let mut key = [0; MAX_SWAP];
+    let mut end = 0;
+    for syllable in aligned_syllables(entry)? {
+        let next = end + syllable.len();
+        key.get_mut(end..next)?.copy_from_slice(syllable.as_bytes());
+        end = next;
+    }
+    (end >= MIN_SWAP && entry.reading.contains('\'')).then_some(key)
+}
+
+fn spelling_index() -> &'static [SpellingRow] {
+    static INDEX: OnceLock<Box<[SpellingRow]>> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        let mut rows: Vec<_> = pinyin()
+            .iter()
+            .chain(phrases())
+            .filter_map(|entry| Some((spelling(entry)?, entry)))
+            .collect();
+        rows.sort_unstable_by_key(|row| row.0);
+        rows.into_boxed_slice()
+    })
+}
+
+pub(crate) fn warm_transpositions() {
+    spelling_index();
+}
+
+/// Caller has already exhausted normal conversions and completions. Search
+/// whole dictionary readings only, never run the decoder on edited drafts.
+pub(crate) fn pinyin_transposition(seed: &str) -> Option<(&'static str, CandidateKind)> {
+    if !(MIN_SWAP..=MAX_SWAP).contains(&seed.len()) || !seed.bytes().all(|b| b.is_ascii_lowercase())
+    {
+        return None;
+    }
+    let index = spelling_index();
+    let mut trial = [0; MAX_SWAP];
+    trial[..seed.len()].copy_from_slice(seed.as_bytes());
+    let mut found = None;
+    for i in 1..seed.len() {
+        if trial[i - 1] == trial[i] {
+            continue;
+        }
+        trial.swap(i - 1, i);
+        let start = index.partition_point(|row| row.0 < trial);
+        for &(_, entry) in index[start..].iter().take_while(|row| row.0 == trial) {
+            // Abstain both for homophones and for hits at two swap positions.
+            if found.is_some() {
+                return None;
+            }
+            let kind = match entry.kind {
+                EntryKind::Word => CandidateKind::Word,
+                EntryKind::Sentence => CandidateKind::Sentence,
+            };
+            found = Some((entry.text, kind));
+        }
+        trial.swap(i - 1, i);
+    }
+    found
 }
 
 pub(super) fn matches(seed: &str, normalized: &str, allow_initials: bool) -> Vec<&'static str> {
@@ -142,6 +219,76 @@ mod tests {
             complete.push(&seed);
             assert_eq!(pinyin_candidates(&seed), complete, "{seed}");
         }
+    }
+
+    #[test]
+    fn swap_matches_one_complete_reading_and_never_guesses_between_two() {
+        // Compute possible typos from the authored strings independently
+        // of the sorted key representation and the input-side search.
+        let mut reference = BTreeMap::<String, Option<&str>>::new();
+        for entry in pinyin().iter().chain(phrases()) {
+            let parts: Vec<_> = entry.reading.split('\'').collect();
+            let plain = parts.concat();
+            if entry.require_separators
+                || parts.len() < 2
+                || parts.len() != entry.text.chars().count()
+                || !entry.text.chars().all(is_han_scalar)
+                || !(5..=32).contains(&plain.len())
+            {
+                continue;
+            }
+            let mut letters: Vec<_> = plain.chars().collect();
+            for i in 1..letters.len() {
+                if letters[i - 1] != letters[i] {
+                    letters.swap(i - 1, i);
+                    reference
+                        .entry(letters.iter().collect())
+                        .and_modify(|result| *result = None)
+                        .or_insert(Some(entry.text));
+                    letters.swap(i - 1, i);
+                }
+            }
+        }
+        for (seed, expected) in reference {
+            assert_eq!(
+                pinyin_transposition(&seed).map(|row| row.0),
+                expected,
+                "{seed}"
+            );
+        }
+        for input in [
+            "sihjian", "fayni", "teal", "nIhoa", "ni'hoa", "ni3hoa", "ni hoa", "nïhoa",
+        ] {
+            assert!(pinyin_transposition(input).is_none(), "{input}");
+        }
+    }
+
+    #[test]
+    fn pack_swap_keys_must_be_aligned_and_bounded() {
+        let mut entry = PinyinEntry::new("a'bcde", "甲乙");
+        assert!(spelling(&entry).is_some());
+        entry.require_separators = true;
+        assert!(spelling(&entry).is_none());
+        for (reading, text) in [
+            ("abcde", "甲"),
+            ("ab'cd", "甲乙"),
+            ("ab'cde", "甲"),
+            ("ab'cde", "甲A"),
+            ("ab''cde", "甲乙丙"),
+            ("a'bcdefghijklmnopqrstuvwxyzabcdefg", "甲乙"),
+        ] {
+            assert!(
+                spelling(&PinyinEntry::new(reading, text)).is_none(),
+                "{reading}"
+            );
+        }
+        assert!(
+            spelling(&PinyinEntry::new(
+                "a'bcdefghijklmnopqrstuvwxyzabcdef",
+                "甲乙"
+            ))
+            .is_some()
+        );
     }
 
     #[test]

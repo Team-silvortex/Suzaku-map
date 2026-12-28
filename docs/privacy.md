@@ -153,6 +153,14 @@ Viewing a different service does not redirect a task. **Try one
 completion** sends the fixed English example only after confirmation,
 even when both grants are off. It changes neither permission.
 
+**Clipboard** reads the first item's text when you open the drawer,
+refresh it or request a paste. The keyboard keeps a short preview and
+a temporary comparison value while the drawer is open. It does not
+monitor copies in the background, open linked files or keep a history.
+The sender's [sensitive flag](https://developer.android.com/develop/ui/views/touch-and-input/copy-paste)
+hides the preview. It cannot prevent a deliberate
+[paste into another app](../android/typing.md#check-a-paste).
+
 **Smart completion** sends the current spelling from the keyboard and
 language with the completion instructions. Once enabled, it can send
 unfinished text after a pause or an explicit tap. Automatic requests
@@ -250,12 +258,24 @@ offers the current app temporary read access to that one PNG. It may
 send the picture immediately. Choosing a text alternative or emoji shares
 no image. The keyboard keeps no sticker usage history.
 
-After a rotation, Android can restart the same editor without its composing
+Android can restart the same editor without its composing
 underline. For up to one second the IME can match its own spelling against
 the same number of characters immediately before the unchanged caret in
 the editor's initial snapshot. It only does this on a matching restart of
 an eligible text field. The check stays in memory on the device. It can
 restore the underline and local candidate page without inserting text.
+For AI typing, only a ready preview for the verified spelling and current
+service and source can return. The snapshot stays on the device. Returning
+never resends a model request.
+
+When you [hide the keyboard](../android/typing.md#hide-and-return-to-a-spelling)
+in an eligible field, Suzaku can hold its spelling, candidate page and a
+ready AI preview in memory for up to 60 seconds. It drops pending model
+requests. On return it allows 500 ms for the same editor to confirm the
+caret and composing span. It requests a single cursor update and never
+queries the surrounding paragraph for this check. A field change or mismatch
+discards the saved state. Passwords and fields marked for no personalized
+learning, including Local practice, do not use this feature.
 
 The [floating switcher and one-tap activation](../android/typing.md#switching-keyboards-and-moving-the-bubble)
 are optional and start off. The switcher saves its position, never the text

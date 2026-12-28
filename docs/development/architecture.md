@@ -92,6 +92,8 @@ Repeated activation keeps the draft. Deactivation discards any unclaimed commit.
 The [JNI adapter](../../src/platform/android_jni_bridge/session.rs) maps languages and pages.
 Load optional packs before creating or warming the offline session. Collect a prepared chunk once.
 
+See [what survives a keyboard rebuild](../../android/development.md#what-survives-a-keyboard-rebuild) for the boundaries between the service, the current dock and native candidates.
+
 | Path | Who decides |
 | --- | --- |
 | [Typing](../../android/development.md#smart-completion-and-settings) | Editor policy determines whether suggestions are allowed. The keyboard displays one source and rejects results for an old field or spelling. |

@@ -35,7 +35,7 @@ internal class WritingPanel(
     private val keys = dock.findViewById<View>(R.id.drawerContainer)
     private val language = dock.findViewById<View>(R.id.inputLanguage)
     val root = LayoutInflater.from(dock.context).inflate(R.layout.writing_workspace, panel, false) as LinearLayout
-    val actions = root.findViewById<LinearLayout>(R.id.writingActions)
+    private val actions = root.findViewById<LinearLayout>(R.id.writingActions)
     private val preview = root.findViewById<View>(R.id.writingPreview)
     private val content = root.findViewById<TextView>(R.id.writingText)
     private val emptyHint = content.hint
@@ -51,8 +51,9 @@ internal class WritingPanel(
     private val use = root.findViewById<Button>(R.id.writingInsert)
     private val density = root.resources.displayMetrics.density
     private val inline = dock.geometry.compact && root.resources.configuration.screenWidthDp >= 360
+    private val previewLines = if (dock.geometry.compact) 1 else 2
     private val height = maxOf((48 * density).roundToInt(),
-        content.lineHeight * (if (dock.geometry.compact) 1 else 2) + (10 * density).roundToInt())
+        content.lineHeight * previewLines + (10 * density).roundToInt())
     private var expanded = false
     private var expandedHeight = height
     private val clear = root.findViewById<Button>(R.id.writingClear)
@@ -65,6 +66,17 @@ internal class WritingPanel(
     }
 
     init {
+        // A one-pixel overflow can scroll a one-line draft. Give the font's
+        // top and bottom extents priority over padding without moving the keys.
+        val font = content.paint.fontMetricsInt
+        val body = font.bottom - font.top + content.lineHeight * (previewLines - 1)
+        val padding = ((height - body) / 2).coerceIn(0, content.paddingTop)
+        content.setPadding(content.paddingLeft, padding, content.paddingRight, padding)
+        listOf(quick, undo, clear, use, recent, whole).forEach { button ->
+            val inset = (4 * density).roundToInt()
+            button.setPadding(inset, 0, inset, 0)
+            button.fitControlLabel(16)
+        }
         // Neither the scope label nor the last two digits may move the text.
         val counter = root.resources.getQuantityString(R.plurals.writing_room, 99, 99)
         title.minWidth = listOf(
@@ -92,6 +104,8 @@ internal class WritingPanel(
             use.setText(R.string.writing_replace)
             use.contentDescription = root.context.getString(R.string.writing_replace_spelling)
         }
+        use.requireContainedTap()
+        clear.requireContainedTap()
         on(quick, leave)
         on(undo) { if (draft.undo()) refresh() }
         on(clear) { if (draft.clear()) refresh() }

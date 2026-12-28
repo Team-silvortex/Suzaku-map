@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
  * or secondary input connection. Controls belong to one chat and review. */
 internal class SuzakuChatPanel(
     dock: SuzakuKeyboardDock,
-    private val chat: SuzakuChat,
+    val chat: SuzakuChat,
     private val replacesDraft: Boolean,
     private val active: () -> Boolean,
     private val feedback: (View) -> Unit,
@@ -52,7 +52,30 @@ internal class SuzakuChatPanel(
             if (active() && isShown) setExpanded(!expanded)
         }
     }
-    private val scroll = ScrollView(context).apply {
+    private val messageSize = result.textSize
+    private var fitLocalText = false
+    private val scroll = object : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // A five-change card can push the space bar off a short screen.
+            // Reserve the keys and editor. Keep fixed side panels unchanged.
+            val limit = px(resources.configuration.screenHeightDp / 3)
+            val spec = if (fitLocalText && !side && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST &&
+                limit in 1 until MeasureSpec.getSize(heightMeasureSpec)) {
+                MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST)
+            } else heightMeasureSpec
+            super.onMeasure(widthMeasureSpec, spec)
+            if (!fitLocalText || measuredWidth == 0 || measuredHeight == 0) return
+            // Short commands and local decisions should fit without scrolling.
+            // Never shrink a model reply, expanded help or the user's question.
+            val floor = px(14).toFloat()
+            while (result.measuredHeight > measuredHeight && result.textSize > floor) {
+                val scaled = result.textSize * measuredHeight / result.measuredHeight
+                val size = maxOf(floor, minOf(scaled, result.textSize - 1f))
+                result.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                super.onMeasure(widthMeasureSpec, spec)
+            }
+        }
+    }.apply {
         isSaveEnabled = false
         isFillViewport = true
         addView(result)
@@ -124,6 +147,7 @@ internal class SuzakuChatPanel(
             isAllCaps = false
             isSaveEnabled = false
             filterTouchesWhenObscured = true
+            if (primary || viewId == R.id.assistantClear || viewId == R.id.assistantMic) requireContainedTap()
             setBackgroundResource(if (primary) R.drawable.assistant_button else R.drawable.tool_button_bg)
             setTextColor(context.skinColor(if (primary) R.attr.skinOnAccent else R.attr.skinStrong))
             if (primary) setTypeface(null, Typeface.BOLD)
@@ -246,6 +270,12 @@ internal class SuzakuChatPanel(
         if (choicesOpen && commands.visibility != View.VISIBLE) openCommands()
         commands.visible(choicesOpen)
         val text = message()
+        val fit = !expanded && !pending && turn == null && chat.notice == null &&
+            (choicesOpen || plan is KeyboardChange || plan is ChatPlan.Tune)
+        if (fitLocalText != fit || text != result.text) {
+            fitLocalText = fit
+            result.setTextSize(TypedValue.COMPLEX_UNIT_PX, messageSize)
+        }
         if (text != result.text) {
             result.text = text
             scroll.scrollTo(0, 0)
@@ -363,11 +393,7 @@ internal class SuzakuChatPanel(
                     }
                     else -> R.string.assistant_apply
                 }
-                val enabled = when (plan) {
-                    is KeyboardChange -> plan.preview(chat.preferences) != chat.preferences
-                    is ChatPlan.Tune -> chat.tuning(plan)?.let { it != chat.typing?.let(ByokProfile::from) } == true
-                    else -> true
-                }
+                val enabled = plan !is ChatPlan.Settings || chat.changesSettings(plan)
                 add(R.id.assistantApply, caption, true, enabled) { if (plan === chat.plan) applyPlan(plan) }
             }
             chat.answer != null && chat.text.isEmpty() -> add(R.id.assistantReview, R.string.assistant_review_text, true) {

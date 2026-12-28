@@ -95,7 +95,7 @@ class ModelCredentialStoreTest {
             assertTrue(view.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
             assertTrue(SuzakuEditorPolicy.from(field.inputType).secureInput)
         } finally {
-            instrumentation.runOnMainSync { view.finish() }
+            instrumentation.finishTestWindows(view)
         }
     }
 }

@@ -52,7 +52,7 @@ internal object SuzakuImeHandoff {
         return true
     }
 
-    fun previous(context: Context) {
+    fun previous(context: Context, showPicker: () -> Unit = { picker(context) }) {
         val service = active?.get()
         if (context is InputMethodService && context !== service) return
         val trip = quickReturn
@@ -72,7 +72,7 @@ internal object SuzakuImeHandoff {
         } catch (_: IllegalStateException) {
             false
         }
-        if (!switched) picker(context)
+        if (!switched) showPicker()
     }
 
     fun picker(context: Context) {

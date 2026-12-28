@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/clipboardDrawer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingVertical="2dp"
+    android:saveEnabled="false"
+    android:visibility="gone">
+
+    <TextView
+        android:id="@+id/clipboardPreview"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/gboard_compose_surface"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:saveEnabled="false"
+        android:scrollbars="vertical"
+        android:text="@string/clipboard_empty"
+        android:textColor="?attr/skinInk"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/clipboardStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginVertical="3dp"
+        android:accessibilityLiveRegion="polite"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/clipboard_privacy_note"
+        android:textColor="?attr/skinSecondary"
+        android:textSize="12sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/clipboardRefreshButton"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="@string/clipboard_refresh" />
+
+        <dev.suzaku.android.ime.SuzakuActionButton
+            android:id="@+id/clipboardPasteButton"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="@string/clipboard_paste" />
+    </LinearLayout>
+</LinearLayout>

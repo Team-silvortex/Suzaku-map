@@ -222,6 +222,13 @@ internal class SmartCompletions(
         if (!wasLoading) start(value) else changed()
     }
 
+    fun workerReturned() {
+        if (problem != "busy" || loading || paused || draft?.let(owns) != true) return
+        // Clear only the stale status. Never schedule a retry or grant a draft.
+        problem = null
+        changed()
+    }
+
     private fun start(value: SmartDraft) {
         val access = grant ?: return
         if (value !== draft || paused || !owns(value)) return clear()

@@ -40,11 +40,25 @@ internal object SuzakuContinuations {
         while (end > 0) {
             val c = prefix[end - 1]
             if ((wide(c) || c.isWhitespace() || c in ",.:;!?") &&
+                !splitsNumber(first, end) && !splitsNumber(other, end) &&
                 !extendsCharacter(first[end]) && !extendsCharacter(other[end])
             ) break
             end--
         }
         return prefix.take(end)
+    }
+
+    // A colon can separate a topic from a time or two parts of the
+    // same time. Keep the digits together on both sides of the cut.
+    private fun splitsNumber(text: String, end: Int): Boolean {
+        val left = text[end - 1]
+        val right = text[end]
+        val separators = ".,:．，："
+        return when {
+            left.isDigit() -> right.isDigit() || (right in separators && text.getOrNull(end + 1)?.isDigit() == true)
+            right.isDigit() -> left in separators && text.getOrNull(end - 2)?.isDigit() == true
+            else -> false
+        }
     }
 
     private fun extendsCharacter(c: Char) = c == '\u200d' || c in '\ufe00'..'\ufe0f' ||
@@ -90,13 +104,35 @@ internal object SuzakuContinuations {
         }
     }
 
-    /** Two endings may still agree beyond the group stem. Start the small
-     * label near their first difference. The hub always uses the whole text. */
+    /** Two endings may still agree beyond the group stem. Return exact
+     * suffixes so the sectors and the hub can share a UTF-16 position. */
     fun cues(item: CandidateItem, labels: List<String>): List<String> {
         val tails = item.slots.map { labels[it].removePrefix(item.label).trimStart() }
         return tails.map { tail ->
             val skip = tails.maxOf { stem(tail, it).length }
             tail.drop(skip).trimStart().ifBlank { tail }
+        }
+    }
+
+    /** A sector can show just the number when it distinguishes that choice
+     * and the rest of the clause repeats. Keep the originals for the hub. */
+    fun sectorNumbers(cues: List<String>): List<String?> {
+        val numbers = cues.map { cue ->
+            if (cue.firstOrNull()?.isDigit() != true) return@map null
+            var end = 1
+            while (end < cue.length && splitsNumber(cue, end)) end++
+            cue.take(end)
+        }
+        return numbers.mapIndexed { i, number ->
+            if (number == null || number == cues[i]) return@mapIndexed number
+            val tail = cues[i].drop(number.length)
+            if (tail.first() !in ",;!?。，、！？；" || numbers.count { it == number } != 1) return@mapIndexed null
+            number.takeIf {
+                cues.indices.any { j ->
+                    val other = numbers[j]
+                    i != j && other != null && cues[j].length == other.length + tail.length && cues[j].endsWith(tail)
+                }
+            }
         }
     }
 }

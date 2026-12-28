@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.text.Layout
 import android.util.AttributeSet
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -24,6 +23,9 @@ internal class SmartCandidateRail(context: Context, attrs: AttributeSet?) : Line
     private var drawn: SmartChoices? = null
     private var direct = 0
     private var available = 0
+    private val contact = SuzakuCandidateTouch { source ->
+        if (preview == null) null else if (source === action) text else source as? TextView
+    }
     var onStatus: ((View) -> Unit)? = null
     var onChoice: ((View, SmartChoices, Int, Boolean) -> Unit)? = null
 
@@ -35,9 +37,15 @@ internal class SmartCandidateRail(context: Context, attrs: AttributeSet?) : Line
         count = findViewById(R.id.smartCount)
         others = listOf(R.id.smartSecond, R.id.smartThird).map { findViewById(it) }
         (listOf(action) + others).forEachIndexed { slot, target ->
-            target.setOnClickListener { choose(it, slot, review = false) }
-            target.setOnLongClickListener { choose(it, slot, review = true); true }
+            target.requireContainedTap(contact::observe)
+            target.setOnClickListener { choose(it, slot, review = contact.needsReview(it)) }
+            target.setOnLongClickListener {
+                it.isPressed = false
+                choose(it, slot, review = true)
+                true
+            }
         }
+        count.requireContainedTap()
         count.setOnClickListener { choose(it, 0, review = true) }
     }
 
@@ -70,13 +78,7 @@ internal class SmartCandidateRail(context: Context, attrs: AttributeSet?) : Line
     private fun fullyVisible(page: SmartChoices, slot: Int): Boolean {
         if (slot >= direct || drawn !== page || isLayoutRequested) return false
         val label = if (slot == 0) text else others[slot - 1]
-        val layout = label.layout ?: return false
-        if (!label.isShown || !label.isEnabled || label.isLayoutRequested ||
-            label.text.toString() != page.labels[slot] || layout.lineCount != 1 ||
-            layout.getEllipsisCount(0) != 0 || layout.getLineEnd(0) != label.text.length
-        ) return false
-        return layout.getLineWidth(0) <= label.width - label.compoundPaddingLeft - label.compoundPaddingRight &&
-            layout.height <= label.height - label.compoundPaddingTop - label.compoundPaddingBottom
+        return label.isEnabled && label.text.toString() == page.labels[slot] && label.showsWholeLine()
     }
 
     private fun disarm(target: View) {
@@ -91,15 +93,18 @@ internal class SmartCandidateRail(context: Context, attrs: AttributeSet?) : Line
         val showing = page != null
         if (showing != (text.maxLines == 1)) {
             action.setBackgroundResource(if (showing) R.drawable.ime_choice else R.drawable.ime_tool)
+            // The 4 dp insets paint a smaller pill. Reserving them as text
+            // padding too clips large glyphs and sends a short tap to review.
+            action.setPadding(action.paddingLeft, 0, action.paddingRight, 0)
             text.setTextColor(context.skinColor(if (showing) R.attr.skinStrong else R.attr.skinSecondary))
             text.gravity = if (showing) Gravity.CENTER else Gravity.CENTER_VERTICAL
             if (showing) {
                 text.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
                 text.maxLines = 1
-                text.textSize = 17f
+                text.sizeCandidateLabel(17f)
             } else {
                 text.maxLines = 2
-                text.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+                text.fitControlLabel(14)
             }
         }
         icon.visibility = if (showing) GONE else VISIBLE
@@ -113,12 +118,25 @@ internal class SmartCandidateRail(context: Context, attrs: AttributeSet?) : Line
     private fun layoutChoices() {
         // A finger that pressed Cancel must never pick a just-arrived result.
         drawn = null
+        contact.clear()
         disarm(action)
         disarm(count)
         val page = preview
         val labels = page?.labels.orEmpty()
         val gap = (count.layoutParams as LayoutParams).marginStart
         val minimum = count.layoutParams.width
+        if (available > 0 && page != null && resources.configuration.fontScale > 1f) {
+            val words = mutableListOf<CandidateLabel>()
+            for (slot in 0..others.size) {
+                if (!SmartChoiceLayout.isConversion(page, slot)) break
+                words += if (slot == 0) CandidateLabel(text, labels[slot], 17f, action.paddingLeft + action.paddingRight)
+                    else CandidateLabel(others[slot - 1], labels[slot], 16f)
+            }
+            // A long answer after the conversions still needs a review button.
+            val review = if (words.size < labels.size) minimum else null
+            if (words.isEmpty()) text.sizeCandidateLabel(17f)
+            else fitCandidateGroup(CandidateSizing.labelBudget(available, words.size, gap, review), words, minimum)
+        }
         val desired = labels.mapIndexed { slot, label ->
             if (slot > others.size || page == null || !SmartChoiceLayout.isConversion(page, slot)) 0
             else {

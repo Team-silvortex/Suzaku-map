@@ -13,7 +13,8 @@ Write new records in English.
 
 | Area | Investigations and measurements |
 | --- | --- |
-| Android | [K50 live input and local initials](2026-12/android-live-input.md) · [Assistant entry and dictation on the K50](2026-12/android-voice-entry.md) · [First use and rotation](2026-12/android-trials.md) · [Everyday typing](2026-12/android-everyday-input.md) · [Spoken and typed settings](2026-12/lese-keyboard-settings.md) |
+| Model and keyboard | [Nine local requests, Pinyin corrections and wheel previews](2026-12/android-typing-replay.md) |
+| Android | [Keyboard modules and test groups](2026-12/android-iteration.md) · [Keyboard touch and recovery](2026-12/android-ergonomics.md) · [K50 live input and local initials](2026-12/android-live-input.md) · [Assistant entry and dictation on the K50](2026-12/android-voice-entry.md) · [First use and rotation](2026-12/android-trials.md) · [Everyday typing](2026-12/android-everyday-input.md) · [Spoken and typed settings](2026-12/lese-keyboard-settings.md) |
 | Desktop input | [Window and input measurements](2026-12/input-performance-0.11.6.md) · [GTK3 and IBus latency](2026-12/candidate-latency-0.11.7.md) · [F6 and draft handoff](2026-12/assistant-window-handoff.md) |
 | Assistant setup | [Task contract](2026-12/assistant-task-contract.md) · [Model window](2026-12/assistant-model-window.md) · [Persistence](2026-12/assistant-persistence.md) · [Storage recovery](2026-12/assistant-storage-recovery.md) |
 | Assistant editing | [Same-field focus](2026-12/assistant-composer-refocus.md) · [Composition during settings changes](2026-12/assistant-composition-ownership.md) · [Form replacement](2026-12/assistant-explicit-form-reset.md) |
@@ -35,6 +36,7 @@ Each entry describes the checks for that version. Use the
 
 | Record | Scope |
 | --- | --- |
+| [0.12.5 source preparation](2026-12/release-0.12.5.md) | Android keyboard recovery, touch typing, local Pinyin corrections and candidate previews |
 | [0.12.4 source preparation](2026-12/release-0.12.4.md) | Android typing and dictation, local Pinyin initials, LeseLang 0.5.1 and the documentation index |
 | [0.12.3 source preparation](2026-12/release-0.12.3.md) | Android candidate sources, Lese keyboard settings, assistant history and regression coverage |
 | [0.12.2 source preparation](2026-12/release-0.12.2.md) | Smart completion, spoken revisions, local conversion and sticker delivery on Android |

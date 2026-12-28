@@ -26,10 +26,12 @@
     <string name="smart_try_description">Open the AI practice field. Leave local practice text here.</string>
     <string name="smart_start">Set up AI completion on this keyboard</string>
     <string name="smart_start_title">AI typing may cost money</string>
-    <string name="smart_start_auto">A pause or tap sends spelling and language. This draft still needs a tap.</string>
+    <string name="smart_start_destination" translatable="false">%1$s\n%2$s</string>
+    <string name="smart_start_auto">A pause or tap sends spelling &amp; language. This draft needs a tap.</string>
     <string name="smart_start_manual">Only tapping sends your spelling and language.</string>
     <string name="smart_start_scope">Write and Continue send up to 256 recent characters per tap, or 4,096 for a selected full draft. Private fields stay local. Chat has separate permission.</string>
-    <string name="smart_start_confirm">Enable completion</string>
+    <string name="smart_start_confirm_auto">Enable on pause</string>
+    <string name="smart_start_confirm_manual">Enable tap only</string>
     <string name="smart_start_setup">Set up in app</string>
     <string name="smart_start_select">Choose service</string>
     <string name="smart_start_key">Add a service and an API key in suzaku-map. Nothing has been sent.</string>
