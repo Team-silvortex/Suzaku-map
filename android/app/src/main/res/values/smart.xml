@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="hybrid_short">Hybrid</string>
+    <string name="hybrid_auto">Hybrid\nAuto</string>
+    <string name="hybrid_tap">Hybrid\nTap</string>
+    <string name="hybrid_issue">Hybrid\nCheck</string>
+    <string name="hybrid_ask">Ask AI</string>
+    <string name="hybrid_soon">AI soon</string>
+    <string name="hybrid_soon_hint">AI will get this spelling after a pause. Tap to ask now.</string>
+    <string name="hybrid_wait">AI…</string>
+    <string name="hybrid_retry">Retry AI</string>
+    <string name="hybrid_resume">Return to Hybrid. Hold for AI only. The current draft stays local until you ask AI.</string>
+    <string name="hybrid_pause">Use local choices. Hold for AI only.</string>
+    <string name="ai_pause_with_hybrid">Use local choices. Hold for Hybrid.</string>
+    <string name="ai_resume_with_hybrid">Return to AI. Hold for Hybrid. The current draft stays local until you ask AI.</string>
+    <string name="hybrid_lead">AI first choice. %1$s. Hold to preview.</string>
+    <string name="hybrid_item">AI suggestion. %1$s</string>
+    <string name="hybrid_setting">Hybrid · Local choices alongside AI</string>
+    <string name="hybrid_help">Local words appear right away. Hold Local on the keyboard to switch between Hybrid and AI only. This setting never turns on AI access.</string>
+    <string name="hybrid_home">Hybrid · %1$s</string>
+    <string name="hybrid_paused">Local suggestions · Tap Hybrid to switch back</string>
+    <string name="hybrid_local_tip">Tap Hybrid to return. The current draft stays local until you ask AI.</string>
     <string name="keyboard_local">Local\nPanel</string>
     <string name="keyboard_auto">AI auto\n%1$s</string>
     <string name="keyboard_tap">AI tap\n%1$s</string>
@@ -21,7 +41,8 @@
     <string name="smart_pause">Use local suggestions until I switch back</string>
     <string name="smart_resume">Switch to AI. The current draft stays private until requested.</string>
     <string name="smart_switch_local">Local</string>
-    <string name="smart_switch_ai">AI typing</string>
+    <string name="smart_switch_ai">AI\ntyping</string>
+    <string name="smart_next_spelling">AI\nnext</string>
     <string name="smart_try_short">Try AI</string>
     <string name="smart_try_description">Open the AI practice field. Leave local practice text here.</string>
     <string name="smart_start">Set up AI completion on this keyboard</string>
@@ -38,6 +59,8 @@
     <string name="smart_start_choose">Choose which saved service to use for typing in suzaku-map. Nothing has been sent.</string>
     <string name="smart_start_model">Choose a model for this service in suzaku-map first. Nothing has been sent.</string>
     <string name="smart_start_changed">Settings changed. Tap AI typing to review them again.</string>
+    <string name="smart_local_now">Local\nnow</string>
+    <string name="smart_write_local">Only local suggestions are available here right now. Write never asks AI automatically.</string>
     <string name="smart_start_protected">This draft stays local. AI will be available for your next spelling.</string>
     <string name="smart_count">%1$d</string>
     <plurals name="smart_review">
@@ -84,6 +107,12 @@
     <string name="writing_collapse">Back to keyboard</string>
     <string name="writing_clear">Clear</string>
     <string name="writing_resume">Resume writing in this field</string>
+    <string name="writing_check">Check</string>
+    <string name="writing_again">Reinsert</string>
+    <string name="writing_check_notice">Check the field first</string>
+    <string name="writing_check_hint">Check the field before inserting this draft again.</string>
+    <string name="writing_selection">Replace</string>
+    <string name="writing_replace_selection">Replace the selected text with this draft</string>
     <string name="writing_replace">Replace</string>
     <string name="writing_replace_spelling">Replace the current spelling with this draft</string>
     <string name="writing_notice">Draft stays in this field</string>

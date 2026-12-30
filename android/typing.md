@@ -9,8 +9,8 @@ editor behavior. For an app that suppresses predictions, see
 ## Try the keyboard
 
 Use **Local practice** for these examples. In an ordinary text field, tap
-**Local** if AI typing is active. If you see the [**AI typing** star](smart-mode.md#start-on-the-keyboard),
-local suggestions are already selected. The keyboard opens expanded.
+**Local** if AI typing is active. If the switch says [**AI typing**](smart-mode.md#start-on-the-keyboard)
+or **Hybrid**, local suggestions are already selected. The keyboard opens expanded.
 **Slide left or right across about three letters** and lift to hide it.
 Slide back to cancel. You can also tap the down arrow. Tap the text field
 to reopen. Try [returning to an unfinished word](#hide-and-return-to-a-spelling)
@@ -28,11 +28,11 @@ to return. For the first examples, start in English.
 | In **中**, choose **Local** and type `wyzg` | Choose **我要这个** or **无欲则刚**. Press Enter without choosing to keep the letters. |
 | Hold **中**, choose **日** and type `sumimasen` | Choose **すみません** or a longer suggestion. |
 | Tap **日** once, then tap **中** | The keyboard switches to Pinyin and back to Romaji. Hold to select English again. |
-| Type a phrase with spaces | Spaces stay in the draft. Scroll the candidate row to see more choices. |
+| Type a phrase with spaces | Spaces stay in the draft. Pull down on the suggestions to see them together. |
 | Type `mingtianxiawu` in Pinyin | Tap **明天下午** for the short conversion, or open the fan with two continuations. Try **明天下午我会提前到。** |
 | Swap two letters in Local Pinyin | Try `nihoa`. Tap **你好** to use the second choice. Press Enter to keep `nihoa`. |
-| Type `please send` in English | On page two, open the fan for **please send me…** and compare three endings. |
-| In Pinyin, type `ni` and tap the right arrow next to **1/2** | The second page starts with **你们**. Tap it to replace `ni` once. |
+| Type `please send` in English | Swipe left along the row until you see **please send me…**. Open its fan to compare three endings. |
+| In Pinyin, type `ni` and pull down on the suggestions | Tap **你们** in the expanded list. The keys return with **你们** in the text field. |
 | Tap the width icon beside the down arrow | Cycle through full width, left hand and right hand. The setting survives switching fields. |
 | In a one-handed layout with room beside the keys | Use the two side buttons to switch hands or restore full width in one tap. |
 | Tap the check mark while spelling a word | In Local mode this keeps the spelling. [AI typing can accept a visible short choice](smart-mode.md#try-a-sentence). To submit, wait until **Send** appears and tap again. |
@@ -41,17 +41,59 @@ to return. For the first examples, start in English.
 | Select text in the app, then press or hold Backspace | The selected text is deleted once. The characters on either side stay in place. |
 | Move the cursor while holding Backspace | When the app reports the move, deletion stops. Press again to delete at the new position. |
 
-Each page shows up to six local suggestions. Scroll to an edge, then
-swipe outward again to change pages. Arrows give the same control without
-a gesture. If you tap a word cut off at the edge, read the whole word in
+### See more choices or take just the first word
+
+Try these steps in an ordinary text field with [0.12.6](../docs/releases/0.12.6.md).
+
+* **See all suggestions.** Type `ni` in Local Pinyin. Pull down on the suggestions
+  or tap **Show all suggestions** (lines with a down arrow). Look under
+  **More** on narrow phones or beside the suggestions in one-handed landscape.
+  When the button is in **More**, the tools temporarily take the place of
+  the suggestions. Keep typing or tap **More** again to bring them back.
+  The choices replace the keys at the same height. Your spelling stays at
+  the top. Scroll vertically if needed. Tap **你们** to use it and
+  return to the keys. **Back to keys** or Android Back keeps the spelling and
+  the original page. In the expanded list, a long suggestion may end
+  in **…** after two lines.
+  Tap it to read the full sentence. Choose **Use** to accept it
+  or **Cancel** to keep your spelling.
+* **Take one word.** Type `mingtianxiawuqu`. Tap **明天下午去** to finish, or
+  choose **明天** to keep editing `xiawuqu`. Tap **下午** and choose **去**
+  to finish in steps. **明天下午** takes you straight to `qu`.
+* **Undo a step.** Press Backspace immediately to recover the spelling before
+  that choice. Consecutive steps undo in reverse order. Once you type again,
+  Backspace edits the new text as usual. The prefix and the remaining letters
+  stay in one composition until you finish.
+
+Word choices appear only for verified Pinyin boundaries. Local mode can also
+offer a complete word while the last syllable is unfinished. In
+[AI typing](smart-mode.md#try-a-sentence) the steps come from the first answer.
+With [Hybrid](smart-mode.md#hybrid-suggestions) you can pick a local word
+while the model works. Pull down to see more choices without making a request.
+
+Changed your mind mid-pull? Slide back up before lifting your finger to
+keep your spelling. If AI offers just **你** for `ni`, a short downward drag
+on the word leaves `ni` in place. Tap **你** to choose it.
+
+Prefer a single row? Scroll along it. Local suggestions come in groups of
+up to six. Swipe outward once more at the edge to change groups. A screen
+reader offers the available previous and next actions on the strip.
+Editors without a full list keep the page controls.
+
+In Local Pinyin, the [dictation preview](assistant.md#dictate-a-sentence)
+takes the place of the keys. A short downward drag on a word keeps both
+your spelling and the transcript. Try `nihao` with two groups of words.
+Tap the arrow to see the second group. Tap it again to return to the
+first. Choose **你好**, then tap **Cancel** in the preview. The keys
+return with **你好** in the field. Type `n` to start the next word.
+
+If you tap a word cut off at the edge, read the whole word in
 the preview and choose **Use** or **Cancel**. A fully visible short word
 still takes one tap. Browsing leaves the spelling untouched. If speech or handwriting
 returns the same draft again, the current page stays open. Editing the text
-or switching languages returns to page one. The arrows disappear for a single page.
+or switching languages returns to page one.
 
-In a narrow window with a source switch, a two-page list puts the page
-count and its one available arrow in a single button. Tap anywhere on
-the button to change pages. On compact keyboards with little space or large
+On compact keyboards with little space or large
 text, the words can appear without rank numbers. Their order stays the same.
 Short portrait windows fold the extra tools
 behind the grid button so they leave room for the spelling.
@@ -156,9 +198,11 @@ and later can supply an initial snapshot. For up to one second, the
 keyboard can mark those letters again if Android reports a restart of the
 same field and the binding, options, language, caret and spelling match.
 That check only compares the suffix against the keyboard's own spelling.
-It never retypes the draft or forwards the snapshot to a model. A different
-field or an unverified restart starts a new session. On Android 10, a new
-connection leaves existing letters in the app and starts a fresh spelling.
+It never retypes the draft or forwards the snapshot to a model. If the
+app starts composing a different part of the word, the keyboard leaves
+the old spelling alone even if the caret stays put. A different field or
+an unverified restart starts a new session. On Android 10, a new connection
+leaves existing letters in the app and starts a fresh spelling.
 
 If an AI answer was already visible, a verified return can show it again
 under the same typing settings. A pending answer is cancelled. Tap to ask
@@ -189,7 +233,11 @@ editing `nihaoh`. The old suggestion can no longer replace it.
 
 Choosing a word disarms a held Enter or Backspace. Changing language, switching editors or
 rotating cancels held keys, including a pending repeat.
-Cancelling a handwriting stroke discards only the unfinished line.
+In **Handwriting**, look for the highlighted word before tapping
+**Use text**. The keyboard brings a short word at the edge
+into view when you pick it. Cancel a stroke to keep the previous word.
+Finishing a new stroke selects the first result again. If the selection
+changed while you were holding **Use text**, lift and tap again.
 
 Each letter and deletion updates the editor and offline engine immediately.
 If the previous suggestions still await layout, the next UI turn displays
@@ -248,15 +296,22 @@ choose 你好 before opening Clipboard.
 
 In the regular keyboard, start on a letter and slide left or right across
 about three keys. Release to hide, or slide back to cancel. A second finger
-cancels the gesture. Swiping the suggestion row still scrolls or turns pages.
+cancels the gesture. Swipe along the suggestion row to scroll it, or pull down to see all choices.
 You can also tap the down arrow or use Android Back. These actions leave
 the keyboard selected. They do not turn on the floating switcher.
 
-Try this in an ordinary text field. Type `ni` in **中**, go to page two, hide
-the keyboard and tap just after `ni` in the same field. If the app confirms
+Try this in an ordinary text field. Type `ni` in **中**. Swipe left to the
+end of the suggestions, then swipe left again to reach **你们**. Hide the
+keyboard and tap just after `ni` in the same field. If the app confirms
 the same underlined spelling and caret, you can continue with `hao` and
 choose **你好**. Suzaku remembers the page for up to a minute. Returning
 does not send another AI request.
+
+In 0.12.6, try the same with
+`mingtianxiawuqu` after choosing **明天**. When the same composition
+returns, keep typing after `xiawuqu` or press Backspace to undo **明天**.
+For an AI draft, tap to ask again. Switching the source or service
+retires the old model choices and their undo history.
 
 If you move the caret, the editor changes, or verification takes too long,
 the app keeps its text and Suzaku starts a fresh spelling. **Local practice**

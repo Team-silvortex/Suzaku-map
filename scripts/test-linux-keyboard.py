@@ -210,15 +210,9 @@ def custom_panel_recording():
 
     def frame(kind):
         assert companion.poll() is None, "owned installed companion exited"
-        lines = (qa.root / f"process-{index}.log").read_text().splitlines()
-        for line in reversed(lines):
-            if line.startswith("Suzaku frame: "):
-                try:
-                    value = qa.json.loads(line.removeprefix("Suzaku frame: "))
-                except qa.json.JSONDecodeError:
-                    continue
-                if value.get("window") == kind:
-                    return value
+        for _, value in qa.panel_log_frames(index):
+            if value.get("window") == kind:
+                return value
         return {}
 
     def click(kind, surface="Settings"):

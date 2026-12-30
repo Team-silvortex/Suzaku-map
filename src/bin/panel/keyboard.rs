@@ -234,7 +234,9 @@ fn edit_action<'a>(
         Key::Named(NamedKey::Home) => EditAction::Home,
         Key::Named(NamedKey::End) => EditAction::End,
         Key::Named(NamedKey::Enter | NamedKey::Escape) if !repeat => EditAction::Finish,
-        Key::Named(NamedKey::ArrowDown) if !repeat => EditAction::Candidates,
+        Key::Named(NamedKey::ArrowDown) if !repeat && modifiers.is_empty() => {
+            EditAction::Candidates
+        }
         Key::Named(NamedKey::Tab) if !repeat => EditAction::Fold,
         Key::Named(NamedKey::Space) => EditAction::Insert(text.unwrap_or(" ")),
         Key::Character(_) => text.map_or(EditAction::Ignore, EditAction::Insert),
@@ -460,12 +462,12 @@ impl PanelState {
             EditAction::End => self.chrome.move_caret_to_end(),
             EditAction::Finish => self.finish_text_editing(),
             EditAction::Candidates => {
-                // Let a single Down reach the numbered cards. The ordinary
-                // presentation check still guards the subsequent digit.
-                if self.modifiers.is_empty()
-                    && self.chrome.input_modes_expanded
-                    && self.can_enter_numbered_view()
-                {
+                // Without an eligible destination, keep the next keystroke
+                // in the editor. A later digit still checks the painted card.
+                if !self.can_enter_numbered_view() {
+                    return;
+                }
+                if self.chrome.input_modes_expanded {
                     self.toggle_tools_from_keyboard();
                 }
                 self.chrome.blur_input();

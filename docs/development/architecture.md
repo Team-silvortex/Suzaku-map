@@ -1,6 +1,6 @@
 # Architecture and module boundaries
 
-English source · [简体中文参考](../zh-CN/development/architecture.md) · [Developer handbook](README.md)
+English source · [简体中文参考](../zh-CN/development/architecture.md) · [Developer handbook](README.md) · [Typing, revising and delegating](writing-decisions.md)
 
 Suzaku uses a shared Rust engine for editable drafts, language conversion, and candidates. The platform host owns the final commit to an application. The panel handles input and presentation; model providers return predictions without owning keyboard events or commit authority.
 
@@ -57,7 +57,7 @@ Changing providers cancels the old request immediately. If a provider ignores ca
 
 The private `model::local_http` module owns local HTTP. `transport` selects local or cloud transport from explicit deployment configuration; `runtime` performs bounded discovery and reuses local transport directly. The root model module owns configuration and provider orchestration and re-exports `model::is_local_llm_endpoint`. Local transport reads no credentials, performs no DNS lookup, and owns no discovery, model protocol, or ranking policy.
 
-The protocol still shares language prefix and prompt policies; it is not a fully language-independent crate. Explicit translation uses a separate `TranslationProvider` while sharing service configuration and transport. Prediction and translation retain separate budgets, cancellation behavior, and validation. See [model services](../model-providers.md).
+The [prediction policy](../../src/prediction/policy.rs) allows alternative readings and protects chosen text. [Shared samples](../../tests/fixtures/typing/hybrid.json) exercise the same edits in [Android and GTK](../history/2026-12/android-hybrid.md) even when ranks differ. At confirmation each host must recheck the field, draft revision and original choice. This also applies to a stationary pointer or gaze in a future Inazuma XR host. XR input remains unverified. [TranslationProvider](../model-providers.md) shares transport with prediction and has separate budgets, cancellation and validation.
 
 ## Linux host and panel
 
@@ -96,7 +96,7 @@ See [what survives a keyboard rebuild](../../android/development.md#what-survive
 
 | Path | Who decides |
 | --- | --- |
-| [Typing](../../android/development.md#smart-completion-and-settings) | Editor policy determines whether suggestions are allowed. The keyboard displays one source and rejects results for an old field or spelling. |
+| [Typing](../../android/development.md#smart-completion-and-settings) | Editor policy decides which sources are allowed. Local, AI and Hybrid retain the owner of each choice and reject results for an old field or spelling. |
 | [Assistant](../../android/development.md#mobile-chat-lifetime) | Chat has a separate message and grant. The phone validates a proposed group and checks the preference revision again when the user approves it. |
 | [Keyboard CLI](leselang-integration.md#operation-catalog-and-targets) | The CLI previews a change against isolated state. Test actual persistence on Android. |
 

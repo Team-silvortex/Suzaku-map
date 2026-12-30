@@ -10,6 +10,7 @@ use super::{
 };
 
 mod brand;
+mod candidate_list;
 mod font_metrics;
 mod glyphs;
 mod guardians;

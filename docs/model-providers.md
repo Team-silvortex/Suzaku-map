@@ -15,7 +15,9 @@ Discovery defaults to local services. Cloud input requires authorization. If the
 local choices remain available. [Translation](translation.md) shares the input connection and
 its consent. It requires an explicit request and has a separate deadline.
 
-**Android** shows one candidate source at a time. Choosing Local preserves the spelling.
+**Android** keeps Local and AI separate by default. The 0.12.6 online trial also
+offers [Hybrid](../android/smart-mode.md#hybrid-suggestions) with the same
+provider and request limits. Choosing Local preserves the spelling.
 The commands below run on the desktop. Use [Smart mode](#android-smart-mode) for a phone.
 
 ## Find the configuration
@@ -505,7 +507,24 @@ Serde JSON round trips preserve Unicode, indentation, and repeated spaces. The w
 
 The shared [prediction policy](../src/prediction/policy.rs) then removes candidates that lose English prefix/indentation, merely echo the draft, or reproduce request fields. One bad item does not hide valid peers; all-invalid results report `NoCandidates` and retain local candidates. English uses the raw draft, not a forced local word choice. A known partial `hel` cannot become `hel there`, but a missing vocabulary entry alone does not forbid an independent backend's prediction. Chinese/Japanese conversion is not subject to English prefix rules. Request-field echo detection examines the generated portion only, preserving user-entered JSON and Unicode prefixes.
 
-The default HTTP prompt asks for two complete drafts, one word and one short sentence:
+In desktop **Standard**, the HTTP adapter can offer another conversion of
+a bare Pinyin or Romaji reading. For example, `mingtianxiawuqu` can give
+both **明天下午去** and **明天下午取**. The local choice stays available.
+One request asks for a plausible alternative on its own, followed by a
+short continuation of the local reading. The model can repeat the local
+choice when no alternative fits. The adapter drops that duplicate.
+
+When a local conversion exists, this exception requires a complete
+conversion in Han for Chinese or Han and kana for Japanese. A literal
+prefix, a selected word, digits, punctuation or padding at either end
+keeps the existing prefix rule. Spaces and apostrophes between syllables
+can separate a reading. **Deep** still extends its original anchor.
+
+For standard English, the default HTTP prompt asks for a word completion
+and a short continuation. Both must keep the exact prefix. Each can add
+up to six whitespace-separated words, including a partial word's ending.
+Deep continuations keep their own character budget. See the
+[input comparison](history/2026-12/android-hybrid.md#standard-prediction-on-desktop).
 
 ```json
 {"candidates":["hello","hello world"]}

@@ -97,6 +97,7 @@
 
     <LinearLayout
         android:id="@+id/writingActions"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:orientation="horizontal">

@@ -33,6 +33,19 @@ fn native_header<'a>(scene: &'a RenderScene, counter: &str) -> &'a str {
         .iter()
         .position(|s| s.role == TextRole::HeaderStatus && s.layouts[0].lines == [counter])
         .expect("page counter");
+    let arrows: Vec<_> = sections
+        .iter()
+        .flat_map(|section| &section.layouts)
+        .filter(|layout| layout.role == TextRole::HeaderStatus)
+        .flat_map(|layout| &layout.lines)
+        .filter(|line| matches!(line.as_str(), "‹" | "›"))
+        .map(String::as_str)
+        .collect();
+    if counter == "1 / 1" {
+        assert!(arrows.is_empty(), "one page still shows {arrows:?}");
+    } else {
+        assert_eq!(arrows, ["‹", "›"]);
+    }
     let hint = &sections[index - 1].layouts[0];
     assert_eq!(hint.role, TextRole::HeaderStatus);
     assert!(!hint.truncated && hint.lines.len() == 1, "{:?}", hint.lines);
@@ -75,6 +88,134 @@ fn partial_or_misaligned_native_pages_have_no_actionable_slots() {
 }
 
 #[test]
+fn native_list_browse_reaches_the_tail_without_renumbering_or_growing_the_window() {
+    let mut snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
+    snapshot.selected_index = 0;
+    snapshot.candidate_labels = (0..32)
+        .map(|index| match index % 4 {
+            0 => format!("あしたの予定 {index}"),
+            1 => format!("明天 {index}"),
+            2 => format!("word {index}"),
+            _ => format!("A long continuation {} {index}", "明天".repeat(24)),
+        })
+        .collect();
+    for layout in [PanelLayoutMode::BottomDock, PanelLayoutMode::FollowCaret] {
+        for width in [320.0, 520.0, 900.0] {
+            let mut chrome = PanelChromeState {
+                native_candidate_page: Some(NativeCandidatePage::new(0, 32, false)),
+                panel_layout_mode: layout,
+                sentence_candidates: snapshot.candidate_labels[..6].to_vec(),
+                sentence_candidate_source_indices: (0..6).collect(),
+                text_scale: DisplayTextScale::Large,
+                ..Default::default()
+            };
+            let initial = panel(width, &snapshot, &chrome);
+            let toggle = target(&initial, InteractionKind::ToggleNativeCandidateList);
+            assert!(initial.candidate_viewport.is_none());
+            let height = |chrome: &PanelChromeState| {
+                WgpuCandidateRenderer::new(width, 1.0).preferred_input_panel_height(chrome)
+            };
+            let initial_h = height(&chrome);
+            chrome.native_candidate_list =
+                Some(NativeCandidateList::new(snapshot.candidate_labels.clone()));
+            let view = panel(width, &snapshot, &chrome).candidate_viewport.unwrap();
+            let mut reached = [false; 32];
+            for step in 0..=64 {
+                chrome
+                    .native_candidate_list
+                    .as_mut()
+                    .unwrap()
+                    .scroll_to(view, step as f32 / 2.0);
+                let scene = panel(width, &snapshot, &chrome);
+                assert_eq!(initial_h, height(&chrome));
+                let view = scene.candidate_viewport.unwrap();
+                assert!(view.max_rows > 0.0);
+                assert_eq!(
+                    target(&scene, InteractionKind::ToggleNativeCandidateList),
+                    toggle
+                );
+                assert!(
+                    !scene
+                        .interactive_targets
+                        .iter()
+                        .any(|t| matches!(t.kind, InteractionKind::NativeCandidatePage(_)))
+                );
+                let [left, top, w, h] = view.rect;
+                for hit in &scene.hit_targets {
+                    let [x, y, cw, ch] = hit.rect;
+                    assert!(x >= left && x + cw <= left + w + 0.01);
+                    assert!(y >= top && y + ch <= top + h + 0.01);
+                    let (cx, cy) = (x + cw * 0.5, y + ch * 0.5);
+                    assert_eq!(scene.hit_test(cx, cy), Some(hit.index));
+                    assert_eq!(
+                        scene.hit_interaction(cx, cy),
+                        Some(InteractionKind::Candidate(hit.index))
+                    );
+                    if view.offset_rows.fract() == 0.0 {
+                        reached[hit.index] = true;
+                    }
+                }
+                if view.offset_rows == view.max_rows {
+                    assert_eq!(scene.hit_targets.last().unwrap().index, 31);
+                    break;
+                }
+            }
+            assert_eq!(reached, [true; 32]);
+            chrome.native_candidate_page.as_mut().unwrap().busy = true;
+            let busy = panel(width, &snapshot, &chrome);
+            assert!(busy.candidate_viewport.is_none() && busy.hit_targets.is_empty());
+            assert!(
+                !busy
+                    .interactive_targets
+                    .iter()
+                    .any(|t| t.kind == InteractionKind::ToggleNativeCandidateList)
+            );
+        }
+    }
+}
+
+#[test]
+fn native_list_keeps_a_full_target_on_a_one_slot_tail_during_pixel_scroll() {
+    let mut snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
+    snapshot.selected_index = 6;
+    snapshot.candidate_labels = (0..7)
+        .map(|index| format!("{} {index}", "long suggestion ".repeat(10)))
+        .collect();
+    for layout in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {
+        let mut chrome = PanelChromeState {
+            native_candidate_page: Some(NativeCandidatePage::new(6, 7, false)),
+            panel_layout_mode: layout,
+            sentence_candidates: snapshot.candidate_labels[6..].to_vec(),
+            sentence_candidate_source_indices: vec![6],
+            native_candidate_list: Some(NativeCandidateList::new(
+                snapshot.candidate_labels.clone(),
+            )),
+            ..Default::default()
+        };
+        let first = panel(520.0, &snapshot, &chrome);
+        assert_eq!(first.hit_targets[0].index, 6);
+        // At a half row the gap can leave both labels less than half visible.
+        for step in 0..=24 {
+            let offset = step as f32 / 4.0;
+            chrome
+                .native_candidate_list
+                .as_mut()
+                .unwrap()
+                .scroll_to(first.candidate_viewport.unwrap(), offset);
+            let scene = panel(520.0, &snapshot, &chrome);
+            let view = scene.candidate_viewport.unwrap();
+            assert_eq!(scene.hit_targets.len(), 1, "{layout:?} offset {offset}");
+            let hit = &scene.hit_targets[0];
+            assert_eq!(hit.index, offset.round() as usize);
+            assert!(
+                (hit.rect[3] - view.rect[3]).abs() < 0.01,
+                "{layout:?} offset {offset}"
+            );
+        }
+    }
+}
+
+#[test]
 fn native_header_tracks_available_slots_and_read_only_pages() {
     let mut snapshot = XRTabletImeEngine::new(Default::default()).snapshot();
     snapshot.seed_text = "hel".into();
@@ -84,6 +225,7 @@ fn native_header_tracks_available_slots_and_read_only_pages() {
             for width in [320.0, 420.0, 1000.0] {
                 for (start, total, counter, slots) in [
                     (0, 1, "1 / 1", "1"),
+                    (0, 6, "1 / 1", "1–6"),
                     (0, 8, "1 / 2", "1–6"),
                     (6, 7, "2 / 2", "1"),
                     (6, 8, "2 / 2", "1–2"),
@@ -205,6 +347,49 @@ fn keyboard_home_always_has_a_distinct_assistant_target() {
                     }
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn assistant_is_the_only_solid_action_beside_the_active_tool() {
+    for theme_preset in ThemePreset::ALL {
+        for width in [320.0, 1000.0] {
+            let chrome = PanelChromeState {
+                theme_preset,
+                input_modes_expanded: true,
+                active_input_mode: InputMode::Handwriting,
+                ..Default::default()
+            };
+            let theme = PanelTheme::for_preset(theme_preset);
+            let metrics = PanelSceneMetrics::new(width, 600.0, 1.0, &chrome, 0, false);
+            let strip = toolbar::Toolbar::build(&chrome, &theme, &metrics, 0.0, 1.0);
+            let mut accents = Vec::new();
+            for quad in strip.quads {
+                if quad.color != theme.accent_text || quad.rect[3] != metrics.tool_button_h {
+                    continue;
+                }
+                if let QuadShape::Rounded { stroke, .. } = quad.shape {
+                    let [x, y, w, h] = quad.rect;
+                    let owner = strip
+                        .targets
+                        .iter()
+                        .find(|t| point_in_rect(x + w * 0.5, y + h * 0.5, t.rect))
+                        .unwrap();
+                    accents.push((owner.kind, stroke > 0.0));
+                }
+            }
+            assert_eq!(
+                accents,
+                [
+                    (InteractionKind::OpenAssistant, false),
+                    (
+                        InteractionKind::InputModeButton(InputMode::Handwriting),
+                        true
+                    ),
+                ],
+                "{theme_preset:?} at {width}"
+            );
         }
     }
 }

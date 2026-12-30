@@ -75,6 +75,7 @@ struct CandidateEditProbe {
     engine: XRTabletImeEngine,
     history: suzaku_map::panel_support::CompletionHistory,
     expected_events: usize,
+    held_number: Option<u32>,
 }
 
 struct ModeBoundaryProbe {
@@ -152,6 +153,10 @@ fn prepare_mode_command(state: &mut PanelState, command: usize) {
     state.chrome.blur_input();
     state.refresh_seed();
     state.sync_text_input_state();
+    // Mode commands are only shortcuts once their tool view replaces the
+    // numbered cards. Keep the real key hold/release sequence below intact.
+    native_sync::present_test_frame(state);
+    assert_eq!(state.interaction.presented_numbered_slots, 0);
 }
 
 fn click_input(state: &mut PanelState) {
@@ -772,6 +777,7 @@ impl ApplicationHandler for KeyboardProbe {
                     engine: std::mem::replace(&mut state.engine, fixture),
                     history: std::mem::take(&mut state.completion_history),
                     expected_events: self.key_events + 1,
+                    held_number: None,
                 });
                 state.chrome.active_input_mode = InputMode::VirtualKeyboard;
                 state.chrome.input_modes_expanded = false;
@@ -818,17 +824,38 @@ impl ApplicationHandler for KeyboardProbe {
                     .iter()
                     .position(|&i| state.engine.candidates()[i].text == "hello")
                     .expect("visible hello candidate");
-                self.candidate_edit.as_mut().unwrap().expected_events = self.key_events + 1;
-                self.send_keys(&[u32::from('1') + slot as u32]);
+                let digit = u32::from('1') + slot as u32;
+                let edit = self.candidate_edit.as_mut().unwrap();
+                edit.expected_events = self.key_events + 1;
+                edit.held_number = Some(digit);
+                self.send_transition(digit, KEY_PRESS_EVENT);
                 self.step = 26;
             }
             26 if self.key_events == self.candidate_edit.as_ref().unwrap().expected_events => {
-                let state = self.state.as_ref().unwrap();
+                let state = self.state.as_mut().unwrap();
                 assert_eq!(state.chrome.seed_text, "hello");
                 assert_eq!(state.engine.marked_text(), "hello");
                 assert_eq!(state.chrome.caret_index, 5);
                 assert_eq!(state.completion_history.labels().len(), 1);
                 assert!(state.engine.snapshot().committed_text.is_empty());
+                // Resume editing while the choice key is still held. Its
+                // autorepeat must not type a digit or retire adoption undo.
+                click_input(state);
+                assert!(state.chrome.input_focused);
+                let edit = self.candidate_edit.as_mut().unwrap();
+                edit.expected_events = self.key_events + 2;
+                let digit = edit.held_number.take().unwrap();
+                self.send_transition(digit, KEY_PRESS_EVENT);
+                self.send_transition(digit, KEY_RELEASE_EVENT);
+                self.send_keys(&[0xff54]); // Down returns to the choices.
+                self.step = 28;
+            }
+            28 if self.key_events == self.candidate_edit.as_ref().unwrap().expected_events => {
+                let state = self.state.as_ref().unwrap();
+                assert!(!state.chrome.input_focused);
+                assert_eq!(state.chrome.seed_text, "hello", "held choice typed a digit");
+                assert_eq!(state.engine.marked_text(), "hello");
+                assert_eq!(state.completion_history.labels().len(), 1);
                 self.candidate_edit.as_mut().unwrap().expected_events = self.key_events + 2;
                 self.send_transition(0xffe3, KEY_PRESS_EVENT); // Control_L
                 self.send_keys_with_modifiers(&[u32::from('z')], KeyButMask::CONTROL);
@@ -845,7 +872,7 @@ impl ApplicationHandler for KeyboardProbe {
                 assert!(state.completion_history.labels().is_empty());
                 assert!(state.engine.snapshot().committed_text.is_empty());
                 println!(
-                    "PASS: X11 digit and Ctrl+Z adopt and restore the spelling and caret without committing"
+                    "PASS: held X11 choice stays out of the editor and Ctrl+Z restores spelling and caret without committing"
                 );
                 self.candidate_edit.as_mut().unwrap().expected_events = self.key_events + 1;
                 self.send_keys(&[0xff08]);

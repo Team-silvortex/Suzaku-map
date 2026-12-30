@@ -9,6 +9,85 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import java.util.concurrent.TimeUnit
 
+internal fun ImeTestSession.aNumberInALiveSpellingDoesNotPromiseAPrivateWord() {
+    changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+    val requests = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withSmartModel({ _, spelling ->
+        requests.add(spelling)
+        arrayOf("ok", "1book club")
+    }) {
+        key("1")
+        expect(screen.first, "1", 0)
+        expectMode(R.string.keyboard_auto, R.string.tune_balanced)
+        val local = checkNotNull(imeView("smartPause"))
+        check(local.isEnabled && local.isClickable && !local.isLongClickable)
+        check(local.text == captions.getString(R.string.smart_switch_local))
+        check(local.contentDescription == captions.getString(R.string.smart_pause))
+        check(imeView("candidateStrip") != null && imeView("smartAction") == null)
+        expectUnclipped(R.id.smartPause)
+        captureKeyboard("digit-first")
+        type("book")
+        expect(screen.first, "1book", 0)
+        await("typing letters makes the same spelling eligible") { requests.toList() == listOf("1book") }
+    }
+}
+
+internal fun ImeTestSession.hybridKeepsItsModeAndSourceKeyWhileWaitingForLetters() {
+    changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+    val requests = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withHybrid({ _, spelling ->
+        requests.add(spelling)
+        arrayOf("ok", "1book club")
+    }) {
+        chooseLanguage("languageEnglish")
+        expectMode(R.string.hybrid_auto)
+        val keys = bounds(R.id.keyboardRows)
+        val source = bounds(R.id.smartPause)
+        key("1")
+        expect(screen.first, "1", 0)
+        expectMode(R.string.hybrid_auto)
+        check(bounds(R.id.smartPause) == source && bounds(R.id.keyboardRows) == keys)
+        check(imeView("smartPause")?.isClickable == true)
+        check(imeView("smartAction") == null && imeView("candidateStrip") != null)
+        check(requests.isEmpty())
+        type("book")
+        waitForHybrid("club")
+        check(imeView("candidateStrip") != null && requests.toList() == listOf("1book"))
+        check(bounds(R.id.smartPause) == source && bounds(R.id.keyboardRows) == keys)
+        captureKeyboard("digit-hybrid")
+        click("smartAction")
+        await("the full English continuation") { imeView("fanPreview")?.text?.toString() == "1book club" }
+        expect(screen.first, "1book", 0)
+    }
+}
+
+internal fun ImeTestSession.pausingWithADigitKeepsTheSameWordManualWhenLettersArrive() {
+    changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+    val requests = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withSmartModel({ _, spelling ->
+        requests.add(spelling)
+        arrayOf("ok", "1book club")
+    }) {
+        key("1")
+        expect(screen.first, "1", 0)
+        check(imeView("smartPause")?.isClickable == true) { "Cannot choose Local before typing letters" }
+        click("smartPause")
+        expectMode(R.string.keyboard_pause)
+        check(SmartRequests.localSelected(context))
+        expect(screen.first, "1", 0)
+        click("smartPause")
+        check(!SmartRequests.localSelected(context))
+        type("book")
+        expect(screen.first, "1book", 0)
+        expectMode(R.string.keyboard_tap, R.string.tune_balanced)
+        await("same word needs an explicit request") { imeView("smartAction")?.isClickable == true }
+        check(requests.isEmpty())
+        click("smartAction")
+        await("only this word was requested") { requests.toList() == listOf("1book") }
+        expect(screen.first, "1book", 0)
+    }
+}
+
 internal fun ImeTestSession.changingChatWhileTypingWaitsNeverReroutesOrResubmitsTheDraft() {
     val app = context.applicationContext as ImePreviewApplication
     val chatSlot = ModelCredentialStore(app, 1)
@@ -132,7 +211,7 @@ internal fun ImeTestSession.replacingTypingWhileChatWaitsKeepsTheReplyAndProtect
 
 // A sample returning on the worker thread does not yet free the slot.
 // Observe the actual main-thread handoff before testing the next tap.
-private fun ImeTestSession.drainTyping(release: java.util.concurrent.CountDownLatch) {
+internal fun ImeTestSession.drainTyping(release: java.util.concurrent.CountDownLatch) {
     val worker = java.util.concurrent.CountDownLatch(1)
     val observer = onMain { checkNotNull(SmartRequests.onWorkerReturned) }
     val observe: () -> Unit = {
@@ -367,7 +446,7 @@ internal fun ImeTestSession.slowSmartCallCannotFollowEditsOrMoveToANewField() {
 
 // Rotate the actual activity and let the system rebuild the input view.
 // Release the old pointer only after the new dock and span are live.
-private fun ImeTestSession.turnWithDraft(spelling: String, oldKey: String) {
+internal fun ImeTestSession.turnWithDraft(spelling: String, oldKey: String) {
     expect(screen.first, spelling, 0)
     val portrait = bounds(R.id.imePanel)
     val landscape = landscapeFrom(portrait)

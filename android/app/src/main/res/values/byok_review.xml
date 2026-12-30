@@ -8,6 +8,9 @@
     <string name="tune_off">Enable smart completion in suzaku-map before changing levels. Nothing changed.</string>
     <string name="tune_current">Already using %1$s. No change needed.</string>
     <string name="tune_applied">Typing level changed to %1$s</string>
+    <string name="tune_unconfirmed">Could not confirm %1$s. Open to check the current typing level.</string>
+    <string name="tune_check">Check the typing level in Panel.</string>
+    <string name="tune_changed">Typing settings changed. Check in Panel.</string>
     <string name="tune_stale">Could not apply this level. Reopen the assistant and check your settings.</string>
     <string name="tune_dismiss">Keep current</string>
     <string name="tune_kept">Current level kept</string>

@@ -71,20 +71,25 @@ def pump():
         watch.drain()
 
 
+def panel_log_frames(index):
+    """Yield physical line numbers and frames from one panel, newest first."""
+    data = (root / f"process-{index}.log").read_bytes()
+    # A concurrent write can end mid-character or just before the final LF.
+    # Split only on LF, since JSON strings can contain Unicode line separators.
+    lines = data.rpartition(b"\n")[0].decode("utf-8").split("\n")
+    for offset, line in enumerate(reversed(lines)):
+        if line.startswith("Suzaku frame: "):
+            yield len(lines) - offset, json.loads(line.removeprefix("Suzaku frame: "))
+
+
 def companion_frames(window="Main"):
     """Yield a live, owned surface's complete frames, newest first."""
     for index in range(len(processes) - 1, -1, -1):
         process = processes[index]
         if process.args == [str(bins / "panel")] and process.poll() is None:
-            lines = (root / f"process-{index}.log").read_text().splitlines()
-            for line in reversed(lines):
-                if line.startswith("Suzaku frame: "):
-                    try:
-                        frame = json.loads(line.removeprefix("Suzaku frame: "))
-                    except json.JSONDecodeError:
-                        continue  # A concurrent write may not have finished yet.
-                    if frame["window"] == window:
-                        yield frame
+            for _, frame in panel_log_frames(index):
+                if frame["window"] == window:
+                    yield frame
             return
 
 

@@ -32,6 +32,8 @@ mod bottom_layout;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "panel/candidate_keyboard_native_test.rs"]
 mod candidate_keyboard_native_test;
+#[path = "panel/candidate_list.rs"]
+mod candidate_list;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "panel/candidates_native_test.rs"]
 mod candidates_native_test;
@@ -1001,6 +1003,7 @@ struct PanelInteractionState {
     pointer_cursor: winit::window::CursorIcon,
     tooltip: controller_hints::HoverTooltipState,
     pressed_interaction: Option<suzaku_map::ime::gpu::InteractionKind>,
+    candidate_drag: Option<candidate_list::CandidateDrag>,
     held_completion: Option<controller::HeldCompletion>,
     held_rewind: Option<controller::HeldRewind>,
     press_target_rect: Option<[f32; 4]>,
@@ -1737,6 +1740,7 @@ impl PanelState {
             sentence_candidates: Vec::new(),
             sentence_candidate_source_indices: Vec::new(),
             native_candidate_page: None,
+            native_candidate_list: None,
             handwriting_strokes: Vec::new(),
             handwriting_candidates: Vec::new(),
             handwriting_hint: "Draw a seed word with mouse or touch.".to_string(),

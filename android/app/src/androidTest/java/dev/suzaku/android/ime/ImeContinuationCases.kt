@@ -411,7 +411,7 @@ internal fun ImeTestSession.longWheelSelectionReadsOnceAndPausesForManualReview(
     awaitPanel("one-handed keyboard for long endings") { it.width() < full.width() }
     click("inputLanguage")
     type("qingwenxianzai")
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     openWheel(4)
     scrub(0, 1)
     val hub = onMain { ownedPanel().findViewById<TextView>(R.id.fanPreview).parent as ScrollView }
@@ -489,14 +489,14 @@ internal fun ImeTestSession.theSecondPageWheelFollowsTheHandAndRestoresAfterRota
     awaitPanel("one-handed keyboard at left") { it.left == initial.left && it.width() < initial.width() }
     type("please send")
     expect(screen.first, "please send", 0)
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     openWheel(3)
     scrub(0, 2)
     captureKeyboard("continuations-en-left")
     expect(screen.first, "please send", 0)
-    click("candidatePrevious")
+    turnCandidatePage(forward = false)
     check(imeView("fanArc") == null)
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     openWheel(3)
     val previous = onMain {
         val button = ownedPanel().findViewById<View>(R.id.fanApply)

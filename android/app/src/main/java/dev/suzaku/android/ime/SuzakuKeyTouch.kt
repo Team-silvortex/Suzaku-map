@@ -39,7 +39,10 @@ internal class SuzakuActionButton @JvmOverloads constructor(
  * that insert, approve or request content need an unbroken press inside
  * the button. A fast exit may arrive only in a batched move or on release.
  */
-internal fun View.requireContainedTap(wordContact: ((View, Int) -> Boolean)? = null) {
+internal fun View.requireContainedTap(
+    wordContact: ((View, Int) -> Boolean)? = null,
+    actionReady: () -> Boolean = { true },
+) {
     var pressedAt = -1L
     setOnTouchListener { view, event ->
         val action = event.actionMasked
@@ -53,14 +56,17 @@ internal fun View.requireContainedTap(wordContact: ((View, Int) -> Boolean)? = n
             return@setOnTouchListener false
         }
         fun inside(x: Float, y: Float) = x >= 0 && y >= 0 && x < view.width && y < view.height
-        val outside = event.pointerCount != 1 || action == MotionEvent.ACTION_OUTSIDE || !inside(event.x, event.y) ||
+        // A second thumb can replace this word with an inactive request
+        // button. Consume the old gesture even if the view stopped handling taps.
+        val cancelled = !actionReady() || event.pointerCount != 1 ||
+            action == MotionEvent.ACTION_OUTSIDE || !inside(event.x, event.y) ||
             (0 until event.historySize).any { !inside(event.getHistoricalX(it), event.getHistoricalY(it)) }
-        val word = wordContact?.invoke(view, if (outside) MotionEvent.ACTION_CANCEL else action) == true
-        if (outside || action == MotionEvent.ACTION_UP) pressedAt = -1L
-        if (outside || word && action == MotionEvent.ACTION_UP) {
+        val word = wordContact?.invoke(view, if (cancelled) MotionEvent.ACTION_CANCEL else action) == true
+        if (cancelled || action == MotionEvent.ACTION_UP) pressedAt = -1L
+        if (cancelled || word && action == MotionEvent.ACTION_UP) {
             // A posted Android click would lose a race to the next letter.
             // End native press/long-press tracking before delivering one click.
-            val choose = !outside && view.isPressed && view.isEnabled && view.isClickable
+            val choose = !cancelled && view.isPressed && view.isEnabled && view.isClickable
             val cancel = MotionEvent.obtain(event)
             try {
                 cancel.action = MotionEvent.ACTION_CANCEL

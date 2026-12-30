@@ -246,9 +246,22 @@ def project_settings_drain(source):
     return source.replace(required, prior)
 
 
+def project_lookup_callbacks(source):
+    """Preserve the original presentation workflow and require its new late-event checks."""
+    start = "    check_lookup_callbacks(bus)\n"
+    end = "\n\ndef check_cursor_geometry(context, watch, commits):\n"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise AssertionError("Expected one lookup callback scenario after the presentation checks")
+    block = source[source.index(start):source.index(end)]
+    if hashlib.sha256(block.encode()).hexdigest() != "f92d531a95b6410c99b300d85e608951d6f32c859fccc6bb10eab5b322a4f9ad":
+        raise AssertionError("Lookup callback workflow changed")
+    return replace_once(source, block, "")
+
+
 def project_native(source):
     if "native_core_partition" not in source:
         return source
+    source = project_lookup_callbacks(source)
     source = project_settings_drain(source)
     source = project_adoption_restore(source)
     source = project_prediction_notices(source)

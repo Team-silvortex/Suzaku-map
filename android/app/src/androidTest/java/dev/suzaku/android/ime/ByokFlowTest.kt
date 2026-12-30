@@ -269,6 +269,42 @@ class ByokFlowTest {
         assertTrue(calls.isEmpty())
     }
 
+    @Test fun hybridDisplayPreferenceDoesNotGrantAccessOrResumeTyping() = setupFlow {
+        saveFixture()
+        val local = SmartRequests.localSelected(app)
+        val hybrid = SmartRequests.hybridSelected(app)
+        try {
+            ui {
+                SmartRequests.selectLocal(app, true)
+                SmartRequests.selectHybrid(app, false)
+            }
+            click(R.id.goToTyping)
+            readable(R.id.typingHybrid)
+            fun checked() = ui { (view(R.id.typingHybrid) as android.widget.CheckBox).isChecked }
+            assertFalse(checked())
+            click(R.id.typingHybrid)
+            assertTrue(checked())
+            assertTrue(SmartRequests.hybridSelected(app))
+            click(R.id.tabChat)
+            ui { check(!view(R.id.typingHybrid).isShown) }
+            click(R.id.tabModel)
+            click(R.id.goToTyping)
+            assertTrue(checked())
+            assertTrue(SmartRequests.localSelected(app))
+            assertNull(smart.read())
+            assertNull(chat.read())
+            assertTrue(calls.isEmpty())
+            click(R.id.typingHybrid)
+            assertFalse(SmartRequests.hybridSelected(app))
+            assertTrue(SmartRequests.localSelected(app))
+        } finally {
+            ui {
+                SmartRequests.selectHybrid(app, hybrid)
+                SmartRequests.selectLocal(app, local)
+            }
+        }
+    }
+
     @Test fun guideShowsTheDestinationAndClearsUnsubmittedKeysOnProviderChange() = setupFlow {
         ui {
             check(view(R.id.simpleToggle).isSelected && !view(R.id.pairingTools).isShown)

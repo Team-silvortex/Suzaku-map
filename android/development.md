@@ -141,6 +141,7 @@ commands without starting Gradle, adb or a device.
 ```sh
 python3 -B ../scripts/android-checks.py --changed
 python3 -B ../scripts/android-checks.py WritingReturn.kt
+python3 -B ../scripts/android-checks.py ImeRestartCases.kt
 python3 -B ../scripts/android-checks.py ime_voice_drawer.xml
 python3 -B ../scripts/android-checks.py InlineDraft.kt app/src/main/res/layout/writing_workspace.xml
 ```
@@ -158,6 +159,66 @@ with no narrower scenarios, calls for both full profiles. Missing or
 ambiguous paths fail. When source hashes drift, the planner still shows the
 last declared scope and exits with an error. Review the map before updating
 it. The plan covers Android feedback only. Run the wider checks separately.
+
+For example, `WritingTarget.kt` selects the Write and writeback checks
+on both guests. The 320 dp guest runs at double font size to check the
+space for **Check** and **Reinsert**. A focused run uses `--night-mode`
+only with the system theme check on Android 10. Counts describe distinct
+cases. A case can run on both guests.
+
+Run [editor restarts](../docs/history/2026-12/android-composition.md#when-the-caret-stays-put-through-a-turn)
+on both images. Android 10 leaves the letters alone on a new connection.
+On Android 15, check that the same spelling can be edited again and a
+changed range stays retired. The planner keeps `--group restart` on both
+even when theme or writing checks share a run. Other groups include
+their own restart scenarios. Keep both complete runs.
+
+For a width change such as `SmartChoiceLayout.kt`, look for
+`candidate` and `overlap` together on the 320 dp guest at double
+text size. If a shared view also changes, the plan keeps the two
+standard runs and [adds a focused narrow run](../docs/history/2026-12/android-composition.md#catching-a-broken-test-plan-before-a-guest-starts)
+for the affected candidate and writing groups.
+
+A tall phone at 200% can still miss a cut-off space bar in a short
+window. For a [focused height check](../docs/history/2026-12/in-flight-edits.md#short-input-windows),
+keep the same image, width and density. Only the temporary display's
+height changes. Check the bottom row with numbers on, the typing level
+after another edit, and the handwriting area after a language change.
+When the keys return from Help, compare the caret line in screen
+coordinates with the top of the keyboard. The field itself can report
+that the line is visible while the keyboard covers it.
+
+```sh
+python3 -B ../scripts/android-emulator.py --api 29 --short-window --font-scale 2.0 \
+  --focus commandsWithANumberRow --focus commandStripRetires --focus assistantCommandsAndHandwriting
+python3 -B ../scripts/android-emulator.py --api 35 --short-window --app-locale zh-CN --font-scale 2.0 \
+  --focus commandsWithANumberRow --focus commandStripRetires --focus assistantCommandsAndHandwriting
+```
+
+These extra displays are 320 × 520 and 1080 × 1260 pixels respectively.
+Use `--focus` or `--group` with `--short-window`. Run both standard
+profiles separately.
+
+For changes to the strip or expanded list, check [accidental taps and
+wrapped words](../docs/history/2026-12/keyboard-readback.md#pulling-on-a-word-without-opening-a-list)
+in a single pass per guest. Check the list first. It currently selects
+seven cases covering short and deliberate pulls, dictation and sentences
+in three languages. After rebuilding both Debug APKs, run the guests
+one at a time in the same shell. Inspect the second line in Japanese
+and check that cancelling a mixed sentence keeps `ni`. The two full
+standard runs are still required.
+
+```sh
+suzaku_review_suggestions() {
+  python3 -B ../scripts/android-emulator.py --short-window --font-scale 2.0 \
+    --focus aShortPullCannotChoose --focus browsingWordsDuringDictation \
+    --focus pullingASingleModelWord --focus candidateGridKeepsShortPulls \
+    --focus candidateGridKeepsJapaneseRank --focus candidateGridReviews "$@"
+}
+suzaku_review_suggestions --list
+suzaku_review_suggestions --api 29 --save-frames
+suzaku_review_suggestions --api 35 --app-locale zh-CN --save-frames
+```
 
 After moving a file or renaming a suite, run
 `python3 -B ../scripts/test-functional-tensor.py`. The repository check
@@ -203,6 +264,7 @@ interface language (`en` or `zh-CN`) on API 35.
 | Change | Start here | Focused groups |
 | --- | --- | --- |
 | Candidate fit, paging or a held choice | [Sizing rules](app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt) · [Row](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt) | `candidate`, `continuation`, `overlap` |
+| Expanded suggestions and partial Pinyin | [Grid cases](app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt) · [Selection and undo](../docs/history/2026-12/android-expanded-candidates.md) | `candidategrid`, `candidate`, `overlap`, `smartsession` |
 | Language, preview or workspace | [Compose bar](app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt) · [Writing](app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt) | `language`, `writing`, `assistant` |
 | Buttons, handwriting or clipboard | [Toolbar](app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt) · [Drawers](app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt) | `tool`, `clipboard` |
 | Listening and transcript review | [Dictation](app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt) | `voice`, `assistant` |
@@ -271,7 +333,9 @@ and checks text and composing spans in the editors. It covers deletion to
 empty, continuous English, switching from an unfinished spelling to Pinyin,
 Japanese conversion, password and numeric fields. Other flows open the
 app's Typing tab, switch hands and orientation, cancel a
-backspace press, page by button and swipe, edit the draft and choose a Pinyin candidate from page two.
+backspace press, check screen reader actions and swipe at the edge of the
+row. A separate window test pulls down on a word, reveals **你们** in the
+expanded list and taps it. The keyboard height must stay the same throughout.
 The [two-thumb fixture](app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt)
 routes overlapping contacts through the keyboard view in release order.
 It checks both one-handed layouts and full width without waiting for a
@@ -309,6 +373,10 @@ The touch tests also overlap two letter presses, immediately delete a typo,
 release a key after an editor switch or rotation and cancel handwriting.
 Another test invokes a removed handwriting chip after clearing the strip
 and again in another editor. Both actions must leave the new draft intact.
+[Handwriting selection](../docs/history/2026-12/in-flight-edits.md#which-handwriting-choice-will-go-into-the-draft)
+covers a press held across a changed choice in the assistant and a quick
+tap at the edge of the scroller in the normal editor. A visible selection
+and the word that reaches each draft are separate observations.
 Wheel checks cover a Chinese choice, a Japanese draft invalidated by edits
 and an English group on page two, including one-hand layout and rotation.
 The smart wheel tests select a branch, extend it twice, go back, cancel
@@ -335,6 +403,16 @@ and 200% at 1080 × 2400 px with a density of 420 dpi. With the source
 switch in view, enter `ni` in Local and verify the first word on each
 page. The whole line must fit the visible scroll area. Check that a
 short AI conversion also takes one tap. A clipped answer needs review.
+
+At 280 dp and 130% text, replay `mingtianxiawuqu` in Hybrid. Check that
+**明天** and **明天下午** both fit beside the reserved model slot. With
+suggestions available, open **More** and tap **Show all suggestions**.
+The expand action needs a full 48 dp target. The assistant and letter keys
+must stay in place until the choices replace the keys. Check that the mode
+button stays clickable. At 320 dp, check both ends of the strip. At 280 dp
+the hand shortcut uses the source switch's space until the tools close.
+Open **More** again
+while typing `ni` in Local and press **h**. Check for `nih` and a fresh strip.
 
 In the AI offer, inspect the last character of a long service address
 and model name. Scroll down to the workspace disclosure. Both actions
@@ -467,6 +545,8 @@ destination. Check both boundaries before acting.
 | [Inline draft](app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt) | Common key handling for Write and the assistant | Redraw or request a keyboard switch. Enter finishes a segment. Only multiline Write adds a line break |
 | [Return from Write](app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt) | A language pair or an edited draft and its matching answer | Reuse only the language for a new spelling when the user just changed languages |
 | [Candidate row](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt) | Visible page, scrolling, pressed chips and app suggestion labels | Return an intent for that page. The service resolves the app's original completion |
+| [Candidate grid](app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt) | A scrollable view of the current [choices](app/src/main/java/dev/suzaku/android/ime/ExpandedChoice.kt) in the keyboard rectangle | Opening reads both pages without changing the selected page. On a tap the service checks the editor and source again before resolving the original slot |
+| [Pinyin steps](app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt) | The [verified reading](../src/languages/chinese/segments.rs), accepted prefix and previous spelling | Replace the same composing span once. A step has no native slot. Selection and immediate undo can reuse the same model reply |
 | [Native candidates](app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt) | Availability of the paged and checked-commit interfaces | Compare pages, prepare a local candidate and take its text once. A rejected tap ends here |
 | [Toolbar](app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt) and [compose bar](app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt) | Buttons and the row replaced by the current language picker | Forward an action from the current dock or restore its original row |
 | [Drawers](app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt) | Controls inflated on demand, with separate [speech](app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt), [ink](app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt) and [clipboard](app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt) state | Update their own preview and ask the service to apply a current choice |
@@ -556,10 +636,35 @@ distinguishes direct input, local conversion and ordinary suggestions.
 checks the active spelling and schedules predictions. [SmartRequests](app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt)
 persists the source choice separately from service permissions. The
 [candidate strip](app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt)
-presents a single source. [Short choices](app/src/main/java/dev/suzaku/android/ime/SmartChoiceLayout.kt)
+presents model results. [Short choices](app/src/main/java/dev/suzaku/android/ime/SmartChoiceLayout.kt)
 and [continuation rounds](app/src/main/java/dev/suzaku/android/ime/SmartRounds.kt)
 share the same ordering. Test a result arriving between Enter down and up,
 a source change while waiting, and a field change with a wheel open.
+
+[HybridCandidates](app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt)
+places the first model answer beside the local page for the same field,
+language, spelling and confirmed prefix. The grid keeps each original slot
+or editable step. The keyboard defers the visual change during a touch
+but invalidates stale work immediately. Enter retains the choice seen at
+press time. Run the [hybrid replays](app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt)
+with `--focus hybrid` and check [settings](app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt)
+without a live service.
+
+[The hybrid lead checks](app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt)
+also run on their own with `--group hybridlead`. Compare a complete and
+a shortened label for the same conversion. Check the group count, then
+narrow the first lane while browsing. Returning to the start must restore
+a missing full word without moving the list during the gesture. The test
+changes a view width in place. It does not rotate a device.
+
+For [partial words, Stop and overlapping taps](../docs/history/2026-12/android-hybrid.md#keeping-a-partial-choice-when-the-keyboard-changes),
+include the cases shared with Local and AI only. Run once without drawing
+capture. Drawing a view for inspection can hide a stale button between frames.
+
+```sh
+python3 -B ../scripts/android-emulator.py --api 29 --focus hybrid \
+  --focus pinyinHandoff --focus aiStop --focus releasingAnOldWord
+```
 
 [KeyboardChange](app/src/main/java/dev/suzaku/android/ime/KeyboardChange.kt)
 checks a settings group before preparing its preview. A duplicate slot

@@ -96,6 +96,9 @@ impl PanelState {
 
     fn suggestion_for_frame(&self, chrome: &PanelChromeState) -> Option<PredictionNotice> {
         if chrome.compact_mode
+            // The flowing list has no numbered cards. A slot from the
+            // underlying keyboard page can even be outside the viewport.
+            || chrome.native_candidate_list.is_some()
             || chrome.seed_text != self.chrome.seed_text
             || self.text_input.composing()
             || (chrome.input_modes_expanded && chrome.active_input_mode == InputMode::Translation)

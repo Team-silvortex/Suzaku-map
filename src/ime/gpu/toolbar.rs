@@ -67,7 +67,7 @@ impl Toolbar {
             [left, y, ai_width, h],
             Some(caption),
             show_badge,
-            true,
+            false,
         ));
         let tabs_left = left + ai_width + gap;
         let span = (right - tabs_left).max(0.0);
@@ -192,30 +192,38 @@ impl Toolbar {
             let pressed = chrome.pressed_interaction == Some(kind);
             let hovered = chrome.hovered_interaction == Some(kind);
             let guide = kind == InteractionKind::OpenQuickStart;
-            let ink = if selected {
+            // The assistant is a primary action. A selected input tool
+            // shows the current mode, also when only icons fit.
+            let primary = kind == InteractionKind::OpenAssistant;
+            let ink = if primary {
                 theme.surface
-            } else if guide {
+            } else if selected || guide {
                 theme.accent_text
             } else {
                 theme.text_primary
             };
             let radius = 8.0 * scale;
-            if selected || hovered || pressed || guide {
-                let fill = if selected {
+            if primary || selected || hovered || pressed || guide {
+                let fill = if primary {
                     theme.accent_text
                 } else if pressed {
                     theme.surface_muted
-                } else if guide {
+                } else if guide || (selected && hovered) {
                     theme.accent_soft
                 } else {
                     theme.surface
                 };
                 strip.quads.push(CandidateQuad::rounded(rect, fill, radius));
             }
-            if pressed || hovered {
+            if selected || pressed || hovered {
+                let border = if selected {
+                    theme.accent_text
+                } else {
+                    theme.accent
+                };
                 strip
                     .quads
-                    .push(CandidateQuad::outline(rect, theme.accent, radius, scale));
+                    .push(CandidateQuad::outline(rect, border, radius, scale));
             }
             let mut label_rect = rect;
             if draw_icon {

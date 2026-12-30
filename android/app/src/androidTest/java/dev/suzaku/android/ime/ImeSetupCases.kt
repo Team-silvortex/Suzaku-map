@@ -577,3 +577,32 @@ internal fun ImeTestSession.typingGearOpensOnlyTheAppTypingTabAndReadsItBackOnRe
     check(action() in listOf("Enter", "Next", "Done").map(::keyCaption))
     check(onMain { screen.second.hasFocus() })
 }
+
+internal fun ImeTestSession.hybridApprovalDismissalKeepsTheCurrentLocalWordsAndGridUsable() {
+    withSavedTypingProfile { _, calls ->
+        chooseLanguage("languageChinese")
+        val spelling = "mingtianxiawuqu"
+        type(spelling)
+        expect(screen.first, spelling, 0)
+        expandCandidates()
+        chooseGridWord("明天")
+        expect(screen.first, "明天xiawuqu", 0)
+        await("local words before setup") {
+            onMain { (activeView(R.id.candidateArea) as? SuzakuCandidateViewport)?.onPull != null }
+        }
+        click("smartPause")
+        awaitApproval()
+        click("smartApprovalCancel")
+        await("returned to local typing") { imeView("smartApproval") == null && imeView("keyboardRows") != null }
+        check(onMain { (activeView(R.id.candidateArea) as? SuzakuCandidateViewport)?.onPull != null }) {
+            "Declining setup orphaned the local strip"
+        }
+        expect(screen.first, "明天xiawuqu", 0)
+        key("Backspace")
+        expect(screen.first, spelling, 0)
+        expandCandidates()
+        chooseGridWord("明天下午去")
+        expect(screen.first, "明天下午去")
+        check(calls.isEmpty() && SmartRequests.localSelected(context) && AssistantAccess.smart(context).read() == null)
+    }
+}

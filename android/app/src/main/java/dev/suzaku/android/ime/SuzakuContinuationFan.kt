@@ -66,6 +66,20 @@ internal class SuzakuContinuationFan(
         }
     }
 
+    // A single local answer never grows new sectors or another round.
+    // Measure with the actual font and wrapping before attaching the view,
+    // so the keyboard does not jump from a large preview to a small one.
+    fun heightFor(width: Int, limit: Int): Int {
+        if (width <= 0 || item.grouped || rounds != null || side != null) return limit
+        fun exact(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
+        root.measure(exact(width), exact(limit))
+        val text = root.findViewById<TextView>(R.id.fanPreview)
+        val lines = text.layout?.height ?: return limit
+        val viewport = (text.parent as View).measuredHeight
+        val needed = maxOf(root.px(40), lines + root.px(12))
+        return limit - (viewport - needed).coerceAtLeast(0)
+    }
+
     fun close() {
         rounds?.close()
         root.cancelPendingInputEvents()

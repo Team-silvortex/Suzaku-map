@@ -18,7 +18,21 @@ import java.util.concurrent.TimeUnit
 internal class SuzakuHiddenDraft(
     val draft: SuzakuRotationDraft,
     val choices: SmartKeyboard.Bookmark?,
+    private var previousCaret: Int?,
 ) {
+    // A host may batch both typing and partial conversions until after
+    // closing. Its last caret can still describe the previous spelling.
+    // A later move back to that position is never an unreported edit.
+    fun selectionReported() {
+        previousCaret = null
+    }
+
+    fun canKeepAt(caret: Int) =
+        draft.sameCaret(caret, caret) || caret == previousCaret
+
+    fun canHideRange(start: Int) =
+        start == draft.start || start < 0 && previousCaret == draft.start
+
     private val handler = Handler(Looper.getMainLooper())
     private var expire: Runnable? = null
     private var hiddenAt = -1L

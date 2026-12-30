@@ -290,6 +290,28 @@ fn disappearing_numbered_choices(state: &mut PanelState) {
         assert!(state.local_keyboard_choice_presented(index));
     }
 
+    // Tab can arrive in the same event batch as a number. The tools are
+    // requested, but the user still sees the previous numbered cards.
+    let draft = state.engine.snapshot();
+    state.toggle_tools_from_keyboard();
+    for slot in 0..3 {
+        assert!(
+            state.try_numbered_candidate(slot),
+            "visible slot {slot} became a tool shortcut before the tools were drawn"
+        );
+        assert_eq!(state.engine.snapshot(), draft);
+        assert_eq!(state.chrome.seed_text, "にほん");
+    }
+    native_sync::present_test_frame(state);
+    for slot in 0..3 {
+        assert!(
+            !state.try_numbered_candidate(slot),
+            "tool shortcut must return"
+        );
+    }
+    state.toggle_tools_from_keyboard();
+    native_sync::present_test_frame(state);
+
     // The user can still see the old numbers until the next frame reaches
     // the screen. Do not repurpose them as voice or handwriting shortcuts.
     state.engine.set_language("en");

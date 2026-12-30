@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -51,12 +52,16 @@ internal fun ImeTestSession.aToolLoadsOnlyItsOwnControlsAndReusesThemUntilRebuil
             click("toolHandwrite")
             await("canvas") { imeView("handwriteStatus") != null }
             checkViews(R.id.handwriteCanvas)
+            expectUnclipped(R.id.handwriteTitle, R.id.handwriteStatus, R.id.handwriteApplyButton, R.id.handwriteClearButton,
+                R.id.handwriteCanvas)
+            if (round == 0) captureKeyboard("handwriting-ready")
             keys()
             check(reads == round)
             showTool(R.id.toolClipboard)
             click("toolClipboard")
             await("clipboard panel") { imeView("clipboardPreview") != null }
             checkViews(R.id.clipboardPreview)
+            expectUnclipped(R.id.clipboardStatus, R.id.clipboardRefreshButton, R.id.clipboardPasteButton)
             keys()
             check(reads == round + 1 && speech.languages.size == round)
             showTool(R.id.toolVoice)
@@ -114,6 +119,53 @@ internal fun ImeTestSession.retiredToolButtonsCannotOpenDrawersInTheNewKeyboard(
     expect(screen.first, "hi", 0)
     key("Backspace")
     expect(screen.first, "h", 0)
+}
+
+internal fun ImeTestSession.aHandwritingWordPickedAtTheEdgeStaysReadableAfterCancellingAStroke() {
+    click("toolMore")
+    click("toolHandwrite")
+    await("handwriting drawer") { imeView("handwriteStatus") != null }
+    drawHorizontalStroke()
+    expect(screen.first, "wave", 0)
+    val first = settledHandwritingWord(0, "wave")
+    val pressed = onMain {
+        val strip = first.parent as LinearLayout
+        val viewport = strip.parent as HorizontalScrollView
+        val next = strip.getChildAt(1) as TextView
+        // Expose the right part of the word when the choices can scroll.
+        viewport.scrollTo(next.left + next.width / 3, 0)
+        // Dispatch through the real scroller. A centered single-line
+        // TextView's own content coordinates can be far outside its bounds.
+        val left = strip.left + next.left - viewport.scrollX
+        val start = maxOf(0, left)
+        val end = minOf(viewport.width, left + next.width)
+        check(start < end)
+        val x = (start + end) / 2f
+        val press = android.os.SystemClock.uptimeMillis()
+        viewport.touch(MotionEvent.ACTION_DOWN, x, press)
+        val immediate = next.isPressed
+        viewport.touch(MotionEvent.ACTION_UP, x, press)
+        immediate
+    }
+    instrumentation.waitForIdleSync()
+    onMain {
+        check(!first.isSelected) { "The quick tap left the initial word selected (pressed on down=$pressed)" }
+    }
+    expect(screen.first, "line", 0)
+    val picked = settledHandwritingWord(1, "line")
+    onMain {
+        val canvas = ownedPanel().findViewById<SuzakuHandwriteCanvasView>(R.id.handwriteCanvas)
+        val apply = ownedPanel().findViewById<View>(R.id.handwriteApplyButton)
+        check(picked.isSelected && !first.isSelected && apply.isEnabled)
+        canvas.touch(MotionEvent.ACTION_DOWN, 2f)
+        check(!apply.isEnabled && !picked.isEnabled)
+        canvas.touch(MotionEvent.ACTION_CANCEL)
+        check(apply.isEnabled && picked.isEnabled && picked.isSelected && !first.isSelected)
+    }
+    captureKeyboard("pen-cancelled")
+    expect(screen.first, "line", 0)
+    click("handwriteApplyButton")
+    expect(screen.first, "line")
 }
 
 internal fun ImeTestSession.cancelledStrokeAndClearedRecognitionKeepTheTypedDraft() {

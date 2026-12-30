@@ -370,6 +370,30 @@ suzaku_ci_run_native_partitions
             with self.subTest(before=before), self.assertRaises(AssertionError):
                 project_bridge(bridge.replace(before, after, 1))
 
+    def test_lookup_callbacks_require_visibility_page_bounds_and_positive_controls(self):
+        from fixtures.native_owned_edit_projection import checked_projection
+        bridge = (ROOT / "src/linux/ibus_engine_bridge.c").read_text()
+        companion = (ROOT / "src/linux/ibus_companion.inc.c").read_text()
+        checked_projection(bridge, companion)
+        for marker, count in [
+            ("suzaku_ibus_engine_hide_lookup(engine);", 5),
+            ("self->lookup_published = TRUE;", 1),
+            ("if (self->lookup_published)", 4),
+            ("!self->lookup_published || ", 1),
+            ("absolute_index - start >= SUZAKU_LOOKUP_PAGE_SIZE", 1),
+        ]:
+            parts = bridge.split(marker)
+            self.assertEqual(len(parts) - 1, count)
+            for i in range(1, len(parts)):
+                mutated = marker.join(parts[:i]) + marker.join(parts[i:])
+                with self.subTest(marker=marker, occurrence=i), self.assertRaises(AssertionError):
+                    checked_projection(mutated, companion)
+        for marker in ("    check_lookup_callbacks(bus)\n", 'unchanged("CandidateClicked", 6)',
+                       'unchanged("Page" + direction)', 'assert peer.commits[before:] == [expected], "page-local'):
+            self.assertEqual(self.native.count(marker), 1)
+            with self.subTest(marker=marker), self.assertRaises(AssertionError):
+                project_native(self.native.replace(marker, "", 1))
+
     def test_language_saves_require_worker_observation_before_and_after_release(self):
         for check, count in (("settings_worker_count(active_host()) == 1", 3),
                              ("workers = functools.partial(settings_worker_count, host)", 4),

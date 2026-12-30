@@ -102,6 +102,18 @@
                 android:gravity="center_vertical"
                 android:accessibilityLiveRegion="polite" />
             <include layout="@layout/byok_tuning" />
+            <CheckBox
+                android:id="@+id/typingHybrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:filterTouchesWhenObscured="true"
+                android:saveEnabled="false"
+                android:text="@string/hybrid_setting"
+                android:textColor="?attr/skinInk" />
+            <TextView
+                style="@style/GuideText"
+                android:text="@string/hybrid_help" />
             <Button
                 android:id="@+id/modelTest"
                 style="@style/GuideButton.Main"

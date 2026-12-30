@@ -30,6 +30,10 @@ object SuzakuNativeBridge {
     external fun nativeDisplayText(): String
     external fun nativePageCandidates(delta: Int): Boolean
     external fun nativeRenderPage(): Array<String>
+    external fun nativeRenderCandidates(): Array<String>?
+    // Pairs of verified output prefixes and exact unconsumed spellings.
+    // Null requests completed dictionary words for a local literal-only page.
+    external fun nativePinyinSegments(reading: String, conversion: String?): Array<String>?
     external fun nativeRenderSnapshot(): Array<String>
     external fun nativeTakeLastCommittedText(): String
 

@@ -47,6 +47,7 @@ const RESIZE_ACK_WINDOW: Duration = Duration::from_millis(400);
 #[derive(Debug, Default)]
 pub(super) struct WindowResizeState {
     last_requested: Option<PhysicalSize<u32>>,
+    repaired_height: Option<PhysicalSize<u32>>,
     pending: Option<(PhysicalSize<u32>, bool, Instant)>,
 }
 
@@ -70,9 +71,32 @@ impl WindowResizeState {
             || self
                 .pending
                 .is_some_and(|(older, _, _)| older.width != target.width);
+        self.repaired_height = self.repaired_height.filter(|&size| size == target);
         self.last_requested = Some(target);
         self.pending = Some((target, changed_width, now));
         true
+    }
+
+    // The server can restore the folded height after acknowledging the
+    // open keyboard. Allow one fit for that exact target. A first refusal,
+    // a width change or repeated clamping must not start a resize loop.
+    fn observe_drawer_resize(
+        &mut self,
+        previous: PhysicalSize<u32>,
+        size: PhysicalSize<u32>,
+        now: Instant,
+    ) -> bool {
+        let external = self.observe(size, now);
+        if external
+            && previous.width == size.width
+            && previous.height > size.height
+            && self.last_requested == Some(previous)
+            && self.repaired_height != Some(previous)
+        {
+            self.repaired_height = Some(previous);
+            self.last_requested = None;
+        }
+        external
     }
 
     fn preferred_width(&self, current: u32, now: Instant) -> u32 {
@@ -422,9 +446,14 @@ impl PanelState {
     /// Native edits can change the number of candidate rows before the
     /// event loop's normal content fit. Skip the obsolete height once.
     pub(super) fn defer_candidate_height_change(&mut self) -> bool {
-        if self.chrome.native_candidate_page.is_none()
-            || self.chrome.input_modes_expanded
-            || !self.native_position_active()
+        if self.chrome.native_candidate_page.is_none() {
+            return false;
+        }
+        // A reconnected client can reopen the keyboard at the height of
+        // the previous collapsed page, even before supplying a caret rect.
+        // Positioning needs that rect; growing to fit suggestions does not.
+        let grow_drawer = self.expanded_native_candidates();
+        if (!grow_drawer && (self.chrome.input_modes_expanded || !self.native_position_active()))
             || self
                 .window_resize_state
                 .preferred_width(self.size.width, Instant::now())
@@ -434,6 +463,7 @@ impl PanelState {
         }
         let target = self.fitted_size_for_width(self.size.width);
         target != self.size
+            && (!grow_drawer || target.height > self.size.height)
             && self.window.inner_size() == self.size
             && self.request_panel_size_from(self.size, target)
     }
@@ -488,8 +518,26 @@ impl PanelState {
         self.request_panel_size_from(current, self.fitted_size_for_width(width));
     }
 
+    fn expanded_native_candidates(&self) -> bool {
+        self.chrome.input_modes_expanded
+            && self.native.showing
+            && self
+                .chrome
+                .native_candidate_page
+                .is_some_and(|page| page.total > 0)
+            && !self.bottom_layout_enabled()
+            && !self.chrome.compact_mode
+            && !self.chrome.settings_open
+    }
+
     pub(super) fn is_external_window_resize(&mut self, size: PhysicalSize<u32>) -> bool {
-        self.window_resize_state.observe(size, Instant::now())
+        let now = Instant::now();
+        if self.expanded_native_candidates() {
+            self.window_resize_state
+                .observe_drawer_resize(self.size, size, now)
+        } else {
+            self.window_resize_state.observe(size, now)
+        }
     }
 
     pub(super) fn apply_window_decorations(&mut self) {
@@ -936,6 +984,11 @@ impl PanelState {
             return;
         }
 
+        // The dock defers resizing during a press. Retire a held candidate
+        // now, before a pinch can repaint the old bounds and release a click.
+        if self.native.showing {
+            self.invalidate_native_candidate_interactivity();
+        }
         self.window_scale = target_scale;
         self.expanded_window_base_size = Some(base);
         if self.bottom_layout_enabled() {
@@ -1000,6 +1053,40 @@ mod tests {
         assert!(!state.awaiting_size(old, now + RESIZE_ACK_WINDOW));
         assert!(!state.observe(target, now));
         assert!(!state.awaiting_size(old, now));
+    }
+
+    #[test]
+    fn an_open_drawer_refits_only_once_after_an_acknowledged_height_is_lost() {
+        let mut state = WindowResizeState::default();
+        let now = Instant::now();
+        let folded = PhysicalSize::new(900, 193);
+        let open = PhysicalSize::new(900, 345);
+        assert!(state.request(folded, open, now));
+        for retry in [true, false] {
+            assert!(!state.observe_drawer_resize(folded, open, now));
+            assert!(state.observe_drawer_resize(open, folded, now));
+            assert_eq!(state.request(folded, open, now), retry);
+        }
+        assert!(!state.request(folded, open, now + RESIZE_ACK_WINDOW));
+        // A different page can now establish a new target and recover once.
+        let full = PhysicalSize::new(900, 420);
+        assert!(state.request(folded, full, now));
+        assert!(!state.observe_drawer_resize(folded, full, now));
+        assert!(state.observe_drawer_resize(full, folded, now));
+        assert!(state.request(folded, full, now));
+    }
+
+    #[test]
+    fn an_unconfirmed_or_width_clamped_drawer_does_not_retry_its_old_size() {
+        let now = Instant::now();
+        let folded = PhysicalSize::new(900, 193);
+        let open = PhysicalSize::new(900, 345);
+        for other in [PhysicalSize::new(900, 230), PhysicalSize::new(860, 193)] {
+            let mut state = WindowResizeState::default();
+            assert!(state.request(folded, open, now));
+            state.observe_drawer_resize(folded, other, now);
+            assert!(!state.request(other, open, now));
+        }
     }
 
     #[test]

@@ -34,8 +34,8 @@ android {
         applicationId = "dev.suzaku.android.ime"
         minSdk = 29
         targetSdk = 35
-        versionCode = 74
-        versionName = "0.12.5"
+        versionCode = 75
+        versionName = "0.12.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += selectedAbis }
     }
@@ -74,6 +74,8 @@ android {
     // Standalone cargo builds may have left libraries here for other ABIs/profiles.
     sourceSets {
         getByName("main").jniLibs.setSrcDirs(emptyList<File>())
+        // Replay the same synthetic choices as the desktop editor. Test APK only.
+        getByName("androidTest").assets.srcDir(repoRoot.resolve("tests/fixtures/typing"))
     }
 }
 

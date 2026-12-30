@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | Linux 面板、按键、焦点或上屏 | [宿主与面板](architecture.md) | [准备 Linux 环境](../DEVELOPMENT.md#本机开发起步) · [隔离 IBus 与图形测试](testing.md) |
 | Android 键盘、候选页或输入连接 | [键盘状态归属](architecture.md#键盘重建时谁保管状态) · [界面和编辑器](../android/development.md#定位问题) | [按功能迭代](../android/development.md#按功能迭代) · [构建不同试用包](../android/development.md#构建试用包) · [隔离模拟器](../android/development.md#隔离验证) |
+| 选词、改写和交回余下工作 | [设计原则与范围](writing-decisions.md) | [查看局部修改与返回的证据](../../history/2026-12/reading-and-resuming.md) |
 | 预测、助手或待确认设置 | [模型与状态](architecture.md#预测与模型) · [手机请求](../android/development.md#定位问题) | [Rust 测试目录](../tests/README.md) · [Lese 验证](leselang-integration.md#验证入口) |
 | 词库和排序 | [内置数据](../data/lexicons/README.md) · [词库维护](lexicons.md) | [词库回归命令](lexicons.md#回归入口) |
 | 可选离线包 | [目录](../data/offline-packs/README.md) · [制包 SDK](../sdk/offline-packs/README.md) | [包格式与边界](../linux-packaging-data.md#包格式与边界) · [静态检查](testing.md) |

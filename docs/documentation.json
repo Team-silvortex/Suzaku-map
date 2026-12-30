@@ -136,6 +136,12 @@
       }
     },
     {
+      "source": "docs/development/writing-decisions.md",
+      "translations": {
+        "zh-CN": "docs/zh-CN/development/writing-decisions.md"
+      }
+    },
+    {
       "source": "docs/development/testing.md",
       "translations": {
         "zh-CN": "docs/zh-CN/development/testing.md"

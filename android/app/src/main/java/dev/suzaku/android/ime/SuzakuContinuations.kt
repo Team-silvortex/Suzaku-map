@@ -11,9 +11,15 @@ internal interface FanSource {
 }
 
 /** A view of one immutable source. Only its original slots may be committed. */
-internal data class CandidateItem(val label: String, val slots: List<Int>, val preview: Boolean) {
+internal data class CandidateItem(
+    val label: String, val slots: List<Int>, val preview: Boolean, val step: PinyinStep? = null,
+) {
     val grouped get() = slots.size > 1
-    val anchor get() = if (grouped) "group:$label" else "text:$label"
+    val anchor get() = when {
+        step != null -> "step:${step.accepted}"
+        grouped -> "group:$label"
+        else -> "text:$label"
+    }
 }
 
 internal object SuzakuContinuations {
@@ -77,6 +83,13 @@ internal object SuzakuContinuations {
     fun items(state: CandidateRenderState): List<CandidateItem> {
         if (state.mode != CandidateRenderMode.NATIVE) return emptyList()
         val labels = state.labels
+        // Without a full conversion, keep the raw spelling reachable after
+        // the usable words. Enter still targets the untouched native slot.
+        val parts = state.parts
+        if (parts.steps.isNotEmpty() && labels.singleOrNull() == state.spelling) return buildList {
+            for (step in parts.steps) add(CandidateItem(step.label, emptyList(), preview = false, step = step))
+            add(CandidateItem(parts.visible(state.spelling), listOf(0), preview = false))
+        }
         val sizes = labels.map(::width)
         // A separate exact conversion must never be swallowed by its longer forms.
         val eligible = labels.indices.filter { i ->
@@ -98,7 +111,13 @@ internal object SuzakuContinuations {
                     slots.forEach { covered[it] = true }
                     add(CandidateItem(prefix, slots, preview = true))
                 } else {
-                    add(CandidateItem(text, listOf(i), preview = sizes[i] >= 48 && text != state.spelling))
+                    val preview = sizes[i] >= 48 && text != state.spelling
+                    add(CandidateItem(if (preview) text else parts.visible(text), listOf(i), preview))
+                    if (i == 0 && !preview) {
+                        for (step in parts.steps) {
+                            add(CandidateItem(step.label, emptyList(), preview = false, step = step))
+                        }
+                    }
                 }
             }
         }

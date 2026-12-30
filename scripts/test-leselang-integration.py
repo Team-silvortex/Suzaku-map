@@ -397,6 +397,22 @@ class LeselangIntegrationTests(unittest.TestCase):
                         source, grants=(READ,), extra=("--compile-diagnostics", version),
                     ), code="leselang_" + code, markers=(marker,))
 
+    def test_missing_argument_label_keeps_scalar_errors_generic(self):
+        # The GUI's first syntax note is separate from the scalar v4 wire.
+        text = "明天见"
+        for version in (None, "v1", "v2"):
+            with self.subTest(version=version):
+                flags = ("--compile-diagnostics", version) if version else ()
+                self.rejected(self.execute(
+                    f'fn main() = suzaku.draft.append("{text}", revision: 0)',
+                    grants=(EDIT,), extra=flags,
+                ), code="leselang_worker_rejected", markers=(text, "suzaku.draft.append"))
+        report = self.success(self.execute(
+            f'fn main() = suzaku.draft.append(text: "{text}", revision: 0)', grants=(EDIT,),
+        ), effects=1, revision=1)
+        self.assertEqual(report["seed"], text)
+        self.result(report, "integer", "1")
+
     def test_v2_distinguishes_call_depth_and_control_limits_before_dispatch(self):
         def bind(count, expression, body):
             for index in reversed(range(count)):
@@ -1552,7 +1568,7 @@ def main():
     TOOL, WORKER = arguments.tool, arguments.worker
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LeselangIntegrationTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    expected = 64
+    expected = 65
     if result.testsRun != expected or result.skipped:
         print(f"Expected {expected} worker tests, ran {result.testsRun}, "
               f"skipped {len(result.skipped)}", file=sys.stderr)

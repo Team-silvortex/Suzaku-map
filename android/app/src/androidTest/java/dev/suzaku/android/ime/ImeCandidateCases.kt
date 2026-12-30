@@ -11,6 +11,245 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.TimeUnit
 
+private const val PINYIN = "mingtianxiawuqu"
+private const val WHOLE = "明天下午去"
+
+/** Inspect the rendered row before using the same down/up pair as a finger.
+ * An accessibility click alone could also activate an off-screen child. */
+private fun ImeTestSession.pinyinRow(model: Boolean, vararg words: String, tap: Int? = null) {
+    fun label(slot: Int): TextView? = if (model) {
+        activeView(listOf(R.id.smartText, R.id.smartSecond, R.id.smartThird)[slot]) as? TextView
+    } else (activeView(R.id.candidateStrip) as? LinearLayout)?.getChildAt(2 * slot) as? TextView
+    fun target(slot: Int) = if (model && slot == 0) activeView(R.id.smartAction) else label(slot)
+    await("whole Pinyin choices in the starting viewport", { onMain {
+        words.indices.joinToString { slot ->
+            label(slot)?.let { "${it.text.length} chars, ${it.width}x${it.height}@${it.textSize}, right=${it.right}, " +
+                "parent=${(it.parent as? View)?.width}, shown=${it.isShown}, clear=${unclipped(it)}" } ?: "missing"
+        }
+    } }) {
+        onMain {
+            words.indices.all { slot ->
+                val chip = label(slot) ?: return@all false
+                chip.isShown && chip.text.toString() == words[slot] && chip.showsWholeLine() && unclipped(chip) &&
+                    chip.textSize >= 14 * chip.resources.displayMetrics.density - 1
+            }
+        }
+    }
+    instrumentation.waitForIdleSync()
+    onMain {
+        words.indices.forEach { slot -> checkCandidateTarget(checkNotNull(target(slot))) }
+        if (tap != null) {
+            val chip = checkNotNull(target(tap))
+            val now = SystemClock.uptimeMillis()
+            chip.touch(MotionEvent.ACTION_DOWN, pressTime = now)
+            chip.touch(MotionEvent.ACTION_UP, pressTime = now)
+        }
+    }
+    instrumentation.waitForIdleSync()
+}
+
+internal fun ImeTestSession.pullingASingleModelWordDoesNotChooseIt() {
+    val calls = java.util.concurrent.atomic.AtomicInteger()
+    withSmartModel({ _, _ ->
+        calls.incrementAndGet()
+        arrayOf("ok", "你")
+    }) {
+        chooseLanguage("languageChinese")
+        type("ni")
+        await("a single ready word without an expanded list") {
+            onMain {
+                (activeView(R.id.smartBar) as? SmartCandidateRail)?.firstDirect()?.labels == listOf("你") &&
+                    (activeView(R.id.candidateArea) as SuzakuCandidateViewport).onPull == null
+            }
+        }
+        val word = onMain { checkNotNull(activeView(R.id.smartAction)).also { checkCandidateTarget(it) } }
+        for (move in listOf(16f, null)) {
+            pressInCandidateRow(word, 16f, move)
+            check(onMain { screen.first.text.toString() != "你" }) { "A short pull accepted the only AI word" }
+            expect(screen.first, "ni", 0)
+        }
+        pressInCandidateRow(word, 2f, 2f)
+        expect(screen.first, "你")
+        check(calls.get() == 1)
+    }
+}
+
+internal fun ImeTestSession.pinyinStepsKeepOneSpanAndBackspaceReversesEachChoice() {
+    withSmartModel({ _, _ -> error("local conversion only") }) {
+        chooseLanguage("languageChinese")
+        click("smartPause")
+        val keyboard = bounds(R.id.keyboardRows)
+        type(PINYIN)
+        expect(screen.first, PINYIN, 0)
+        pinyinRow(false, WHOLE, "明天", "明天下午")
+        captureKeyboard("local-pinyin-choice")
+        pinyinRow(false, WHOLE, "明天", "明天下午", tap = 1)
+        expect(screen.first, "明天xiawuqu", 0)
+        pinyinRow(false, "下午去", "下午")
+        captureKeyboard("local-pinyin-tail")
+        key("Backspace")
+        expect(screen.first, PINYIN, 0)
+        pinyinRow(false, WHOLE, "明天", "明天下午", tap = 2)
+        expect(screen.first, "明天下午qu", 0)
+        key("Backspace")
+        expect(screen.first, PINYIN, 0)
+        pinyinRow(false, WHOLE, "明天", "明天下午", tap = 1)
+        pinyinRow(false, "下午去", "下午", tap = 1)
+        expect(screen.first, "明天下午qu", 0)
+        key("Backspace")
+        expect(screen.first, "明天xiawuqu", 0)
+        key("Backspace")
+        expect(screen.first, PINYIN, 0)
+        pinyinRow(false, WHOLE, "明天", "明天下午", tap = 0)
+        expect(screen.first, WHOLE)
+        type(PINYIN)
+        pinyinRow(false, WHOLE, "明天", "明天下午", tap = 1)
+        pinyinRow(false, "下午去", "下午", tap = 1)
+        pinyinRow(false, "去", tap = 0)
+        expect(screen.first, WHOLE + WHOLE)
+        check(bounds(R.id.keyboardRows) == keyboard && imeView("fanArc") == null)
+    }
+}
+
+internal fun ImeTestSession.localPinyinHandoffKeepsTheNextStepAndUndoesInOrder() {
+    chooseLanguage("languageChinese")
+    type(PINYIN)
+    pinyinRow(false, WHOLE, "明天", "明天下午", tap = 1)
+    expect(screen.first, "明天xiawuqu", 0)
+    hideAndTapEditor { click("toolCollapse") }
+    expect(screen.first, "明天xiawuqu", 0)
+    pinyinRow(false, "下午去", "下午", tap = 1)
+    expect(screen.first, "明天下午qu", 0)
+    key("Backspace")
+    expect(screen.first, "明天xiawuqu", 0)
+    key("Backspace")
+    expect(screen.first, PINYIN, 0)
+}
+
+internal fun ImeTestSession.modelPinyinHandoffOnRestartKeepsThePrefixAndManualBoundary() {
+    val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withSmartModel({ _, spelling ->
+        calls.add(spelling)
+        arrayOf("ok", WHOLE, "明天下午取")
+    }) {
+        chooseLanguage("languageChinese")
+        type(PINYIN)
+        pinyinRow(true, WHOLE, "明天", "明天下午", tap = 1)
+        expect(screen.first, "明天xiawuqu", 0)
+        restartFirstEditor()
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            expect(screen.first, "明天xiawuqu")
+            check(imeView("smartSecond") == null && calls.size == 1)
+            return@withSmartModel
+        }
+        expect(screen.first, "明天xiawuqu", 0)
+        pinyinRow(true, "下午去", "下午")
+        key("Backspace")
+        expect(screen.first, PINYIN, 0)
+        expectMode(R.string.keyboard_tap, R.string.tune_balanced)
+        pinyinRow(true, WHOLE, "明天", "明天下午")
+        check(calls.toList() == listOf(PINYIN))
+    }
+}
+
+internal fun ImeTestSession.pinyinStepsReuseOneModelAnswerAndKeepEveryRankReachable() {
+    val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withSmartModel({ language, spelling ->
+        calls.add("$language/$spelling")
+        arrayOf("ok", WHOLE, "明天下午取", "明天去吧")
+    }) {
+        chooseLanguage("languageChinese")
+        type(PINYIN)
+        pinyinRow(true, WHOLE, "明天", "明天下午")
+        expect(screen.first, PINYIN, 0)
+        captureKeyboard("smart-pinyin-choice")
+        check(imeView("candidateStrip") == null)
+        click("smartCount")
+        await("original model results") { imeView("fanArc") != null }
+        scrub(0, 1, rail = true)
+        check(imeView("fanPreview")?.text?.toString() == "明天下午取")
+        click("smartAction")
+        pinyinRow(true, WHOLE, "明天", "明天下午", tap = 1)
+        expect(screen.first, "明天xiawuqu", 0)
+        pinyinRow(true, "下午去", "下午", tap = 1)
+        expect(screen.first, "明天下午qu", 0)
+        pinyinRow(true, "去", "取")
+        key("Backspace")
+        expect(screen.first, "明天xiawuqu", 0)
+        key("Backspace")
+        expect(screen.first, PINYIN, 0)
+        pinyinRow(true, WHOLE, "明天", "明天下午", tap = 2)
+        pinyinRow(true, "去", "取", tap = 1)
+        expect(screen.first, "明天下午取")
+        check(calls.toList() == listOf("zh/$PINYIN")) { "Unexpected model request count: ${calls.size}" }
+    }
+}
+
+internal fun ImeTestSession.pinyinStepsDoNotFollowAChangedDraftOrAnotherField() {
+    chooseLanguage("languageChinese")
+    type(PINYIN)
+    pinyinRow(false, WHOLE, "明天", "明天下午", tap = 1)
+    key("n")
+    key("Backspace")
+    expect(screen.first, "明天xiawuqu", 0)
+    key("Backspace")
+    expect(screen.first, "明天xiawuq", 0)
+    key("u")
+    pinyinRow(false, "下午去", "下午", tap = 1)
+    expect(screen.first, "明天下午qu", 0)
+    focus(screen.second, R.string.candidate_empty)
+    key("Backspace")
+    expect(screen.second, "")
+    expect(screen.first, "明天下午qu")
+}
+
+internal fun ImeTestSession.pinyinStepsRetainTheUnfinishedLastSyllableOnALiteralOnlyLocalPage() {
+    chooseLanguage("languageChinese")
+    val unfinished = PINYIN.dropLast(1)
+    type(unfinished)
+    expect(screen.first, unfinished, 0)
+    pinyinRow(false, "明天", "明天下午", tap = 1)
+    expect(screen.first, "明天下午q", 0)
+    key("Backspace")
+    expect(screen.first, unfinished, 0)
+    pinyinRow(false, "明天", "明天下午", tap = 0)
+    expect(screen.first, "明天xiawuq", 0)
+    pinyinRow(false, "下午", tap = 0)
+    expect(screen.first, "明天下午q", 0)
+    key("u")
+    pinyinRow(false, "去", tap = 0)
+    expect(screen.first, WHOLE)
+}
+
+internal fun ImeTestSession.pinyinStepsDisarmHeldEnterAndOnlyTheEditedTailCanStartANewRequest() {
+    val sent = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withSmartModel({ language, input ->
+        sent.add("$language/$input")
+        when (input) {
+            PINYIN -> arrayOf("ok", WHOLE)
+            "xiawuquna" -> arrayOf("ok", "下午去哪")
+            else -> arrayOf("empty")
+        }
+    }) {
+        chooseLanguage("languageChinese")
+        type(PINYIN)
+        pinyinRow(true, WHOLE, "明天", "明天下午")
+        check(imeView("smartCount") == null)
+        val enter = onMain { softButton(finishTyping).apply { touch(MotionEvent.ACTION_DOWN) } }
+        pinyinRow(true, WHOLE, "明天", "明天下午", tap = 1)
+        pinyinRow(true, "下午去", "下午")
+        onMain { enter.touch(MotionEvent.ACTION_UP) }
+        instrumentation.waitForIdleSync()
+        expect(screen.first, "明天xiawuqu", 0)
+        type("na")
+        pinyinRow(true, "下午去哪")
+        expect(screen.first, "明天xiawuquna", 0)
+        key(finishTyping)
+        expect(screen.first, "明天下午去哪")
+        check(sent.toList() == listOf("zh/$PINYIN", "zh/xiawuquna"))
+    }
+}
+
 internal fun ImeTestSession.statusLabelsFitWithoutScrollingOrInheritingAWordAction() {
     fun checkStatus(message: Int) {
         val label = captions.getString(message)
@@ -75,7 +314,7 @@ internal fun ImeTestSession.threeShortLocalReadingsFitBeforeThePageControl() {
             val density = strip.resources.displayMetrics.density
             val room = scroll.width - scroll.horizontalFadingEdgeLength
             val count = if (room >= 146 * density) 3 else 2
-            checkCandidateTarget(panel.findViewById(R.id.candidateNext))
+            checkCandidateTarget(chips.first())
             check(scroll.scrollX == 0 && chips.take(count).all { it.showsWholeLine() && it.right <= room }) {
                 val sizes = chips.map { "${it.text.length}:${it.width}x${it.height}@${it.textSize} end=${it.right}" }
                 "Expected $count whole conversions in $room px, got $sizes"
@@ -131,8 +370,11 @@ internal fun ImeTestSession.aLongSpellingLeavesRoomForItsOnlyCorrectionAndResets
         }
         captureKeyboard("pinyin-repair")
         if (abbreviated) {
+            val keys = bounds(R.id.keyboardRows)
             tap(0)
             await("review complete original spelling") { imeView("fanPreview")?.text?.toString() == seed }
+            checkShortReview(keys)
+            captureKeyboard("pinyin-repair-review")
             expect(screen.first, seed, 0)
             click("fanCancel")
         }
@@ -219,7 +461,7 @@ internal fun ImeTestSession.aLongLocalTailKeepsItsOwnPreviewBesideTwoConversions
         click("smartPause")
         type("ni")
         expectPage(1)
-        click("candidateNext")
+        turnCandidatePage(forward = true)
         expectPage(2)
         captureKeyboard("long-page-two")
         val sentence = onMain {
@@ -227,7 +469,7 @@ internal fun ImeTestSession.aLongLocalTailKeepsItsOwnPreviewBesideTwoConversions
             val strip = panel.findViewById<LinearLayout>(R.id.candidateStrip)
             val scroll = strip.parent as SuzakuCandidateScrollView
             checkShortChoicesFit(strip)
-            checkCandidateTarget(panel.findViewById(R.id.candidatePrevious))
+            checkCandidateTarget(strip.getChildAt(0))
             val chip = strip.getChildAt(4) as TextView
             val word = SuzakuNativeBridge.nativeCandidateLabel(2)
             check(word.isNotEmpty() && chip.text.toString().endsWith(word))
@@ -256,7 +498,7 @@ internal fun ImeTestSession.aLongLocalTailKeepsItsOwnPreviewBesideTwoConversions
         await("complete sentence preview") { imeView("fanPreview")?.text?.toString() == sentence }
         click("fanCancel")
         expectPage(2)
-        click("candidatePrevious")
+        turnCandidatePage(forward = false)
         expectPage(1)
         onMain {
             val strip = ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip)
@@ -264,7 +506,7 @@ internal fun ImeTestSession.aLongLocalTailKeepsItsOwnPreviewBesideTwoConversions
             check(word.maxWidth == Int.MAX_VALUE && word.ellipsize == null &&
                 word.layout.getEllipsisCount(0) == 0) { "A short word inherited the long preview on page two" }
         }
-        click("candidateNext")
+        turnCandidatePage(forward = true)
         expectPage(2)
         click("candidateStrip", "你们")
         expect(screen.first, "你们")
@@ -298,7 +540,7 @@ internal fun ImeTestSession.pagingAndRotationKeepTheSpellingUntilTheSecondPageCh
     expectLanguage("中")
     type("ni")
     expectPage(1)
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     expectPage(2)
     cancelBackspacePress()
     expectPage(2)
@@ -308,19 +550,19 @@ internal fun ImeTestSession.pagingAndRotationKeepTheSpellingUntilTheSecondPageCh
     expectPage(1)
     swipeFromEdge(forward = true)
     expectPage(2)
-    click("candidatePrevious")
+    turnCandidatePage(forward = false)
     expectPage(1)
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     expectPage(2)
     key("Backspace")
     expect(screen.first, "n", 0)
     await("single candidate hides paging controls") {
-        imeView("candidatePage") == null && imeView("candidateNext") == null &&
+        !hasPageActions() && imeView("candidatePage") == null && imeView("candidateNext") == null &&
             imeView("candidatePrevious") == null
     }
     key("i")
     expectPage(1)
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     expectPage(2)
     click("toolHand")
     awaitPanel("narrowed keyboard at right") {
@@ -328,10 +570,9 @@ internal fun ImeTestSession.pagingAndRotationKeepTheSpellingUntilTheSecondPageCh
     }
     val (oldPrevious, oldSwipe) = onMain {
         val panel = ownedPanel()
-        val previous = panel.findViewById<View>(R.id.candidatePrevious)
-        val scroll = panel.findViewById<View>(R.id.candidateStrip).parent as SuzakuCandidateScrollView
-        check(previous.isEnabled)
-        previous to checkNotNull(scroll.onPage)
+        val scroll = panel.findViewById<SuzakuCandidateScrollView>(R.id.candidateScroll)
+        check(scroll.createAccessibilityNodeInfo().actionList.any { it.id == R.id.candidatePrevious })
+        scroll to checkNotNull(scroll.onPage)
     }
     val oldPress = onMain {
         val pressed = softButton("x").apply { touch(MotionEvent.ACTION_DOWN) }
@@ -356,7 +597,7 @@ internal fun ImeTestSession.pagingAndRotationKeepTheSpellingUntilTheSecondPageCh
             // Both requests would be legal on page two of the new dock.
             // Neither detached control owns the new presentation.
             check(!oldPrevious.isAttachedToWindow)
-            check(oldPrevious.performClick())
+            check(!oldPrevious.performAccessibilityAction(R.id.candidatePrevious, null))
             oldSwipe(-1)
             val pageAfterDetachedInput = SuzakuNativeBridge.nativeRenderPage()[2]
             check(pageBeforeDetachedInput == "1" && pageAfterDetachedInput == "1") {

@@ -6,6 +6,7 @@
     <string name="setup_select_for_tools">Choose suzaku-map as your keyboard to try AI Assistant or Voice input.</string>
     <string name="assistant_short">Chat</string>
     <string name="assistant_back">Back</string>
+    <string name="assistant_hide_short">Hide</string>
     <string name="assistant_close_commands">Close commands</string>
     <string name="assistant_hide_details">Hide details</string>
     <string name="assistant_close">Close the assistant and return to your original draft</string>
@@ -62,7 +63,7 @@
     <string name="keyboard_change_scope">This device only</string>
     <string name="assistant_more">Commands</string>
     <string name="assistant_local_commands">Local commands</string>
-    <string name="assistant_command_hint">%1$s\nTap to preview. Swipe for more.</string>
+    <string name="assistant_command_hint">%1$s\nSwipe for more. Tap to view.</string>
     <string name="assistant_show_help">Help</string>
     <string name="assistant_hide_help">Hide help</string>
     <string name="assistant_clear_draft">Clear draft</string>

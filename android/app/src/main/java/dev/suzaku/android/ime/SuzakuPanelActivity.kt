@@ -339,10 +339,12 @@ class SuzakuPanelActivity : Activity() {
                 val grant = services.smart
                 smartEnabled = grant != null
                 localSelected = smartEnabled && SmartRequests.localSelected(app)
+                val hybrid = SmartRequests.hybridSelected(app)
                 tapOnly = grant?.typing?.automatic == false
                 status.text = when {
+                    localSelected && hybrid -> getString(R.string.hybrid_paused)
                     localSelected -> getString(R.string.byok_home_paused)
-                    grant != null -> getString(R.string.byok_home_on, grant.model) + "\n" +
+                    grant != null -> getString(if (hybrid) R.string.hybrid_home else R.string.byok_home_on, grant.model) + "\n" +
                         describeTyping(ByokProfile.from(grant))
                     services.chat != null -> getString(R.string.byok_home_chat, services.chat.model)
                     services.slots.isNotEmpty() -> getString(R.string.byok_home_saved)
@@ -368,6 +370,7 @@ class SuzakuPanelActivity : Activity() {
         })
         findViewById<TextView>(R.id.smartHomeTip).apply {
             setText(when {
+                localSelected && SmartRequests.hybridSelected(this@SuzakuPanelActivity) -> R.string.hybrid_local_tip
                 localSelected -> R.string.byok_local_tip
                 tapOnly -> R.string.tune_tap_tip
                 else -> R.string.byok_home_tip

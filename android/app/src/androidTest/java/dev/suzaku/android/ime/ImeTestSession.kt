@@ -429,31 +429,60 @@ internal class ImeTestSession {
         text.forEach { key(if (it == ' ') "Space" else it.toString()) }
     }
 
-    fun expectPage(number: Int, field: EditText = screen.first) {
+    // Page actions are the non-touch alternative to swiping at a strip edge.
+    // Invoke the actual accessibility action on the currently rendered surface.
+    fun turnCandidatePage(forward: Boolean) {
+        val action = if (forward) R.id.candidateNext else R.id.candidatePrevious
+        await("candidate strip action $forward") {
+            val node = imeView("candidateScroll") ?: return@await false
+            node.actionList.any { it.id == action } && node.performAction(action)
+        }
+        instrumentation.waitForIdleSync()
+    }
+
+    fun hasPageActions() = imeView("candidateScroll")?.actionList?.any {
+        it.id == R.id.candidateNext || it.id == R.id.candidatePrevious
+    } == true
+
+    fun expectPage(number: Int, field: EditText = screen.first) =
+        expectLocalPage(number, "ni", if (number == 1) "你" else "你们", field)
+
+    fun expectLocalPage(number: Int, spelling: String, expected: String, field: EditText = screen.first) {
         require(number in 1..2)
         val active = if (number == 1) R.id.candidateNext else R.id.candidatePrevious
         val inactive = if (number == 1) R.id.candidatePrevious else R.id.candidateNext
-        await("candidate page $number of 2") {
-            if (imeView("candidatePage")?.text?.toString() != "$number/2") return@await false
-            val action = imeView(context.resources.getResourceEntryName(active)) ?: return@await false
-            if (!action.isEnabled || !action.isClickable) return@await false
-            val other = imeView(context.resources.getResourceEntryName(inactive))
+        await("candidate page $number of 2", {
+            val node = imeView("candidateScroll")
+            val actions = node?.actionList?.map { it.id }.orEmpty()
+            val status = if (Build.VERSION.SDK_INT >= 30) node?.stateDescription else node?.contentDescription
+            onMain {
+                val area = activeView(R.id.candidateArea) as? SuzakuCandidateViewport
+                val scroll = activeView(R.id.candidateScroll)
+                val first = (activeView(R.id.candidateStrip) as? ViewGroup)?.getChildAt(0) as? TextView
+                "present=${node != null} status=${status?.toString() == captions.getString(R.string.candidate_page_description, number, 2)} " +
+                    "active=${active in actions} inactive=${inactive in actions} pull=${area?.onPull != null} " +
+                    "width=${scroll?.width}/${area?.width} whole=${area?.let(::unclipped)} " +
+                    "hasFirst=${first?.isClickable} letters=${field.text.length} focus=${editorFocus()}"
+            }
+        }) {
+            val scroll = imeView("candidateScroll") ?: return@await false
+            val status = if (Build.VERSION.SDK_INT >= 30) scroll.stateDescription else scroll.contentDescription
+            if (status?.toString() != captions.getString(R.string.candidate_page_description, number, 2) ||
+                !scroll.isEnabled || scroll.actionList.none { it.id == active && !it.label.isNullOrBlank() } ||
+                scroll.actionList.any { it.id == inactive }
+            ) return@await false
             onMain {
                 val panel = activePanel() ?: return@onMain false
-                val pager = panel.findViewById<View>(R.id.candidatePager)
-                val button = panel.findViewById<View>(active)
-                val disabled = panel.findViewById<View>(inactive)
-                if (!button.isEnabled || !unclipped(button) || disabled.isEnabled) return@onMain false
-                // A single square combines the counter and the only legal arrow.
-                // The other button must be disabled even when absent from accessibility.
-                if (pager.width == button.width) {
-                    other == null && disabled.visibility == View.GONE && button.width >= pager.height
-                } else {
-                    other?.isEnabled == false && disabled.isShown && unclipped(disabled)
-                }
+                val viewport = panel.findViewById<SuzakuCandidateViewport>(R.id.candidateArea)
+                val words = panel.findViewById<LinearLayout>(R.id.candidateStrip)
+                val first = words.getChildAt(0) as? TextView ?: return@onMain false
+                !panel.findViewById<View>(R.id.candidatePager).isShown &&
+                    viewport.onPull != null && unclipped(viewport) &&
+                    (words.parent as View).width == viewport.width && first.isShown &&
+                    first.text.toString().endsWith(expected) && first.isClickable
             }
         }
-        expect(field, "ni", 0)
+        expect(field, spelling, 0)
     }
 
     fun checkShortChoicesFit(strip: LinearLayout) {
@@ -679,7 +708,7 @@ internal class ImeTestSession {
 
     private var restartNumber = 0
 
-    fun restartFirstEditor(): SuzakuInputMethodService {
+    fun restartFirstEditor(beforeRestart: () -> Unit = {}): SuzakuInputMethodService {
         // Changing inputType may already have requested another connection.
         // Its EditorInfo is new too, but the app can have retired it before
         // the first key lands. Match our specific explicit restart.
@@ -688,6 +717,7 @@ internal class ImeTestSession {
             val ime = inputService()
             val info = checkNotNull(ime.currentInputEditorInfo)
             screen.first.privateImeOptions = marker
+            beforeRestart()
             screen.getSystemService(InputMethodManager::class.java).restartInput(screen.first)
             ime to info
         }

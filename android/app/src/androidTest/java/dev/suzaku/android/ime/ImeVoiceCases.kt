@@ -4,9 +4,11 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.BaseInputConnection
 import android.widget.EditText
@@ -106,6 +108,20 @@ internal fun ImeTestSession.dictationNeedsOneMicTapAndAnExplicitUseForTheCurrent
         check(sample.languages == listOf("zh-CN"))
         await("listening") { imeView("voiceListenButton")?.text == captions.getString(R.string.voice_stop) }
         expectUnclipped(R.id.voicePrivacyHint, R.id.voiceListenButton, R.id.voiceClearButton)
+        onMain {
+            // The level bars animate beyond their unscaled layout rectangles.
+            val row = ownedPanel().findViewById<ViewGroup>(R.id.voiceLevelRow)
+            check(unclipped(row) && row.childCount > 0)
+            for (i in 0 until row.childCount) {
+                val bar = row.getChildAt(i)
+                val frame = RectF(0f, 0f, bar.width.toFloat(), bar.height.toFloat())
+                bar.matrix.mapRect(frame)
+                frame.offset(bar.left.toFloat(), bar.top.toFloat())
+                check(frame.top >= 0 && frame.bottom <= row.height) {
+                    "Voice bar $i spans ${frame.top}..${frame.bottom} in ${row.height}px"
+                }
+            }
+        }
         onMain { sample.partial("今天") }
         expect(screen.first, "")
         check(imeView("voiceUseTranscriptButton")?.isEnabled == false)
@@ -175,9 +191,224 @@ internal fun ImeTestSession.dictationPreservesTheSpellingAndInsertsTheExactWords
     }
 }
 
+private fun ImeTestSession.withWordAndTranscript(review: (String) -> Unit) {
+    val app = context.applicationContext as ImePreviewApplication
+    val speech = SyntheticSpeech()
+    val transcript = "下周见"
+    try {
+        app.speech = speech
+        chooseLanguage("languageChinese")
+        type("nihao")
+        expectLocalPage(1, "nihao", "你好")
+        openVoiceTool()
+        onMain { speech.finishWith(transcript) }
+        await("voice preview above a spelling") { imeView("voiceUseTranscriptButton")?.isEnabled == true }
+        review(transcript)
+        check(speech.languages == listOf("zh-CN") && speech.closed == 1)
+    } finally {
+        app.speech = null
+    }
+}
+
+internal fun ImeTestSession.aShortPullCannotChooseAWordInPlaceOfTheVoicePreview() =
+    withWordAndTranscript { transcript ->
+        // The preview occupies the keys. This pull cannot expand or accept a word.
+        for ((end, move) in listOf(16f to 16f, 0f to 16f, 16f to null)) {
+            pressInCandidateRow(visibleLocalGreeting(), end, move)
+            val wordTaken = onMain { screen.first.text.toString() == "你好" }
+            check(!wordTaken) { "A short pull selected the greeting during dictation, end=$end move=$move" }
+            expect(screen.first, "nihao", 0)
+            check(imeView("candidateGrid") == null)
+            check(imeView("voiceTranscriptInput")?.text?.toString() == transcript)
+        }
+        click("voiceClearButton")
+        expectLocalPage(1, "nihao", "你好")
+        for (move in listOf(16f, null)) {
+            pressInCandidateRow(visibleLocalGreeting(), 16f, move)
+            expect(screen.first, "nihao", 0)
+        }
+        pressInCandidateRow(visibleLocalGreeting(), 2f, 2f)
+        expect(screen.first, "你好")
+    }
+
+internal fun ImeTestSession.browsingWordsDuringDictationKeepsThePreviewUntilCancel() =
+    withWordAndTranscript { transcript ->
+        fun page(number: Int, arrow: Int): View {
+            await("visible dictation page $number") {
+                imeView("candidatePage")?.text?.toString() == captions.getString(R.string.candidate_page, number, 2)
+            }
+            expectUnclipped(R.id.candidatePage, arrow)
+            expectDictationActions(R.string.voice_append)
+            expect(screen.first, "nihao", 0)
+            check(imeView("voiceTranscriptInput")?.text?.toString() == transcript)
+            check(imeView("voiceUseTranscriptButton")?.isEnabled == true)
+            captureKeyboard("voice-page-$number")
+            return onMain { checkNotNull(activeView(arrow)).also { checkCandidateTarget(it) } }
+        }
+        pressInCandidateRow(page(1, R.id.candidateNext))
+        pressInCandidateRow(page(2, R.id.candidatePrevious))
+        pressInCandidateRow(visibleLocalGreeting())
+        expect(screen.first, "你好")
+        expectDictationActions(R.string.voice_use_transcript)
+        check(imeView("voiceTranscriptInput")?.text?.toString() == transcript)
+        click("voiceClearButton")
+        await("letters after cancelling the preview") { imeView("keyboardRows") != null }
+        expect(screen.first, "你好")
+        type("n")
+        expect(screen.first, "你好n", 2)
+    }
+
+internal fun ImeTestSession.choosingAWordRetiresAHeldVoiceAppend() {
+    val app = context.applicationContext as ImePreviewApplication
+    val sample = SyntheticSpeech()
+    val words = "下周见"
+    try {
+        app.speech = sample
+        chooseLanguage("languageChinese")
+        type("nihao")
+        expect(screen.first, "nihao", 0)
+        openVoiceTool()
+        onMain { sample.finishWith(words) }
+        await("voice append for the current spelling") {
+            imeView("voiceUseTranscriptButton")?.isEnabled == true
+        }
+        expectDictationActions(R.string.voice_append)
+        val word = visibleLocalGreeting()
+        val held = onMain { checkNotNull(activeView(R.id.voiceUseTranscriptButton)) }
+        val stroke = onMain {
+            TwoThumbStroke(ownedPanel().parent as SuzakuKeyboardDock).also {
+                it.send(MotionEvent.ACTION_DOWN, held)
+            }
+        }
+        // Android can defer the pressed state inside a scrolling view.
+        await("holding Append") { onMain { held.isPressed } }
+        onMain {
+            stroke.send(MotionEvent.ACTION_POINTER_DOWN, held, word)
+            stroke.send(MotionEvent.ACTION_POINTER_UP, held, word)
+        }
+        expect(screen.first, "你好")
+        await("Insert after the other thumb chose the greeting") {
+            imeView("voiceUseTranscriptButton")?.text == captions.getString(R.string.voice_use_transcript)
+        }
+        onMain { stroke.send(MotionEvent.ACTION_UP, held) }
+        instrumentation.waitForIdleSync()
+        val actual = onMain { screen.first.text.toString() }
+        check(actual == "你好") {
+            "Releasing Append changed the greeting, includes transcript=${actual == "你好$words"}"
+        }
+        check(imeView("voiceTranscriptInput")?.text?.toString() == words)
+        click("voiceUseTranscriptButton")
+        expect(screen.first, "你好$words")
+        check(sample.languages == listOf("zh-CN") && sample.closed == 1)
+    } finally {
+        app.speech = null
+    }
+}
+
+internal fun ImeTestSession.aQueuedInsertCannotOutliveAnEditToTheVoicePreview() {
+    val app = context.applicationContext as ImePreviewApplication
+    val sample = SyntheticSpeech()
+    val words = "meet on Friday"
+    try {
+        app.speech = sample
+        openVoiceTool()
+        onMain { sample.finishWith(words) }
+        await("the insert button for the completed transcript") {
+            imeView("voiceUseTranscriptButton")?.isEnabled == true
+        }
+        expectDictationActions(R.string.voice_use_transcript)
+        onMain {
+            val panel = ownedPanel()
+            val preview = panel.findViewById<EditText>(R.id.voiceTranscriptInput)
+            val insert = panel.findViewById<View>(R.id.voiceUseTranscriptButton)
+            val stroke = TwoThumbStroke(panel.parent as SuzakuKeyboardDock)
+            stroke.send(MotionEvent.ACTION_DOWN, insert)
+            stroke.send(MotionEvent.ACTION_UP, insert)
+            check(screen.first.text.isEmpty() && preview.isShown)
+            // Edit the actual reader before Android delivers the posted
+            // click. Restoring the old words must not renew that gesture.
+            preview.text.append("!")
+            preview.text.delete(words.length, words.length + 1)
+            check(preview.text.toString() == words)
+        }
+        instrumentation.waitForIdleSync()
+        check(onMain { screen.first.text.isEmpty() }) {
+            "A queued Insert survived editing and restoring the same transcript"
+        }
+        check(imeView("voiceTranscriptInput")?.text?.toString() == words)
+        click("voiceUseTranscriptButton")
+        expect(screen.first, words)
+        check(sample.languages.size == 1 && sample.closed == 1)
+    } finally {
+        app.speech = null
+    }
+}
+
+private fun ImeTestSession.checkTranscriptLine() {
+    var detail = "waiting for layout"
+    await("one complete line of the final transcript", { detail }) {
+        onMain {
+            val preview = ownedPanel().findViewById<EditText>(R.id.voiceTranscriptInput)
+            val lines = preview.layout ?: return@onMain false
+            val box = Rect()
+            if (preview.isLayoutRequested || !preview.getLocalVisibleRect(box)) return@onMain false
+            val height = preview.height - preview.compoundPaddingTop - preview.compoundPaddingBottom
+            val last = lines.lineCount - 1
+            val needed = lines.getLineBottom(last) - lines.getLineTop(last)
+            check(height >= needed) { "Last line needs $needed px in a $height px voice preview" }
+            // A tall enough reader may still straddle two partial lines.
+            // Compare the visible content and text in layout coordinates.
+            val top = maxOf(box.top, preview.scrollY + preview.compoundPaddingTop) - preview.totalPaddingTop
+            val bottom = minOf(box.bottom, preview.scrollY + preview.height - preview.compoundPaddingBottom) -
+                preview.totalPaddingTop
+            detail = "visible=$top..$bottom lines=${lines.lineCount} needed=$needed"
+            (lines.getLineForVertical(top)..lines.getLineForVertical(bottom)).any { line ->
+                lines.getLineTop(line) >= top && lines.getLineBottom(line) <= bottom &&
+                    lines.getLineVisibleEnd(line) > lines.getLineStart(line) && lines.getEllipsisCount(line) == 0
+            }
+        }
+    }
+}
+
+internal fun ImeTestSession.longDictationInLandscapeLeavesTheOriginalLineVisibleAndEditable() {
+    val app = context.applicationContext as ImePreviewApplication
+    val sample = SyntheticSpeech()
+    try {
+        app.speech = sample
+        val wide = landscapeFrom(bounds(R.id.imePanel))
+        onMain { screen.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        awaitPanel("landscape keys before dictation", wide)
+        val settled = onMain { trackImeMotion() }
+        type("hi")
+        expect(screen.first, "hi", 0)
+        openVoiceTool()
+        val words = "请把碰面时间改到周五下午，地点不变。".repeat(20)
+        onMain { sample.partial(words) }
+        await("landscape partial transcript") { imeView("voiceTranscriptInput") != null }
+        expectDictationActions(R.string.voice_append)
+        expectCaretAboveKeyboard(settled)
+        val button = bounds(R.id.voiceUseTranscriptButton)
+        check(imeView("voiceUseTranscriptButton")?.isEnabled == false)
+        onMain { sample.finishWith(words) }
+        await("landscape transcript") { imeView("voiceTranscriptInput")?.text?.toString() == words }
+        expectDictationActions(R.string.voice_append)
+        expectCaretAboveKeyboard(settled)
+        checkTranscriptLine()
+        check(bounds(R.id.voiceUseTranscriptButton) == button)
+        captureKeyboard("voice-landscape")
+        click("voiceClearButton")
+        expect(screen.first, "hi", 0)
+        key("t")
+        expect(screen.first, "hit", 0)
+    } finally {
+        app.speech = null
+    }
+}
+
 internal fun ImeTestSession.longDictationScrollsWithoutMovingTheActionsOrWritingEarly() {
     val app = context.applicationContext as ImePreviewApplication
     val sample = SyntheticSpeech()
+    val settled = onMain { trackImeMotion() }
     val words = "第一句，" + "今天是个好天气，我们一起出去走走吧。".repeat(20) + "最后一句。"
     try {
         app.speech = sample
@@ -186,16 +417,39 @@ internal fun ImeTestSession.longDictationScrollsWithoutMovingTheActionsOrWriting
         captureKeyboard("voice-disclosure")
         val stop = bounds(R.id.voiceListenButton)
         val cancel = bounds(R.id.voiceClearButton)
-        onMain { sample.partial(words) }
+        val insert = bounds(R.id.voiceUseTranscriptButton)
+        onMain {
+            sample.partial(words)
+            val panel = ownedPanel()
+            val preview = panel.findViewById<EditText>(R.id.voiceTranscriptInput)
+            check(preview.hint.toString() == words && preview.text.isEmpty())
+            check(!panel.findViewById<View>(R.id.voiceUseTranscriptButton).isEnabled)
+        }
         await("partial preview") { imeView("voiceTranscriptInput") != null }
         check(imeView("voiceUseTranscriptButton")?.isEnabled == false)
-        check(bounds(R.id.voiceListenButton) == stop && bounds(R.id.voiceClearButton) == cancel)
+        expectDictationActions(R.string.voice_use_transcript)
+        val reader = bounds(R.id.voiceTranscriptInput)
+        fun checkReader() {
+            expectCaretAboveKeyboard(settled)
+            check(bounds(R.id.voiceListenButton) == stop && bounds(R.id.voiceClearButton) == cancel)
+            check(bounds(R.id.voiceUseTranscriptButton) == insert && bounds(R.id.voiceTranscriptInput) == reader)
+            onMain {
+                val port = ownedPanel().findViewById<ScrollView>(R.id.auxiliaryDrawers)
+                check(!port.canScrollVertically(1) && !port.canScrollVertically(-1))
+            }
+        }
+        checkReader()
+        captureKeyboard("voice-temporary")
+        expect(screen.first, "")
         onMain { sample.finishWith(words) }
         expectDictationActions(R.string.voice_use_transcript)
         await("scrollable transcript") { onMain {
             val preview = activeView(R.id.voiceTranscriptInput) as? EditText ?: return@onMain false
             preview.text.toString() == words && (preview.canScrollVertically(-1) || preview.canScrollVertically(1))
         } }
+        checkReader()
+        checkTranscriptLine()
+        captureKeyboard("voice-review")
         // Send the gesture through the parent, so a scrolling drawer
         // intercepting the reader's drag cannot pass this check.
         onMain {
@@ -217,7 +471,7 @@ internal fun ImeTestSession.longDictationScrollsWithoutMovingTheActionsOrWriting
             dispatch(MotionEvent.ACTION_UP, 0.9f, 150)
             check(preview.scrollY != from && drawer.scrollY == 0) { "Swipe must move only the transcript" }
         }
-        check(bounds(R.id.voiceListenButton) == stop && bounds(R.id.voiceClearButton) == cancel)
+        checkReader()
         expect(screen.first, "")
         click("voiceUseTranscriptButton")
         expect(screen.first, words)

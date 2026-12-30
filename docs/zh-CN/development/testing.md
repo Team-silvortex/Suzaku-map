@@ -10,23 +10,21 @@ Android 试用包、JNI 和模拟器另见[手机构建与测试](../android/dev
 [CI 工作流](../../../.github/workflows/ci.yml)使用 Rust 1.95.0、Ubuntu 24.04 和已提交的 `Cargo.lock`。
 Linux 全功能构建需要 C 编译器、`pkg-config`、IBus/GLib、X11、xkbcommon、Wayland/EGL/Vulkan 开发依赖。
 图形和应用回归还需要 D-Bus、Xvfb、CJK 字体、Python GI、GTK、Qt 及工作流列出的测试程序。
-以该工作流的依赖清单为准，不用缺失依赖时的跳过结果冒充通过。
+以工作流的依赖清单为准。因缺少依赖而跳过的检查不能计为通过。
 
 ```sh
 cargo build --locked --all-features --bin panel --bin linux_ime_host --bin linux_ime_probe --bin suzaku_tool
 ```
 
-只使用离线 CLI 或共享库时，不需要渲染依赖：
+仅使用离线 CLI 或共享库时可省去渲染依赖。
 
 ```sh
 cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host
 ```
 
-这里的 `macos_ime_host` 在 Linux 上只构建平台骨架，不等于 macOS 原生链接或输入验收。
-
-项目把开发与测试 profile 的调试信息设为 0，并关闭增量缓存，以控制磁盘占用。
-资源有限时给 Cargo 增加 `-j 2`，不要同时运行多个完整构建。
-已缓存全部依赖时可以额外使用 `--offline`；联网取依赖和运行模型是两回事。
+Linux 只构建 `macos_ime_host` 骨架，原生链接和输入需在 macOS 上验证。
+为节省空间，开发与测试配置将调试信息设为 0 并关闭增量构建。资源有限时用 `-j 2`，不要同时运行多个完整构建。
+依赖已全部缓存时可加 `--offline`。下载依赖与运行模型是两项独立操作。
 
 ## Rust 必须项
 
@@ -36,23 +34,37 @@ cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo test --locked --all-features -- --test-threads=1
 ```
 
-独立无 GPU 门禁保留完整特性检查，并额外执行：
+完整特性检查之外，还需运行独立的无 GPU 门禁。
 
 ```sh
 cargo clippy --locked --no-default-features --all-targets -- -D warnings
 cargo test --locked --no-default-features --lib --bin suzaku_tool --bin macos_ime_host --test leselang_worker -- --test-threads=1
 ```
 
-完整测试保持单线程，因为部分 FFI 测试共享进程状态。
-记录原进程退出码、失败项和明确忽略项；不要拼接多个局部重试当成一次完整通过。
-默认忽略的 native/UI 项必须通过下列隔离入口另验，不能直接对全部测试加 `--ignored`。
-本项目桌面验证使用全功能构建，不把精简 feature 组合的编译结果当作原生验收。
+部分 FFI 测试共享进程状态，完整套件须单线程运行。记录原退出码、失败和忽略项，局部重试单列，不能合并算作完整通过。
+默认忽略的 native/UI 项只能通过下方隔离入口另验，禁止给整个套件加 `--ignored`。
+桌面验收须使用全功能构建。精简特性的编译结果不能作为原生验收依据。
+词库小范围回归见[词库维护](lexicons.md)，跨模块改动或版本准备仍需完整套件。
 
-词库相关的较小回归集见 [词库维护](lexicons.md)。改动跨多个模块或准备版本时仍运行完整套件。
+### 快速核对候选窗口缩放
+
+依赖已缓存时可离线运行以下三项，无需打开桌面窗口。这里只检查布局，验收仍需完整 Rust 回归。
+
+```sh
+cargo test --locked --offline --all-features --lib -- --exact --test-threads=1 \
+  ime::gpu::candidate_list::tests::middle_source_survives_regrouping_until_the_next_user_scroll \
+  ime::gpu::scene_basics::bottom_dock_tests::a_full_native_page_can_reuse_the_last_single_row_viewport \
+  ime::gpu::scene_basics::bottom_dock_tests::a_compressed_native_row_cannot_steal_a_click_without_room_for_its_label
+```
+
+预期通过 3 项。列数变化时，[同名候选](../../../src/ime/gpu/candidate_list.rs)应保持原有阅读位置。
+[两项高度检查](../../../src/ime/gpu/bottom_dock_tests.rs)要求能放下一行时六个词都可选，连文字都放不下时移除点击区域和选词提示。
+按住候选时切换输入框或缩放窗口，另跑[隔离图形检查](#私有-ibus-和图形回归)。
+编辑框实际收到的文字见 [GTK 试验](../../history/2026-12/in-flight-edits.md#a-clickable-strip-with-no-readable-word)。
 
 ## 静态守卫与文档
 
-这些入口检查 CI 图、功能证据、发包目录和测试脚本的结构，不启动个人输入法：
+这些入口检查 CI 图、功能证据、发包目录和测试脚本的结构，不启动个人输入法。
 
 ```sh
 python3 -B scripts/check-documentation.py
@@ -64,6 +76,7 @@ python3 -B scripts/test-functional-tensor.py
 python3 -B scripts/test-offline-pack-shipping.py
 python3 -B scripts/test-local-artifacts.py
 python3 -B scripts/test-android-emulator.py
+python3 -B scripts/test-gtk3-event-observer.py
 python3 -B scripts/check-package-audit-links.py .
 python3 -B scripts/test-ast-guard.py
 python3 -B scripts/run-ast-guard.py test-native-model-fixture.py
@@ -71,7 +84,9 @@ python3 -B scripts/run-ast-guard.py test-native-model-fixture.py
 
 CI 还分别执行语言、数字键、快捷键、编辑器观察、IBus 借用生命周期等守卫，完整列表随工作流维护。
 `run-ast-guard.py` 必须用于工作流指定的 AST 测试，不用导入测试模块代替正式入口。
-Shell 检查包括 `shellcheck`；`bash -n` 只能检查语法，不能替代 ShellCheck。
+Shell 改动须同时通过 `shellcheck` 和 `bash -n`，后者只检查语法。
+
+GTK 3 观察器测试使用合成事件和文件，覆盖日志在一个汉字中间截断、完整记录损坏等情况。窗口再次画出相同内容时可能没有第二条日志。判断候选恢复还要核对屏幕上的目标和测试输入框收到的文字。
 
 修改功能实现或其测试后，按 [功能网络](../functional-network.md)的规则更新来源摘要和证据。
 文档移动还要检查相对链接及安装包静态文档清单。
@@ -86,7 +101,7 @@ LIBGL_ALWAYS_SOFTWARE=1 bash scripts/test-linux-ci.sh ui
 
 脚本创建独立 D-Bus、IBus 地址、XDG 目录及必要的虚拟显示，并设置临时配置与 socket。
 它们使用本地合成服务测试模型失败、迟到结果及温度等行为，不下载或启动真实模型。
-`ibus` 的完整入口依次运行各私有分区；专用 `ONLY` 环境变量只代表对应专项通过。
+`ibus` 完整入口依次运行各私有分区。专用 `ONLY` 环境变量的结果只覆盖对应专项。
 `ui` 逐个精确检查 opt-in 测试，并验证实际程序的单实例启动门禁，缺测试不会变成零项成功。
 
 不要移除脚本的私有会话封装、超时、必需项清单或失败传播。
@@ -95,27 +110,24 @@ LIBGL_ALWAYS_SOFTWARE=1 bash scripts/test-linux-ci.sh ui
 
 ### 图形初始化失败的诊断
 
-沿用私有测试入口，单次启用详细图形日志：
-
 ```sh
 SUZAKU_PANEL_SURFACE_DIAGNOSTICS=1 bash scripts/test-settings-chain-audit.sh
 ```
 
-`Suzaku GPU init:` 后是单行 JSON，使用进程、初始化编号、步骤和设备尝试编号关联
-`start` 与 `success` / `failure`。表面创建、适配器选择和设备请求分别记录；设备请求
-开始前已包含适配器及后端。`alpha-preference` 是可选透明候选，失败仍按既有规则
-尝试 `selected-adapter`，不是新增的软件回退。默认仅输出失败摘要，详细名称与驱动信息
-需要上述开关；字段和错误来源链有界，不记录输入文本或模型配置。
+以上命令仅为本次私有测试打开详细日志。默认只输出失败摘要，开关启用后才显示详细名称和驱动信息。
+`Suzaku GPU init:` 后是单行 JSON，按进程、初始化编号、步骤和设备尝试编号关联 `start` 与 `success` / `failure`。
+表面创建、适配器选择和设备请求分步记录，发起请求前已列出适配器及后端。可选的透明模式 `alpha-preference`
+失败后仍尝试 `selected-adapter`。开关不启用软件回退。字段和错误来源链有界，不记录输入文本或模型配置。
 
 `Parent device is lost` 是图形库合并后的错误，不能单凭文案判断整卡失效。
-保留原进程退出码、完整日志和对应时间的内核记录；设备丢失后不要反复压力重跑。
+保留原进程退出码、完整日志和对应时间的内核记录。设备丢失后不要反复压力重跑。
 `LIBGL_ALWAYS_SOFTWARE=1` 不保证 Vulkan 使用软件驱动。需要软件对照时，先核实本机
 已安装的 Mesa Vulkan ICD / EGL vendor 文件，再只对该次命令指定它们，并用日志核对
 实际适配器。软件对照不替代硬件验收，也不应修改系统驱动选择或掩盖原硬件失败。
 
 ## 真实应用工作流
 
-以下脚本同样在独立显示与会话里创建自己的应用窗口：
+以下脚本同样在独立显示与会话里创建自己的应用窗口。
 
 ```sh
 bash scripts/test-linux-apps.sh gtk3
@@ -156,17 +168,16 @@ bash scripts/test-linux-apps.sh qt6
 后者还会移动和缩放助手窗口，检查重叠处的点击归属。两种环境均可用 `SUZAKU_GTK3_QA_SYNC_MODE=1`
 复测同步 IBus。详见[桌面测试记录](../../history/2026-12/assistant-window-handoff.md)。
 
-另有编辑器、浏览器、恢复、设置和数据等专项；准确组合见工作流的 `linux-apps` job。
-GTK3、候选定位和布局还分别验证默认及同步 IBus 传输，不用其中一种替代另一种。
-默认 `vocabulary` 完整入口运行全部内置词库分区；`packs` 专项目前是历史 14 包子集，
-不能据此宣称推荐目录 25 包全都经过原生应用验收。
+编辑器、浏览器、恢复、设置和数据等专项见工作流的 `linux-apps` 作业。
+GTK3、候选定位和布局须分别验证默认及同步 IBus 传输。
+`vocabulary` 默认运行全部内置词库分区。`packs` 沿用原来的 14 包子集，不能据此认定推荐目录的 25 包均已通过原生应用验收。
 
 脚本只向任务拥有的测试窗口注入输入。个人桌面的真实键盘、焦点切换和日常安装试用另行安排，
 不能因为用户切回聊天，就把测试窗口失焦解释成输入法故障。
 
 ## 打包与干净安装
 
-从本次源码构建到一个新的、任务拥有的输出目录：
+使用本次源码构建，输出到专供本次任务使用的新目录。
 
 ```sh
 suzaku_package_output=$(mktemp -d /tmp/suzaku-package-check.XXXXXX)
@@ -175,7 +186,7 @@ bash scripts/test-linux-package.sh "$suzaku_package_output"
 bash scripts/test-linux-install.sh "$suzaku_package_output"
 ```
 
-打包不安装或启动用户服务。内容测试会运行本次构建的包内诊断程序；最后一步需要 Docker，
+打包不安装或启动用户服务。内容测试会运行本次构建的包内诊断程序。最后一步需要 Docker，
 在受控 Ubuntu 容器中测试安装、升级和卸载，可能联网取得容器依赖，不挂载个人目录或桌面 socket。
 第三方下载包应先只读验证，不能把以上执行型测试当作无风险的归档查看器。
 正式发布仍需准确提交的远端 CI、accepted artifact 和独立资产验证，见 [发布要求](../linux-packaging-data.md)。

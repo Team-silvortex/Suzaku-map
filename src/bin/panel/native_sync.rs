@@ -416,10 +416,21 @@ impl PanelState {
             })
     }
 
-    pub(super) fn note_native_frame_presented(&mut self) {
+    pub(super) fn note_native_frame_presented(
+        &mut self,
+        scene: &suzaku_map::ime::gpu::RenderScene,
+    ) {
         // A resize or another redraw can have painted the newest draft early.
         self.native.deletion_paint.pending = false;
-        self.native.presented = self.native_presentation_target();
+        // A compositor can refuse the requested height. A header without
+        // usable choices must not suppress the system lookup table.
+        self.native.presented = self.native_presentation_target().filter(|_| {
+            !scene.hit_targets.is_empty()
+                || self
+                    .chrome
+                    .native_candidate_page
+                    .is_some_and(|page| page.busy || page.total == 0)
+        });
     }
 
     pub(super) fn poll_deletion_paint(&mut self, now: Instant) -> Option<Instant> {
@@ -927,6 +938,9 @@ impl PanelState {
             }
             return;
         }
+        // A list belongs to one published composition. Geometry and status
+        // updates above do not replace it, a new target or revision does.
+        self.chrome.native_candidate_list = None;
         if self
             .native
             .retained_keyboard_context
@@ -1075,6 +1089,8 @@ impl PanelState {
                         | InteractionKind::SelectNextToken(_)
                         | InteractionKind::RewindNextToken
                         | InteractionKind::NativeCandidatePage(_)
+                        | InteractionKind::ToggleNativeCandidateList
+                        | InteractionKind::NativeCandidateSurface
                 )
             ) || (!input_target_unchanged
                 && matches!(
@@ -1164,6 +1180,7 @@ impl PanelState {
         if !reconcile_candidate_busy(&mut self.chrome.native_candidate_page, busy) {
             return false;
         }
+        self.chrome.native_candidate_list = None;
         self.invalidate_native_candidate_interactivity();
         true
     }
@@ -1217,6 +1234,9 @@ impl PanelState {
                     ));
             }
         }
+        if page.busy {
+            self.chrome.native_candidate_list = None;
+        }
         self.chrome.native_candidate_page = Some(page);
         self.clear_sentence_candidate_scroll();
         self.last_scene = None;
@@ -1232,6 +1252,7 @@ impl PanelState {
             return;
         }
         self.native.showing = false;
+        self.chrome.native_candidate_list = None;
         self.chrome.native_candidate_page = None;
         self.pause_voice_capture_if_target_changed();
         self.native.typing = None;
@@ -1360,6 +1381,9 @@ impl PanelState {
                 if let Some(page) = &mut self.chrome.native_candidate_page {
                     page.busy = true;
                 }
+                // Retire candidate geometry, preserving the last presented
+                // keyboard for adjacent key presses in the same event batch.
+                self.chrome.native_candidate_list = None;
                 self.last_scene = None;
                 return true;
             }

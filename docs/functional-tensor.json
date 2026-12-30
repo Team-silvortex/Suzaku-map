@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "snapshot": {
-    "date": "2026-12-28",
-    "head": "e92086663743b424eecf660baefb08b88c48a940",
+    "date": "2026-12-30",
+    "head": "da2a8499f69a5ac2667fb108b7ff6ef5df6cb26a",
     "dirty": true,
-    "source_sha256": "d2f5304878d1266c02641469732a621b040c32086ffc5a9fadb935e7e0d6ef37",
-    "note": "Android keyboard ergonomics, view ownership, local Pinyin corrections and test groups over the 0.12.4 source commit e920866. This 0.12.5 preparation snapshot is identified by its parent and source digest. A source digest and emulator regressions do not establish handset readiness. Earlier external pins, the 0.12.0 download in R34 and the historical 0.12.3 failure in R35 retain their original scope. R36 and R37 are design only. No maturity scores changed."
+    "source_sha256": "8bf87ae6e3c5312530ec5d83e73b49b725785b84a8f2cf4de69a03b30babf1a4",
+    "note": "0.12.6 source preparation over da2a849. The development trials below used builds based on 0.12.5. Android can expand local and model choices and adopt Pinyin segments. Standard desktop prediction can offer another reading. Thirty-seven live synthetic generations ran on Linux. Android and GTK replay shared samples. A separate Redmi K50 trial used the selected service. The subsequent list browsing checks use only isolated Android emulators and local Linux sessions. Earlier external pins, the R34 download and the R35 failure retain their scope. The December 29 review adds control visibility and corrections in progress. The 105 earlier cells retain their original scores. The new checks use local emulators and isolated desktop sessions. R36, R37 and R41 cover design only. On December 30, emulators checked dictation, accidental choices and the lower edge of wrapped sentences. The speech events and model replies were synthetic. All 109 assessments retain their scores. Synthetic editors also covered restarts, range changes at an unchanged caret and a fresh spelling after a choice. The earlier display timeout remains unexplained. The plan audit covers CLI selection only. R10 and R11 use the 0.5.2 worker source. Android proposals do not run the Linux executable."
   },
   "architectures": [
     {
@@ -101,7 +101,7 @@
     "score_zero": "0 只表示按该项定义明确缺失或失败；不得用 null 填 0。",
     "aggregation": "不计算总平均、百分比、完成率或跨平台均分。I/T 高分不补偿 V/O 未确认。评分仅针对 scope 内有边界的功能。",
     "evidence": "实现路径支持 I；tests 是可复现入口而非执行证明。T>=3 必须绑定历史运行记录。V 只评当前快照真实环境，历史个人安装记录留在证据，不转抄到 V。O=2 只表示交付流程存在，不等于当前产物可下载。",
-    "coverage": "Feature parents describe decomposition. Contract edges record directed ownership and planning prerequisites. F56 retains the Android inventory. F76–F90 identify narrower field, typing, task, preference and desktop routes. A planned relation grants no implementation or maturity to its linked features.",
+    "coverage": "Feature parents describe decomposition. Contract edges record directed ownership and planning prerequisites. F56 retains the Android inventory. F76–F90 identify narrower field, typing, task, preference and desktop routes. F91 follows the visible action on phone and desktop. F92 follows an edit inside a mobile draft. A planned relation grants no implementation or maturity to its linked features.",
     "exclusions": [
       "不把 Xvfb/私有 DBus/XTest 当成人工 GNOME、native Wayland 或物理触摸验收",
       "不把回退成功当作 LLM 质量或默认期限达标",
@@ -551,12 +551,13 @@
       "id": "chinese",
       "a": "A03",
       "title": "拼音与汉字续写",
-      "scope": "Local zh-Hans conversion, exact whole phrases and a bounded initials fallback for the active catalog.",
+      "scope": "Local zh-Hans conversion, exact whole phrases and a bounded initials fallback for the active catalog. Bounded Pinyin cuts require a verified reading and keep the exact unconsumed suffix.",
       "paths": [
         "src/languages/chinese.rs",
         "data/lexicons/zh-Hans.json",
         "src/languages/chinese/whole.rs",
-        "data/lexicons/zh-Hans-phrases.json"
+        "data/lexicons/zh-Hans-phrases.json",
+        "src/languages/chinese/segments.rs"
       ],
       "tests": [
         "tests/daily_chinese/checks.rs",
@@ -998,7 +999,9 @@
         "src/model/pairing/qr.rs",
         "src/bin/suzaku_tool/model/credential.rs",
         "src/bin/suzaku_tool/model/credential/transfer.rs",
-        "src/bin/suzaku_tool/model/credential/pair_ui.py"
+        "src/bin/suzaku_tool/model/credential/pair_ui.py",
+        "src/languages/chinese.rs",
+        "src/ime/candidate_mix.rs"
       ],
       "tests": [
         "tests/model_module_compat.rs",
@@ -1022,7 +1025,8 @@
         "tests/functional_network_audit.rs",
         "src/model/pairing/tests.rs",
         "src/model/transport/tests/keyring.rs",
-        "src/model/transport/tests/routes.rs"
+        "src/model/transport/tests/routes.rs",
+        "tests/fixtures/typing/hybrid.json"
       ]
     },
     {
@@ -1178,6 +1182,7 @@
         "src/bin/panel/prediction_feedback_native_test.rs",
         "tests/panel_layout/prediction_feedback_ui.rs",
         "scripts/test-linux-assistant.py",
+        "scripts/test-linux-panel-wait.py",
         "scripts/test-linux-apps.sh"
       ]
     },
@@ -1414,8 +1419,8 @@
     {
       "id": "paging",
       "a": "A07",
-      "title": "自绘六槽分页",
-      "scope": "Linux伴随候选",
+      "title": "自绘候选展开与六槽分页",
+      "scope": "Linux 伴随候选，跟随光标与底部布局",
       "paths": [
         "src/ime/candidates.rs",
         "src/ime/presentation/pages.rs",
@@ -1431,7 +1436,12 @@
         "src/bin/panel/controller_hints.rs",
         "src/bin/panel/controller.rs",
         "src/bin/panel/input.rs",
-        "src/ime/gpu/panel_scene_candidates_block.rs"
+        "src/ime/gpu/panel_scene_candidates_block.rs",
+        "src/bin/panel/candidate_list.rs",
+        "src/ime/gpu/candidate_list.rs",
+        "src/bin/panel/windowing.rs",
+        "src/bin/panel/prediction_feedback.rs",
+        "vendor/winit/src/platform_impl/linux/x11/event_processor.rs"
       ],
       "tests": [
         "src/ime/candidates.rs",
@@ -1439,7 +1449,10 @@
         "src/bin/panel/native_action_audit_test.rs",
         "src/bin/panel/prediction_settings.rs",
         "src/ime/gpu/panel_controls_tests.rs",
-        "src/ime/gpu/scene_basics.rs"
+        "src/ime/gpu/scene_basics.rs",
+        "src/bin/panel/native_sync_test.rs",
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "tests/x11_button_coordinates.rs"
       ]
     },
     {
@@ -1684,7 +1697,7 @@
       "id": "android",
       "a": "A10",
       "title": "InputMethodService/JNI",
-      "scope": "Android 10+ experimental keyboard with offline English, Pinyin and Romaji, background vocabulary preparation, same-field continuations, optional English corrections, stable candidate positions, one-handed layouts, independent page browsing and touch cancellation. The editor validates each tapped replacement against the live draft, language, page and slot before preparing a commit. Both builds support offline QR provisioning. The online build stores up to eight isolated services, the offline build one. General and advanced setup support a one-shot example and independent destinations and grants for smart continuation and chat. A reviewed keyboard proposal can adjust an existing typing level without changing providers, triggers or permissions. Its IME validates the active draft and editor before dispatch, review and insertion. An inner arc selects and enlarges a continuation. One candidate row displays either local pages or ranked model results. The local selection persists across restarts. Only fully displayed short conversions support direct selection. Longer results open a preview. On the online build each Continue sends the selected tail to the typing service. The keyboard keeps previous rounds locally. A separate voice option sends one finished question per tap to an approved assistant. Both builds support manual speech review, bundled PNG stickers for receiving editors, text alternatives, emoji, local assistant proposals and separate light and dark skins. The offline build omits Internet permission. The keyboard and optional floating switcher share a position and yield to each other when folding. One-tap activation is optional. Tapping the language key swaps the two most recent languages. The launcher owns manual keyboard controls and local examples. The IME can review a single change or a group of two to five distinct keyboard preferences without opening another screen. Both use the same local revision.",
+      "scope": "Android 10+ experimental keyboard with offline English, Pinyin and Romaji, background vocabulary preparation, same-field continuations, optional English corrections, stable candidate positions, one-handed layouts, independent page browsing and touch cancellation. The editor validates each tapped replacement against the live draft, language, page and slot before preparing a commit. Both builds support offline QR provisioning. The online build stores up to eight isolated services, the offline build one. General and advanced setup support a one-shot example and independent destinations and grants for smart continuation and chat. A reviewed keyboard proposal can adjust an existing typing level without changing providers, triggers or permissions. Its IME validates the active draft and editor before dispatch, review and insertion. An inner arc selects and enlarges a continuation. The default modes keep local and model choices separate. Optional Hybrid reserves the first slot for the model and keeps local words available during the wait. The local selection persists across restarts. Only fully displayed short conversions support direct selection. Longer results open a preview. On the online build each Continue sends the selected tail to the typing service. The keyboard keeps previous rounds locally. A separate voice option sends one finished question per tap to an approved assistant. Both builds support manual speech review, bundled PNG stickers for receiving editors, text alternatives, emoji, local assistant proposals and separate light and dark skins. The offline build omits Internet permission. The keyboard and optional floating switcher share a position and yield to each other when folding. One-tap activation is optional. Tapping the language key swaps the two most recent languages. The launcher owns manual keyboard controls and local examples. The IME can review a single change or a group of two to five distinct keyboard preferences without opening another screen. Both use the same local revision.",
       "paths": [
         "src/ime/candidates.rs",
         "src/ime/presentation/pages.rs",
@@ -1891,6 +1904,7 @@
         "android/app/src/main/res/drawable/ic_ime_backspace.xml",
         "android/app/src/main/res/drawable/ic_ime_caps.xml",
         "android/app/src/main/res/drawable/ic_ime_confirm.xml",
+        "android/app/src/main/res/drawable/ic_ime_attention.xml",
         "android/app/src/main/res/drawable/ic_ime_return.xml",
         "android/app/src/main/res/drawable/ic_ime_shift.xml",
         "android/app/src/main/res/drawable/ic_ime_switch.xml",
@@ -1915,7 +1929,15 @@
         "android/app/src/main/res/layout/ime_voice_drawer.xml",
         "android/app/src/main/res/layout/ime_clipboard_drawer.xml",
         "android/app/src/main/res/layout/ime_sticker_drawer.xml",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ExpandedChoice.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/res/drawable/ic_ime_candidates.xml",
+        "src/languages/chinese/segments.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingTarget.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCandidatesTest.kt",
@@ -1991,14 +2013,21 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNativeCandidatesTest.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt",
         "scripts/android-checks.py",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/TestActivityWindows.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TestActivityWindows.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/PinyinPartsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "tests/fixtures/typing/hybrid.json",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWriteBackCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt"
       ]
     },
     {
       "id": "leselang",
       "a": "A06",
       "title": "LeseLang离线标量宿主",
-      "scope": "LeseLang 0.5.1 scalar worker v4 supports 27 isolated draft operations and five settings previews. The 29 native operations share 24 with the draft catalog, and the keyboard preview reuses the settings revision read and adds six changes. There are 43 distinct worker operations. The desktop assistant can propose 33. Native page navigation, adoption and one-step undo each require a single-use edit grant and a matching receipt. Reviewed language changes require a draft-preserving host response. Translation preparation only opens the tool. CLI previews have independent state. The 10 local, two settings and one keyboard tasks verify each read and the final value. Eight native tasks are available for discovery only.",
+      "scope": "LeseLang 0.5.2 scalar worker v4 supports 27 isolated draft operations and five settings previews. The 29 native operations share 24 with the draft catalog, and the keyboard preview reuses the settings revision read and adds six changes. There are 43 distinct worker operations. The desktop assistant can propose 33. Native page navigation, adoption and one-step undo each require a single-use edit grant and a matching receipt. Reviewed language changes require a draft-preserving host response. Translation preparation only opens the tool. CLI previews have independent state. The 10 local, two settings and one keyboard tasks verify each read and the final value. Eight native tasks are available for discovery only.",
       "paths": [
         "src/ime.rs",
         "src/platform/mod.rs",
@@ -2409,7 +2438,7 @@
       "id": "android_keys",
       "a": "A10",
       "title": "Current key, page and language",
-      "scope": "Local chips retain a full replacement and position. Language changes retire held keys. A detached button cannot cancel a new press, and the retiring candidate page is read-only.",
+      "scope": "Local chips retain a full replacement and position. Language changes retire held keys. A detached button cannot cancel a new press, and the retiring candidate page is read-only. Pulling down or using the expand key replaces the key area with live choices. Reading all pages preserves navigation. Pinyin steps keep the tail in one composition and permit immediate undo.",
       "paths": [
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
@@ -2446,7 +2475,21 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLanguageWarmup.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ExpandedChoice.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/res/drawable/ic_ime_candidates.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuations.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeBridge.kt",
+        "android/app/src/main/res/layout/input_view.xml",
+        "android/app/src/main/res/values/ids.xml",
+        "src/languages/chinese/segments.rs",
+        "src/platform/android_jni_bridge.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCandidatesTest.kt",
@@ -2476,7 +2519,16 @@
         "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNativeCandidatesTest.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
         "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt",
-        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt"
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/PinyinPartsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuContinuationsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
+        "tests/fixtures/typing/hybrid.json",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt"
       ]
     },
     {
@@ -2588,7 +2640,7 @@
       "id": "android_source",
       "a": "A10",
       "title": "Local or AI suggestions for one spelling",
-      "scope": "The keyboard shows one source at a time. Local persists across restarts. First activation and switching back to AI both require a tap to send an existing spelling. Short readings debounce while editing. Local practice opens a separate trial without copying text.",
+      "scope": "The keyboard keeps Local and AI separate by default. Optional Hybrid reserves an AI lead beside local words without changing the grant. Local persists across restarts. First activation and switching back to AI both require a tap to send an existing spelling. Short readings debounce while editing. Local practice opens a separate trial without copying text. Opening the grid and accepting or undoing a Pinyin step reuse the active answer without a new request.",
       "paths": [
         "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
@@ -2609,7 +2661,17 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ExpandedChoice.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt",
+        "android/app/src/main/res/layout/byok_tasks.xml",
+        "android/app/src/main/res/layout/smart_strip.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
@@ -2621,7 +2683,19 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/PinyinPartsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuContinuationsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeOverlapCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
+        "tests/fixtures/typing/hybrid.json",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt"
       ]
     },
     {
@@ -2652,7 +2726,7 @@
       "id": "android_choice",
       "a": "A10",
       "title": "Visible AI choices, tap and Enter",
-      "scope": "A short conversion must fit the visible rail. A tap uses the displayed choice. Enter in ordinary AI typing checks the same first choice across press and release before accepting it.",
+      "scope": "A short conversion must fit the visible rail. A tap uses the displayed choice. Enter in ordinary AI typing checks the same first choice across press and release before accepting it. The grid opens by pull or button and keeps each original rank. The strip hides paging buttons when expansion is available. Screen reader actions and horizontal edge swipes still reach each group. A verified Pinyin cut edits only the current composing span. Hybrid Enter prefers a short visible model conversion, then the visible first local word. Neither a partial step nor a late arrival can replace a held action.",
       "paths": [
         "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SmartChoiceLayout.kt",
@@ -2668,7 +2742,22 @@
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ExpandedChoice.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/res/drawable/ic_ime_candidates.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuations.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeBridge.kt",
+        "android/app/src/main/res/layout/input_view.xml",
+        "android/app/src/main/res/values/ids.xml",
+        "src/languages/chinese/segments.rs",
+        "src/platform/android_jni_bridge.rs",
+        "src/platform/android_jni_bridge/session.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/SmartChoiceLayoutTest.kt",
@@ -2684,7 +2773,19 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEnterCases.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeContinuationCases.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
-        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEditorCases.kt"
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeEditorCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/PinyinPartsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuContinuationsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "src/platform/android_jni_bridge/session/tests.rs",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
+        "tests/fixtures/typing/hybrid.json",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWriteBackCases.kt"
       ]
     },
     {
@@ -2735,7 +2836,8 @@
         "android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
         "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
-        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingTarget.kt"
       ],
       "tests": [
         "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt",
@@ -2748,7 +2850,9 @@
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWritingCases.kt",
         "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
-        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt"
+        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWriteBackCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt"
       ]
     },
     {
@@ -2923,14 +3027,146 @@
         "src/bin/panel/prediction_feedback.rs",
         "src/ime/presentation/standalone.rs",
         "src/ime_host.rs",
-        "src/prediction/policy.rs"
+        "src/prediction/policy.rs",
+        "src/prediction/prompt.rs",
+        "src/languages/chinese.rs",
+        "src/model.rs",
+        "src/ime/candidate_mix.rs"
       ],
       "tests": [
         "tests/ime_prediction.rs",
         "tests/draft_edits/prediction_preservation.rs",
         "scripts/test-linux-panel-wait.py",
         "scripts/fixtures/candidate_wait.py",
-        "src/bin/panel/prediction_feedback_native_test.rs"
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "src/model/chat_choice_policy_tests.rs",
+        "tests/fixtures/typing/hybrid.json"
+      ]
+    },
+    {
+      "id": "android_legibility",
+      "a": "A10",
+      "title": "Visible action and editable text in the keyboard",
+      "scope": "Fit short labels, preserve the tap area and return the assistant body to the requested text size. Keep the language control and the drawing area visible when moving between typing, Write and tools. Mark an incomplete narrow word at the trailing edge of a stationary row without changing its label or action. Fit single local previews above the keys while preserving space for multi-round choices. A drag over a word in the expanded list stays a drag even when Android groups the moves. A shortened AI label cannot hide its complete local equivalent at the beginning of the row. A visible whole answer can share its opening with an adjacent count of continuations. The wheel keeps each full text. A saved setting briefly changes the assistant emblem while the key still opens the assistant. If a typing level cannot be confirmed, the same key offers the current setting on opening. The mode also stays visible for a number that can become part of a word. A later change to typing settings retires the previous level, selection and approval while keeping the draft. A short window can share the hint line with the Commands controls and leave room for a line in the host editor. The usable area includes the lowest key and the writing surface after system insets. Write and quick typing describe the scope of a local restriction separately. Handwriting identifies one choice for insertion. A change of word or stroke disarms the previous press. A tap near the edge brings a short word into view. While dictating, a two-page strip keeps a full target for the available direction. Wrapped previews reserve the height of the actual lines.",
+      "paths": [
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTouchFeedback.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/res/drawable/assistant_emblem.xml",
+        "android/app/src/main/res/drawable/ic_ime_confirm.xml",
+        "android/app/src/main/res/drawable/ic_ime_attention.xml",
+        "android/app/src/main/res/layout/input_view.xml",
+        "android/app/src/main/res/layout/smart_strip.xml",
+        "android/app/src/main/res/layout/writing_workspace.xml",
+        "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+        "android/app/src/main/res/layout/ime_voice_drawer.xml",
+        "android/app/src/main/res/values/smart.xml",
+        "android/app/src/main/res/values/strings.xml",
+        "android/app/src/main/res/values-zh-rCN/strings.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+        "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+        "android/app/src/main/res/values/assistant.xml",
+        "android/app/src/main/res/values-zh-rCN/assistant.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChat.kt",
+        "android/app/src/main/res/values-zh-rCN/smart.xml",
+        "android/app/src/main/res/values/byok_review.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_review.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt"
+      ],
+      "tests": [
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAppearanceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAssistantCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeClipboardCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWritingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWriteBackCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestInteractions.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt"
+      ]
+    },
+    {
+      "id": "panel_legibility",
+      "a": "A07",
+      "title": "Legible choices and separate desktop actions",
+      "scope": "Use available space for a larger label in the existing expanded slot when it still fits. The assistant, selected tool and key icons retain distinct roles. Keep candidate bounds and the data used for activation separate from the label. A resize keeps the last row at the end or the reading position on the same source. A new scroll changes that position. Release after reflow cannot select a word. A constrained floating keyboard can use more columns for a whole numbered page. A fragment too short for a line must not take a click or promise a selection. A single page keeps the counter without arrows. A drag beyond the configured tap margin consumes the press even on a page with no drawer.",
+      "paths": [
+        "src/ime/gpu/panel_scene_native_candidates_block.rs",
+        "src/ime/gpu/panel_scene_keyboard_body_block.rs",
+        "src/ime/gpu/toolbar.rs",
+        "src/ime/gpu/candidate_list.rs",
+        "src/ime/gpu/types.rs",
+        "src/bin/panel/candidate_list.rs",
+        "src/bin/panel/windowing.rs",
+        "src/bin/panel/controller.rs"
+      ],
+      "tests": [
+        "src/ime/gpu/bottom_dock_tests.rs",
+        "src/ime/gpu/panel_controls_tests.rs",
+        "src/bin/panel/native_sync_test.rs",
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "scripts/test-linux-native-candidates.py",
+        "scripts/test-linux-keyboard.py",
+        "scripts/test-linux-apps.py",
+        "scripts/test-gtk3-event-observer.py",
+        "scripts/test-keypad-navigation-coverage.py"
+      ]
+    },
+    {
+      "id": "android_segment",
+      "a": "A10",
+      "title": "Reversible Pinyin prefix and remaining reading",
+      "scope": "A partial choice keeps accepted characters with the remaining spelling. Immediate Backspace can restore an eligible prior step. A later edit retires that undo chain. Restoring the same composition grants no new request.",
+      "paths": [
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+        "src/languages/chinese/segments.rs",
+        "src/platform/android_jni_bridge.rs"
+      ],
+      "tests": [
+        "android/app/src/test/java/dev/suzaku/android/ime/PinyinPartsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt"
       ]
     }
   ],
@@ -3232,7 +3468,7 @@
     },
     {
       "id": "F60",
-      "title": "原生候选分页与六槽操作",
+      "title": "原生候选展开、分页与六槽操作",
       "parents": [
         "F11",
         "F13",
@@ -3486,6 +3722,27 @@
         "F12",
         "F26",
         "F64"
+      ]
+    },
+    {
+      "id": "F91",
+      "title": "Read a choice and identify the next action",
+      "parents": [
+        "F36",
+        "F39",
+        "F60",
+        "F78"
+      ]
+    },
+    {
+      "id": "F92",
+      "title": "Keep a chosen part and resume the rest on Android",
+      "parents": [
+        "F10",
+        "F11",
+        "F12",
+        "F82",
+        "F84"
       ]
     }
   ],
@@ -7932,6 +8189,359 @@
       ],
       "scope": "Nine synthetic local Ollama generations on Linux and separate debug keyboard replay on Android API 29 and 35 emulators. Offline checks include embedded readings, optional packs, full and one-handed layouts and the first drawn line of a selected ending. No paid service, handset or user input.",
       "note": "Five replies passed structure checks. The script accepted three AI choices, chose five local alternatives after switching and kept one timed-out spelling. The keyboard offers one unambiguous transposition after the literal only on a local miss. No automatic selection or model retry."
+    },
+    {
+      "id": "E-android-expanded-2026-12-28",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/android-expanded-candidates.md",
+        "src/languages/chinese/segments.rs",
+        "src/platform/android_jni_bridge/session/tests.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/PinyinPartsTest.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeOverlapCases.kt"
+      ],
+      "scope": "Eleven new Android typing cases and five existing gesture and paging cases on API 29 and 35 emulators at normal and doubled text size. All four final 278-case runs used identical app and test packages. Two API 35 skips refer to the API 29 theme test. Synthetic local input and fixed model replies only. No handset or live service.",
+      "note": "The grid replaces the keys in the same bounds and exposes existing choices across pages. A verified Pinyin word keeps the unconsumed tail in one composing span. Consecutive selections undo in reverse order. Browsing, choosing a prefix and undoing it reuse the same answer. A stale touch cannot approve a choice after rotation, source or editor changes."
+    },
+    {
+      "id": "E-android-hybrid-2026-12-28",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/android-hybrid.md",
+        "src/model/mobile.rs",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ExpandedChoice.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuPanelActivity.kt",
+        "android/app/src/main/res/layout/byok_tasks.xml",
+        "android/app/src/main/res/layout/smart_strip.xml",
+        "android/app/src/main/res/values/smart.xml",
+        "android/app/src/main/res/values-zh-rCN/smart.xml",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSetupCases.kt",
+        "src/prediction/prompt.rs",
+        "src/prediction/policy.rs",
+        "src/languages/chinese.rs",
+        "src/model.rs",
+        "src/ime/candidate_mix.rs",
+        "src/model/chat_choice_policy_tests.rs",
+        "scripts/fixtures/candidate_wait.py",
+        "tests/fixtures/typing/hybrid.json",
+        "android/app/build.gradle.kts",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt"
+      ],
+      "scope": "Ten calls through the mobile adapter and 27 through standard desktop prediction on Linux. Private GTK editors replayed all 37 replies under two key paths. Android emulators replayed the ten mobile responses and exercised delayed and cancelled choices. The Android and GTK tests share ten reply lists with explicit target edits. The separate Redmi K50 trial observed one timeout and two visible leads in three initial synthetic batches.",
+      "note": "All inputs were synthetic. Both GTK runs inserted 37 selected targets exactly once. Of 73 reply strings, 71 were visible. The two seven-word suffixes exceeded desktop Standard’s six-word limit. The Android Hybrid layout reserves a model slot. The K50 trial selected a local word during a timeout, a model lead and an alternative after a partial edit and undo. A model response alone never authorizes an edit. The later compact toolbar passed four full emulator runs with two version-specific skips. The phone trial used the earlier build."
+    },
+    {
+      "id": "E-android-hybrid-handoff-2026-12-28",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/android-hybrid.md",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeOverlapCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartRequests.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/PinyinPartsTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt"
+      ],
+      "scope": "Android 10 and 15 emulator keyboards. Synthetic spellings and a controlled offline provider cover partial conversions, language changes, same-editor return and taps during a reply or timeout.",
+      "note": "The keyboard preserves the selected prefix on device. The next request contains just the remaining spelling. Only displayed answers can return with an edit. An old Stop gesture cannot request a retry or open a new answer. No live service, phone or billing check in this run."
+    },
+    {
+      "id": "E-android_legibility-source",
+      "kind": "source",
+      "paths": [
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTouchFeedback.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/res/drawable/assistant_emblem.xml",
+        "android/app/src/main/res/drawable/ic_ime_confirm.xml",
+        "android/app/src/main/res/drawable/ic_ime_attention.xml",
+        "android/app/src/main/res/layout/input_view.xml",
+        "android/app/src/main/res/layout/smart_strip.xml",
+        "android/app/src/main/res/layout/writing_workspace.xml",
+        "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+        "android/app/src/main/res/layout/ime_voice_drawer.xml",
+        "android/app/src/main/res/values/smart.xml",
+        "android/app/src/main/res/values/strings.xml",
+        "android/app/src/main/res/values-zh-rCN/strings.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+        "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+        "android/app/src/main/res/values/assistant.xml",
+        "android/app/src/main/res/values-zh-rCN/assistant.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChat.kt",
+        "android/app/src/main/res/values-zh-rCN/smart.xml",
+        "android/app/src/main/res/values/byok_review.xml",
+        "android/app/src/main/res/values-zh-rCN/byok_review.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt"
+      ],
+      "scope": "Visible action and editable text in the keyboard",
+      "note": "Fit short labels, preserve the tap area and return the assistant body to the requested text size. Keep the language control and the drawing area visible when moving between typing, Write and tools. Mark an incomplete narrow word at the trailing edge of a stationary row without changing its label or action. Fit single local previews above the keys while preserving space for multi-round choices. A drag over a word in the expanded list stays a drag even when Android groups the moves. A shortened AI label cannot hide its complete local equivalent at the beginning of the row. A visible whole answer can share its opening with an adjacent count of continuations. The wheel keeps each full text. A saved setting briefly changes the assistant emblem while the key still opens the assistant. If a typing level cannot be confirmed, the same key offers the current setting on opening. The mode also stays visible for a number that can become part of a word. A later change to typing settings retires the previous level, selection and approval while keeping the draft. A short window can share the hint line with the Commands controls and leave room for a line in the host editor. The usable area includes the lowest key and the writing surface after system insets. Write and quick typing describe the scope of a local restriction separately. Handwriting identifies one choice for insertion. A change of word or stroke disarms the previous press. A tap near the edge brings a short word into view."
+    },
+    {
+      "id": "E-panel_legibility-source",
+      "kind": "source",
+      "paths": [
+        "src/ime/gpu/panel_scene_native_candidates_block.rs",
+        "src/ime/gpu/panel_scene_keyboard_body_block.rs",
+        "src/ime/gpu/toolbar.rs",
+        "src/ime/gpu/candidate_list.rs",
+        "src/ime/gpu/types.rs",
+        "src/bin/panel/candidate_list.rs",
+        "src/bin/panel/windowing.rs",
+        "src/bin/panel/controller.rs"
+      ],
+      "scope": "Legible choices and separate desktop actions",
+      "note": "Use available space for a larger label in the existing expanded slot when it still fits. The assistant, selected tool and key icons retain distinct roles. Keep candidate bounds and the data used for activation separate from the label. A resize keeps the last row at the end or the reading position on the same source. A new scroll changes that position. Release after reflow cannot select a word. A constrained floating keyboard can use more columns for a whole numbered page. A fragment too short for a line must not take a click or promise a selection. A single page keeps the counter without arrows. A drag beyond the configured tap margin consumes the press even on a page with no drawer."
+    },
+    {
+      "id": "E-android_segment-source",
+      "kind": "source",
+      "paths": [
+        "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+        "src/languages/chinese/segments.rs",
+        "src/platform/android_jni_bridge.rs"
+      ],
+      "scope": "Reversible Pinyin prefix and remaining reading",
+      "note": "A partial choice keeps accepted characters with the remaining spelling. Immediate Backspace can restore an eligible prior step. A later edit retires that undo chain. Restoring the same composition grants no new request."
+    },
+    {
+      "id": "E-android-visible-2026-12-29",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/reading-and-resuming.md",
+        "docs/history/2026-12/in-flight-edits.md",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAppearanceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeAssistantCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeLanguageCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeToolCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeClipboardCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWritingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWriteBackCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/HybridCandidatesTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SmartCompletionsTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestInteractions.kt"
+      ],
+      "scope": "Fixed controls and large type in local keyboard fixtures",
+      "note": "The old local hint and handwriting status clipped. The language key also lost part of its height in Write after a language choice. A long local choice looked like a shorter word at the edge, both initially and after a small scroll. The first English Check label clipped on the narrow guest. Grouped motion could lose a scroll or select a word on the way back. The list now distinguishes a new tap at a stationary edge from the touch that stops a fling. On Android 10 a Check reminder from another field covered the first swipe. Keeping the notice with the draft restored the gesture without accepting obscured touches. A shortened AI match previously removed the complete local choice. Double-size fixtures exercise the first word, the preview count, a change of width during browsing and Enter on return. Opening and cancelling the adjacent continuation group preserves the spelling. A subsequent Enter writes one whole word in the test editor. After a local setting change the previous message window obscured a swipe on Android 10. The same gesture worked with the check on the assistant key. The check clears when a different field takes focus. On Android 10, a message about a level that could not be saved also covered the first swipe. With the alert on the key, the user can select a word or open the assistant to check the actual level. The fixture kept Deep over a queued Quick request. The first digit keeps the mode switch. A simulated service could receive 1book on pause, or only on tap after a round trip through Local. A protected spelling stays local across word choices in Write. Changing settings while the assistant was still open exposed three stale displays on Android 10. With the same test package the level readback, command selection and earlier Apply action each retired on Android 10 and 15. On three shorter emulator displays at double text size, all five rows fit and the host caret line stayed above Commands before and after Help. Handwriting remained visible after a language preview. This is evidence for the test editor only. In the assistant, changing the selected handwriting word during a press left the drawer open. A fresh press used the selected word. In a test editor, a short tap through the scroller revealed line and a cancelled next stroke preserved it. The checks used synthetic strokes and the built-in fixture vocabulary. No new K50 trial."
+    },
+    {
+      "id": "E-panel-visible-2026-12-29",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/reading-and-resuming.md",
+        "docs/history/2026-12/in-flight-edits.md",
+        "src/ime/gpu/bottom_dock_tests.rs",
+        "src/ime/gpu/panel_controls_tests.rs",
+        "src/bin/panel/native_sync_test.rs",
+        "src/bin/panel/prediction_feedback_native_test.rs",
+        "scripts/test-linux-native-candidates.py",
+        "scripts/test-linux-keyboard.py",
+        "scripts/test-linux-apps.py",
+        "scripts/test-gtk3-event-observer.py",
+        "scripts/test-keypad-navigation-coverage.py"
+      ],
+      "scope": "Desktop render tests and synthetic GTK input in Xvfb",
+      "note": "Control proportions, expanded text and toolbar states have scoped drawing checks. Follow, bottom and automatic layouts use independent application runs. Private GTK fields exercise the first and last items, a long selection and a poetry reading in the middle after reflow. Four pairs cover the middle in two placements. An injected pinch and an XTest resize exercise different press boundaries. A forced height change exposed a 3.45-pixel strip that inserted a word into GTK. The corrected scene, a fresh fold and release across two heights have separate records. A mouse pull returning to the same word wrote qzxv on a single page. After the fix a fresh click was needed. No system popup, Wayland or physical touch acceptance."
+    },
+    {
+      "id": "E-mobile-reentry-2026-12-29",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/reading-and-resuming.md",
+        "docs/history/2026-12/in-flight-edits.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/WritingTarget.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWritingCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeWriteBackCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeSmartSessionCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/WritingDraftTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/InlineDraftTest.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuNextWordTest.kt"
+      ],
+      "scope": "Offline Pinyin correction and Write round trips on the December 29 local worktree",
+      "note": "A chosen prefix passes from quick typing into Write as context. The controlled reply converts only the suffix. An earlier intermittent return lost the marked range. Later tests intentionally hold back editor reports during a Pinyin choice, a hide or a write. They cover forward and reversed selections, delayed and refused edits, an explicit retry and a simulated second thumb. Two different five-letter revisions can produce the same cursor move. Two accepted writes can report in parts. A report inside a deliberate retry can retire Check even if the sending button is still attached. The first list gesture in a new field works without replaying the old draft. A simulated invitation keeps a switch to Friday across a late reply and a new manual round. The original intermittent cause remains uncertain. A refused inline conversion must leave the next key after the existing spelling. There is no evidence of unattended work."
+    },
+    {
+      "id": "E-resume-design-2026-12-29",
+      "kind": "source",
+      "paths": [
+        "docs/development/writing-decisions.md",
+        "docs/history/2026-12/reading-and-resuming.md"
+      ],
+      "scope": "Design direction for returning the rest of a writing goal",
+      "note": "A correction may preserve a larger goal. Any continuation would need the retained text, current scope and a clear stopping point. No cross-application execution contract or unattended task is accepted."
+    },
+    {
+      "id": "E-android-dictation-2026-12-30",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/keyboard-readback.md",
+        "android/assistant.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuVoiceLevelMeter.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+        "android/app/src/main/res/layout/ime_voice_drawer.xml",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt",
+        "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuKeyboardGeometryTest.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/TwoThumbStroke.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestInteractions.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+      ],
+      "scope": "Reading a long transcript and retaining the destination in the Android test editor",
+      "note": "The editor caret line was checked separately from the preview and controls on Android 10 and 15. At double size, 46 focused cases passed on each standard emulator and 11 on each short portrait emulator. The two-thumb change of action and editing back to identical words each require a fresh press. A process interruption is recorded separately. The speech source and model replies were synthetic. No phone, personal text, microphone or remote service was involved."
+    },
+    {
+      "id": "E-android-pull-2026-12-30",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/keyboard-readback.md",
+        "android/typing.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+        "android/app/src/main/res/layout/input_view.xml",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestSession.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeVoiceCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestInteractions.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+      ],
+      "scope": "Dragging a word with no list to open and changing groups over the dictation preview",
+      "note": "On both emulators three of five checks first failed. With the same test APK, all five passed after the edit. A 16 dp drag retained the reading and a 2 dp movement still allowed a tap. A separate Android 15 run exited with status 143. The 13 checks on each shorter display did not establish that a wrapped suggestion was readable."
+    },
+    {
+      "id": "E-android-caption-2026-12-30",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/keyboard-readback.md",
+        "android/typing.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeCandidateGridCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt"
+      ],
+      "scope": "Reading the last line in the expanded Android list at double text size",
+      "note": "A short Android 10 display cut through both Japanese and mixed text. The mixed example also failed on Android 15. With one corrected test APK, the three comparisons passed after the edit on both displays. Twenty broader cases per display include those three. A longer example can still end in an ellipsis before review. No phone or remote model was involved."
+    },
+    {
+      "id": "E-android-rotation-2026-12-30",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/android-composition.md",
+        "android/typing.md",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeRestartCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHideCases.kt",
+        "android/app/src/androidTest/java/dev/suzaku/android/ime/SuzakuImeTest.kt",
+        "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCompositionSelectionPolicy.kt",
+        "android/app/src/test/java/dev/suzaku/android/ime/SuzakuCompositionSelectionPolicyTest.kt"
+      ],
+      "scope": "Editor restart, the next key after an active range change, and the first movement of a downward pull",
+      "note": "Android 10 and 15 emulators checked narrowing and extending a spelling at an unchanged caret. Letters survived a new key or a held release. A new spelling after an explicit choice still worked with batched reports. These synthetic editor checks and separate timed pulls cannot establish the ordering of the earlier timeout or behavior in other apps."
+    },
+    {
+      "id": "E-android-profile-plans-2026-12-30",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/android-composition.md",
+        "android/development.md",
+        "scripts/android-checks.py",
+        "scripts/android-emulator.py",
+        "scripts/test-android-emulator.py"
+      ],
+      "scope": "Android first-pass commands for single-file edits and pairs including a shared view",
+      "note": "283 paths gave 86 distinct owner sets. Nine commands were rejected, 23 plans missed a restart group and four missed the double-size candidate width checks. All 149 revised commands parsed without device access. With a shared view added in either order, all 55 plans needing a focused double-size run kept it. Parsing alone does not establish device behavior."
+    },
+    {
+      "id": "E-leselang-052-2026-12-30",
+      "kind": "historical_run",
+      "paths": [
+        "docs/history/2026-12/leselang-052.md"
+      ],
+      "scope": "LeseLang 0.5.1 and 0.5.2 scalar v4 workers with the same Suzaku Linux CLI, plus a separate headless build.",
+      "note": "65 checks passed on each pinned worker with the desktop CLI. The headless CLI also passed 65 on 0.5.2. The twenty synthetic scenarios gave byte-identical results across the four worker and CLI combinations. Eight native tasks were checked only as descriptions. Keyboard previews do not save phone settings."
     }
   ],
   "cells": [
@@ -8498,7 +9108,8 @@
         "E-release-0.10.0-published",
         "E-chinese-initials-source",
         "E-android-live-2026-12-26",
-        "E-android-typing-replay-2026-12-28"
+        "E-android-typing-replay-2026-12-28",
+        "E-android-expanded-2026-12-28"
       ],
       "limit": "Initials require 3–12 uninterrupted lowercase letters and aligned syllables. The index cannot resolve arbitrary typos or infer the intended meaning of an abbreviation."
     },
@@ -8789,7 +9400,8 @@
         "E-prediction-preservation",
         "E-prediction-protocol",
         "E-model",
-        "E-linux-delivery"
+        "E-linux-delivery",
+        "E-android-hybrid-2026-12-28"
       ],
       "limit": "结构/前缀/预算检查不保证语义；偏好必须先于最终裁剪；不覆盖锁定选择。"
     },
@@ -9368,7 +9980,10 @@
         "E-platform-contract",
         "E-lese-keyboard-2026-12-26",
         "E-android-touch-source",
-        "E-android-touch-2026-12-27"
+        "E-android-touch-2026-12-27",
+        "E-android-expanded-2026-12-28",
+        "E-android-hybrid-2026-12-28",
+        "E-android-profile-plans-2026-12-30"
       ],
       "limit": "Typing starts offline. Saving or pairing credentials grants no access. Smart completion can send unfinished drafts after authorization. The emulator and local HTTPS fixtures do not establish provider quality or hardware latency. The candidate-action build passed 68 JVM tests and nine flows together on a fresh Android 10 x86_64 emulator. Coverage includes rapid edits, overlapping presses, handwriting cancellation and removed chips, English correction and continuation, stable scroll position, held presses across coalesced edits, paging, handedness and stale callbacks after rotation. Earlier builds encountered a rotation timeout and six setup timeouts while System UI held focus. Chinese and Japanese continuation checks ran in Rust. That earlier run did not cover physical devices. See the separate handset checks for the current trial. No live speech service, vibration motor, Android CI or published Android package is covered."
     },
@@ -9451,7 +10066,7 @@
         "E-prose-paging",
         "E-linux-delivery"
       ],
-      "limit": "翻页同步宿主选中索引/版本，不采用或提交正文；三种IBus入口与面板统一跳相邻页首，首末页越界无动作并保留撤回/预测；按页映射槽位；长标签仍提交完整正文。水平/零值/非有限垂直滚动不翻页，未物理触控验收。"
+      "limit": "翻页同步宿主选中索引/版本，不采用或提交正文；三种IBus入口与面板统一跳相邻页首，首末页越界无动作并保留撤回/预测；按页映射槽位；长标签仍提交完整正文。水平/零值/非有限垂直滚动不翻页，未物理触控验收。自绘列表展开后在面板内滚动，数字键仍映射原页。系统候选窗沿用分页，隐藏时停用其回调。"
     },
     {
       "a": "A07",
@@ -9849,7 +10464,8 @@
         "E-leselang-050-source",
         "E-leselang-050-2026-12-21",
         "E-lese-keyboard-2026-12-26",
-        "E-leselang-051-2026-12-26"
+        "E-leselang-051-2026-12-26",
+        "E-leselang-052-2026-12-30"
       ],
       "limit": "Explicit trusted Linux worker for isolated draft and settings scripts or verified read tasks. Native tasks are discovery-only. No system commits, model access or desktop attachment. Fuel cannot preempt host callbacks."
     },
@@ -9943,7 +10559,8 @@
         "E-release-0.11.1-source",
         "E-leselang-050-source",
         "E-leselang-050-2026-12-21",
-        "E-leselang-051-2026-12-26"
+        "E-leselang-051-2026-12-26",
+        "E-leselang-052-2026-12-30"
       ],
       "limit": "Compatibility discovery never authorizes a task or authenticates a binary. Worker selection remains explicit. Optional execution features require a fresh check without a retry."
     },
@@ -10003,7 +10620,9 @@
         "E-android-conversion-2026-12-24",
         "E-lese-keyboard-2026-12-26",
         "E-android-touch-source",
-        "E-android-touch-2026-12-27"
+        "E-android-touch-2026-12-27",
+        "E-android-hybrid-handoff-2026-12-28",
+        "E-android-rotation-2026-12-30"
       ],
       "limit": "A no-suggestions plain text field may convert Pinyin or Romaji locally. Passwords stay direct. Repeating the same characters cannot establish field identity. Some editors restart or refuse composition."
     },
@@ -10044,7 +10663,12 @@
         "E-android-everyday-2026-12-26",
         "E-lese-keyboard-2026-12-26",
         "E-android-touch-source",
-        "E-android-touch-2026-12-27"
+        "E-android-touch-2026-12-27",
+        "E-android-expanded-2026-12-28",
+        "E-android-hybrid-2026-12-28",
+        "E-android-hybrid-handoff-2026-12-28",
+        "E-android-pull-2026-12-30",
+        "E-android-rotation-2026-12-30"
       ],
       "limit": "The selected page and editor must still match. Narrow-screen and retired-key checks do not measure two-thumb speed, touch accuracy or physical haptics."
     },
@@ -10139,7 +10763,11 @@
         "E-android-live-2026-12-26",
         "E-android-touch-source",
         "E-android-touch-2026-12-27",
-        "E-android-typing-replay-2026-12-28"
+        "E-android-typing-replay-2026-12-28",
+        "E-android-expanded-2026-12-28",
+        "E-android-hybrid-2026-12-28",
+        "E-android-hybrid-handoff-2026-12-28",
+        "E-android-rotation-2026-12-30"
       ],
       "limit": "AI failure retains the spelling. Retry and changing the source are user actions. A private practice field does not exercise the approved smart path."
     },
@@ -10159,7 +10787,8 @@
         "E-android-everyday-2026-12-26",
         "E-android-smart-2026-12-24",
         "E-build-72-checks",
-        "E-android-live-2026-12-26"
+        "E-android-live-2026-12-26",
+        "E-android-hybrid-2026-12-28"
       ],
       "limit": "Logical cancellation removes the right to present an answer. It cannot establish physical provider exit, absence of a charge or sustained device latency. Local typing and chat have different owners."
     },
@@ -10180,7 +10809,12 @@
         "E-build-72-checks",
         "E-android-touch-source",
         "E-android-touch-2026-12-27",
-        "E-android-typing-replay-2026-12-28"
+        "E-android-typing-replay-2026-12-28",
+        "E-android-expanded-2026-12-28",
+        "E-android-hybrid-2026-12-28",
+        "E-android-hybrid-handoff-2026-12-28",
+        "E-android-caption-2026-12-30",
+        "E-android-rotation-2026-12-30"
       ],
       "limit": "No eligible first choice means literal spelling. A late reply cannot become a pending key action. This rule covers an active AI spelling, not all editor actions or hardware keyboards."
     },
@@ -10249,7 +10883,9 @@
         "E-android-voice-entry-2026-12-26",
         "E-android-live-2026-12-26",
         "E-android-touch-source",
-        "E-android-touch-2026-12-27"
+        "E-android-touch-2026-12-27",
+        "E-android-dictation-2026-12-30",
+        "E-android-pull-2026-12-30"
       ],
       "limit": "K50 evidence covers owner-operated dictation and separate scripted text conversations. Live voice-to-chat, approvals and third-party editors need their own trials. The speech provider may use the network. A transcript cannot approve a change."
     },
@@ -10309,7 +10945,8 @@
         "E-lese-keyboard-2026-12-26",
         "E-build-72-checks",
         "E-leselang-050-source",
-        "E-leselang-051-2026-12-26"
+        "E-leselang-051-2026-12-26",
+        "E-leselang-052-2026-12-30"
       ],
       "limit": "The preview attaches no device, persists nothing and grants no mobile authority. Separate app-side confirmation uses the Android setting owner."
     },
@@ -10343,9 +10980,81 @@
       "evidence": [
         "E-desktop_continuation-source",
         "E-desktop-service-guide",
-        "E-desktop-long-input"
+        "E-desktop-long-input",
+        "E-android-hybrid-2026-12-28"
       ],
       "limit": "A chosen replacement, commit request and application save are separate. Small live samples establish neither general quality nor a latency objective. The single-source phone rail uses a different rule."
+    },
+    {
+      "a": "A10",
+      "f": "F91",
+      "i": "android_legibility",
+      "m": [
+        3,
+        3,
+        null,
+        1
+      ],
+      "evidence": [
+        "E-android_legibility-source",
+        "E-android-trial-guide",
+        "E-android-visible-2026-12-29",
+        "E-android-dictation-2026-12-30",
+        "E-android-pull-2026-12-30",
+        "E-android-caption-2026-12-30"
+      ],
+      "limit": "A visible label and a reachable target do not establish comprehension. Device fonts, physical reach and every locale remain open."
+    },
+    {
+      "a": "A07",
+      "f": "F91",
+      "i": "panel_legibility",
+      "m": [
+        3,
+        3,
+        null,
+        1
+      ],
+      "evidence": [
+        "E-panel_legibility-source",
+        "E-desktop-service-guide",
+        "E-panel-visible-2026-12-29"
+      ],
+      "limit": "The drawings and GTK workflows cover distinct fixtures. No physical touch, compositor-wide or first-use judgment."
+    },
+    {
+      "a": "A10",
+      "f": "F92",
+      "i": "android_segment",
+      "m": [
+        3,
+        3,
+        null,
+        1
+      ],
+      "evidence": [
+        "E-android_segment-source",
+        "E-android-trial-guide",
+        "E-mobile-reentry-2026-12-29"
+      ],
+      "limit": "Only an eligible Pinyin split has this step and undo rule. Restoring a prior choice cannot restart a model request or select a late answer."
+    },
+    {
+      "a": "A10",
+      "f": "F92",
+      "i": "android_write",
+      "m": [
+        3,
+        3,
+        null,
+        1
+      ],
+      "evidence": [
+        "E-android_write-source",
+        "E-android-trial-guide",
+        "E-mobile-reentry-2026-12-29"
+      ],
+      "limit": "A person chooses each new round and insertion in Write. A model-assisted edit confers no authority to finish another task."
     }
   ],
   "relations": [
@@ -10551,6 +11260,11 @@
           "ref": "E-desktop-long-input",
           "category": "R",
           "scope": "Synthetic desktop service samples and separate input replays before 0.12.0."
+        },
+        {
+          "ref": "E-android-hybrid-2026-12-28",
+          "category": "R",
+          "scope": "A phonetic alternative survives numbered adoption, undo and Enter. The local choice stays available. English Standard and Deep retain separate budgets."
         }
       ],
       "gaps": [
@@ -10656,7 +11370,9 @@
           "src/ime/companion.rs",
           "src/linux/ibus_companion.inc.c",
           "src/linux/ibus_engine_bridge.c",
-          "src/linux/ibus_presentation.inc.c"
+          "src/linux/ibus_presentation.inc.c",
+          "src/bin/panel/candidate_list.rs",
+          "src/ime/gpu/candidate_list.rs"
         ]
       },
       "authority": {
@@ -11091,7 +11807,7 @@
       "producer": {
         "project": "LeseLang",
         "component": "Trusted scalar worker",
-        "revision": "8452f423459db66140f47a055ff5073d23055693"
+        "revision": "18e6d83c0eacebb96969839f1cd5e781ce6d22a5"
       },
       "consumer": {
         "project": "Suzaku-map",
@@ -11186,6 +11902,11 @@
           "ref": "E-leselang-051-2026-12-26",
           "category": "R",
           "scope": "The 0.5.1 worker passed 64 Linux integration tests, 13 generated read comparisons and 10 upstream nesting cases."
+        },
+        {
+          "ref": "E-leselang-052-2026-12-30",
+          "category": "R",
+          "scope": "The 0.5.2 Linux worker passed 65 checks, 13 generated read comparisons and all 10 scalar nesting cases. Missing argument labels kept the same scalar rejection with default, v1 and v2 diagnostics."
         }
       ],
       "gaps": [
@@ -11208,7 +11929,7 @@
       "producer": {
         "project": "LeseLang",
         "component": "Explicitly selected discovery executable",
-        "revision": "8452f423459db66140f47a055ff5073d23055693"
+        "revision": "18e6d83c0eacebb96969839f1cd5e781ce6d22a5"
       },
       "consumer": {
         "project": "Suzaku-map",
@@ -11284,6 +12005,11 @@
           "ref": "E-leselang-051-2026-12-26",
           "category": "R",
           "scope": "The 0.5.0 and 0.5.1 workers produced byte-identical discovery and worker-check results on Linux."
+        },
+        {
+          "ref": "E-leselang-052-2026-12-30",
+          "category": "R",
+          "scope": "The 0.5.1 and 0.5.2 Linux workers reported matching discovery bytes and worker-check summaries. Version and build identity were checked separately."
         }
       ],
       "gaps": [
@@ -11743,6 +12469,16 @@
           "ref": "E-android-touch-2026-12-27",
           "category": "R",
           "scope": "Restart, refusal, caret movement and identical fields. No retention for the private practice path. Replaced, sensitive and non-text clips in a fixture. No device clipboard access. Unopened tools have no views. A second visit reuses the controls inside one keyboard and a theme rebuild retires them."
+        },
+        {
+          "ref": "E-android-hybrid-handoff-2026-12-28",
+          "category": "R",
+          "scope": "A verified return to the same field can restore a partial spelling, its candidate page and consecutive undo steps. A restart without an editor snapshot cannot recover the selection."
+        },
+        {
+          "ref": "E-android-rotation-2026-12-30",
+          "category": "R",
+          "scope": "A verified restart can recover the same spelling on Android 15. After the editor shortened the live range, typing another letter kept all five earlier letters. A fresh spelling after a choice remained editable at the same caret."
         }
       ],
       "gaps": [
@@ -11837,7 +12573,7 @@
     {
       "id": "R20",
       "kind": "hard",
-      "scope": "Tapping swaps recent languages. A hold selects one explicitly. Page changes and view replacement retire actions from the old surface. A completed swipe from a letter can request a hide. Paging keeps its own gesture.",
+      "scope": "Tapping swaps recent languages. A hold selects one explicitly. Page changes and view replacement retire actions from the old surface. A completed swipe from a letter can request a hide. Pulling down opens the full list when available. A short or reversed pull cannot select a word. Swiping horizontally at the edge changes the group.",
       "functions": [
         "F56",
         "F78",
@@ -11870,7 +12606,11 @@
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardToolbar.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt"
         ]
       },
       "authority": {
@@ -11907,6 +12647,21 @@
           "ref": "E-android-touch-2026-12-27",
           "category": "R",
           "scope": "Replayed Backspace after a language switch, both page turns, alternating two-thumb release order in three layouts, cancelled drags, paragraph starts and manual Shift during cursor updates. Restarting an editor between letter down and up requires a fresh press. Holding Shift must work in both release orders, across letters and with Caps Lock on. Keep the next spelling editable after a confirmation, punctuation followed by Space, or one or more rapid Backspaces. Include emoji, both selection directions and late cursor reports. A previous deletion may arrive during the next press. A duplicate or a further movement must disarm it. Reject an unrelated caret after a field restart. Retired tool buttons are inert after rotation. Keep the visible language row with its typing surface."
+        },
+        {
+          "ref": "E-android-hybrid-handoff-2026-12-28",
+          "category": "R",
+          "scope": "Switching the typing language keeps literal words in the composing span. The previous segmentation and its undo steps expire. A press on Stop cannot activate the replacement control."
+        },
+        {
+          "ref": "E-android-pull-2026-12-30",
+          "category": "R",
+          "scope": "On a single model answer or during dictation, a short pull within the word leaves its spelling editable. A slow drag can still open a list when available."
+        },
+        {
+          "ref": "E-android-rotation-2026-12-30",
+          "category": "R",
+          "scope": "In a protected spelling, movement before the long press threshold opened the list on release. Movement at the threshold left the page alone. The earlier full-window attempt did not record that interval."
         }
       ],
       "gaps": [
@@ -12123,7 +12878,7 @@
     {
       "id": "R24",
       "kind": "soft",
-      "scope": "One candidate source is visible. During approved AI typing a pause can schedule one call. Edits, Local selection, deadline and access changes invalidate work.",
+      "scope": "Local and AI remain separate by default. Hybrid reuses the same authorized prediction beside immediate local choices. Only eligible edits can schedule a request. Edits, Local selection, deadline and access changes invalidate outstanding work.",
       "functions": [
         "F56",
         "F81",
@@ -12154,7 +12909,14 @@
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuRotationDraft.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/ByokTasks.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuPanelActivity.kt",
+          "android/app/src/main/res/layout/byok_tasks.xml",
+          "android/app/src/main/res/layout/smart_strip.xml",
+          "android/app/src/main/res/values/smart.xml",
+          "android/app/src/main/res/values-zh-rCN/smart.xml",
+          "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt"
         ]
       },
       "authority": {
@@ -12207,6 +12969,21 @@
           "ref": "E-android-typing-replay-2026-12-28",
           "category": "R",
           "scope": "Emulator replay with a late result after timeout, manual switch to Local and one simulated request per draft. The Linux provider still finished the timed-out generation."
+        },
+        {
+          "ref": "E-android-hybrid-2026-12-28",
+          "category": "R",
+          "scope": "Hybrid neither grants AI access nor resumes Local. The ten accepted responses are replayed without network access. A pending answer cannot move an open grid."
+        },
+        {
+          "ref": "E-android-hybrid-handoff-2026-12-28",
+          "category": "R",
+          "scope": "A verified return does not replay a request. A language change preserves confirmed words locally. A tap on Stop cannot become a retry before the new label appears."
+        },
+        {
+          "ref": "E-android-rotation-2026-12-30",
+          "category": "R",
+          "scope": "A completed pair of choices returned after a verified restart without another model fixture call. An active request is outside this replay."
         }
       ],
       "gaps": [
@@ -12221,7 +12998,7 @@
     {
       "id": "R25",
       "kind": "hard",
-      "scope": "A short answer may be used directly when fully displayed. A long answer requires review. Enter during AI composition has a literal fallback. A clipped choice requires review. Editing before Send is released must retire the action. A clipped choice requires review. A word and a letter follow release order. Editing before Send is released must retire the action.",
+      "scope": "Short visible answers support direct use. Long or clipped answers require review. Hybrid Enter can use the first local word when no short AI answer is eligible. Both AI layouts keep the literal spelling if there is no eligible first choice. Editing before Send is released retires the action. A word and a letter follow release order. Expanded choices belong to one page set and editor. A partial word edits the same composing span.",
       "functions": [
         "F11",
         "F13",
@@ -12229,7 +13006,7 @@
       ],
       "producer": {
         "project": "Suzaku-map",
-        "component": "Displayed AI choice and key-down identity",
+        "component": "Displayed choice, source and key-down identity",
         "revision": null
       },
       "consumer": {
@@ -12252,13 +13029,22 @@
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNativeCandidates.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/CandidateSizing.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/ExpandedChoice.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidates.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt"
         ]
       },
       "authority": {
         "state_owner": "The candidate rail and current editor own visibility, full text and press identity.",
         "grant_owner": "User tap or matching Enter press and release. A provider reply grants no editor action.",
-        "completion": "Accept the same eligible first conversion once. Without one, keep the literal spelling. An already retired press cannot reach a different field or submit a form."
+        "completion": "Use the same eligible choice once. Hybrid prioritizes a complete AI conversion over a complete local first word. Without one, keep the literal spelling. A retired press cannot reach a different field or submit a form."
       },
       "prerequisites": [
         "R24"
@@ -12289,6 +13075,41 @@
           "ref": "E-android-typing-replay-2026-12-28",
           "category": "R",
           "scope": "Original spelling remains first after a local miss. A deliberate tap picks the correction. Enter keeps the spelling. A compact local continuation shows the new word and opens the complete sentence for review before insertion."
+        },
+        {
+          "ref": "E-android-expanded-2026-12-28",
+          "category": "R",
+          "scope": "A partial word and its undo stay in the current composition. Enter held over a partial choice is disarmed. Long continuations open review. Releasing a tile in a new editor or after a source change cannot commit it."
+        },
+        {
+          "ref": "E-android-hybrid-2026-12-28",
+          "category": "R",
+          "scope": "Enter keeps the original eligible source through release. Tapping a local word while the same model word arrives commits once. Hidden, clipped and partial choices require explicit selection."
+        },
+        {
+          "ref": "E-android-hybrid-handoff-2026-12-28",
+          "category": "R",
+          "scope": "Segment undo keeps the same visible words. Replies arriving under a held local choice or behind the expanded grid cannot take over the remaining spelling. Stop and slide-off have distinct outcomes."
+        },
+        {
+          "ref": "E-android-visible-2026-12-29",
+          "category": "R",
+          "scope": "Duplicate conversions on a narrow and a wide row, a changed width during browsing and Enter on return."
+        },
+        {
+          "ref": "E-mobile-reentry-2026-12-29",
+          "category": "R",
+          "scope": "A rejected inline conversion and the next spelling in the same controlled field."
+        },
+        {
+          "ref": "E-android-caption-2026-12-30",
+          "category": "R",
+          "scope": "Reviewing the full mixed sentence and cancelling left ni under composition. The English example applied the selected second answer."
+        },
+        {
+          "ref": "E-android-rotation-2026-12-30",
+          "category": "R",
+          "scope": "An old press could not choose a word after a rebuild or overwrite an accepted prefix after the active range grew. A new press on a verified spelling could choose its first visible conversion."
         }
       ],
       "gaps": [
@@ -12414,7 +13235,8 @@
           "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt",
           "android/app/src/main/java/dev/suzaku/android/ime/InlineDraft.kt",
-          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt"
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDraftField.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/WritingTarget.kt"
         ]
       },
       "authority": {
@@ -12456,6 +13278,11 @@
           "ref": "E-android-touch-2026-12-27",
           "category": "R",
           "scope": "Recent and full context boundaries with combining marks, flags and joined emoji. Explicit newline after mixed-direction prose with the break inside a flag. Check the highlighted text, transmitted range, rotation, undo and late fixture replies. Back can keep only the chosen language pair. A new editor starts from its own spelling. A failed page lookup preserves the current in-memory choice until an edit."
+        },
+        {
+          "ref": "E-mobile-reentry-2026-12-29",
+          "category": "R",
+          "scope": "Write targets and controlled cursor reports on the December 29 local worktree."
         }
       ],
       "gaps": [
@@ -12565,6 +13392,16 @@
           "ref": "E-android-touch-2026-12-27",
           "category": "R",
           "scope": "Simulated speech, a result during Stop, accessibility activation before Redo appears and interruption by a language choice, an overlay or a new editor. Unopened tools have no views. A second visit reuses the controls inside one keyboard and a theme rebuild retires them."
+        },
+        {
+          "ref": "E-android-dictation-2026-12-30",
+          "category": "R",
+          "scope": "The editor stays unchanged during interim speech. Choosing a word or editing a completed transcript requires a fresh press before insertion."
+        },
+        {
+          "ref": "E-android-pull-2026-12-30",
+          "category": "R",
+          "scope": "After switching groups during dictation, selecting 你好 and cancelling the preview left 你好 ready for the next letter."
         }
       ],
       "gaps": [
@@ -13121,6 +13958,308 @@
         "No production store, publishing contract, signed distribution policy or approved service binding."
       ],
       "next_gate": "Before enabling distribution, use a synthetic package to show no upload without confirmation, rejection of an incompatible or withdrawn version and restoration of the last usable pack.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R38",
+      "kind": "hard",
+      "scope": "A keyboard user can distinguish a source change from opening the assistant and keep the full target when fixed labels are fitted to a short row. The chosen handwriting word stays distinguishable from other choices until insertion or a new stroke. A two-page dictation strip reserves a full target for the active arrow. The last visible line of a wrapped suggestion must fit above its bottom padding.",
+      "functions": [
+        "F91",
+        "F78",
+        "F81",
+        "F84",
+        "F85"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Keyboard control text, draft and font setting",
+        "revision": null
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Current keyboard, Write and tool surfaces",
+        "revision": null
+      },
+      "contract": {
+        "id": "suzaku.keyboard-visible-action",
+        "version": null,
+        "paths": [
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuLabelSizing.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardDock.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardRows.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuComposeBar.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateRow.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateChips.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuTouchFeedback.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuContinuationFan.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SmartCandidateRail.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChatPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuClipboardPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDictationPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHandwritingPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/res/drawable/assistant_emblem.xml",
+          "android/app/src/main/res/drawable/ic_ime_confirm.xml",
+          "android/app/src/main/res/drawable/ic_ime_attention.xml",
+          "android/app/src/main/res/layout/input_view.xml",
+          "android/app/src/main/res/layout/smart_strip.xml",
+          "android/app/src/main/res/layout/writing_workspace.xml",
+          "android/app/src/main/res/layout/ime_handwriting_drawer.xml",
+          "android/app/src/main/res/layout/ime_voice_drawer.xml",
+          "android/app/src/main/res/values/smart.xml",
+          "android/app/src/main/res/values/strings.xml",
+          "android/app/src/main/res/values-zh-rCN/strings.xml",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuViewUpdates.kt",
+          "android/app/src/main/res/values-zh-rCN/smart.xml",
+          "android/app/src/androidTest/java/dev/suzaku/android/ime/ImeTestInteractions.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyboardGeometry.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuDrawerViews.kt",
+          "android/app/src/main/res/layout/ime_auxiliary_drawers.xml",
+          "android/app/src/main/res/values/assistant.xml",
+          "android/app/src/main/res/values-zh-rCN/assistant.xml",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuChat.kt",
+          "android/app/src/main/res/values/byok_review.xml",
+          "android/app/src/main/res/values-zh-rCN/byok_review.xml",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateViewport.kt"
+        ]
+      },
+      "authority": {
+        "state_owner": "The current surface owns its captions and bounds. The input method keeps the draft and selected source.",
+        "grant_owner": "A visual change cannot authorize a model request, write to the field or reduce the target to the painted icon.",
+        "completion": "Read the action and return to the same editor. Fit control labels separately from the draft or reply. A partial label must not pass for a complete alternative. Scrolling the expanded list must not adopt a word."
+      },
+      "prerequisites": [
+        "R20"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-android_legibility-source",
+          "category": "I",
+          "scope": "Dock, tool headers, candidate edges, language and assistant text roles."
+        },
+        {
+          "ref": "E-android-visible-2026-12-29",
+          "category": "R",
+          "scope": "Control bounds, clipped words, local hint, draft font, handwriting selection and the first swipe after a settings change on isolated keyboard layouts."
+        },
+        {
+          "ref": "E-android-dictation-2026-12-30",
+          "category": "R",
+          "scope": "The test checks a full line in the final transcript, stable controls and an unobstructed editor line. The button can change from Append to Insert under a thumb."
+        },
+        {
+          "ref": "E-android-pull-2026-12-30",
+          "category": "R",
+          "scope": "In two groups over the preview, the available arrow met the 48 dp minimum in both directions. Only the suggestion row changed between the paired drawings."
+        },
+        {
+          "ref": "E-android-caption-2026-12-30",
+          "category": "R",
+          "scope": "The Japanese sentence fits without shortening. The mixed preview can use an ellipsis but its entire last line must fit vertically."
+        }
+      ],
+      "gaps": [
+        "The edge marker covers a narrow trailing fragment at the start and at rest. Both the two-pixel offset and grouped single-finger motions are programmed. Finger speed, first-use discovery and real-device comfort remain open.",
+        "Synthetic horizontal strokes test the displayed choice. Real handwriting recognition quality is unmeasured."
+      ],
+      "next_gate": "On a small handset with large type, distinguish switching the suggestion source from opening chat, then return from Write and check what remains editable.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R39",
+      "kind": "hard",
+      "scope": "Resizing an expanded list retains the reading position for the same choices, including the last row at the end. Center labels in their measured slots and distinguish the active tool.",
+      "functions": [
+        "F91",
+        "F60",
+        "F62"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Native candidate list and active desktop tool",
+        "revision": null
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Visible expanded choices and full-size key targets",
+        "revision": null
+      },
+      "contract": {
+        "id": "suzaku.desktop-visible-action",
+        "version": null,
+        "paths": [
+          "src/ime/gpu/panel_scene_native_candidates_block.rs",
+          "src/ime/gpu/panel_scene_keyboard_body_block.rs",
+          "src/ime/gpu/toolbar.rs",
+          "src/ime/gpu/candidate_list.rs",
+          "src/ime/gpu/types.rs",
+          "src/bin/panel/candidate_list.rs",
+          "src/bin/panel/windowing.rs",
+          "src/bin/panel/controller.rs"
+        ]
+      },
+      "authority": {
+        "state_owner": "The host owns candidate identity and order. The panel owns the position in the current list, hit regions, tool state and displayed text.",
+        "grant_owner": "A press belongs to the displayed geometry and replacement. A resize or pinch retires it, even when the window returns to its previous size. Leaving the tap margin also retires a single-page press, even if the pointer returns.",
+        "completion": "Only a legible row can accept a click. If height cannot recover, remove the misleading target and hint together. Check visible labels, dispatch and the text the target received separately."
+      },
+      "prerequisites": [
+        "R05"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-panel_legibility-source",
+          "category": "I",
+          "scope": "Expanded label budget, tool selection and key icons."
+        },
+        {
+          "ref": "E-panel-visible-2026-12-29",
+          "category": "R",
+          "scope": "Rendering checks and real GTK/IBus workflows in a private display."
+        }
+      ],
+      "gaps": [
+        "The first choice of a row can move to the right of a neighbour. Returning display ownership to IBus does not establish that a fallback is visible. The fixtures do not show where a person is looking. Physical pinch, other DPI settings and Wayland remain unverified."
+      ],
+      "next_gate": "Widen and narrow between two scrolls in both placements. Inspect the row, release an old press, then compare a fresh selection with what the editor received. Repeat at another display density.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R40",
+      "kind": "hard",
+      "scope": "Keep the part a person chose when the remaining text changes. Quick Pinyin selection and Write are separate ways to do this, each with its own undo and request rules.",
+      "functions": [
+        "F92",
+        "F82",
+        "F84"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "A Pinyin step, a Write revision or an explicitly requested insertion",
+        "revision": null
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Remaining reading or the keyboard’s in-memory draft for the original field",
+        "revision": null
+      },
+      "contract": {
+        "id": "suzaku.mobile-keep-chosen-text",
+        "version": null,
+        "paths": [
+          "android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SmartKeyboard.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SmartCompletions.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuInputMethodService.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuHiddenDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuNextWord.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/SuzakuKeyTouch.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/WritingDraft.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/WritingPanel.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/WritingReturn.kt",
+          "android/app/src/main/java/dev/suzaku/android/ime/WritingTarget.kt"
+        ]
+      },
+      "authority": {
+        "state_owner": "The input method owns the active composition. Write owns its bounded passage. The editor controls the receiving field.",
+        "grant_owner": "Choosing a prefix, reopening a field or checking an uncertain write never authorizes a retry. A held action belongs to the displayed revision.",
+        "completion": "The chosen prefix survives a change to the rest. After a verified return, immediate undo can restore the prior reading. Write identifies a selection it would replace. A delayed report for that edit must leave the newer revision open. A cursor move alone cannot distinguish two different drafts of equal length. Only the receiving application can confirm what it kept."
+      },
+      "prerequisites": [
+        "R18",
+        "R20"
+      ],
+      "state": "implemented",
+      "evidence": [
+        {
+          "ref": "E-android_segment-source",
+          "category": "I",
+          "scope": "Reversible Pinyin step tied to the live draft."
+        },
+        {
+          "ref": "E-android_write-source",
+          "category": "I",
+          "scope": "Original Write scope and explicit insertion at 0.12.3."
+        },
+        {
+          "ref": "E-mobile-reentry-2026-12-29",
+          "category": "R",
+          "scope": "December 29 edits, batched cursor reports, a refused write and two-thumb gestures."
+        }
+      ],
+      "gaps": [
+        "The original intermittent return lacked a marked span. Synthetic batched edits expose a similar symptom. The check retains at most the current attempt and one earlier length. No proof covers arbitrary editors, physical two-thumb accuracy or saving a document."
+      ],
+      "next_gate": "Check a real editor that batches updates, withholds reports or shifts focus. Compare the retained spelling, visible action and one requested write after a correction. Distinguish receipt by the field from saving or delivery.",
+      "owner": null,
+      "reviewer": null,
+      "last_verified": null,
+      "adr": []
+    },
+    {
+      "id": "R41",
+      "kind": "research",
+      "scope": "A writer could delegate the rest of a bounded revision after changing one detail. A typed instruction can be the text itself. Neither a return nor an edit alone authorizes action.",
+      "functions": [
+        "F92",
+        "F71",
+        "F85",
+        "F89"
+      ],
+      "producer": {
+        "project": "Suzaku-map",
+        "component": "Proposed writing goal with an explicit correction",
+        "revision": null
+      },
+      "consumer": {
+        "project": "Suzaku-map",
+        "component": "Proposed continuation under the retained goal and current authority",
+        "revision": null
+      },
+      "contract": {
+        "id": "suzaku.bounded-writing-handoff",
+        "version": null,
+        "paths": [
+          "docs/development/writing-decisions.md",
+          "docs/history/2026-12/reading-and-resuming.md"
+        ]
+      },
+      "authority": {
+        "state_owner": "The person owns the intended wording and what must stay fixed. A destination would own its current draft and confirmation.",
+        "grant_owner": "Continuing within a previously agreed scope would require a current goal and target. Changing recipients or sending a message needs its own decision.",
+        "completion": "The proposed result is a reviewable revision that keeps the correction. Stop if the destination, permission or outcome of a previous write is uncertain."
+      },
+      "prerequisites": [],
+      "state": "planned",
+      "evidence": [
+        {
+          "ref": "E-resume-design-2026-12-29",
+          "category": "D",
+          "scope": "Design question and example only. Existing edits cannot prove this future handoff."
+        }
+      ],
+      "gaps": [
+        "No general unattended writing session, cross-application task, identity mapping or delivery receipt exists for this proposal."
+      ],
+      "next_gate": "Use a synthetic invitation to distinguish preserving a date, revising the closing and sending. Agree on what may continue after an edit before treating this as implemented.",
       "owner": null,
       "reviewer": null,
       "last_verified": null,

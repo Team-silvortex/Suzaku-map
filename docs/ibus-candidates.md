@@ -18,6 +18,7 @@ Typing builds an editable draft. Adopting a candidate replaces that draft with i
 | --- | --- |
 | Tab, Down, or Right | Select the next candidate |
 | Shift+Tab, Up, or Left | Select the previous candidate |
+| Pull down on a suggestion or click the chevron beside the page count | Browse all the choices in Suzaku’s own panel |
 | PageDown or PageUp | Move to the first candidate on the next or previous page |
 | `1`–`6` | Adopt the corresponding candidate on the current page |
 | Space or Shift+Space | Adopt an explicitly selected candidate, if any, then add a separator space; otherwise add a space |
@@ -137,6 +138,23 @@ Each text item in the companion protocol is limited to 8,192 UTF-8 bytes, not ch
 On X11, a new public draft can bring an already open candidate panel above the
 focused editor. Your keystrokes stay in the editor. Subsequent edits in the same
 draft do not repeatedly raise the panel.
+
+**Browse all suggestions.** In the 0.12.6 panel, try
+`hel` in English. When there are more than six choices, pull down on a card
+or click the chevron by the page count. Scroll with the wheel or drag the
+list. The window stays the same size and the editor keeps focus. Click a
+word to commit it, or click the up chevron to return to the numbered cards.
+Browsing leaves the selection and number keys on the original page. A new
+draft closes the list and cancels any held card.
+
+A single page shows **1 / 1** without arrows. If you start to drag a
+word and bring the pointer back, releasing it leaves the draft alone.
+Click again to use the word. A slight wobble still counts as a click.
+If only one word remains on page two, the previous arrow still works.
+
+The system IBus window keeps its own controls. Suzaku ignores clicks and
+navigation from that window while the lookup table is hidden, including
+during Compose and while the Suzaku panel owns the display.
 
 **Try the first row on page two.** Press `1` to keep writing from the seventh candidate. If that changes the draft, press Backspace immediately to undo the change. Clicking the row commits the full candidate to the application, even if the panel shortened its label. In [Assistant](assistant.md#quick-actions), `/adopt 7` counts from the start of the list and requires one confirmation in the input panel.
 

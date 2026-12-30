@@ -31,8 +31,15 @@ PROFILES = {
 }
 
 
-def prepare(root, api):
+SHORT_HEIGHT = {29: 520, 35: 1260}
+
+
+def prepare(root, api, *, short_window=False):
     tag, width, height, density, _ = PROFILES[api]
+    if short_window:
+        # Keep the standard image, width and dpi. Exercise the short
+        # layout without enough width for a separate assistant pane.
+        height = SHORT_HEIGHT[api]
     name = root.name
     data = root / "avd" / (name + ".avd")
     data.mkdir(parents=True)
@@ -418,7 +425,10 @@ def cleanup_on_termination():
         raise SystemExit(exit_code)
 
 
-def run(sdk, api, night, font_scale=None, cases=None, repeat=1, *, save_frames=False, app_locale=None):
+def run(sdk, api, night, font_scale=None, cases=None, repeat=1, *, save_frames=False, app_locale=None,
+        short_window=False):
+    if short_window and not cases:
+        raise ValueError("Short windows are an additional focused check")
     tag, _, _, _, port = PROFILES[api]
     emulator = sdk / "emulator/emulator"
     adb = sdk / "platform-tools/adb"
@@ -442,7 +452,9 @@ def run(sdk, api, night, font_scale=None, cases=None, repeat=1, *, save_frames=F
         if frames is not None:
             frames.mkdir(mode=0o700)
         with cancellable():
-            data = prepare(root, api)
+            data = prepare(root, api, short_window=short_window)
+            if short_window:
+                print(f"Short window (supplemental check): {PROFILES[api][1]} x {SHORT_HEIGHT[api]} px", flush=True)
         env = dict(os.environ, TMPDIR=scratch, ANDROID_EMULATOR_HOME=scratch,
                    ANDROID_AVD_HOME=str(data.parent), ANDROID_HOME=str(sdk))
         cmd = [emulator, "-avd", root.name, "-port", str(port), "-datadir", data,
@@ -477,6 +489,8 @@ def main():
     parser.add_argument("--night-mode", action="store_true", help="include the system theme tile on API 29")
     parser.add_argument("--font-scale", choices=("1.3", "1.5", "2.0"),
                         help="run the same suite with larger text on the temporary guest")
+    parser.add_argument("--short-window", action="store_true",
+                        help="run a focused check at reduced height on the temporary guest")
     parser.add_argument("--app-locale", choices=("en", "zh-CN"),
                         help="set only the debug app's interface language on API 35")
     parser.add_argument("--save-frames", action="store_true",
@@ -493,6 +507,8 @@ def main():
         parser.error("--api is required to start a guest")
     if args.repeat < 1 or (args.repeat > 1 and not cases):
         parser.error("--repeat requires a positive count and a focused selection")
+    if args.short_window and not cases:
+        parser.error("--short-window requires a focused selection")
     if args.night_mode and args.api != 29:
         parser.error("--night-mode requires --api 29")
     if args.app_locale and args.api != 35:
@@ -502,7 +518,7 @@ def main():
     home = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or Path.home() / "Android/Sdk"
     try:
         run(Path(home).resolve(), args.api, args.night_mode, args.font_scale, cases, args.repeat,
-            save_frames=args.save_frames, app_locale=args.app_locale)
+            save_frames=args.save_frames, app_locale=args.app_locale, short_window=args.short_window)
     except (RuntimeError, OSError, subprocess.SubprocessError, BadZipFile) as exc:
         sys.exit(str(exc))
 

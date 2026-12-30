@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Test the GTK3 QA event observer without importing GI or opening a display."""
+"""Test GTK3 event and live panel frame observers without opening a display."""
 import ast
 from collections import deque
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
@@ -137,6 +139,83 @@ class GtkEventObserverTests(unittest.TestCase):
         self.namespace["delivered_key"](65362, expect="hel")
         self.namespace["key"].assert_called_once_with(65362, expect="hel")
         self.downstream.assert_called_once()
+
+
+def readers(suite, *names, **bindings):
+    # Extract only the real readers, including the keyboard recorder's nested
+    # frame(). Importing the suites would require a private display and bus.
+    path = Path(__file__).with_name(f"test-linux-{suite}.py")
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree)
+                 if isinstance(node, ast.FunctionDef) and node.name in names]
+    scope = SimpleNamespace(json=json, **bindings)
+    exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), vars(scope))
+    return scope
+
+
+def record(text, window="Main"):
+    frame = json.dumps(dict(window=window, text=text), ensure_ascii=False)
+    return f"Suzaku frame: {frame}\n".encode("utf-8")
+
+
+class PanelFrameLogTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        panel = [str(root / "panel")]
+        companion = SimpleNamespace(args=panel, poll=lambda: None)
+        processes = [SimpleNamespace(args=panel, poll=lambda: None), companion,
+                     SimpleNamespace(args=panel, poll=lambda: 0)]
+        for index in (0, 2):
+            (root / f"process-{index}.log").write_bytes(record("unrelated"))
+        self.log = root / "process-1.log"
+        self.qa = readers("apps", "panel_log_frames", "companion_frames", "companion_frame",
+                          root=root, bins=root, processes=processes)
+        self.native = readers("native-candidates", "window_frame", qa=self.qa,
+                              companion=companion).window_frame
+        self.keyboard = readers("keyboard", "frame", qa=self.qa, companion=companion,
+                                index=1).frame
+
+    def check_latest(self, text=None, line=None, window="Main"):
+        expected = {} if text is None else dict(window=window, text=text)
+        for read in (self.qa.companion_frame, self.native, self.keyboard):
+            with self.subTest(reader=read.__name__, window=window, line=line):
+                value = read(window)
+                if read is self.native and expected:
+                    self.assertEqual(value.pop("_qa_log_line"), line)
+                self.assertEqual(value, expected)
+
+    def test_split_character_then_complete_json_then_lf(self):
+        new = record("新帧")
+        cut = new.index("新".encode()) + 1
+        self.log.write_bytes(record("旧帧") + b"notice\n" + record("布局", "Settings") + new[:cut])
+        self.check_latest("旧帧", 1)
+        self.check_latest("布局", 3, "Settings")
+        with self.log.open("ab", buffering=0) as writer:
+            writer.write(new[cut:-1])
+            self.check_latest("旧帧", 1)
+            writer.write(b"\n")
+            self.check_latest("新帧", 4)
+        self.assertEqual([frame["text"] for frame in self.qa.companion_frames()], ["新帧", "旧帧"])
+
+    def test_first_unterminated_record_cannot_fall_back_to_another_panel(self):
+        self.log.write_bytes(record("pending")[:-1])
+        self.check_latest()
+        self.assertEqual(list(self.qa.companion_frames()), [])
+
+    def test_unicode_separators_in_json_are_not_log_boundaries(self):
+        text = "甲\u2028乙\u0085丙"
+        self.log.write_bytes(b"\n" + record(text) + b"next")
+        self.check_latest(text, 2)
+
+    def test_corrupt_terminated_records_still_raise(self):
+        for bad, error in [(b"Suzaku frame: \xe6\n", UnicodeDecodeError),
+                           (b"Suzaku frame: {\n", json.JSONDecodeError)]:
+            self.log.write_bytes(record("旧帧") + bad + b"pending")
+            for read in (self.qa.companion_frame, self.native, self.keyboard):
+                with self.subTest(reader=read.__name__, error=error), self.assertRaises(error):
+                    read("Main")
 
 
 if __name__ == "__main__":

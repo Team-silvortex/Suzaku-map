@@ -1014,6 +1014,7 @@ fn empty_scene() -> RenderScene {
         next_token_candidate_truncated: Vec::new(),
         handwriting_candidate_truncated: Vec::new(),
         settings_option_truncated: Vec::new(),
+        candidate_viewport: None,
         settings_scroll_metadata: None,
         settings_focus_targets: Vec::new(),
         labels: Vec::new(),

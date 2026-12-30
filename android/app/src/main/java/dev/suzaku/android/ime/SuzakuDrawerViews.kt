@@ -1,16 +1,34 @@
 package dev.suzaku.android.ime
 
+import android.content.Context
+import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 
 internal enum class DrawerMode { KEYBOARD, STICKERS, VOICE, HANDWRITE, CLIPBOARD }
+
+/** The outer scroller normally measures a tool at its intrinsic height.
+ * For dictation only the transcript scrolls. Constrain the tool before
+ * measurement so a long partial result cannot push Stop off screen. */
+internal class SuzakuDrawerViewport(context: Context, attrs: AttributeSet) : ScrollView(context, attrs) {
+    var pinnedDrawer: View? = null
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        pinnedDrawer?.let { tool ->
+            val desired = maxOf(minimumHeight, tool.minimumHeight)
+            tool.layoutParams.height = resolveSize(desired, heightMeasureSpec)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
 
 /** One dock's optional tools. Only showing a tool constructs it. Reset,
  * dismissal and late callbacks can inspect a loaded tool without opening it. */
 internal class SuzakuDrawerViews(
-    val root: View,
+    val root: SuzakuDrawerViewport,
     bindHandwriting: (SuzakuDrawerViews, SuzakuHandwritingPanel) -> Unit,
     bindClipboard: (SuzakuDrawerViews, SuzakuClipboardPanel) -> Unit,
     createDictation: (SuzakuDrawerViews, View) -> SuzakuDictationPanel,
@@ -33,10 +51,7 @@ internal class SuzakuDrawerViews(
         SuzakuClipboardPanel(inflate(R.layout.ime_clipboard_drawer)).also { bindClipboard(this, it) }
     }
     private val dictationPanel = lazy(LazyThreadSafetyMode.NONE) {
-        // Keep the actions at the same height from Listen through review.
-        val drawer = inflate(R.layout.ime_voice_drawer)
-        drawer.layoutParams.height = root.layoutParams.height
-        createDictation(this, drawer)
+        createDictation(this, inflate(R.layout.ime_voice_drawer))
     }
     private fun <T> Lazy<T>.loaded() = if (isInitialized()) value else null
 
@@ -55,6 +70,7 @@ internal class SuzakuDrawerViews(
         if (displayed === next) return
         displayed?.visible(false)
         displayed = next
+        root.pinnedDrawer = next.takeIf { mode == DrawerMode.VOICE }
         root.visible(next != null)
         if (next != null) {
             root.scrollTo(0, 0)

@@ -8,7 +8,7 @@ class InlineDraftTest {
         arrayOf(spelling, "0", page.toString(), "2", if (page == 0) "你" else "泥")
     }
     private fun chat() = SuzakuChat(SuzakuLanguagePair(), false, lookup, { null }, { error("unexpected request") })
-    private fun write() = WritingDraft(7L, SuzakuLanguagePair(), false, "", false, lookup)
+    private fun write() = WritingDraft(7L, SuzakuLanguagePair(), false, "", false, lookup = lookup)
 
     private fun InlineDraft.tap(action: SuzakuSoftKeyAction, text: String = "", multiline: Boolean = false) {
         val key = SuzakuSoftKey(text, action, text)
@@ -80,7 +80,7 @@ class InlineDraftTest {
             val pair = SuzakuLanguagePair(SuzakuInputLanguage.CHINESE)
             val drafts = listOf<InlineDraft>(
                 SuzakuChat(pair, false, read, { null }, {}),
-                WritingDraft(7, pair, false, "", false, read),
+                WritingDraft(7, pair, false, "", false, lookup = read),
             )
             for (draft in drafts) {
                 assertTrue(draft.type("ni"))
@@ -101,7 +101,7 @@ class InlineDraftTest {
         }
         val pair = SuzakuLanguagePair(SuzakuInputLanguage.CHINESE)
         for (draft in listOf<InlineDraft>(SuzakuChat(pair, false, read, { null }, {}),
-            WritingDraft(7, pair, false, "", false, read))) {
+            WritingDraft(7, pair, false, "", false, lookup = read))) {
             draft.type("ni")
             val original = CandidateRenderState.present(draft.snapshot, 7, draft.language.code, false, true, null)
             draft.type("x")

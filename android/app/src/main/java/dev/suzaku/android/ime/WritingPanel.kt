@@ -20,6 +20,7 @@ internal class WritingPanel(
     val draft: WritingDraft,
     val connection: InputConnection,
     val original: SuzakuImeRenderSnapshot,
+    target: WritingTarget,
     replacePrevious: Boolean,
     private val active: () -> Boolean,
     private val grant: () -> Long?,
@@ -28,6 +29,8 @@ internal class WritingPanel(
     private val leave: () -> Unit,
     private val insert: () -> Unit,
 ) {
+    var target = target
+        private set
     private val panel = dock.findViewById<LinearLayout>(R.id.imePanel)
     private val normal = dock.findViewById<LinearLayout>(R.id.composeBar)
     private val tools = dock.findViewById<View>(R.id.toolBar)
@@ -41,6 +44,9 @@ internal class WritingPanel(
     private val emptyHint = content.hint
     private val shortHint = root.context.getText(R.string.writing_hint_short)
     private val title = root.findViewById<TextView>(R.id.writingTitle)
+    private val shortTitle = root.context.getString(
+        if (draft.checkBeforeWritingAgain) R.string.writing_check else R.string.writing_title,
+    )
     private val scope = root.findViewById<View>(R.id.writingScope)
     private val recent = root.findViewById<Button>(R.id.writingRecent)
     private val whole = root.findViewById<Button>(R.id.writingWhole)
@@ -57,6 +63,8 @@ internal class WritingPanel(
     private var expanded = false
     private var expandedHeight = height
     private val clear = root.findViewById<Button>(R.id.writingClear)
+    private val editActions = arrayOf<View>(undo, clear, use)
+    private var displayedRevision = -1L
     private var displayed: String? = null
     private var highlighted = 0
     private var warned = false
@@ -75,12 +83,12 @@ internal class WritingPanel(
         listOf(quick, undo, clear, use, recent, whole).forEach { button ->
             val inset = (4 * density).roundToInt()
             button.setPadding(inset, 0, inset, 0)
-            button.fitControlLabel(16)
+            button.fitControlLabel(16, maxDp = 18)
         }
         // Neither the scope label nor the last two digits may move the text.
         val counter = root.resources.getQuantityString(R.plurals.writing_room, 99, 99)
         title.minWidth = listOf(
-            root.context.getString(R.string.writing_title), root.context.getString(R.string.writing_all), counter,
+            shortTitle, root.context.getString(R.string.writing_all), counter,
         ).maxOf {
             kotlin.math.ceil(title.paint.measureText(it)).toInt()
         } + title.paddingStart + title.paddingEnd
@@ -95,6 +103,8 @@ internal class WritingPanel(
             if (bottom - top != oldBottom - oldTop) followEnd()
         }
         fun on(view: View, action: () -> Unit) = view.setOnClickListener {
+            // A key may have changed the draft before the queued render.
+            if (it in editActions && draft.revision != displayedRevision) return@setOnClickListener
             if (it.isShown && it.isAttachedToWindow && it.isEnabled && active()) {
                 feedback(it)
                 action()
@@ -103,9 +113,13 @@ internal class WritingPanel(
         if (replacePrevious) {
             use.setText(R.string.writing_replace)
             use.contentDescription = root.context.getString(R.string.writing_replace_spelling)
+        } else if (draft.checkBeforeWritingAgain) {
+            use.setText(R.string.writing_again)
+            use.contentDescription = use.text.toString() + " · " + root.context.getString(R.string.writing_check_hint)
+        } else if (target.replacesSelection) {
+            use.setText(R.string.writing_selection)
+            use.contentDescription = root.context.getString(R.string.writing_replace_selection)
         }
-        use.requireContainedTap()
-        clear.requireContainedTap()
         on(quick, leave)
         on(undo) { if (draft.undo()) refresh() }
         on(clear) { if (draft.clear()) refresh() }
@@ -174,6 +188,19 @@ internal class WritingPanel(
         option.setTextColor(root.context.skinColor(R.attr.skinStrong))
     }
 
+    private fun rearm(button: View) {
+        button.cancelPendingInputEvents()
+        button.isPressed = false
+        button.requireContainedTap { displayedRevision == draft.revision }
+    }
+
+    // A report can change where Reinsert would write without changing the
+    // passage. Require a new press there. Keep undo, scope and typing intact.
+    fun followReport(at: WritingTarget) {
+        target = at
+        rearm(use)
+    }
+
     fun render() {
         val activeGrant = grant()
         val canShare = activeGrant != null && draft.seed != null
@@ -190,7 +217,7 @@ internal class WritingPanel(
             else -> expandedHeight
         }
         if (preview.layoutParams.height != target) preview.layoutParams = preview.layoutParams.apply { height = target }
-        val label = root.context.getString(if (all) R.string.writing_all else R.string.writing_title)
+        val label = if (all) root.context.getString(R.string.writing_all) else shortTitle
         val heading = if (draft.remaining < 100) {
             label + "\n" + root.resources.getQuantityString(R.plurals.writing_room, draft.remaining, draft.remaining)
         } else label
@@ -214,6 +241,12 @@ internal class WritingPanel(
                 setSpan(BackgroundColorSpan((accent and 0x00ffffff) or 0x26000000), begin, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             if (edited) followEnd()
+        }
+        // Retire both a held finger and a click queued after UP. Several edits
+        // can restore identical text before the next frame, with different undo.
+        if (displayedRevision != draft.revision) {
+            displayedRevision = draft.revision
+            editActions.forEach(::rearm)
         }
         undo.isEnabled = draft.canUndo
         clear.isEnabled = draft.text.isNotEmpty()

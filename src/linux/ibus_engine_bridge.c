@@ -57,6 +57,7 @@ typedef struct _SuzakuIBusEngine {
     gboolean bypass_input;
     gboolean private_input;
     gboolean inline_preedit;
+    gboolean lookup_published;
     gboolean cursor_valid;
     IBusRectangle cursor_rect;
     void *language_job;
@@ -108,6 +109,13 @@ static size_t suzaku_ibus_candidate_page_start(void) {
     return (selected / SUZAKU_LOOKUP_PAGE_SIZE) * SUZAKU_LOOKUP_PAGE_SIZE;
 }
 
+/* Stock panel callbacks carry no draft revision. Revoke them when hiding the
+ * table, without disabling hardware navigation in the native presentation. */
+static void suzaku_ibus_engine_hide_lookup(IBusEngine *engine) {
+    ((SuzakuIBusEngine *)engine)->lookup_published = FALSE;
+    ibus_engine_hide_lookup_table(engine);
+}
+
 static void suzaku_ibus_engine_hide(IBusEngine *engine) {
     /* Clear the payload as well as visibility. IBus 1.5.29's synchronous
      * PostProcessKeyEvent client does not understand hide-only ('h') updates,
@@ -117,7 +125,7 @@ static void suzaku_ibus_engine_hide(IBusEngine *engine) {
         ibus_engine_update_preedit_text(
             engine, ibus_text_new_from_string(""), 0, FALSE);
     }
-    ibus_engine_hide_lookup_table(engine);
+    suzaku_ibus_engine_hide_lookup(engine);
     ibus_engine_hide_auxiliary_text(engine);
 }
 
@@ -168,19 +176,19 @@ static void suzaku_ibus_engine_render_auxiliary(SuzakuIBusEngine *self, gboolean
 static void suzaku_ibus_engine_render_presentation(SuzakuIBusEngine *self) {
     IBusEngine *engine = IBUS_ENGINE(self);
     if (suzaku_presentation_active(self)) {
-        ibus_engine_hide_lookup_table(engine);
+        suzaku_ibus_engine_hide_lookup(engine);
         ibus_engine_hide_auxiliary_text(engine);
         return;
     }
     if (suzaku_ibus_engine_is_composing(self)) {
         /* Pending keysyms are not text: never put them in model requests or the
          * draft. Keep existing preedit visible, with a native composing hint. */
-        ibus_engine_hide_lookup_table(engine);
+        suzaku_ibus_engine_hide_lookup(engine);
         suzaku_ibus_engine_render_auxiliary(self, TRUE);
         return;
     }
     if (self->input->len == 0) {
-        ibus_engine_hide_lookup_table(engine);
+        suzaku_ibus_engine_hide_lookup(engine);
         ibus_engine_hide_auxiliary_text(engine);
         if (self->language_feedback != NULL && !self->private_input) {
             suzaku_ibus_engine_render_auxiliary(self, FALSE);
@@ -192,7 +200,7 @@ static void suzaku_ibus_engine_render_presentation(SuzakuIBusEngine *self) {
 
     size_t candidate_count = suzaku_host_ime_candidate_count();
     if (candidate_count == 0) {
-        ibus_engine_hide_lookup_table(engine);
+        suzaku_ibus_engine_hide_lookup(engine);
         return;
     }
 
@@ -220,6 +228,7 @@ static void suzaku_ibus_engine_render_presentation(SuzakuIBusEngine *self) {
         /* Explicit empty labels suppress the panel's default ordinal text. */
         ibus_lookup_table_append_label(table, ibus_text_new_from_string(""));
     }
+    self->lookup_published = TRUE;
     ibus_engine_update_lookup_table(engine, table, TRUE);
 }
 
@@ -777,7 +786,8 @@ static void suzaku_ibus_engine_disable(IBusEngine *engine) {
 }
 
 static void suzaku_ibus_engine_cursor_up(IBusEngine *engine) {
-    suzaku_ibus_engine_move_selection((SuzakuIBusEngine *)engine, -1);
+    SuzakuIBusEngine *self = (SuzakuIBusEngine *)engine;
+    if (self->lookup_published) { suzaku_ibus_engine_move_selection(self, -1); }
 }
 
 static void suzaku_ibus_engine_set_cursor_location(
@@ -805,31 +815,34 @@ static void suzaku_ibus_engine_set_cursor_location(
 }
 
 static void suzaku_ibus_engine_cursor_down(IBusEngine *engine) {
-    suzaku_ibus_engine_move_selection((SuzakuIBusEngine *)engine, 1);
+    SuzakuIBusEngine *self = (SuzakuIBusEngine *)engine;
+    if (self->lookup_published) { suzaku_ibus_engine_move_selection(self, 1); }
 }
 
 static void suzaku_ibus_engine_page_up(IBusEngine *engine) {
-    suzaku_ibus_engine_change_page((SuzakuIBusEngine *)engine, FALSE);
+    SuzakuIBusEngine *self = (SuzakuIBusEngine *)engine;
+    if (self->lookup_published) { suzaku_ibus_engine_change_page(self, FALSE); }
 }
 
 static void suzaku_ibus_engine_page_down(IBusEngine *engine) {
-    suzaku_ibus_engine_change_page((SuzakuIBusEngine *)engine, TRUE);
+    SuzakuIBusEngine *self = (SuzakuIBusEngine *)engine;
+    if (self->lookup_published) { suzaku_ibus_engine_change_page(self, TRUE); }
 }
 
 static void suzaku_ibus_engine_candidate_clicked(
     IBusEngine *engine, guint index, guint button, guint state) {
     SuzakuIBusEngine *self = (SuzakuIBusEngine *)engine;
-    if (!suzaku_ibus_engine_is_focused(engine) || self->bypass_input || button != 1 ||
+    if (!self->lookup_published || !suzaku_ibus_engine_is_focused(engine) ||
+        self->bypass_input || button != 1 ||
         (state & (SUZAKU_SYSTEM_MODIFIERS | IBUS_MOD1_MASK | IBUS_RELEASE_MASK)) != 0) {
         return;
     }
     size_t candidate_count = suzaku_host_ime_candidate_count();
-    size_t absolute_index = index;
-    if (candidate_count > SUZAKU_LOOKUP_PAGE_SIZE &&
-        index < SUZAKU_LOOKUP_PAGE_SIZE) {
-        absolute_index = suzaku_ibus_candidate_page_start() + index;
-    }
-    if (self->input->len == 0 || absolute_index >= candidate_count) {
+    /* Accept page-local slots and absolute rows on the published page only. */
+    size_t start = suzaku_ibus_candidate_page_start();
+    size_t absolute_index = index < SUZAKU_LOOKUP_PAGE_SIZE ? start + index : index;
+    if (self->input->len == 0 || absolute_index >= candidate_count ||
+        absolute_index < start || absolute_index - start >= SUZAKU_LOOKUP_PAGE_SIZE) {
         return;
     }
     suzaku_host_ime_select_candidate(absolute_index);

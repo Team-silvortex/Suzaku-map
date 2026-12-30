@@ -2,42 +2,46 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/handwriteDrawer"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:visibility="gone">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:layout_height="20dp"
+        android:baselineAligned="false"
         android:orientation="horizontal">
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:id="@+id/handwriteTitle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.6"
             android:layout_marginEnd="6dp"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
             android:text="@string/handwrite_drawer_title"
             android:textColor="?attr/skinInk"
-            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/handwriteStatus"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:gravity="end"
+            android:gravity="end|center_vertical"
             android:text="@string/handwrite_status_idle"
-            android:textColor="?attr/skinSecondary"
-            android:textSize="12sp" />
+            android:textColor="?attr/skinSecondary" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginTop="3dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="2dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -56,17 +60,12 @@
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
-        <Button
+        <dev.suzaku.android.ime.SuzakuActionButton
             android:id="@+id/handwriteApplyButton"
             android:layout_width="94dp"
             android:layout_height="match_parent"
             android:layout_marginStart="4dp"
             android:minWidth="0dp"
-            android:maxLines="1"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeStepGranularity="1sp"
             android:text="@string/handwrite_use_seed" />
 
         <Button
@@ -75,18 +74,14 @@
             android:layout_height="match_parent"
             android:layout_marginStart="4dp"
             android:minWidth="0dp"
-            android:maxLines="1"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeStepGranularity="1sp"
             android:text="@string/handwrite_clear" />
     </LinearLayout>
 
     <dev.suzaku.android.ime.SuzakuHandwriteCanvasView
         android:id="@+id/handwriteCanvas"
         android:layout_width="match_parent"
-        android:layout_height="110dp"
-        android:layout_marginTop="3dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="2dp"
         android:background="@drawable/gboard_compose_surface" />
 </LinearLayout>

@@ -68,6 +68,8 @@
     <string name="dock_full_width">Restore full keyboard width</string>
     <string name="candidate_previous">Previous suggestions</string>
     <string name="candidate_next">Next suggestions</string>
+    <string name="candidate_expand">Show all suggestions</string>
+    <string name="candidate_return">Back to keys</string>
     <string name="candidate_page">%1$d/%2$d</string>
     <string name="candidate_page_description">Page %1$d of %2$d</string>
     <string name="compose_placeholder">Type to compose</string>
@@ -82,8 +84,9 @@
     <string name="secure_input_placeholder">Secure input</string>
     <string name="candidate_secure_input">Secure field · suggestions off</string>
     <string name="candidate_label_format">%1$d %2$s</string>
+    <string name="candidate_segment">Choose %1$s and keep editing %2$s. Backspace to undo.</string>
     <string name="voice_drawer_title">Voice input</string>
-    <string name="handwrite_drawer_title">Handwrite input</string>
+    <string name="handwrite_drawer_title">Handwriting</string>
     <string name="voice_status_idle">Tap Listen to start</string>
     <string name="voice_status_starting">Starting microphone…</string>
     <string name="voice_status_listening">Listening now</string>
@@ -98,17 +101,17 @@
     <string name="voice_use_transcript">Insert text</string>
     <string name="voice_append">Append to draft</string>
     <string name="voice_clear">Cancel</string>
-    <string name="handwrite_status_idle">Draw on canvas to derive seed candidates</string>
+    <string name="handwrite_status_idle">Write below</string>
     <string name="handwrite_status_writing">Tracing stroke…</string>
     <string name="handwrite_status_recognizing">Recognizing strokes…</string>
-    <string name="handwrite_status_ready">Seed ready: %1$s</string>
+    <string name="handwrite_status_ready">Selected · %1$s</string>
     <plurals name="handwrite_status_ready_count">
-        <item quantity="one">%1$d seed ready · %2$s</item>
-        <item quantity="other">%1$d seeds ready · %2$s</item>
+        <item quantity="one">%1$d option · %2$s</item>
+        <item quantity="other">%1$d options · %2$s</item>
     </plurals>
-    <string name="handwrite_status_auto">Auto-picked: %1$s</string>
-    <string name="handwrite_status_committed">Committed current handwriting seed</string>
-    <string name="handwrite_use_seed">Use seed</string>
+    <string name="handwrite_status_auto">Auto-picked · %1$s</string>
+    <string name="handwrite_status_committed">Text inserted</string>
+    <string name="handwrite_use_seed">Use text</string>
     <string name="handwrite_clear">Clear</string>
     <string name="clipboard_empty">Clipboard has no text</string>
     <string name="clipboard_whitespace">Clipboard contains whitespace</string>
@@ -180,7 +183,7 @@
     <string name="pair_time">Expires in %1$d s</string>
     <string name="pair_expired">Pairing expired. Start again on both devices.</string>
     <string name="pair_error">Cannot complete the transfer. Check the QR, clock and local credential status before trying again.</string>
-    <string name="fan_more">Continuations</string>
+    <string name="fan_more">More</string>
     <string name="fan_open">%1$s · Open continuation wheel (%2$d)</string>
     <string name="fan_preview">Preview full suggestion, %1$s</string>
     <string name="fan_full">Full text</string>

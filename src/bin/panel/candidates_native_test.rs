@@ -522,6 +522,7 @@ fn check_editable_keyboard_choices(state: &mut PanelState) {
         "an absent candidate slot modified the draft"
     );
     reset_composition(state);
+    state.chrome.caret_index = 1;
     state.engine.select_candidate(word);
     state.continue_composition_with_space();
     assert_eq!(
@@ -546,6 +547,34 @@ fn check_editable_keyboard_choices(state: &mut PanelState) {
         state.chrome.seed_text, "hel ",
         "Space changed an unselected literal spelling"
     );
+    for (caret, expected) in [(0, " 中文🙂go"), (3, "中文🙂 go")] {
+        let raw = "中文🙂go";
+        state.chrome.set_seed_text(raw.into());
+        state.chrome.caret_index = caret;
+        state.refresh_seed();
+        assert!(state.engine.selected_completion_text(true).is_none());
+        state.continue_composition_with_space();
+        assert_eq!(state.chrome.seed_text, expected);
+        assert_eq!(state.engine.marked_text(), expected);
+        assert_eq!(state.chrome.caret_index, caret + 1);
+        state.backspace_seed();
+        assert_eq!(state.chrome.seed_text, raw);
+        assert_eq!(state.engine.marked_text(), raw);
+        assert_eq!(state.chrome.caret_index, caret);
+        assert_eq!(state.engine.snapshot().committed_text, committed);
+    }
+    // A deliberate choice of the entire spelling keeps its trailing separator.
+    state.chrome.set_seed_text("qzxv".into());
+    state.chrome.caret_index = 1;
+    state.refresh_seed();
+    state.engine.select_candidate(0);
+    assert_eq!(state.engine.selected_completion_text(true), Some("qzxv"));
+    crate::native_sync::present_test_frame(state);
+    state.continue_composition_with_space();
+    assert_eq!(state.chrome.seed_text, "qzxv ");
+    assert_eq!(state.chrome.caret_index, 5);
+    assert_eq!(state.engine.snapshot().committed_text, committed);
+    reset_composition(state);
     println!(
         "PASS: panel number choices and repeated spaces retain editable text without committing"
     );

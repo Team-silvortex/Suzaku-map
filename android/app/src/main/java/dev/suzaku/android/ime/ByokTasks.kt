@@ -15,6 +15,7 @@ internal class ByokTasks(private val screen: ModelCredentialActivity) {
     private val tryButton = view<Button>(R.id.modelTest)
     private val result = view<TextView>(R.id.modelResult)
     private val smartStatus = view<TextView>(R.id.smartStatus)
+    private val hybrid = view<android.widget.CheckBox>(R.id.typingHybrid)
     private val chatStatus = view<TextView>(R.id.assistantConfigStatus)
     private val enableSmart = view<Button>(R.id.smartEnable)
     private val disableSmart = view<Button>(R.id.smartDisable)
@@ -24,7 +25,7 @@ internal class ByokTasks(private val screen: ModelCredentialActivity) {
     private val loadSmart = view<Button>(R.id.loadSmart)
     private val loadChat = view<Button>(R.id.loadChat)
     private val controls = listOf(model, enableSmart, disableSmart, enableChat, disableChat, loadSmart, loadChat) +
-        examples + tuning.controls
+        examples + tuning.controls + hybrid
 
     private var entry: ModelCredentialStore.Entry? = null
     private var smart: AssistantAccess.Grant? = null
@@ -39,6 +40,8 @@ internal class ByokTasks(private val screen: ModelCredentialActivity) {
     val active get() = hereSmart != null
 
     init {
+        hybrid.isChecked = SmartRequests.hybridSelected(screen)
+        hybrid.setOnClickListener { SmartRequests.selectHybrid(screen, hybrid.isChecked) }
         examples.forEachIndexed { i, button ->
             button.setOnClickListener { template.models.getOrNull(i)?.let { model.setText(it) } }
         }
@@ -62,6 +65,7 @@ internal class ByokTasks(private val screen: ModelCredentialActivity) {
     }
 
     fun display(saved: ModelCredentialStore.Entry?, services: ByokServices, remembered: ByokProfile?) {
+        hybrid.isChecked = SmartRequests.hybridSelected(screen)
         val newBinding = entry != saved
         entry = saved
         smart = services.smart

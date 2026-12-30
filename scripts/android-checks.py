@@ -73,25 +73,61 @@ def device_filters(selected):
     files = EMULATOR["scenario_files"](EMULATOR["TEST_SOURCES"])
     group_names = {p.name: name for name, p in files.items()}
     groups, classes = set(), set()
+    full = False
     for item in selected:
         device = {Path(t).name for t in item["tests"] if t.startswith("android/app/src/androidTest/")}
         cases = {group_names[name] for name in device if name in group_names}
         # A facade without a more precise scope still means all its cases.
         if item["id"] == "android" or ("SuzakuImeTest.kt" in device and not cases):
-            return None
+            full = True
+            continue  # The inventory itself does not request large text.
         groups.update(cases)
         classes.update(Path(name).stem + "#" for name in device - {"SuzakuImeTest.kt"} if name.endswith("Test.kt"))
-    return sorted(groups), sorted(classes)
+    return full, sorted(groups), sorted(classes)
+
+
+def emulator_commands(full, groups, classes, checks, check_width):
+    run = ["python3", "-B", "../scripts/android-emulator.py", "--api"]
+
+    def group_args(names):
+        return [arg for group in sorted(names) for arg in ("--group", group)]
+
+    # Both width and writeback need a narrow display at double size.
+    writes = {"writeback", "writing"}.intersection(groups) if "writeback" in groups else set()
+    width = {"candidate", "overlap"}.intersection(groups) if check_width else set()
+    narrow = writes | width
+    if full:
+        yield shlex.join([*run, "29", "--night-mode"])
+        yield shlex.join([*run, "35"])
+        # Shared edits still need the focused checks at a different scale.
+        if narrow:
+            yield shlex.join([*run, "29", "--font-scale", "2.0", *group_args(narrow)])
+        return
+
+    filters = group_args(groups)
+    filters.extend(arg for name in classes for arg in ("--focus", name))
+    # The theme check only runs on API 29. A restarted editor supplies
+    # initial text for checking the spelling only from API 30 onwards.
+    theme = EMULATOR["THEME_CASE"] in checks
+    restart = {"restart"}.intersection(groups)
+    if theme or narrow or restart:
+        night = ["--night-mode"] if theme else []
+        large = ["--font-scale", "2.0"] if narrow else []
+        focus = filters if theme else group_args(narrow | restart)
+        yield shlex.join([*run, "29", *night, *large, *focus])
+    if not theme or writes or restart:
+        focus = filters if not theme else group_args(writes | restart)
+        yield shlex.join([*run, "35", *focus])
 
 
 def plan(selected):
     unit = {Path(t).stem for item in selected for t in item["tests"]
             if t.startswith("android/app/src/test/") and t.endswith("Test.kt")}
-    selection = device_filters(selected)
-    groups, classes = selection or ([], [])
-    full = selection is None
+    full, groups, classes = device_filters(selected)
     checks = []
-    if full or groups or classes:
+    if full:
+        checks = EMULATOR["select_cases"]([])
+    elif groups or classes:
         checks = EMULATOR["select_cases"](classes, groups=groups)
     if not checks and not unit:
         raise ValueError("No Android checks declared for this selection")
@@ -105,15 +141,8 @@ def plan(selected):
         build.extend([":app:assembleDebug", ":app:assembleDebugAndroidTest"])
     commands = ["SUZAKU_ANDROID_ABIS=x86_64 " + shlex.join(build)]
     if checks:
-        # Focused runs require every case, including the system theme toggle.
-        run = ["python3", "-B", "../scripts/android-emulator.py", "--api"]
-        filters = [arg for group in groups for arg in ("--group", group)]
-        filters.extend(arg for name in classes for arg in ("--focus", name))
-        theme = EMULATOR["THEME_CASE"] in checks
-        if full or theme:
-            commands.append(shlex.join([*run, "29", "--night-mode", *filters]))
-        if full or not theme:
-            commands.append(shlex.join([*run, "35", *filters]))
+        check_width = any(item["id"] == "android_choice" for item in selected)
+        commands.extend(emulator_commands(full, groups, classes, checks, check_width))
     return commands, len(checks)
 
 

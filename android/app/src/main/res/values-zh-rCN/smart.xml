@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="hybrid_short">混合</string>
+    <string name="hybrid_auto">混合\n自动</string>
+    <string name="hybrid_tap">混合\n点按</string>
+    <string name="hybrid_issue">混合\n需检查</string>
+    <string name="hybrid_ask">问 AI</string>
+    <string name="hybrid_soon">AI 待发</string>
+    <string name="hybrid_soon_hint">停顿后自动发送当前拼写，点按立即询问 AI。</string>
+    <string name="hybrid_wait">AI 思考中</string>
+    <string name="hybrid_retry">重试 AI</string>
+    <string name="hybrid_resume">切回混合，当前草稿仅在点按后发送。长按切换到纯 AI。</string>
+    <string name="hybrid_pause">切换到本地候选。长按切换到纯 AI。</string>
+    <string name="ai_pause_with_hybrid">切换到本地候选。长按切换到混合模式。</string>
+    <string name="ai_resume_with_hybrid">切回 AI，长按切换到混合模式。当前草稿需点按请求才会发送。</string>
+    <string name="hybrid_lead">AI 首选。%1$s。长按预览。</string>
+    <string name="hybrid_item">AI 候选。%1$s</string>
+    <string name="hybrid_setting">混合模式 · AI 首选旁显示本地词</string>
+    <string name="hybrid_help">本地词随打随选。长按键盘上的「本地」可在混合和纯 AI 间切换。此设置不会开启 AI 授权。</string>
+    <string name="hybrid_home">混合模式 · %1$s</string>
+    <string name="hybrid_paused">正在使用本地候选 · 点「混合」切回</string>
+    <string name="hybrid_local_tip">点「混合」切回。当前草稿需点「问 AI」才会发送。</string>
     <string name="keyboard_local">本地\n控制台</string>
     <string name="keyboard_auto">AI 自动\n%1$s</string>
     <string name="keyboard_tap">AI 点按\n%1$s</string>
@@ -22,6 +42,7 @@
     <string name="smart_resume">切回 AI，当前草稿仅在点按请求后发送</string>
     <string name="smart_switch_local">本地</string>
     <string name="smart_switch_ai">AI 补全</string>
+    <string name="smart_next_spelling">下个词\n可用 AI</string>
     <string name="smart_try_short">试 AI</string>
     <string name="smart_try_description">打开独立的智能试打框，保留本地试打的文字</string>
     <string name="smart_start">在键盘上开启 AI 补全</string>
@@ -37,6 +58,8 @@
     <string name="smart_start_choose">已保存多个服务，请先在 suzaku-map 选择用于补全的服务。没有发送文字。</string>
     <string name="smart_start_model">请先在 suzaku-map 为这个服务选好模型。没有发送文字。</string>
     <string name="smart_start_changed">配置有变化，请重新点「AI 补全」核对。</string>
+    <string name="smart_local_now">当前\n本地</string>
+    <string name="smart_write_local">当前只有本地候选。长文模式不会自动请求 AI。</string>
     <string name="smart_start_protected">这段草稿只在本机处理。下一段拼写可使用 AI 补全。</string>
     <string name="smart_count">%1$d</string>
     <plurals name="smart_review">
@@ -82,6 +105,12 @@
     <string name="writing_collapse">返回键盘</string>
     <string name="writing_clear">清空</string>
     <string name="writing_resume">继续本输入框的长文</string>
+    <string name="writing_check">核稿</string>
+    <string name="writing_again">再写入</string>
+    <string name="writing_check_notice">先核对原输入框</string>
+    <string name="writing_check_hint">上次写入结果未确认，请先核对原输入框，避免重复写入。</string>
+    <string name="writing_selection">替换选区</string>
+    <string name="writing_replace_selection">用这份长文替换已选中的文字</string>
     <string name="writing_replace">替换拼写</string>
     <string name="writing_replace_spelling">用这份长文替换当前未上屏的拼写</string>
     <string name="writing_notice">草稿仅在本输入框保留</string>

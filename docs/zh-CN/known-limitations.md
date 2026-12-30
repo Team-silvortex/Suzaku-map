@@ -10,7 +10,7 @@
 | 环境 | 当前范围 |
 | --- | --- |
 | Ubuntu 24.04 amd64、glibc 2.39、IBus、X11 或 GNOME/XWayland | [0.12.0 Linux Alpha](users/getting-started.md)是公开下载版。 |
-| Android 10 及以上 | 使用 0.12.5 源码[构建个人试用包](android/development.md)。 |
+| Android 10 及以上 | 使用 0.12.6 源码[构建个人试用包](android/development.md)。 |
 | 原生 Wayland、Fcitx、其他 Linux 发行版和架构 | 面板位置、宿主支持、系统库和安装行为需分别核实。 |
 | Windows、macOS | 有桌面编译检查。完整系统输入法和安装体验仍需单独验收。 |
 

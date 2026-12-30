@@ -377,17 +377,15 @@ impl PanelState {
 
     /// Number-key choices are editable replacements; only an explicit send commits.
     pub(super) fn try_numbered_candidate(&mut self, slot: usize) -> bool {
-        if self.chrome.input_modes_expanded {
-            return false;
-        }
         let Some(index) = self
             .chrome
             .sentence_candidate_source_indices
             .get(slot)
+            .filter(|_| !self.chrome.input_modes_expanded)
             .copied()
         else {
-            // A language change or a shorter pool may remove the slot before
-            // the frame showing its number has actually been replaced.
+            // Expanding the tools or changing the candidate pool can retire
+            // a number before its last visible frame has been replaced.
             if slot < self.interaction.presented_numbered_slots {
                 self.window.request_redraw();
                 return true;
@@ -458,13 +456,11 @@ impl PanelState {
                 });
                 return;
             }
+            // Explicitly choosing the literal card also ends that spelling.
+            self.chrome.move_caret_to_end();
         }
-        // An ordinary separator needs no candidate, even between redraws.
-        let text = format!("{} ", self.chrome.seed_text);
-        self.sync_manual_seed_base();
-        self.chrome.set_seed_text(text.clone());
-        self.chrome.move_caret_to_end();
-        self.refresh_seed_with_text(&text, SpellingEdit::Input);
+        // Without a choice, honor the same caret as Left, Right and Backspace.
+        self.insert_local_text(" ");
     }
 
     pub(super) fn rewind_next_token(&mut self) -> bool {
@@ -503,10 +499,14 @@ impl PanelState {
             if self.native_keyboard_edit(Some(&accepted)) {
                 return;
             }
-            self.chrome.insert_text(&accepted);
-            self.sync_manual_seed_base();
-            self.refresh_seed();
+            self.insert_local_text(&accepted);
         }
+    }
+
+    fn insert_local_text(&mut self, text: &str) {
+        self.chrome.insert_text(text);
+        self.sync_manual_seed_base();
+        self.refresh_seed();
     }
 
     pub(super) fn handle_settings_search_text(&mut self, text: &str) {

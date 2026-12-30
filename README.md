@@ -47,12 +47,13 @@ Native Wayland and other platforms are experimental. [Check known limitations](d
 The release page includes a binary tar archive. [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) is the rollback release.
 See [what changed in 0.12.0](docs/releases/0.12.0.md) or browse the [release index](docs/releases/README.md).
 
-In the [0.12.5 Android source update](docs/releases/0.12.5.md), try `nihoa` in
-local Pinyin. Tap **你好** to correct the swapped letters or press Enter to
-keep your spelling. You can also [hide the keyboard and resume a draft](android/typing.md#hide-and-return-to-a-spelling).
+In the [0.12.6 source update](docs/releases/0.12.6.md), type `mingtianxiawuqu`
+in Android Local Pinyin. Tap **明天** and keep editing `xiawuqu`, or press
+Backspace immediately to undo that choice. [Pull down to see more words](android/typing.md#see-more-choices-or-take-just-the-first-word).
 On the Android online trial,
 [AI typing](android/smart-mode.md#start-on-the-keyboard) starts on the suggestion
-row. [AI Assistant](android/assistant.md#keyboard-assistant) opens a separate
+row. [Hybrid](android/smart-mode.md#hybrid-suggestions) keeps local words available while you wait.
+[AI Assistant](android/assistant.md#keyboard-assistant) opens a separate
 conversation. You can [choose a different model for each](android/smart-mode.md#use-different-services-for-typing-and-chat).
 On Linux, [try the standalone panel](docs/users/getting-started.md#try-the-standalone-panel) before registering with IBus.
 

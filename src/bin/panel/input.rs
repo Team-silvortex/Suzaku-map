@@ -150,6 +150,9 @@ pub(super) fn handle_panel_window_event(
             WindowEvent::CursorMoved { position, .. } => {
                 state.interaction.last_input_was_touch = false;
                 state.cursor_position = Some((position.x as f32, position.y as f32));
+                if state.track_candidate_drag(false) {
+                    return;
+                }
                 let mut needs_redraw = false;
                 if state.interaction.panel_dragging {
                     if let Some((x, y)) = state.cursor_position {
@@ -386,10 +389,6 @@ pub(super) fn handle_panel_window_event(
                         event.physical_key,
                         PhysicalKey::Code(KeyCode::Enter)
                             | PhysicalKey::Code(KeyCode::NumpadEnter)
-                            | PhysicalKey::Code(KeyCode::Digit1)
-                            | PhysicalKey::Code(KeyCode::Digit2)
-                            | PhysicalKey::Code(KeyCode::Digit3)
-                            | PhysicalKey::Code(KeyCode::Digit4)
                             | PhysicalKey::Code(KeyCode::Tab)
                             | PhysicalKey::Code(KeyCode::KeyV)
                             | PhysicalKey::Code(KeyCode::KeyN)
@@ -407,6 +406,19 @@ pub(super) fn handle_panel_window_event(
                     if !state.modifiers.is_empty() {
                         return;
                     }
+                    // A choice (including a retiring number) owns the press
+                    // until release, even if a click reopens the text editor.
+                    if matches!(
+                        event.physical_key,
+                        PhysicalKey::Code(
+                            KeyCode::Digit1 | KeyCode::Digit2 | KeyCode::Digit3 | KeyCode::Digit4
+                        )
+                    ) {
+                        if event.repeat {
+                            return;
+                        }
+                        state.text_input.hold_panel_command_key(event.physical_key);
+                    }
                     match event.physical_key {
                         PhysicalKey::Code(KeyCode::Escape) => state.finish_text_editing(),
                         PhysicalKey::Code(KeyCode::ArrowLeft) => state.chrome.move_caret_left(),
@@ -422,7 +434,6 @@ pub(super) fn handle_panel_window_event(
                             state.move_candidate_selection(-1);
                         }
                         PhysicalKey::Code(KeyCode::Digit1) if !state.try_numbered_candidate(0) => {
-                            state.text_input.hold_panel_command_key(event.physical_key);
                             state.last_scene = None;
                             state.stop_voice_capture_if_leaving(InputMode::VirtualKeyboard);
                             state.chrome.active_input_mode = InputMode::VirtualKeyboard;
@@ -516,7 +527,11 @@ pub(super) fn handle_panel_window_event(
                     };
                     state.adjust_settings_scroll(scroll_delta);
                 } else if state.kind == PanelWindowKind::Main {
-                    state.scroll_native_candidates(zoom_delta);
+                    let rows = match (delta, state.native_scroll_viewport()) {
+                        (MouseScrollDelta::PixelDelta(p), Some(view)) => p.y as f32 / view.row_step,
+                        _ => zoom_delta,
+                    };
+                    state.scroll_native_candidates(rows);
                 }
                 state.window.request_redraw();
             }

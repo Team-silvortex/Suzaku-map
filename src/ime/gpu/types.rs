@@ -1,3 +1,4 @@
+pub use super::candidate_list::{CandidateViewport, NativeCandidateList};
 use super::{intersect_rect, layout_text_block, point_in_rect};
 pub use crate::ime::presentation::{
     FontFaceChoice, NativeCandidatePage, ThemePreset, VoiceCaptureState, VoicePermissionState,
@@ -345,6 +346,8 @@ pub struct PanelChromeState {
     pub sentence_candidates: Vec<String>,
     pub sentence_candidate_source_indices: Vec<usize>,
     pub native_candidate_page: Option<NativeCandidatePage>,
+    /// An optional, presentation-only list. Numbered IBus slots stay on the host's page.
+    pub native_candidate_list: Option<NativeCandidateList>,
     pub handwriting_strokes: Vec<Vec<[f32; 2]>>,
     pub handwriting_candidates: Vec<String>,
     pub handwriting_hint: String,
@@ -418,6 +421,7 @@ impl Default for PanelChromeState {
             sentence_candidates: Vec::new(),
             sentence_candidate_source_indices: Vec::new(),
             native_candidate_page: None,
+            native_candidate_list: None,
             handwriting_strokes: Vec::new(),
             handwriting_candidates: Vec::new(),
             handwriting_hint: "Draw a seed word with mouse or touch.".to_string(),
@@ -712,6 +716,9 @@ pub enum InteractionKind {
     UseHandwritingCandidate(usize),
     Candidate(usize),
     NativeCandidatePage(bool),
+    ToggleNativeCandidateList,
+    /// Empty space between cards belongs to list gestures, never a window drag.
+    NativeCandidateSurface,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -786,6 +793,7 @@ pub struct RenderScene {
     pub next_token_candidate_truncated: Vec<usize>,
     pub handwriting_candidate_truncated: Vec<usize>,
     pub settings_option_truncated: Vec<InteractionKind>,
+    pub candidate_viewport: Option<CandidateViewport>,
     pub settings_scroll_metadata: Option<SettingsScrollMetadata>,
     /// Tab order with unclipped rectangles, including controls outside the scroll viewport.
     pub settings_focus_targets: Vec<InteractiveTarget>,
@@ -875,6 +883,9 @@ impl RenderScene {
         }
         for target in &mut self.settings_focus_targets {
             shift(&mut target.rect);
+        }
+        if let Some(viewport) = &mut self.candidate_viewport {
+            shift(&mut viewport.rect);
         }
         if let Some(scroll) = &mut self.settings_scroll_metadata {
             shift(&mut scroll.track_rect);

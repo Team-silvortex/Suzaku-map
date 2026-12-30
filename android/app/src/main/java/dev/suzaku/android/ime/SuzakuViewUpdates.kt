@@ -55,7 +55,8 @@ internal fun styleDrawerAction(button: Button) {
     button.setBackgroundResource(R.drawable.gboard_action_button_bg)
     button.setTextColor(button.context.skinColor(R.attr.skinStrong))
     button.isAllCaps = false
-    button.textSize = 13f
+    button.maxLines = 1
+    button.fitControlLabel(14, maxDp = 17)
     button.minHeight = dp(38)
     button.minimumHeight = dp(38)
     button.setPadding(dp(4), 0, dp(4), 0)

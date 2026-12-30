@@ -21,7 +21,7 @@ internal class SuzakuKeyboardRows(
     private val onRepeatEnd: () -> Unit,
     private val onRebuild: () -> Unit,
     private val showPicker: () -> Unit,
-    visibleChoice: () -> SmartChoices?,
+    visibleChoice: () -> FanSource?,
     enterDraft: () -> String?,
 ) {
     private lateinit var dock: SuzakuKeyboardDock
@@ -208,10 +208,10 @@ internal class SuzakuKeyboardRows(
         }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            )
+            // When the editor gives the IME less than the preferred height,
+            // share the shortage across rows. Otherwise Android can give the
+            // last row only a fraction of a key and crop the space bar.
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(keyRowHeight), 1f)
         }
 
         keys.forEachIndexed { index, key ->
@@ -313,7 +313,7 @@ internal class SuzakuKeyboardRows(
         val previousKey = button.tag as? SuzakuSoftKey
         val params = button.layoutParams as? LinearLayout.LayoutParams
         if (params == null) {
-            button.layoutParams = LinearLayout.LayoutParams(0, dp(keyRowHeight), key.weight)
+            button.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, key.weight)
         } else if (params.weight != key.weight) {
             params.weight = key.weight
             button.layoutParams = params
@@ -359,7 +359,10 @@ internal class SuzakuKeyboardRows(
                 else -> 14f
             }
             val word = key.label.codePointCount(0, key.label.length) > 1
-            val max = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)
+            // Leave the space-bar and editor captions at the same scale
+            // even when one has much more horizontal room than the other.
+            val requested = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)
+            val max = if (word) minOf(requested, dp(minOf(20, keyRowHeight / 2)).toFloat()) else requested
             if (word || max * 1.4f > dp(keyRowHeight - dock.geometry.gap)) {
                 val inset = if (word) dp(4) else 0
                 val vertical = if (word) 0 else dp(2)

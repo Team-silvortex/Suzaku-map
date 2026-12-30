@@ -147,6 +147,9 @@ def check(model):
                 "prediction toggle acknowledged by the host")
 
     click("SeedInput")
+    qa.wait(lambda: frame()["editor_focused"] and not frame()["seed"], "empty editor ready")
+    # An accidental Down before the first letter has no choices to enter.
+    key(K.KEY_Down)
     for index, char in enumerate(SEED, 1):
         owned()
         x.type(char)
@@ -195,8 +198,14 @@ def check(model):
     click("SeedInput")
     click("InputModesToggle")
     qa.wait(lambda: not frame()["input_expanded"] and chosen_page(), "fold while editing")
+    assert frame()["editor_focused"]
+    # Only plain Down enters the numbered view. Shift+Down cannot turn
+    # the next typed digit into adoption of the visible second choice.
+    key(K.KEY_Down, K.KEY_Shift_L)
     key(ord("2"))
     spelling(SEED + "2")
+    assert frame()["editor_focused"]
+    print("PASS: Down on an empty editor and Shift+Down with choices preserve typing")
     key(K.KEY_BackSpace)
     spelling(SEED)
     key(ord("i"))
@@ -269,6 +278,22 @@ def check(model):
     assert all(f["seed"] == SEED and not second_card(f) for f in frames[:-frame_count])
     assert model.requests == [SEED, SEED + "i", SEED, SEED]
     print("PASS: no late card after disabling suggestions while waiting")
+
+    # The folded panel accepts caret keys even outside its editor. Without
+    # an explicit selection, Space and Backspace must use the same position.
+    click("SeedInput")
+    qa.wait(lambda: frame()["editor_focused"], "offline editor ready")
+    key(K.KEY_End)
+    key(K.KEY_Down)
+    qa.wait(lambda: not frame()["editor_focused"], "offline candidate view")
+    key(K.KEY_Left)
+    key(K.KEY_Left)
+    key(K.KEY_space)
+    qa.wait(lambda: frame()["seed"] != SEED, "space inside the draft")
+    assert frame()["seed"] == SEED[:-2] + " " + SEED[-2:], "Space ignored the caret"
+    key(K.KEY_BackSpace)
+    spelling(SEED)
+    print("PASS: candidate-mode Space and Backspace agree at a mid-draft caret")
 
     # Replace the draft while offline. Before a reply arrives the local
     # page can already show four choices, so wait for an actual ready frame.

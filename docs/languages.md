@@ -57,6 +57,7 @@ Choose a task in either column. Changing the documentation language leaves the
 | [Development setup](../DEVELOPMENT.md) | [开发环境](zh-CN/DEVELOPMENT.md) |
 | [Contributing](../CONTRIBUTING.md) | [参与贡献](zh-CN/CONTRIBUTING.md) |
 | [Architecture](development/architecture.md) | [架构与职责](zh-CN/development/architecture.md) |
+| [Typing, revising and delegating](development/writing-decisions.md) | [输入、改稿与委托](zh-CN/development/writing-decisions.md) |
 | [Testing](development/testing.md) | [构建与测试](zh-CN/development/testing.md) |
 | [Rust integration tests](../tests/README.md) | [Rust 集成测试](zh-CN/tests/README.md) |
 | [Lexicon maintenance](development/lexicons.md) | [词库维护](zh-CN/development/lexicons.md) |

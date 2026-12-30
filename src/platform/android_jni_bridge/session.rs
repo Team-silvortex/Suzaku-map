@@ -132,6 +132,17 @@ impl AndroidSession {
         payload.extend(page.candidates.iter().map(|row| row.text.clone()));
         payload
     }
+
+    // Read both pages under one session lock. Opening the expanded keyboard
+    // must not page the live editor, move its highlight or prepare a commit.
+    pub(super) fn render_candidates(&self) -> Vec<String> {
+        let input = self.input();
+        let mut payload = Vec::with_capacity(input.candidates().len() + 2);
+        payload.push(input.spelling().to_owned());
+        payload.push(input.page().index.to_string());
+        payload.extend(input.candidates().iter().map(|row| row.text.clone()));
+        payload
+    }
 }
 
 #[cfg(test)]

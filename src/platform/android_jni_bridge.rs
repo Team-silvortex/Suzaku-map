@@ -364,6 +364,46 @@ pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeRend
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeRenderCandidates(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+) -> jobjectArray {
+    let payload = session().render_candidates();
+    into_java_string_array(&mut env, payload).unwrap_or(std::ptr::null_mut())
+}
+
+// Pure lookup for a displayed local or model conversion. Do not select,
+// replace or page the active editor to find the word boundaries.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativePinyinSegments(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    reading: JString<'_>,
+    conversion: JString<'_>,
+) -> jobjectArray {
+    let Some(reading) = from_java_string(&mut env, reading) else {
+        return std::ptr::null_mut();
+    };
+    let converted;
+    let parts = if conversion.is_null() {
+        crate::languages::chinese::pinyin_word_starts(&reading)
+    } else {
+        let Some(text) = from_java_string(&mut env, conversion) else {
+            return std::ptr::null_mut();
+        };
+        converted = text;
+        crate::languages::chinese::pinyin_segments(&reading, &converted)
+    };
+    let payload = parts
+        .into_iter()
+        .flat_map(|part| [part.prefix.to_owned(), part.remaining.to_owned()])
+        .collect();
+    into_java_string_array(&mut env, payload).unwrap_or(std::ptr::null_mut())
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_suzaku_android_ime_SuzakuNativeBridge_nativeTakeLastCommittedText(
     mut env: JNIEnv<'_>,
     _this: JObject<'_>,

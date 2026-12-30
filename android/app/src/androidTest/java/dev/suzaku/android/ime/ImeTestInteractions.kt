@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
@@ -28,6 +29,40 @@ internal fun ImeTestSession.expectSkin(skin: SuzakuSkin) {
     }
 }
 
+// Tap through the dock. A short downward motion can end inside the same
+// 48 dp word, including when Android delivers the last coordinate on UP.
+internal fun ImeTestSession.pressInCandidateRow(view: View, endDp: Float = 0f, moveDp: Float? = null) {
+    onMain {
+        val dock = ownedPanel().parent as SuzakuKeyboardDock
+        val rect = Rect().also {
+            view.getDrawingRect(it)
+            dock.offsetDescendantRectToMyCoords(view, it)
+        }
+        val time = SystemClock.uptimeMillis()
+        fun send(action: Int, dp: Float, elapsed: Long) {
+            val event = MotionEvent.obtain(time, time + elapsed, action, rect.exactCenterX(),
+                rect.exactCenterY() + dp * dock.resources.displayMetrics.density, 0)
+            try {
+                check(dock.dispatchTouchEvent(event))
+            } finally {
+                event.recycle()
+            }
+        }
+        send(MotionEvent.ACTION_DOWN, 0f, 0)
+        if (moveDp != null) send(MotionEvent.ACTION_MOVE, moveDp, 40)
+        send(MotionEvent.ACTION_UP, endDp, 70)
+    }
+    instrumentation.waitForIdleSync()
+}
+
+internal fun ImeTestSession.visibleLocalGreeting(): TextView {
+    fun first() = ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip).getChildAt(0) as? TextView
+    await("a fully visible first word before the next letter") {
+        onMain { first()?.let { it.text.toString().endsWith("你好") && it.showsWholeLine() } == true }
+    }
+    return onMain { checkNotNull(first()) }
+}
+
 internal fun ImeTestSession.openWheel(expectedCount: Int) {
     onMain {
         val strip = ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip)
@@ -43,6 +78,22 @@ internal fun ImeTestSession.openWheel(expectedCount: Int) {
             arc != null && arc.isShown && arc.isLaidOut && arc.childCount == expectedCount + 1
         }
     }
+}
+
+// Single local choices above a portrait keyboard need space for their
+// actual text and one action row. The arc and multi-round layouts have
+// different space requirements and independent stability checks.
+internal fun ImeTestSession.checkShortReview(before: Rect) {
+    expectUnclipped(R.id.fanPreview, R.id.fanCancel, R.id.fanApply)
+    val panel = bounds(R.id.continuationFan)
+    val text = onMain { (activeView(R.id.fanPreview) as TextView).layout.height }
+    val row = bounds(R.id.fanApply)
+    val density = context.resources.displayMetrics.density
+    check(row.height() >= (48 * density).toInt() && bounds(R.id.fanCancel).height() == row.height())
+    check(panel.height() <= text + row.height() + (48 * density).toInt()) {
+        "Short preview uses ${panel.height()} px for $text px of text and a ${row.height()} px action row"
+    }
+    await("the letter keys stay in place under the preview") { visibleBounds(R.id.keyboardRows) == before }
 }
 
 internal fun ImeTestSession.expectMode(label: Int, level: Int? = null) {
@@ -92,6 +143,37 @@ internal fun ImeTestSession.scrub(from: Int, to: Int, cancel: Boolean = false, r
     check(arc.getChildAt(to).isSelected)
     touch(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, to)
     check(arc.getChildAt(if (cancel) from else to).isSelected)
+}
+
+internal fun ImeTestSession.drawHorizontalStroke() = onMain {
+    val canvas = ownedPanel().findViewById<SuzakuHandwriteCanvasView>(R.id.handwriteCanvas)
+    canvas.touch(MotionEvent.ACTION_DOWN, 2f)
+    canvas.touch(MotionEvent.ACTION_UP)
+}
+
+// A child can be attached before its first visible frame. Wait for the
+// current result and a fully painted label, without a fixed delay.
+internal fun ImeTestSession.settledHandwritingWord(
+    index: Int,
+    word: String,
+    status: String? = null,
+): TextView {
+    var result: TextView? = null
+    var detail = "no choice"
+    await("readable handwriting choice $index", { detail }) {
+        onMain {
+            val strip = ownedPanel().findViewById<LinearLayout>(R.id.handwriteCandidateStrip)
+            val chip = strip.getChildAt(index) as? TextView ?: return@onMain false
+            val statusView = ownedPanel().findViewById<TextView>(R.id.handwriteStatus)
+            val ready = (status == null || statusView.text == status) && chip.text.toString() == word &&
+                strip.layoutTransition?.isRunning != true && chip.alpha == 1f && chip.translationY == 0f
+            detail = "ready=$ready, size=${chip.width}x${chip.height}, scroll=${(strip.parent as ViewGroup).scrollX}"
+            if (!ready || !chip.isEnabled || !chip.isClickable || !unclipped(chip)) return@onMain false
+            result = chip
+            true
+        }
+    }
+    return checkNotNull(result)
 }
 
 internal fun ImeTestSession.expectChat(text: String) = await("assistant composer") {
@@ -257,6 +339,29 @@ internal fun ImeTestSession.trackImeMotion(): (Boolean) -> Boolean {
     }
 }
 
+internal fun ImeTestSession.expectCaretAboveKeyboard(settled: (Boolean) -> Boolean) {
+    var detail = "waiting for the editor"
+    await("the original caret line above the keyboard", { detail }) {
+        onMain {
+            val editor = screen.first
+            if (!screen.hasWindowFocus() || !editor.hasFocus() || !settled(true)) return@onMain false
+            val layout = editor.layout ?: return@onMain false
+            val line = layout.getLineForOffset(editor.selectionEnd)
+            val top = editor.totalPaddingTop + layout.getLineTop(line)
+            val bottom = editor.totalPaddingTop + layout.getLineBottom(line)
+            val box = Rect()
+            editor.getLocalVisibleRect(box)
+            val at = IntArray(2)
+            editor.getLocationOnScreen(at)
+            val origin = at[1] - editor.scrollY
+            val panel = ownedPanel()
+            panel.getLocationOnScreen(at)
+            detail = "line=$top..$bottom visible=$box origin=$origin keyboard=${at[1]} height=${panel.height}"
+            screen.hasEditorViewport && top >= box.top && bottom <= box.bottom && origin + bottom <= at[1]
+        }
+    }
+}
+
 // In a host-completed field the same caption can refer to different
 // records. Deliver completions through Android and count what the host
 // actually receives, including the ID behind the caption.
@@ -277,4 +382,36 @@ internal fun ImeTestSession.completionField(chosen: MutableCollection<Long>, ini
     }
     focus(field, R.string.candidate_editor_completion_waiting)
     return field
+}
+
+internal fun ImeTestSession.gridWords(): List<TextView> {
+    val pane = activeView(R.id.candidateGrid) as ViewGroup
+    val rows = pane.getChildAt(0) as ViewGroup
+    return buildList {
+        for (i in 0 until rows.childCount) {
+            val row = rows.getChildAt(i) as ViewGroup
+            for (j in 0 until row.childCount) add(row.getChildAt(j) as TextView)
+        }
+    }
+}
+
+internal fun ImeTestSession.neighbours(): List<TextView> {
+    val row = activeView(R.id.candidateStrip) as? ViewGroup ?: return emptyList()
+    return (0 until row.childCount).mapNotNull { row.getChildAt(it) as? TextView }
+}
+
+internal fun ImeTestSession.leadText() = (activeView(R.id.smartText) as? TextView)?.text?.toString()
+
+internal fun ImeTestSession.waitForHybrid(lead: String, neighbour: String? = null) {
+    await("model lead and local choices", {
+        onMain { "lead=${leadText()} locals=${neighbours().map { it.text }}" }
+    }) {
+        onMain {
+            leadText() == lead && (neighbour == null || neighbours().firstOrNull()?.let {
+                it.text.toString() == neighbour && it.showsWholeLine()
+            } == true)
+        }
+    }
+    instrumentation.waitForIdleSync()
+    expectUnclipped(R.id.toolPanel, R.id.smartPause)
 }

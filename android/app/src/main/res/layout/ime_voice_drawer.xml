@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/voiceDrawer"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:visibility="gone">
 
@@ -14,19 +14,15 @@
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/voiceTitle"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="0.6"
             android:layout_marginEnd="6dp"
             android:gravity="center_vertical"
             android:maxLines="1"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="11dp"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeStepGranularity="1dp"
             android:text="@string/voice_drawer_title"
             android:textColor="?attr/skinInk"
-            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -38,18 +34,13 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:gravity="end|center_vertical"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="10dp"
-            android:autoSizeMaxTextSize="12sp"
-            android:autoSizeStepGranularity="1dp"
             android:text="@string/voice_status_idle"
-            android:textColor="?attr/skinSecondary"
-            android:textSize="12sp" />
+            android:textColor="?attr/skinSecondary" />
 
         <LinearLayout
             android:id="@+id/voiceLevelRow"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_marginStart="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -136,14 +127,9 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:minWidth="0dp"
-            android:maxLines="1"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="11dp"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeStepGranularity="1dp"
             android:text="@string/voice_clear" />
 
-        <Button
+        <dev.suzaku.android.ime.SuzakuActionButton
             style="?android:attr/buttonBarButtonStyle"
             android:id="@+id/voiceUseTranscriptButton"
             android:layout_width="0dp"
@@ -151,11 +137,6 @@
             android:layout_weight="1.75"
             android:layout_marginStart="4dp"
             android:minWidth="0dp"
-            android:maxLines="1"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="11dp"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeStepGranularity="1dp"
             android:text="@string/voice_use_transcript" />
 
         <dev.suzaku.android.ime.SuzakuActionButton
@@ -166,11 +147,6 @@
             android:layout_weight="1"
             android:layout_marginStart="4dp"
             android:minWidth="0dp"
-            android:maxLines="1"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="11dp"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeStepGranularity="1dp"
             android:text="@string/voice_listen" />
     </LinearLayout>
 </LinearLayout>

@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.SystemClock
 import android.text.Spanned
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.ScrollView
@@ -11,7 +12,7 @@ import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.TimeUnit
 
-private fun ImeTestSession.expectWriting(value: String) = await("workspace preview of length ${value.length}") {
+internal fun ImeTestSession.expectWriting(value: String) = await("workspace preview of length ${value.length}") {
     onMain { activeView(R.id.writingText)?.let { (it as TextView).text.toString() == value } == true }
 }
 
@@ -62,6 +63,117 @@ internal fun ImeTestSession.everydayToolsStayWithinThreeGesturesAndKeepTheSameEd
     expect(screen.first, "hi", 0)
 }
 
+
+// Deliver both contacts through Android's real split dispatch. The other thumb
+// may finish more than one edit before the first thumb lifts or the next draw.
+private fun ImeTestSession.holdWritingAction(id: Int, vararg edits: View) {
+    val held = checkNotNull(activeView(id))
+    val stroke = TwoThumbStroke(ownedPanel().parent as SuzakuKeyboardDock)
+    stroke.send(MotionEvent.ACTION_DOWN, held)
+    check(held.isPressed)
+    for (edit in edits) {
+        stroke.send(MotionEvent.ACTION_POINTER_DOWN, held, edit)
+        check(edit.isPressed)
+        stroke.send(MotionEvent.ACTION_POINTER_UP, held, edit)
+    }
+    stroke.send(MotionEvent.ACTION_UP, held)
+}
+
+internal fun ImeTestSession.writingPressCannotInsertAnEditByTheOtherThumb() {
+    click("composePreview")
+    type("go")
+    onMain { holdWritingAction(R.id.writingInsert, softButton("x")) }
+    instrumentation.waitForIdleSync()
+    check(onMain { activeView(R.id.writingWorkspace) != null }) { "Old press inserted a changed draft" }
+    expectWriting("gox")
+    expect(screen.first, "")
+    onMain { holdWritingAction(R.id.writingInsert) }
+    expect(screen.first, "gox")
+}
+
+internal fun ImeTestSession.writingPressRetiresEvenWhenTheTextReturnsToItsOriginalValue() {
+    click("composePreview")
+    type("go")
+    onMain { holdWritingAction(R.id.writingInsert, softButton("x"), softButton("Backspace")) }
+    instrumentation.waitForIdleSync()
+    check(onMain { activeView(R.id.writingWorkspace) != null }) { "Old press survived editing back to the same text" }
+    expectWriting("go")
+    expect(screen.first, "")
+    click("writingUndo")
+    expectWriting("gox")
+    click("writingInsert")
+    expect(screen.first, "gox")
+}
+
+internal fun ImeTestSession.writingPressCannotUndoOrClearANewerDraft() {
+    click("composePreview")
+    type("abc")
+    key("Backspace")
+    onMain { holdWritingAction(R.id.writingUndo, softButton("x")) }
+    instrumentation.waitForIdleSync()
+    expectWriting("abx")
+    click("writingUndo")
+    expectWriting("ab")
+    click("writingExpand")
+    bounds(R.id.writingClear)
+    onMain { holdWritingAction(R.id.writingClear, checkNotNull(activeView(R.id.writingUndo))) }
+    instrumentation.waitForIdleSync()
+    expectWriting("abc")
+    click("writingClear")
+    expectWriting("")
+    click("writingUndo")
+    expectWriting("abc")
+    expect(screen.first, "")
+}
+
+internal fun ImeTestSession.writingKeepsTheLocalPinyinChoiceAndQuickUndo() {
+    chooseLanguage("languageChinese")
+    type("mingtianxiawuqu")
+    click("candidateStrip", "明天")
+    expect(screen.first, "明天xiawuqu", 0)
+    click("composePreview")
+    expectWriting("明天xiawuqu")
+    click("candidateStrip", "下午去")
+    expectWriting("明天下午去")
+    expect(screen.first, "明天xiawuqu", 0)
+    click("writingUndo")
+    expectWriting("明天xiawuqu")
+    click("writingShort")
+    expect(screen.first, "明天xiawuqu", 0)
+    key("Backspace")
+    expect(screen.first, "mingtianxiawuqu", 0)
+}
+
+internal fun ImeTestSession.writingKeepsTheHybridPinyinChoiceDuringAnExplicitConversion() {
+    val spelling = "mingtianxiawuqu"
+    val sent = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withHybrid({ _, input ->
+        sent.add(input)
+        if (input == spelling) arrayOf("ok", "明天下午去") else arrayOf("ok", "下午取")
+    }) {
+        type(spelling)
+        await("first conversion") { imeView("smartText")?.text?.toString() == "明天下午去" }
+        click("candidateStrip", "明天")
+        expect(screen.first, "明天xiawuqu", 0)
+        click("composePreview")
+        expectWriting("明天xiawuqu")
+        check(sent.toList() == listOf(spelling))
+        click("smartAction")
+        await("new ending") { imeView("smartAction")?.contentDescription?.contains("下午取") == true }
+        click("smartAction")
+        expect(screen.first, "明天xiawuqu", 0)
+        check(sent.toList() == listOf(spelling, "xiawuqu")) { "Editable readings: $sent" }
+        expectWriting("明天下午取")
+        click("writingShort")
+        expect(screen.first, "明天xiawuqu", 0)
+        click("composePreview")
+        expectWriting("明天下午取")
+        click("writingInsert")
+        expect(screen.first, "明天下午取")
+        check(sent.size == 2)
+    }
+}
+
 internal fun ImeTestSession.writingUsesTheExistingPinyinWithoutTouchingTheHostAndCanReturnToQuickTyping() {
     chooseLanguage("languageChinese")
     type("ni")
@@ -107,6 +219,64 @@ internal fun ImeTestSession.writingUsesTheExistingPinyinWithoutTouchingTheHostAn
     type("hao")
     click("candidateStrip", "你好")
     expect(screen.first, "你好")
+}
+
+internal fun ImeTestSession.writingGoalKeepsTheNewDateThroughAnotherRoundAndUndo() {
+    val thursday = "join us on thursday"
+    val friday = "join us on friday"
+    val old = "$thursday for lunch."
+    val closing = "$friday for lunch."
+    val first = java.util.concurrent.CountDownLatch(1)
+    val release = java.util.concurrent.CountDownLatch(1)
+    val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    withSmartModel({ _, text ->
+        if (text == thursday) {
+            first.countDown()
+            check(release.await(4, TimeUnit.SECONDS))
+            arrayOf("ok", old)
+        } else {
+            // The new reply also contains an outdated version first.
+            arrayOf("ok", old, closing)
+        }
+    }, { language, text, before, full -> calls.add("$language/$text/$before/$full") }) {
+        try {
+            click("composePreview")
+            type(thursday)
+            expectWriting(thursday)
+            click("smartAction")
+            check(first.await(3, TimeUnit.SECONDS))
+            repeat("thursday".length) { key("Backspace") }
+            type("friday")
+            expectWriting(friday)
+            drainTyping(release)
+            await("the revised invitation is ready for a new request") {
+                imeView("smartAction")?.contentDescription?.toString() ==
+                    captions.getQuantityString(R.plurals.writing_continue, friday.length, friday.length)
+            }
+            check(calls.toList() == listOf("en/$thursday//false"))
+            expect(screen.first, "")
+            captureKeyboard("write-friday")
+            click("smartAction")
+            await("a closing for Friday") {
+                imeView("smartAction")?.contentDescription?.contains(closing) == true
+            }
+            click("smartAction")
+            await("review only the new invitation") { imeView("fanPreview")?.text?.toString() == closing }
+            expect(screen.first, "")
+            captureKeyboard("write-closing")
+            click("fanApply")
+            expectWriting(closing)
+            expect(screen.first, "")
+            click("writingUndo")
+            expectWriting(friday)
+            click("writingInsert")
+            expect(screen.first, friday)
+            expect(screen.second, "")
+            check(calls.toList() == listOf("en/$thursday//false", "en/$friday//false"))
+        } finally {
+            release.countDown()
+        }
+    }
 }
 
 internal fun ImeTestSession.writingRunsOnlyOnTapAndAdoptsEachRoundLocallyUntilExplicitInsert() {

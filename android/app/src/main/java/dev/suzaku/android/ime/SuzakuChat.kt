@@ -43,6 +43,7 @@ internal class SuzakuChat(
     private val stop: (Long) -> Unit = AssistantRequests::cancel,
     private val readPreferences: () -> KeyboardPreferences = { KeyboardPreferences() },
     private val settingsOnly: Boolean = false,
+    checkLevel: Boolean = false,
 ) : InlineDraft {
     // Pin a fresh snapshot for each explicit request, never when its result
     // arrives. A thumb can switch sides without leaving this conversation.
@@ -60,7 +61,7 @@ internal class SuzakuChat(
         private set
     var question: String? = null
         private set
-    var notice: Int? = null
+    var notice: Int? = if (checkLevel) R.string.tune_check else null
         private set
     var plan: ChatPlan? = null
         private set

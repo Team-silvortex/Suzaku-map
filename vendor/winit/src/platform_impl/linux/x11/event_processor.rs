@@ -1,5 +1,6 @@
 // Modified by Suzaku on 2026-10-07: publish distinct XI2 button-position events
-// before MouseInput. See NOTICE-SUZAKU.md for provenance and patch scope.
+// before MouseInput. On 2026-12-29, emit a single step per discrete wheel click.
+// See NOTICE-SUZAKU.md for provenance and patch scope.
 
 #[path = "suzaku_button_position.rs"]
 mod suzaku_button_position;
@@ -1085,10 +1086,10 @@ impl EventProcessor {
                 WindowEvent::MouseInput { device_id, state, button: MouseButton::Right }
             },
 
-            // Suppress emulated scroll wheel clicks, since we handle the real motion events for
-            // those. In practice, even clicky scroll wheels appear to be reported by
-            // evdev (and XInput2 in turn) as axis motion, so we don't otherwise
-            // special-case these button presses.
+            // Emulated buttons were already filtered above. A discrete XI2
+            // wheel click has both a press and a release. MouseWheel carries
+            // no button state, so emitting both would double each step.
+            4..=7 if state == ElementState::Released => return,
             4..=7 => WindowEvent::MouseWheel {
                 device_id,
                 delta: match event.detail {

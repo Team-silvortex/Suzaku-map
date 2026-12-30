@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "project_version": "0.5.1",
-  "registration_revision": "63c0223d32d64af430a1527d7ad850bbd96cd617",
-  "source_revision": "8452f423459db66140f47a055ff5073d23055693",
+  "project_version": "0.5.2",
+  "registration_revision": "a39eaab423245a55cec7c47c9a933754d54819f8",
+  "source_revision": "18e6d83c0eacebb96969839f1cd5e781ce6d22a5",
   "rust_toolchain": "1.98.0",
-  "registered_lock_sha256": "358bf6b53bf80a1056f86f08a9fac4b449f9d26acf86f064d389a2ac882c3830",
-  "schema_lock_sha256": "973e7680f47e13e57818e1d2f42fba2f039f051bf70195f79a83bd1104180774",
+  "registered_lock_sha256": "3734e0a4ef8d7559bbd160ce10a91ab777228fab653963903eb700e782e8733f",
+  "schema_lock_sha256": "ab883300a17d7bc66b4652c0ebe7e73324b1a7bfe62266effa4147fc9d15f46f",
   "scalar_capabilities_sha256": "be1067a9116e95bdabe5c2fdb66c3b949dac936508f2aee19b65f808079816c3"
 }

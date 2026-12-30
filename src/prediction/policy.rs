@@ -3,16 +3,45 @@
 use super::{PredictionInput, PredictionOutput, PredictionRequest};
 use crate::languages::{
     BuiltinLanguage,
+    chinese::is_han_scalar,
     english::{english_word_prefix, has_word_completion, is_known_english_word},
 };
 
 pub(super) fn contains_han(text: &str) -> bool {
-    text.chars().any(|ch| matches!(ch, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}'))
+    text.chars().any(is_han_scalar)
+}
+
+fn is_kana(ch: char) -> bool {
+    matches!(ch, '\u{3040}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9d}')
 }
 
 pub(super) fn contains_japanese_script(text: &str) -> bool {
-    contains_han(text)
-        || text.chars().any(|ch| matches!(ch, '\u{3040}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9d}'))
+    text.chars().any(|ch| is_han_scalar(ch) || is_kana(ch))
+}
+
+/// Only a bare reading with a fully converted local guess can offer another
+/// rendering. Padding, literal text and already chosen words keep their
+/// anchor. The provider decides whether a reading is plausible.
+pub(super) fn reading_script(request: &PredictionInput) -> Option<fn(char) -> bool> {
+    let language = BuiltinLanguage::resolve(&request.language_id)?;
+    let script: fn(char) -> bool = match language {
+        BuiltinLanguage::ChineseSimplified => is_han_scalar,
+        BuiltinLanguage::Japanese => |ch| is_han_scalar(ch) || is_kana(ch) && ch.is_alphabetic(),
+        BuiltinLanguage::English => return None,
+    };
+    let raw = &request.seed_text;
+    let letter = |ch: char| {
+        ch.is_ascii_alphabetic()
+            || language == BuiltinLanguage::ChineseSimplified && matches!(ch, 'ü' | 'Ü')
+    };
+    (raw.starts_with(letter)
+        && raw.ends_with(letter)
+        && raw
+            .chars()
+            .all(|ch| letter(ch) || matches!(ch, ' ' | '\'' | '’'))
+        && !request.normalized_phrase.is_empty()
+        && request.normalized_phrase.chars().all(script))
+    .then_some(script)
 }
 
 pub(crate) fn completion_prefix(request: &PredictionInput) -> Option<&str> {

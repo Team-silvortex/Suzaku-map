@@ -52,7 +52,8 @@
                 android:layout_width="52dp"
                 android:layout_height="48dp"
                 android:layout_marginEnd="2dp"
-                android:background="@drawable/ime_choice"
+                android:maxLines="1"
+                android:stateListAnimator="@null"
                 android:padding="0dp"
                 android:textColor="?attr/skinStrong"
                 android:textSize="16sp"
@@ -74,30 +75,35 @@
                 android:maxLines="1"
                 android:saveEnabled="false"
                 android:filterTouchesWhenObscured="true"
-                android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="11dp"
-                android:autoSizeMaxTextSize="15sp"
-                android:autoSizeStepGranularity="1sp"
                 android:contentDescription="@string/assistant_home" />
 
-            <TextView
+            <dev.suzaku.android.ime.SuzakuSpellingPreview
                 android:id="@+id/composePreview"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:autoSizeMaxTextSize="17sp"
-                android:autoSizeMinTextSize="11dp"
-                android:autoSizeStepGranularity="1dp"
-                android:autoSizeTextType="uniform"
+                android:breakStrategy="simple"
                 android:ellipsize="start"
                 android:filterTouchesWhenObscured="true"
                 android:gravity="center_vertical"
+                android:hyphenationFrequency="none"
                 android:maxLines="1"
                 android:paddingHorizontal="2dp"
                 android:text="@string/compose_placeholder"
                 android:textColor="?attr/skinInk"
                 android:textColorHint="?attr/skinStrong"
                 android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/candidateExpand"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/ime_tool"
+                android:contentDescription="@string/candidate_expand"
+                android:filterTouchesWhenObscured="true"
+                android:padding="11dp"
+                android:src="@drawable/ic_ime_candidates"
+                android:visibility="gone" />
 
             <ImageButton
                 android:id="@+id/toolMore"
@@ -125,10 +131,6 @@
                 android:layout_width="72dp"
                 android:layout_height="@dimen/candidate_touch_height"
                 android:layout_marginHorizontal="2dp"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="9dp"
-                android:autoSizeStepGranularity="1dp"
-                android:autoSizeTextType="uniform"
                 android:background="@drawable/ime_tool"
                 android:drawableStart="@drawable/ic_ime_panel"
                 android:drawablePadding="2dp"
@@ -145,21 +147,34 @@
                 android:textColor="?attr/skinStrong"
                 android:textSize="12sp" />
 
-            <FrameLayout
+            <dev.suzaku.android.ime.SuzakuCandidateViewport
                 android:id="@+id/candidateArea"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
+                android:baselineAligned="false"
+                android:orientation="horizontal"
                 android:layout_weight="1">
+
+                <!-- Either lane fills the strip on its own. With both visible,
+                     the lead keeps the same width from waiting to adoption. -->
+                <ViewStub
+                    android:id="@+id/smartStripStub"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="0.76"
+                    android:layout="@layout/smart_strip" />
 
                 <LinearLayout
                     android:id="@+id/localCandidates"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="match_parent"
+                    android:layout_weight="1"
                     android:baselineAligned="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <dev.suzaku.android.ime.SuzakuCandidateScrollView
+                        android:id="@+id/candidateScroll"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -185,7 +200,7 @@
 
                         <ImageButton
                             android:id="@+id/candidatePrevious"
-                            android:layout_width="42dp"
+                            android:layout_width="@dimen/candidate_touch_height"
                             android:layout_height="match_parent"
                             android:layout_gravity="start"
                             android:background="@drawable/ime_tool"
@@ -198,7 +213,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="match_parent"
                             android:layout_gravity="center"
-                            android:layout_marginHorizontal="42dp"
+                            android:layout_marginHorizontal="@dimen/candidate_touch_height"
                             android:accessibilityLiveRegion="polite"
                             android:gravity="center"
                             android:includeFontPadding="false"
@@ -211,7 +226,7 @@
 
                         <ImageButton
                             android:id="@+id/candidateNext"
-                            android:layout_width="42dp"
+                            android:layout_width="@dimen/candidate_touch_height"
                             android:layout_height="match_parent"
                             android:layout_gravity="end"
                             android:background="@drawable/ime_tool"
@@ -220,12 +235,22 @@
                     </FrameLayout>
                 </LinearLayout>
 
-                <ViewStub
-                    android:id="@+id/smartStripStub"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout="@layout/smart_strip" />
-            </FrameLayout>
+            </dev.suzaku.android.ime.SuzakuCandidateViewport>
+
+            <Button
+                android:id="@+id/candidateReturn"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/ime_tool"
+                android:filterTouchesWhenObscured="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingHorizontal="4dp"
+                android:text="@string/candidate_return"
+                android:textColor="?attr/skinStrong"
+                android:textAllCaps="false"
+                android:visibility="gone" />
 
             <dev.suzaku.android.ime.SuzakuActionButton
                 android:id="@+id/smartPause"
@@ -235,10 +260,6 @@
                 android:drawablePadding="1dp"
                 android:paddingVertical="5dp"
                 android:includeFontPadding="false"
-                android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="10dp"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeStepGranularity="1sp"
                 android:textStyle="bold"
                 android:filterTouchesWhenObscured="true"
                 android:gravity="center"
@@ -258,6 +279,18 @@
             android:layout_height="wrap_content"
             android:gravity="start|center_vertical"
             android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/candidateExpandMore"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="48dp"
+                android:background="@drawable/ime_tool"
+                android:contentDescription="@string/candidate_expand"
+                android:filterTouchesWhenObscured="true"
+                android:padding="10dp"
+                android:src="@drawable/ic_ime_candidates"
+                android:visibility="gone" />
 
             <ImageButton
                 android:id="@+id/toolStickers"

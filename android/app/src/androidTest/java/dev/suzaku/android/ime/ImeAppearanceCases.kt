@@ -34,8 +34,8 @@ private fun ImeTestSession.withSecondPageVisible(turn: () -> Unit) {
         val panel = root.findViewById<View>(R.id.imePanel) ?: return@OnDrawListener
         if (!panel.isShown || !panel.isLaidOut) return@OnDrawListener
         frames++
-        val page = panel.findViewById<TextView>(R.id.candidatePage)
-        if (!page.isShown || page.text.toString() != "2/2" ||
+        val first = panel.findViewById<ViewGroup>(R.id.candidateStrip).getChildAt(0) as? TextView
+        if (first?.isShown != true || !first.text.toString().endsWith("你们") ||
             panel.findViewById<TextView>(R.id.composePreview).text.toString() != "ni"
         ) missing++
     }
@@ -58,8 +58,12 @@ internal fun ImeTestSession.everyGuardianFollowsTheKeyboardAndCollapsedBubble() 
             copy.draw(Canvas(it))
         }
     }
-    fun sameIcon(actual: Drawable, expected: Int) {
-        val reference = checkNotNull(context.getDrawable(expected))
+    fun TextView.visibleIcon(): Drawable {
+        val title = text as Spanned
+        return title.getSpans(0, 1, ImageSpan::class.java).single().drawable.current
+    }
+    fun sameIcon(actual: Drawable, expected: Int, source: android.content.Context = context) {
+        val reference = checkNotNull(source.getDrawable(expected))
         check(actual.intrinsicWidth == reference.intrinsicWidth && actual.intrinsicHeight == reference.intrinsicHeight)
         val pixels = maxOf(96, reference.intrinsicWidth, reference.intrinsicHeight)
         val first = render(actual, pixels)
@@ -78,12 +82,22 @@ internal fun ImeTestSession.everyGuardianFollowsTheKeyboardAndCollapsedBubble() 
             changeKeyboard(KeyboardChange.Theme(skin))
         }
         expectSkin(skin)
-        bounds(R.id.toolAssistant)
+        val original = bounds(R.id.toolAssistant)
+        if (skin != SuzakuSkin.SUZAKU) {
+            onMain {
+                val key = ownedPanel().findViewById<TextView>(R.id.toolAssistant)
+                sameIcon(key.visibleIcon(), R.drawable.ic_ime_confirm, key.context)
+                check(key.layout.getEllipsisCount(0) == 0)
+            }
+            await("assistant emblem after the saved check") {
+                imeView("toolAssistant")?.contentDescription == captions.getString(R.string.assistant_home)
+            }
+            check(bounds(R.id.toolAssistant) == original)
+        }
         onMain {
             val dock = ownedPanel().parent as View
             val button = dock.findViewById<TextView>(R.id.toolAssistant)
-            val title = button.text as Spanned
-            val badge = title.getSpans(0, 1, ImageSpan::class.java).single().drawable as LayerDrawable
+            val badge = button.visibleIcon() as LayerDrawable
             check(button.layout.getEllipsisCount(0) == 0)
             sameIcon(badge.getDrawable(1), small)
             sameIcon(dock.findViewById<ImageButton>(R.id.compactBubbleButton).drawable, full)
@@ -100,7 +114,7 @@ internal fun ImeTestSession.keyboardSkinControlsPreserveTheDraftAndTheOtherTwoCh
     expectSkin(SuzakuSkin.SUZAKU)
     click("inputLanguage")
     type("ni")
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     expectPage(2)
     changeKeyboard(KeyboardChange.Theme(SuzakuSkin.QINGLONG))
     expectSkin(SuzakuSkin.QINGLONG)
@@ -156,7 +170,7 @@ internal fun ImeTestSession.systemLightDarkTransitionsKeepPageAndHandWithTheSame
     changeKeyboard(KeyboardChange.DayNight(SuzakuSkin.BAIHU, SuzakuSkin.XUANWU))
     click("inputLanguage")
     type("ni")
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     expectPage(2)
     try {
         for ((setting, skin, scene) in listOf(
@@ -187,7 +201,7 @@ internal fun ImeTestSession.compactPortraitKeepsTheToolsAndTheFirstLocalChoiceUs
         type("ni")
         expect(screen.first, "ni", 0)
         captureKeyboard("compact-paging")
-        expectUnclipped(R.id.composePreview, R.id.smartPause, R.id.toolAssistant, R.id.candidateNext)
+        expectUnclipped(R.id.composePreview, R.id.smartPause, R.id.toolAssistant, R.id.candidateScroll)
         fun checkFirst() {
             bounds(R.id.candidateStrip)
             onMain {
@@ -207,8 +221,8 @@ internal fun ImeTestSession.compactPortraitKeepsTheToolsAndTheFirstLocalChoiceUs
             }
         }
         checkFirst()
-        click("candidateNext")
-        await("second local page") { imeView("candidatePage")?.text?.toString() == "2/2" }
+        turnCandidatePage(forward = true)
+        expectPage(2)
         checkFirst()
         click("toolMore")
         bounds(R.id.toolBar)
@@ -225,8 +239,8 @@ internal fun ImeTestSession.compactPortraitKeepsTheToolsAndTheFirstLocalChoiceUs
             }
         }
         click("toolMore")
-        click("candidatePrevious")
-        await("first local page") { imeView("candidatePage")?.text?.toString() == "1/2" }
+        turnCandidatePage(forward = false)
+        expectPage(1)
         expect(screen.first, "ni", 0)
     }
 }
@@ -247,10 +261,10 @@ internal fun ImeTestSession.localPagingHasRoomForTwoChoicesWithTheSourceSwitchIn
         fun page(number: Int) {
             expectPage(number)
             await("source switch on local page $number") { imeView("smartPause")?.isEnabled == true }
-            expectUnclipped(R.id.smartPause, R.id.candidatePage)
+            expectUnclipped(R.id.smartPause, R.id.candidateScroll)
         }
         page(1)
-        click("candidateNext")
+        turnCandidatePage(forward = true)
         page(2)
         captureKeyboard("local-switch-left")
         onMain { checkShortChoicesFit(ownedPanel().findViewById(R.id.candidateStrip)) }
@@ -259,12 +273,12 @@ internal fun ImeTestSession.localPagingHasRoomForTwoChoicesWithTheSourceSwitchIn
         page(2)
         captureKeyboard("local-switch-right")
         onMain { checkShortChoicesFit(ownedPanel().findViewById(R.id.candidateStrip)) }
-        click("candidatePrevious")
+        turnCandidatePage(forward = false)
         page(1)
         click("smartPause")
         expectMode(R.string.keyboard_tap, R.string.tune_balanced)
         expect(screen.first, "ni", 0)
-        check(imeView("candidatePage") == null && calls.get() == 0)
+        check(!hasPageActions() && imeView("candidatePage") == null && calls.get() == 0)
     }
 }
 
@@ -272,7 +286,7 @@ internal fun ImeTestSession.continuousRotationWithTheNumberRowKeepsTheSameSpelli
     click("inputLanguage")
     expectLanguage("中")
     type("ni")
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     expectPage(2)
     changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
     expectPage(2)
@@ -303,9 +317,9 @@ internal fun ImeTestSession.continuousRotationWithTheNumberRowKeepsTheSameSpelli
             check(preferences.snapshot() == original)
             // A visible label is insufficient. The live pager must
             // still belong to this spelling and the current editor.
-            click("candidatePrevious")
+            turnCandidatePage(forward = false)
             expectPage(1)
-            click("candidateNext")
+            turnCandidatePage(forward = true)
             expectPage(2)
         }
     }
@@ -464,6 +478,22 @@ internal fun ImeTestSession.staggeredLettersKeepTheOuterHitsAndTheSameBottomRow(
         (0 until bottom.childCount).map { bottom.getChildAt(it).right }
     }
     bounds(R.id.keyboardRows)
+    expectUnclipped(R.id.inputLanguage, R.id.toolAssistant, R.id.toolPanel, R.id.smartPause)
+    onMain {
+        val panel = ownedPanel()
+        val language = panel.findViewById<TextView>(R.id.inputLanguage)
+        val source = panel.findViewById<TextView>(R.id.smartPause)
+        val space = softButton("Space") as TextView
+        val letter = softButton("q") as TextView
+        checkCandidateTarget(language)
+        checkCandidateTarget(source)
+        checkCandidateTarget(panel.findViewById(R.id.toolAssistant))
+        // Spare width on the space bar or a short language code must
+        // not make either caption dwarf the letters at large font scales.
+        check(language.textSize * 2 <= language.height + 1 && space.textSize <= letter.textSize + 1)
+        check(unclipped(space) && space.textSize * 2 <= space.height + 1)
+        check(source.textSize >= 11 * source.resources.displayMetrics.density - 1)
+    }
     captureKeyboard("letters-grid")
     val original = verify()
     key("Show numbers")

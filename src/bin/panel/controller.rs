@@ -30,6 +30,7 @@ pub(super) struct PresentedPointerScene {
     scale_factor: f64,
     window_scale: f32,
     targets: Vec<suzaku_map::ime::gpu::InteractiveTarget>,
+    candidate_viewport: Option<suzaku_map::ime::gpu::CandidateViewport>,
 }
 
 /// Permission for one already-acquired completion release, not a new hit target.
@@ -212,7 +213,7 @@ impl PanelState {
     /// candidate navigation. The union includes gaps between the actual cards.
     pub(super) fn scroll_native_candidates(&mut self, delta: f32) -> bool {
         if !self.native.showing
-            || !self.keyboard_candidates_presented()
+            || !self.candidate_surface_active()
             || !delta.is_finite()
             || delta == 0.0
         {
@@ -221,10 +222,15 @@ impl PanelState {
         let Some((x, y)) = self.cursor_position else {
             return false;
         };
-        let bounds = self
-            .last_scene
-            .as_ref()
-            .unwrap()
+        if self.chrome.native_candidate_list.is_some() {
+            return self
+                .native_scroll_viewport()
+                .is_some_and(|view| self.scroll_candidate_list(view, delta));
+        }
+        let Some(scene) = &self.last_scene else {
+            return false;
+        };
+        let bounds = scene
             .interactive_targets
             .iter()
             .filter(|target| {
@@ -431,13 +437,24 @@ impl PanelState {
     }
 
     pub(super) fn keyboard_candidates_presented(&self) -> bool {
+        self.last_scene.is_some() && self.candidate_surface_active()
+    }
+
+    fn candidate_surface_active(&self) -> bool {
         self.kind == PanelWindowKind::Main
             && self.report_view.is_none()
             && !self.chrome.settings_open
             && !self.chrome.compact_mode
             && !self.native.occluded
-            && self.last_scene.is_some()
             && self.pointer_geometry_is_current()
+    }
+
+    /// A scroll burst can span several events between two paints. Retain
+    /// only the viewport for accumulating deltas, never a clickable card.
+    pub(super) fn native_scroll_viewport(&self) -> Option<suzaku_map::ime::gpu::CandidateViewport> {
+        let list = self.chrome.native_candidate_list.as_ref()?;
+        let view = self.presented_pointer_scene.as_ref()?.candidate_viewport?;
+        Some(list.scroll_viewport(view))
     }
 
     pub(super) fn local_keyboard_choice_presented(&self, index: usize) -> bool {
@@ -1004,11 +1021,12 @@ impl PanelState {
         output.present();
         #[cfg(target_os = "linux")]
         let presented = latency::now();
-        self.interaction.presented_numbered_slots = if self.chrome.input_modes_expanded {
-            0
-        } else {
-            scene.hit_targets.len()
-        };
+        self.interaction.presented_numbered_slots =
+            if self.chrome.input_modes_expanded || scene.candidate_viewport.is_some() {
+                0
+            } else {
+                scene.hit_targets.len()
+            };
         self.retain_presented_previews(&scene);
         if let Some(view) = self.report_view.as_mut() {
             view.presented();
@@ -1018,7 +1036,7 @@ impl PanelState {
             self.sync_text_input_permission();
         }
         self.assistant_strip_presented();
-        self.note_native_frame_presented();
+        self.note_native_frame_presented(&scene);
         // Read-only QA observation belongs in explicitly enabled private fixture logs,
         // never in public window-manager metadata. Ordinary surface diagnostics omit text.
         let synthetic_qa = std::env::var("SUZAKU_APP_QA").as_deref() == Ok("1")
@@ -1103,7 +1121,8 @@ impl PanelState {
                             };
                             native.candidates.get(index).map(|candidate| serde_json::json!({
                             "index": index,
-                            "number": index % suzaku_map::ime::gpu::NativeCandidatePage::SIZE + 1,
+                            "number": scene.candidate_viewport.is_none().then_some(
+                                index % suzaku_map::ime::gpu::NativeCandidatePage::SIZE + 1),
                             "text": candidate.text,
                             "rect": target.rect,
                         }))
@@ -1112,6 +1131,10 @@ impl PanelState {
                     frame["native_page"] = serde_json::json!({
                         "start": page.start, "total": page.total, "selected": native.selected,
                         "busy": page.busy, "candidates": candidates,
+                        "expand": rect_for(InteractionKind::ToggleNativeCandidateList),
+                        "viewport": scene.candidate_viewport.map(|view| serde_json::json!({
+                            "rect": view.rect, "offset": view.offset_rows, "max": view.max_rows,
+                        })),
                         "previous": rect_for(InteractionKind::NativeCandidatePage(false)),
                         "next": rect_for(InteractionKind::NativeCandidatePage(true)),
                     });
@@ -1139,6 +1162,7 @@ impl PanelState {
             scale_factor: self.window.scale_factor(),
             window_scale: self.window_scale,
             targets: scene.interactive_targets.clone(),
+            candidate_viewport: scene.candidate_viewport,
         });
         self.last_scene = Some(scene);
         Ok(())
@@ -1201,7 +1225,12 @@ impl PanelState {
         self.assistant_strip_invalidate();
         if matches!(
             self.interaction.pressed_interaction,
-            Some(InteractionKind::Candidate(_) | InteractionKind::NativeCandidatePage(_))
+            Some(
+                InteractionKind::Candidate(_)
+                    | InteractionKind::NativeCandidatePage(_)
+                    | InteractionKind::ToggleNativeCandidateList
+                    | InteractionKind::NativeCandidateSurface
+            )
         ) {
             self.clear_pressed_interaction();
             self.interaction.touch_tap_pending = false;
@@ -1383,13 +1412,14 @@ impl PanelState {
             self.chrome.cancel_shortcut_recording();
         }
         match kind {
+            InteractionKind::ToggleNativeCandidateList => self.toggle_native_candidate_list(),
             InteractionKind::NativeCandidatePage(forward) => {
                 self.change_native_candidate_page(forward)
             }
             InteractionKind::SeedInput => {
                 self.begin_text_editing();
             }
-            InteractionKind::DragWindow => {}
+            InteractionKind::DragWindow | InteractionKind::NativeCandidateSurface => {}
             InteractionKind::ClosePanel => {
                 self.text_input.clear_shortcut_hold();
                 self.finish_text_editing();
@@ -2204,6 +2234,7 @@ impl PanelState {
             self.end_panel_drag();
         }
         self.update_pressed_interaction();
+        self.begin_candidate_drag();
         if !matches!(
             self.interaction.pressed_interaction,
             Some(
@@ -2255,6 +2286,10 @@ impl PanelState {
     }
 
     pub(super) fn update_touch_move_stability(&mut self) {
+        if self.track_candidate_drag(false) {
+            self.interaction.touch_tap_pending = false;
+            return;
+        }
         if self.interaction.handwriting_dragging {
             self.extend_handwriting_stroke();
             return;
@@ -2290,10 +2325,11 @@ impl PanelState {
 
     pub(super) fn complete_primary_release(&mut self, is_touch: bool) {
         let pressed_interaction = self.interaction.pressed_interaction;
-        let selected_from_pressed = self
-            .interaction
-            .pressed_interaction
-            .is_some_and(|target| self.press_target_is_stable(target));
+        let selected_from_pressed = !self.track_candidate_drag(true)
+            && self
+                .interaction
+                .pressed_interaction
+                .is_some_and(|target| self.press_target_is_stable(target));
 
         if self.interaction.panel_dragging
             && pressed_interaction != Some(InteractionKind::ToggleCompactMode)
@@ -2464,7 +2500,7 @@ impl PanelState {
             .then_some((kind, truncated))
     }
 
-    fn effective_tap_slop_tenths(&self) -> f32 {
+    pub(super) fn effective_tap_slop_tenths(&self) -> f32 {
         if self.interaction.last_input_was_touch {
             (self.chrome.pointer_tap_slop_tenths as f32 * 1.45).min(120.0)
         } else {
@@ -2490,6 +2526,7 @@ impl PanelState {
     }
 
     pub(super) fn clear_pressed_interaction(&mut self) {
+        self.interaction.candidate_drag = None;
         self.interaction.held_completion = None;
         self.interaction.held_rewind = None;
         self.interaction.pressed_interaction = None;

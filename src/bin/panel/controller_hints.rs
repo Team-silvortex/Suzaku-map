@@ -486,6 +486,13 @@ impl PanelState {
     pub(super) fn interaction_hint(&self, kind: InteractionKind) -> Option<String> {
         let ui = self.chrome.ui_language;
         let message: Option<String> = match kind {
+            InteractionKind::ToggleNativeCandidateList => {
+                Some(if self.chrome.native_candidate_list.is_some() {
+                    "Collapse suggestions".into()
+                } else {
+                    "Show all suggestions".into()
+                })
+            }
             InteractionKind::NativeCandidatePage(forward) => Some(format!(
                 "{} · {}",
                 ui.tr(if forward { "Page forward" } else { "Page back" }),
@@ -542,7 +549,7 @@ impl PanelState {
             InteractionKind::TranslationPage(_) => {
                 Some("Read another page of the full translation".into())
             }
-            InteractionKind::DragWindow => None,
+            InteractionKind::DragWindow | InteractionKind::NativeCandidateSurface => None,
             InteractionKind::ClosePanel => Some("Hide panel to system tray".to_string()),
             InteractionKind::RetrySaveSettings => {
                 Some("Check folder permissions, then retry saving settings.".into())
@@ -723,6 +730,12 @@ impl PanelState {
                 Some("Backspace".to_string())
             }
             InteractionKind::VirtualKeyboardKey(_) => None,
+            InteractionKind::Candidate(index) if self.chrome.native_candidate_list.is_some() => {
+                self.chrome
+                    .native_candidate_list
+                    .as_ref()
+                    .and_then(|list| list.labels.get(index).cloned())
+            }
             InteractionKind::Candidate(index) => self
                 .chrome
                 .sentence_candidate_source_indices

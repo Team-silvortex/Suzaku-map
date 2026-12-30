@@ -13,6 +13,7 @@ internal class SuzakuRotationDraft(
     val spelling: String,
     val page: Int,
     private val capturedAtMs: Long,
+    val pinyin: PinyinDraft = PinyinDraft.EMPTY,
 ) {
     val end = start + spelling.length
 

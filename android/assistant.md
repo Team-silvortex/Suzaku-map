@@ -25,6 +25,8 @@ fields also keep the assistant hidden.
 3. Tap the mic for a [spoken question](#write-and-revise-by-voice).
    To use handwriting or manual dictation, open the tools and
    review the result. **Add to chat** places the chosen text in the message.
+   Picking a different handwriting word while
+   holding **Add to chat** cancels that press. Tap again to use the new word.
    The system recognizer can use its own network service on either build.
    Test a synthetic phrase first. Clipboard input is disabled inside chat.
 4. Try **Commands** without a model. `/input ja`, `/page next`, `/page previous`,
@@ -44,14 +46,34 @@ for language and page commands. Tap **Help** for the full local command
 list, then **Hide help** to return to the keyboard. You can also enter `/tune quick`,
 `/tune balanced` or `/tune deep` locally, even with chat disabled.
 
+A short window can show **Hide** beside
+**Help**. **Hide** closes the list and leaves the assistant open.
+**Hide help** goes back one step, to the list and the keys.
+
 With chat enabled, try asking “Use faster typing suggestions.” If the
 assistant proposes a change, open **Details** to compare settings. Choose
 **Keep current** to keep the reply and dismiss the proposal. Choosing
-**Use Quick**, for example, saves that level until you change it. You can
-keep typing while the star says **Applying typing level…**. A level change
-alone never sends the draft. Tap the star to ask about the same spelling.
-The service, model, permissions and trigger stay unchanged. There is no
-automatic rule based on sentence length.
+**Use Quick**, for example, asks to save that level. Keep typing while
+the star says **Applying typing level…**.
+
+In 0.12.6, look at the assistant key.
+
+- **✓** briefly confirms a save. The accessible label names the level.
+- **!** means the keyboard could not confirm the change. Tap the key
+  to see which level is active. For example, a newer choice of **Deep**
+  can take precedence over a pending switch to **Quick**. If the level
+  is unavailable, check the control panel.
+
+The reminder stays with that field. If you switch fields, check
+**Commands** after the save finishes. If typing settings change with
+the assistant open, the previous highlight and approval expire. You
+can still use the language commands. **Keep current** dismisses an
+old review and leaves your draft alone. Check the level in **Panel**
+or open a fresh assistant when you're done with this conversation.
+
+Changing levels keeps the service, model, permissions and trigger.
+It doesn't send your draft. To try the new level on the same spelling,
+tap the star. Sentence length doesn't switch levels.
 
 ### Keyboard settings with the assistant
 
@@ -81,6 +103,12 @@ or **Theme → Ask AI**. You can also stay in the keyboard and tap **AI Assistan
    current** to decline. The settings page can only propose the six
    preferences below. A card holds up to five changes because a fixed theme
    and a light/dark pair share one slot. Try “Use Baihu by day and Xuanwu at night.”
+
+In 0.12.6, a check briefly replaces the emblem
+on the keyboard assistant key when a keyboard setting is saved. The key
+still opens the assistant. You can keep typing or pull down on a word
+immediately. The check confirms the settings change only. Your unfinished
+spelling stays in the field.
 
 Without chat, **Ask AI** offers local examples. Pick one to preview its
 command and effect. You can also type a command in the keyboard assistant
@@ -125,8 +153,10 @@ of settings the next request carries the model's proposed values in a short
 summary. The device's actual settings and your confirmation stay local.
 The phone never attaches the app's draft
 to that request. Smart completion has separate permission. The message limit is 1,024
-Unicode scalars. A reply can contain up to 2,000. A longer reply can be
-read without being inserted. Model-proposed draft edits are limited to 256.
+Unicode scalars. You can read replies of up to 2,000. **Preview text** can
+prepare up to 1,024 for insertion at once. For a longer reply, ask the
+assistant to shorten it first. Model-proposed draft edits have a separate
+limit of 256.
 Closing chat clears the in-memory conversation. Editing or stopping retires
 the pending result. A 30-second timeout includes time spent opening the local
 credential. A cancelled call must finish before another can start. There is
@@ -145,7 +175,7 @@ no automatic retry. Providers may still process or bill a stopped request.
    tap **Send**. You can type if speech is unavailable.
 3. Tap the mic again and say “Make it warmer and shorter.” Repeat as needed.
    The keyboard remembers the two most recent exchanges while the chat is
-   open. Tap **Preview** and review the full text, then choose **Insert** or
+   open. Tap **Preview text** and review the reply, then choose **Insert** or
    **Replace draft**. Sending the final message in the host app remains up to you.
 4. For fewer taps, enable **Voice input → Ask AI when I finish speaking**
    and confirm the recipient. Each tap on **Ask** with an empty assistant
@@ -169,15 +199,21 @@ process audio online.
 
 In an ordinary text field, tap the grid if the tools are folded, then
 the microphone. With permission, it listens for one utterance. Otherwise,
-tap **Set up**. When the final words appear, check the preview. Swipe up
-or down inside a long transcript to read it. The buttons stay in place.
+tap **Set up**. The words may change while you speak. The insert button
+stays dim until the final transcript arrives. Tap **Stop** to end the
+utterance early or **Cancel** to return to the keys.
+Swipe inside a long transcript to review it. The buttons stay in place.
+In Local Pinyin, if you still have a spelling like `nihao`, tap the arrow
+beside the words to browse another group without closing the transcript.
 
 - **Insert text** writes those words at the cursor and returns to the keys.
   If you were composing, **Append to draft** keeps the spelling exactly as
-  typed and appends the words in one step. Choose a conversion before
-  dictating if you want it instead. The keyboard never presses Send.
-- **Redo** starts a new attempt. **Cancel** discards the preview and
-  leaves the field as it was. Moving the cursor or switching fields retires
+  typed and appends the words in one step. To keep **你好** instead of
+  `nihao`, choose **你好** first. If the button changes while you hold it,
+  lift your finger and tap the new action to insert the transcript.
+  The keyboard never presses Send.
+- **Redo** starts a new attempt. **Cancel** discards the preview. It keeps
+  any word you already chose. Moving the cursor or switching fields ends
   the old recognition turn.
 - In the assistant's tools, **Add to chat** puts the words in the question
   for review. The assistant's own **Speak** button has a separate

@@ -39,6 +39,7 @@ Gradle 的 `--offline` 只控制依赖下载。APK 的联网权限取决于构�
 ```sh
 python3 -B ../scripts/android-checks.py --changed
 python3 -B ../scripts/android-checks.py WritingReturn.kt
+python3 -B ../scripts/android-checks.py ImeRestartCases.kt
 python3 -B ../scripts/android-checks.py ime_voice_drawer.xml
 python3 -B ../scripts/android-checks.py InlineDraft.kt app/src/main/res/layout/writing_workspace.xml
 ```
@@ -51,6 +52,12 @@ python3 -B ../scripts/android-checks.py InlineDraft.kt app/src/main/res/layout/w
 [功能张量](../functional-network.md)，合并各专项的测试。某个文件只有 Android 总表，
 或键盘测试只有整类映射时，会列出两套完整模拟器命令。重名、缺失或未映射会报错。
 源码摘要变化时依然列出原有范围，并以失败状态退出，方便复核变更。局部复测后仍需完整验收。
+
+指定 `WritingTarget.kt` 会在两台模拟器上检查长文和写回。320 dp 的模拟器使用双倍字号，核对「核稿」和「再写入」能否看清。定向检查只在包含系统明暗切换用例时给 Android 10 加 `--night-mode`。用例总数按名称去重。
+
+[重建输入连接](../../history/2026-12/android-composition.md#when-the-caret-stays-put-through-a-turn)也要看两端。Android 10 保留原文，从新拼写开始。Android 15 能核实原拼写就可以接着改，组字范围变化时不能恢复旧拼写。即使与主题或写作检查合并，计划也会在两端保留 `--group restart`。其他组也包含重启场景，仍需完整回归。
+
+改动候选宽度时，先检查窄屏上手指按住与直接点击的行为。例如 `SmartChoiceLayout.kt` 会在双倍字号下同时选中 `candidate` 和 `overlap`。如果同时改了公共视图，两套完整计划之外还会单列一次窄屏检查，只跑涉及的候选和写作组。见[清单与执行结果的区别](../../history/2026-12/android-composition.md#catching-a-broken-test-plan-before-a-guest-starts)。
 
 移动文件或重命名测试类后，在 `android/` 运行 `python3 -B ../scripts/test-functional-tensor.py`。
 它直接读取源码，检查计划里的 JVM 类名和设备测试入口，无需 Android SDK。
@@ -116,6 +123,60 @@ python3 -B ../scripts/android-emulator.py --api 35 --app-locale zh-CN --font-sca
 只在准备成功后领取一次结果。原生库拒绝选择时就停止。只有缺少新版提交接口时，
 才重新核对整页并走旧版流程。JVM 可测调用顺序，真实 JNI 和输入框写入仍由模拟器验证。
 
+[多行候选](../../../android/app/src/main/java/dev/suzaku/android/ime/SuzakuCandidateGrid.kt)在原键盘区域内展开。
+浏览时只读两页。点选后由输入法服务重新核对输入框、候选来源、原页码和序号。
+[拼音分段](../../../android/app/src/main/java/dev/suzaku/android/ime/PinyinParts.kt)由[读音校验](../../../src/languages/chinese/segments.rs)确定，
+不占用原生候选序号。选中前半段后只更新一次组字区，立即撤销和展开不会追加模型请求。
+相关测试组为 `candidategrid`、`candidate`、`overlap` 和 `smartsession`。详见[模拟器验收记录](../../history/2026-12/android-expanded-candidates.md)。
+
+[混合候选](../../../android/app/src/main/java/dev/suzaku/android/ime/HybridCandidates.kt)先核对输入框、语言、拼写和已选前缀。
+展开后保留各自的候选序号和可编辑分段。触摸期间只推迟换词，过期请求仍立即失效，回车只认按下时的候选。
+用 `--focus hybrid` 运行[输入回放](../../../android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridCases.kt)
+和[独立的设置检查](../../../android/app/src/androidTest/java/dev/suzaku/android/ime/ByokFlowTest.kt)，无需真实模型。
+
+[短窗口附加检查](../../history/2026-12/in-flight-edits.md#short-input-windows)只缩短临时模拟器的显示高度，保留镜像、宽度和像素密度。
+打开数字行后核对空格键，改档后核对指令提示，再从语言指令切回手写板。点得到控件也要看它是否完整露出。
+从帮助返回后，还要在同一屏幕坐标系里确认光标所在行的下沿没有越过键盘顶端。
+即使键盘挡住了这一整行，输入框自己也可能报告可见。
+
+```sh
+python3 -B ../scripts/android-emulator.py --api 29 --short-window --font-scale 2.0 \
+  --focus commandsWithANumberRow --focus commandStripRetires --focus assistantCommandsAndHandwriting
+python3 -B ../scripts/android-emulator.py --api 35 --short-window --app-locale zh-CN --font-scale 2.0 \
+  --focus commandsWithANumberRow --focus commandStripRetires --focus assistantCommandsAndHandwriting
+```
+
+以上分辨率分别为 320 × 520 和 1080 × 1260 像素。`--short-window` 需要配合 `--focus` 或 `--group` 使用，两个标准尺寸仍要单独完成整轮检查。
+
+改候选栏或展开列表时，可以先把[听写中换组、短拉和长句换行](../../history/2026-12/keyboard-readback.md#pulling-on-a-word-without-opening-a-list)放在同一轮。
+先看清单。当前共 7 项，覆盖误选、主动展开、听写和中英日长句。重新构建两个 Debug 包后，
+在同一个终端里逐台运行。检查日文第二行是否完整，再看取消混排长句后是否保留 `ni`。
+这组定向检查不会替代两个标准尺寸的完整回归。
+
+```sh
+suzaku_review_suggestions() {
+  python3 -B ../scripts/android-emulator.py --short-window --font-scale 2.0 \
+    --focus aShortPullCannotChoose --focus browsingWordsDuringDictation \
+    --focus pullingASingleModelWord --focus candidateGridKeepsShortPulls \
+    --focus candidateGridKeepsJapaneseRank --focus candidateGridReviews "$@"
+}
+suzaku_review_suggestions --list
+suzaku_review_suggestions --api 29 --save-frames
+suzaku_review_suggestions --api 35 --app-locale zh-CN --save-frames
+```
+
+用 `--group hybridlead` 单独核对[两个来源的同名首选](../../../android/app/src/androidTest/java/dev/suzaku/android/ime/ImeHybridLeadCases.kt)。
+宽屏要读到轮盘组的数量。窄屏要保留完整可选的词。横向浏览时调窄 AI 栏，回到开头再核对可选的首词。
+这项试验只改变控件宽度，真实转屏另验。
+
+排查[分段恢复、停止等待和双手交替点按](../../history/2026-12/android-hybrid.md#keeping-a-partial-choice-when-the-keyboard-changes)时，
+也要覆盖本地和纯 AI 模式。先关闭画面采集跑一次。为了检查布局而额外绘制键盘，可能掩盖新旧按钮交替时的误触。
+
+```sh
+python3 -B ../scripts/android-emulator.py --api 29 --focus hybrid \
+  --focus pinyinHandoff --focus aiStop --focus releasingAnOldWord
+```
+
 Android 通过 `for_touch_keyboard` 启用英文键位纠错和[本地拼音换位](../../../src/languages/chinese/whole.rs)。
 普通输入框只剩原拼写时，才对 5–32 个小写字母尝试一次相邻换位。完整读音必须有多个音节，
 每个音节对应一个汉字。需要分隔符、同音多解或多处换位都能命中时跳过。
@@ -157,6 +218,9 @@ python3 -B ../scripts/android-emulator.py --api 29 --night-mode
 选词和按字母要分两种松手顺序。先松「你好」再松 H 时，核对 `h` 的组字区间为 2–3，
 再打 `ao` 选「好」。只有文字匹配仍可能丢失下划线。应用提供候选时还要核对接收的记录 ID 和次数。
 
+[手写选词](../../history/2026-12/in-flight-edits.md#which-handwriting-choice-will-go-into-the-draft)分别测助手里按住填入再换词，以及普通输入框内快速点到滚动栏边缘的词。
+既要检查当前高亮的词，也要读回对应草稿中实际出现的词。
+
 [连续改字](../../history/2026-12/android-ergonomics.md#punctuation-and-immediate-corrections)还要交替按标点、空格和 H，
 或用退格删掉字母、表情、正向和反向选区后立即打 H。再按 I，核对 `hi` 仍属于同一段拼写。
 另用 `x🌍` 连按两次退格，运行 `individualLateBackspaceReportsCannotDetachTheFirstLetter`，
@@ -174,6 +238,13 @@ python3 -B ../scripts/android-emulator.py --api 29 --night-mode
 保留来源切换键，在本地中文模式输入 `ni`，确认两页首选「你」「你们」都能完整显示。
 短 AI 转换完整显示时点一次即可采用，被截断时先看全文。检查服务地址和触发方式，
 滚动查看长地址时，取消和确认按钮应留在原位。
+
+在 280 dp 窄窗、130% 字号下，用混合模式回放 `mingtianxiawuqu`。
+AI 首选旁的「明天」「明天下午」都应完整显示。点**更多**后，**展开全部候选**至少要有
+48 dp 见方的点按区域。助手和字母键应留在原位，模式按钮仍可点按，展开后候选再接替字母键。
+320 dp 下也要核对来源切换键的位置。280 dp 下单手布局键暂用它的位置，收起工具后应恢复。
+切到本地模式，输入 `ni`，点**更多**后直接按 **h**，确认拼写变为 `nih`，候选栏重新出现。
+
 [窗口测试](../../history/2026-12/android-ergonomics.md#screen-coordinates-and-moving-keys)另外核对收起后点原输入框、
 回到第二页并继续拼写的过程。给 `windowTouchesCanHideTapTheFieldAndContinueTheSecondPage`
 加上测试参数 `-e routeTrials 12` 可在同一次测试中重复 12 轮。每轮之间点两次退格，
@@ -206,4 +277,4 @@ python3 -B ../scripts/android-emulator.py --api 29 --night-mode
 
 CLI 的 `--target keyboard` 只在本机预览，不能接管已连手机。
 [示例与约束](../development/leselang-integration.md#操作目录与目标)说明两端共用的设置类型。
-可复核[历次试用](../../history/2026-12/android-trials.md)与 [0.12.5 源码验证](../../history/2026-12/release-0.12.5.md)。
+可复核[历次试用](../../history/2026-12/android-trials.md)与 [0.12.6 源码验证](../../history/2026-12/release-0.12.6.md)。

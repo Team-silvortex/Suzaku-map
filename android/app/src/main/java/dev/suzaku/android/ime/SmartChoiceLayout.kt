@@ -10,6 +10,16 @@ internal object SmartChoiceLayout {
     // The actual typeface and viewport can still require review on a small phone.
     private const val MAX_SHORT_READING = 8
 
+    // A segment can preview its parent answer but has no rank of its own.
+    class Button(val label: String, val rank: Int, val step: PinyinStep? = null)
+
+    fun buttons(page: SmartChoices, parts: PinyinParts): List<Button> = buildList {
+        page.labels.forEachIndexed { rank, answer ->
+            add(Button(if (isConversion(page, rank)) parts.visible(answer) else answer, rank))
+            if (rank == 0) parts.steps.forEach { add(Button(it.label, rank, it)) }
+        }
+    }
+
     fun isConversion(page: SmartChoices, slot: Int): Boolean {
         val text = page.labels.getOrNull(slot) ?: return false
         if (page.draft.preservePrefix || page.continuedFrom != 0 ||

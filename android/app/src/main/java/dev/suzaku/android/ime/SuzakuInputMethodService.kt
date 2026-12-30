@@ -14,7 +14,6 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewStub
 import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
@@ -41,6 +40,7 @@ class SuzakuInputMethodService : InputMethodService() {
     // onStartInput(restarting = true) runs. Keep only the previous identity.
     private class DraftOwner(val identity: SuzakuDraftField) {
         var lastUnmarkedCaret: Int? = null
+        var pendingEditCaret: Int? = null
     }
     private class WritingHandoff(val draft: WritingDraft, val spelling: String, val open: Boolean)
     private class QuickHandoff(val draft: SuzakuRotationDraft, val choices: SmartKeyboard.Bookmark?)
@@ -84,6 +84,7 @@ class SuzakuInputMethodService : InputMethodService() {
     private var nextWord: SuzakuNextWord? = null
     private val choiceUpdates = SuzakuChoiceUpdates()
     private lateinit var candidateRow: SuzakuCandidateRow
+    private var grid: SuzakuCandidateGrid? = null
     private lateinit var keyboardDrawer: View
     private lateinit var toolbar: SuzakuKeyboardToolbar
     private var stickers: StickerPanel? = null
@@ -106,6 +107,7 @@ class SuzakuInputMethodService : InputMethodService() {
         }
     }
     private val nativeCandidates = SuzakuNativeCandidates()
+    private var pinyin = PinyinDraft.EMPTY
     private var nativeActive = false
     private var imeSettings = SuzakuImeSettings()
     private val applicationKeyboard = SuzakuKeyboardState()
@@ -124,6 +126,19 @@ class SuzakuInputMethodService : InputMethodService() {
     private val chat get() = chatPanel?.chat
     private var workspace: WritingPanel? = null
     private var parked: WritingReturn? = null
+    // A remote InputConnection can acknowledge dispatch before the editor
+    // accepts the write. Offer a manual check only in this live field.
+    private class WritingCheck(
+        val draft: WritingDraft,
+        val connection: InputConnection,
+        var attempt: WritingAttempt,
+    ) {
+        // A local editor can report the new caret inside commitText.
+        // The sending panel is still open then. It isn't another review.
+        var reopened = false
+    }
+
+    private var unreportedWrite: WritingCheck? = null
     private var shortPreview: SmartKeyboard.Bookmark? = null
     private val inlineDraft: InlineDraft? get() = workspace?.draft ?: chat
     private val typingLanguages get() = inlineDraft?.languages ?: languages
@@ -140,7 +155,11 @@ class SuzakuInputMethodService : InputMethodService() {
         onRepeatEnd = ::refreshAutomaticShift,
         onRebuild = ::closeKeyPopups,
         showPicker = { switchInputMethod(choose = true) },
-        visibleChoice = { smart?.firstDirect() },
+        visibleChoice = {
+            smart?.firstDirect() ?: if (smart?.hybrid == true && !editRenderPending && !holdingRotationPage) {
+                candidateRow.firstDirect()
+            } else null
+        },
         enterDraft = {
             inlineDraft?.text ?: if (nativeActive) SuzakuNativeBridge.nativeDisplayText() else null
         },
@@ -155,9 +174,19 @@ class SuzakuInputMethodService : InputMethodService() {
         orientation = resources.configuration.orientation
         SuzakuImeHandoff.attach(this)
         if (BuildConfig.ASSISTANT_ONLINE) {
-            smart = SmartKeyboard(this, ::ownsSmart, ::reviewSmart, ::chooseSmart, {
+            smart = SmartKeyboard(this, ::ownsSmart, ::reviewSmart, ::chooseSmart, ::selectPart, ::syncGrid, { changingSource ->
+                closeFan()
                 cancelKeyPresses()
-                candidateRow.cancelPresses()
+                if (changingSource) {
+                    pinyin = pinyin.withoutUndo()
+                    grid?.offer(null)
+                    candidateRow.clear()
+                } else {
+                    // Opening the permission sheet only ends gestures. If the
+                    // user cancels, the page, pull target and undo stay live.
+                    grid?.close()
+                    candidateRow.cancelPresses()
+                }
             }, {
                 if (fan?.target is SmartChoices) closeFan()
             }, ::tap, ::refreshImeUi, {
@@ -210,6 +239,9 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onWindowHidden() {
+        if (::dock.isInitialized) dock.clearSettingsNotice()
+        grid?.offer(null)
+        pinyin = PinyinDraft.EMPTY
         forgetPickerReturn()
         cursorCaps.cancel()
         clearParked()
@@ -228,6 +260,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        grid?.offer(null)
         val writing = workspace?.takeIf(::ownsWriting)
         val dormant = parked
         // Keep the visible reply only for the same live editor. A pending
@@ -237,10 +270,13 @@ class SuzakuInputMethodService : InputMethodService() {
         }
         chat?.stopDictation()
         cancelDrawerInput()
-        // Keep the ordinary synchronous view rebuild separate from an editor
-        // restarting its own connection immediately after a rotation.
-        forgetRotation()
-        if (orientation != newConfig.orientation) rememberRotation()
+        // An editor can close its span before the configuration callback.
+        // A rebuild cannot recapture those letters. Leave the existing check
+        // and its original deadline in place until the editor restarts.
+        if (!waitingForSameSpelling()) {
+            forgetRotation()
+            if (orientation != newConfig.orientation) rememberRotation()
+        }
         smart?.clear()
         orientation = newConfig.orientation
         cancelKeyPresses(updateAutomaticShift = false)
@@ -250,6 +286,7 @@ class SuzakuInputMethodService : InputMethodService() {
         try {
             super.onConfigurationChanged(newConfig)
             if (sameEditorDuringRebuild(currentInputEditorInfo)) {
+                if (nativeActive) restorePinyin(pinyin, SuzakuNativeBridge.nativeDisplayText())
                 resumeQuick(quick)
                 if (writing != null) rebindWriting(writing)
                 else if (dormant != null && isInputViewShown && canWrite()) {
@@ -262,6 +299,14 @@ class SuzakuInputMethodService : InputMethodService() {
             rebuildingConnection = null
             rebuildingFolded = false
         }
+    }
+
+    private fun waitingForSameSpelling(): Boolean {
+        val saved = (rotationHandoff ?: queuedRotation)?.draft ?: return false
+        return nativeActive && isInputViewShown && editorPolicy.compositionEnabled &&
+            currentInputConnection != null && !writingDraft && !hasDraft() &&
+            saved.freshAt(SystemClock.elapsedRealtime()) && saved.sameCaret(selectionStart, selectionEnd) &&
+            saved.sameOwner(draftField(currentInputEditorInfo), language)
     }
 
     private fun forgetRotation(redraw: Boolean = true) {
@@ -295,6 +340,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun holdRotationPage() {
+        grid?.offer(null)
         closeFan()
         candidateRow.cancelPresses()
         candidateRow.invalidateTargets()
@@ -309,15 +355,21 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun captureDraft(forHide: Boolean = false): QuickHandoff? {
         if ((!forHide && Build.VERSION.SDK_INT < 30) || !isInputViewShown || !editorPolicy.compositionEnabled ||
-            composingStart < 0 || writingDraft || !hasDraft()
+            writingDraft || !hasDraft()
         ) return null
         val owner = draftOwner ?: return null
+        // Voluntary hide can outrun the last edit, even the first letter.
+        // A provisional start is never used for a restart or rotation.
+        val prior = owner.pendingEditCaret?.takeIf { forHide && it == editorCaret }
+        val start = composingStart.takeIf { it >= 0 } ?: prior ?: return null
         val snapshot = nativeCandidates.snapshot()
         val draft = SuzakuRotationDraft(
-            owner.identity, language, composingStart, snapshot.displayText, snapshot.page, SystemClock.elapsedRealtime(),
+            owner.identity, language, start, snapshot.displayText, snapshot.page, SystemClock.elapsedRealtime(),
+            pinyin,
         )
         val choices = smart?.bookmark()?.takeIf {
-            editorCaret == draft.end && it.draft.workspace == null && it.draft.field == editor.generation &&
+            (editorCaret == draft.end || prior != null) &&
+                it.draft.workspace == null && it.draft.field == editor.generation &&
                 it.draft.language == language.code && it.draft.spelling == draft.spelling
         }
         return QuickHandoff(draft, choices)
@@ -351,8 +403,13 @@ class SuzakuInputMethodService : InputMethodService() {
             return null
         }
         composingStart = saved.start
+        restorePinyin(saved.pinyin, saved.spelling)
         if (saved.page > 0) nativeCandidates.move(saved.page)
         return handoff.choices
+    }
+
+    private fun restorePinyin(saved: PinyinDraft, spelling: String) {
+        pinyin = saved.forVerifiedReturn(editor.generation, spelling) { smart?.canReuse(it) == true }
     }
 
     // Rebind only after the new view has evaluated this field's policy.
@@ -542,7 +599,7 @@ class SuzakuInputMethodService : InputMethodService() {
         pickerRequested = false
         val saved = requestedHide?.takeIf {
             !finishingInput && it.draft.freshAt(SystemClock.elapsedRealtime()) &&
-                matchesHiddenOwner(it) && it.draft.start == composingStart &&
+                matchesHiddenOwner(it) && it.canHideRange(composingStart) &&
                 it.draft.spelling == SuzakuNativeBridge.nativeDisplayText()
         }
         forgetHiddenDraft(finish = false)
@@ -568,6 +625,10 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun resetField(keepDraft: Boolean = false) {
+        if (::dock.isInitialized) dock.clearSettingsNotice()
+        grid?.offer(null)
+        draftOwner?.pendingEditCaret = null
+        if (!keepDraft) pinyin = PinyinDraft.EMPTY
         cursorCaps.cancel()
         clearParked()
         dismissWriting(render = false)
@@ -655,6 +716,9 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun setLanguage(pair: SuzakuLanguagePair) {
         val next = pair.current
         if (nativeActive && !SuzakuNativeBridge.nativeSetInputLanguage(next.code)) return
+        // The accepted words are still literal in the same composing span.
+        // Only the old language's segmentation and undo actions expire.
+        pinyin = pinyin.withoutUndo()
         smart?.changeLanguage(next.code)
         choiceUpdates.clear()
         discardNextWord()
@@ -670,6 +734,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        pinyin = PinyinDraft.EMPTY
         forgetPickerReturn()
         cursorCaps.cancel()
         forgetHiddenDraft()
@@ -736,6 +801,26 @@ class SuzakuInputMethodService : InputMethodService() {
             // Android reports the new caret. Disarm old touches but retain that batch.
             if (editorCompletions.isNotEmpty()) rebindEditorCompletions()
         }
+        // Opening Write can outrun even the first composing range. This
+        // report names the original spelling, not an insertion or a move.
+        val owner = draftOwner
+        val review = unreportedWrite?.takeIf { nativeActive && editor.owns(it.draft.field, it.connection) }
+        if (nativeActive && owner?.pendingEditCaret != null) {
+            val target = review?.attempt?.target ?: workspace?.takeIf { ownsWriting(it) }?.target
+            if (target?.reportsSpelling(
+                    owner.pendingEditCaret, oldSelStart, oldSelEnd, newSelStart, newSelEnd,
+                    candidatesStart, candidatesEnd,
+                ) == true
+            ) {
+                choiceUpdates.spellingReported()
+                owner.pendingEditCaret = null
+                owner.lastUnmarkedCaret = null
+                selectionStart = newSelStart
+                selectionEnd = newSelEnd
+                if (review == null) composingStart = candidatesStart
+                return
+            }
+        }
         val wasErase = choiceUpdates.erasing
         val acknowledged = nativeActive && choiceUpdates.consume(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
@@ -755,21 +840,36 @@ class SuzakuInputMethodService : InputMethodService() {
                 forgetHiddenDraft(finish = candidatesStart == it.start && candidatesEnd == it.end)
             }
         }
+        val report = review?.let {
+            it.attempt.report(
+                acknowledged, owner?.pendingEditCaret, oldSelStart, oldSelEnd, newSelStart, newSelEnd,
+                candidatesStart, candidatesEnd, reviewing = it.reopened && workspace?.draft === it.draft,
+            )
+        } ?: WritingAttempt.Report.UNRELATED
+        followWritingReport(review, report, newSelStart)
+        draftOwner?.pendingEditCaret = null
+        requestedHide?.selectionReported()
+        hiddenDraft?.selectionReported()
         selectionStart = newSelStart
         selectionEnd = newSelEnd
         if (nativeActive) {
             draftOwner?.lastUnmarkedCaret = editorCaret.takeIf { candidatesStart == -1 && candidatesEnd == -1 }
-            val closing = rotationHandoff?.draft?.isClosingRange(
+            val pending = rotationHandoff?.draft
+            val closing = pending?.isClosingRange(
                 oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
             ) == true
-            if (rotationHandoff?.draft?.sameCaret(newSelStart, newSelEnd) == false ||
-                (holdingRotationPage && rotationHandoff != null && !closing)
-            ) forgetRotation()
+            // Only an echo of the still-live range can precede its close.
+            // A new range can end at the same caret as the retired spelling.
+            if (pending != null && !closing) {
+                val sameRange = candidatesStart == pending.start && candidatesEnd == pending.end &&
+                    pending.sameCaret(newSelStart, newSelEnd)
+                if (!sameRange || holdingRotationPage || !hasDraft()) forgetRotation()
+            }
             if (queuedRotation?.draft?.isClosingRange(
                     oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
                 ) == false
             ) forgetRotation()
-            if (acknowledged) {
+            if (acknowledged || report != WritingAttempt.Report.UNRELATED) {
                 // A host deletion normally follows the regular caret path.
                 // Only a new spelling started before its echo needs protection.
                 if (!wasErase || writingDraft || composingStart < 0 && hasDraft()) return
@@ -790,19 +890,20 @@ class SuzakuInputMethodService : InputMethodService() {
                 oldSelStart == newSelStart && oldSelEnd == newSelEnd &&
                 newSelStart == newSelEnd && newSelStart == composingStart + SuzakuNativeBridge.nativeDisplayText().length
             ) rememberRotation()
-            composingStart = if (hasComposition || writingDraft) candidatesStart else -1
+            val retire = SuzakuCompositionSelectionPolicy.shouldCancel(
+                hasComposition = hasComposition,
+                previousStart = composingStart,
+                newSelectionStart = newSelStart,
+                newSelectionEnd = newSelEnd,
+                composingStart = candidatesStart,
+                composingEnd = candidatesEnd,
+            )
+            composingStart = if (!retire && (hasComposition || writingDraft)) candidatesStart else -1
             if (nextWord?.at(newSelStart, newSelEnd) == false) discardNextWord()
-            if (
-                SuzakuCompositionSelectionPolicy.shouldCancel(
-                    hasComposition = hasComposition,
-                    newSelectionStart = newSelStart,
-                    newSelectionEnd = newSelEnd,
-                    composingStart = candidatesStart,
-                    composingEnd = candidatesEnd,
-                )
-            ) {
-                composingStart = -1
+            if (retire) {
+                keyboardRows.finishDraftPresses()
                 dismissWriting(render = false)
+                pinyin = PinyinDraft.EMPTY
                 smart?.clear()
                 SuzakuNativeBridge.nativeClearMarkedText()
                 drawers?.handwriting?.forgetSelection()
@@ -822,6 +923,8 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun bindViews(root: View) {
+        grid?.offer(null)
+        grid = null
         holdingRotationPage = false
         dock = root as SuzakuKeyboardDock
         smart?.bind(dock)
@@ -857,9 +960,10 @@ class SuzakuInputMethodService : InputMethodService() {
             },
         )
         candidateRow = SuzakuCandidateRow(
-            dock, ::dispatchCandidate, ::showFan, ::commitEditorCompletion, ::closeFan,
+            dock, ::dispatchCandidate, ::selectPart, ::showFan, ::commitEditorCompletion, ::closeFan,
         )
         keyboardDrawer = root.findViewById(R.id.keyboardDrawer)
+        grid = SuzakuCandidateGrid(dock, ::readGrid, ::chooseGrid, ::tap)
         keyboardRows.bind(dock, imeSettings.hapticFeedback)
         panelAnimator = SuzakuImePanelAnimator(imePanel, compactBubbleShell)
         bindDismissGestures(dock)
@@ -868,7 +972,7 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun ensureDrawer(mode: DrawerMode) {
         if (mode == DrawerMode.KEYBOARD) return
         val owner = drawers ?: SuzakuDrawerViews(
-            dock.findViewById<ViewStub>(R.id.auxiliaryStub).inflate(),
+            dock.inflateDrawers(),
             ::bindHandwriting, ::bindClipboard, ::createDictation,
         ).also { drawers = it }
         if (mode == DrawerMode.STICKERS && stickers == null) configureStickers(owner)
@@ -890,6 +994,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun tap(view: View) {
+        if (workspace == null && view.id != R.id.composePreview) forgetWriteCheck(finishSpelling = true)
         forgetPickerReturn()
         if (hiddenDraft != null || requestedHide != null) forgetHiddenDraft()
         SuzakuTouchFeedback.tap(view, imeSettings.hapticFeedback)
@@ -925,6 +1030,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun retireTypingSurface() {
+        grid?.offer(null)
         cancelEditRender()
         cancelKeyPresses(updateAutomaticShift = false)
         candidateRow.clear()
@@ -949,13 +1055,21 @@ class SuzakuInputMethodService : InputMethodService() {
         val seed = if (nextWord == null) original.displayText else ""
         val field = editor.generation
         val saved = parked?.takeIf { it.field == field }
-        val draft = saved?.draft ?: WritingDraft(field, saved?.languages ?: languages, imeSettings.numberRow, seed,
-            smart?.canCarry(field, connection, seed) == true)
+        val review = unreportedWrite?.takeIf {
+            it.draft.field == field && it.connection === connection && seed.isEmpty()
+        }?.draft
+        val draft = review ?: saved?.draft ?: WritingDraft(
+            field, saved?.languages ?: languages, imeSettings.numberRow, seed,
+            canShareOriginal = smart?.canCarry(field, connection, seed) == true,
+            confirmed = pinyin.confirmed,
+        )
         parked = null
         shortPreview = smart?.bookmark()
         tap(source)
         mountWriting(draft, connection, original)
-        smart?.resume(saved?.preview, connection, draft.seed)
+        // The warning belongs to this draft. A toast can outlive the
+        // field and cover the next editor's keys or candidate list.
+        if (review == null) smart?.resume(saved?.preview, connection, draft.seed)
     }
 
     private fun rebindWriting(old: WritingPanel) {
@@ -980,20 +1094,54 @@ class SuzakuInputMethodService : InputMethodService() {
         typingHeight = dock.height
         retireTypingSurface()
         lateinit var panel: WritingPanel
-        panel = WritingPanel(dock, draft, connection, original,
+        val review = unreportedWrite?.takeIf { it.draft === draft && it.connection === connection }
+        val target = review?.attempt?.target
+            ?: WritingTarget(selectionStart, selectionEnd, composingStart,
+                if (nextWord == null) original.displayText.length else 0, draftOwner?.pendingEditCaret)
+        panel = WritingPanel(dock, draft, connection, original, target,
             nextWord == null && draft.replacesOtherSpelling(original.displayText), { ownsWriting(panel) },
             { smart?.writingGrant }, ::tap, ::refreshImeUi, { parkWriting(panel) }, { insertWriting(panel) })
         workspace = panel
+        review?.reopened = true
         keyboardRows.render(keyboardState.rows())
         refreshImeUi()
     }
 
+    private fun followWritingReport(review: WritingCheck?, report: WritingAttempt.Report, position: Int) {
+        if (review != null && report != WritingAttempt.Report.UNRELATED) {
+            val caret = WritingTarget(position, position, -1, 0, null)
+            workspace?.takeIf { it.draft === review.draft && ownsWriting(it) }?.followReport(caret)
+            if (report == WritingAttempt.Report.EARLIER) {
+                // The later revision is still unaccounted for. Keep Check
+                // available, but never send anything in response to a report.
+                review.attempt = review.attempt.afterEarlier(caret)
+                review.attempt.expect(choiceUpdates, null)
+            }
+        }
+        if (report != WritingAttempt.Report.EARLIER) forgetWriteCheck()
+    }
+
+    private fun forgetWriteCheck(finishSpelling: Boolean = false) {
+        val pending = unreportedWrite ?: return
+        unreportedWrite = null
+        if (finishSpelling && pending.attempt.target.replacesSpelling && editor.owns(pending.draft.field, pending.connection)) {
+            // A remote rejection can leave the old marked spelling in place.
+            // End the mark before a fresh key can replace those letters.
+            choiceUpdates.closePreviousSpelling()
+            pending.connection.finishComposingText()
+        }
+        if (workspace == null && isInputViewShown) refreshImeUi()
+    }
+
     private fun clearParked() {
+        unreportedWrite = null
         parked = null
         shortPreview = null
     }
 
     private fun parkWriting(panel: WritingPanel) {
+        if (!ownsWriting(panel)) return
+        forgetWriteCheck(finishSpelling = true)
         if (!ownsWriting(panel)) return
         val quick = shortPreview
         parked = WritingReturn.capture(panel.draft, languages, smart?.bookmark())
@@ -1017,14 +1165,26 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun insertWriting(panel: WritingPanel) {
         if (!ownsWriting(panel) || !panel.draft.canInsert || nativeCandidates.snapshot() != panel.original) return
         forgetRotation()
-        val written = commitDraft(panel.connection, panel.original.displayText.length, panel.draft.text)
+        // Record before dispatch so a synchronous callback can retire it.
+        val prior = unreportedWrite?.takeIf { it.draft === panel.draft && it.connection === panel.connection }
+        val attempt = WritingAttempt(panel.target, panel.draft.text.length, panel.draft.revision, prior?.attempt)
+        val check = WritingCheck(panel.draft, panel.connection, attempt)
+        unreportedWrite = check
+        attempt.expect(choiceUpdates, draftOwner?.pendingEditCaret)
+        val written = commitPreparedDraft(panel.connection, panel.draft.text)
         if (!ownsWriting(panel)) return
         if (!written) {
+            if (unreportedWrite === check && check.attempt === attempt) {
+                unreportedWrite = prior
+                prior?.attempt?.expect(choiceUpdates, draftOwner?.pendingEditCaret)
+            }
             Toast.makeText(this, R.string.writing_refused, Toast.LENGTH_SHORT).show()
             return
         }
+        unreportedWrite?.draft?.awaitWriteReport()
         dismissWriting(render = false)
         nextWord = null
+        pinyin = PinyinDraft.EMPTY
         composingStart = -1
         SuzakuNativeBridge.nativeClearMarkedText()
         refreshAutomaticShift()
@@ -1034,7 +1194,8 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun openChat() {
         val connection = currentInputConnection ?: return
         if (!canOpenChat() || !imePanelExpanded || chat != null || workspace != null) return
-        val owner = SuzakuChat(languages, imeSettings.numberRow, readPreferences = settingsStore::snapshot)
+        val owner = SuzakuChat(languages, imeSettings.numberRow, readPreferences = settingsStore::snapshot,
+            checkLevel = dock.checkLevelOnOpen)
         retireTypingSurface()
         val field = editor.generation
         val original = nativeCandidates.snapshot()
@@ -1126,6 +1287,7 @@ class SuzakuInputMethodService : InputMethodService() {
         // It is already committed and is never a new editable draft.
         val seed = if (nextWord == null) original.displayText else ""
         val valid = when (plan) {
+            is ChatPlan.Tune -> binding.panel.levelCurrent && owner.changesSettings(plan)
             is ChatPlan.Settings -> owner.changesSettings(plan) &&
                 (plan !is KeyboardChange || owner.preferences == settingsStore.snapshot())
             is ChatPlan.Page -> original.page + plan.delta in 0 until original.pages
@@ -1162,7 +1324,7 @@ class SuzakuInputMethodService : InputMethodService() {
             smart?.resume(mark, connection)
             when {
                 !applied -> Toast.makeText(this, R.string.assistant_failed, Toast.LENGTH_SHORT).show()
-                plan is KeyboardChange -> Toast.makeText(this, R.string.keyboard_change_saved, Toast.LENGTH_SHORT).show()
+                plan is KeyboardChange -> dock.showSettingsSaved()
             }
         }
     }
@@ -1202,6 +1364,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun useTool(source: View, tool: KeyboardTool) {
+        grid?.close()
         if (tool != KeyboardTool.FOLD) {
             closeLanguagePicker()
             closeFan()
@@ -1211,7 +1374,7 @@ class SuzakuInputMethodService : InputMethodService() {
             KeyboardTool.PANEL -> openPanel()
             KeyboardTool.ASSISTANT -> if (chat == null) openChat() else returnFromChat()
             KeyboardTool.MORE -> if (drawerMode != DrawerMode.KEYBOARD) expandIme(DrawerMode.KEYBOARD)
-                else dock.setToolsVisible(!source.isSelected)
+                else dock.setToolsVisible(!source.isSelected, fromMore = true)
             KeyboardTool.KEYBOARD -> expandIme(DrawerMode.KEYBOARD)
             KeyboardTool.STICKERS -> if (editorPolicy.compositionEnabled && !editorPolicy.secureInput) {
                 expandIme(DrawerMode.STICKERS)
@@ -1375,7 +1538,7 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun bindHandwriting(owner: SuzakuDrawerViews, panel: SuzakuHandwritingPanel) {
         panel.bind(
-            dock.geometry.drawerHeight, candidateRow.chips,
+            candidateRow.chips,
             field = { editor.generation.takeIf { ownsDrawer(owner, DrawerMode.HANDWRITE) } },
             onSelect = { seed -> selectHandwriting(owner, seed) },
             onApply = { seed -> commitHandwriting(owner, seed) },
@@ -1446,6 +1609,7 @@ class SuzakuInputMethodService : InputMethodService() {
     }
 
     private fun closeKeyPopups() {
+        grid?.close()
         closeLanguagePicker()
         closeFan()
     }
@@ -1565,9 +1729,13 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun handleEnter(finishOnly: Boolean) {
         // Finishing a draft must never double as pressing Send or Next.
         if (hasDraft()) {
-            val first = keyboardRows.enterChoice()
-            if (first != null) useSmartChoice(dock, first, first.labels.first())
-            else commitSelected(force = true)
+            when (val first = keyboardRows.enterChoice()) {
+                is SmartChoices -> useSmartChoice(dock, first, first.labels.first())
+                is CandidateRenderState -> if (smart?.hybrid == true && first === candidateRow.page) {
+                    commitSelected(force = true, candidate = first.choose(0))
+                }
+                else -> commitSelected(force = true)
+            }
             return
         }
         // A coalesced edit may still be showing the check mark.
@@ -1625,6 +1793,13 @@ class SuzakuInputMethodService : InputMethodService() {
             return
         }
 
+        val undo = pinyin.reversal(editor.generation, current, smart?.usesModel == true)
+        if (undo != null) {
+            keyboardRows.finishDraftPresses()
+            replaceDraft(undo.before, typedBefore = current, selection = undo.prior, reuse = undo.answer)
+            // A refusal is not permission to erase a character instead.
+            return
+        }
         replaceDraft(dropLastTextElement(current), typedBefore = current)
     }
 
@@ -1657,7 +1832,10 @@ class SuzakuInputMethodService : InputMethodService() {
 
     // Only edits write to the editor. A redraw or a language switch must not
     // reinsert text at a new cursor position or clear an unrelated selection.
-    private fun replaceDraft(text: String, typing: Boolean = false, typedBefore: String? = null): Boolean {
+    private fun replaceDraft(
+        text: String, typing: Boolean = false, typedBefore: String? = null,
+        selection: PinyinDraft? = null, reuse: SmartKeyboard.Bookmark? = null,
+    ): Boolean {
         if (chat != null || workspace != null) return false
         forgetRotation()
         val connection = currentInputConnection ?: return false
@@ -1669,6 +1847,7 @@ class SuzakuInputMethodService : InputMethodService() {
             val before = typedBefore ?: SuzakuNativeBridge.nativeDisplayText()
             if (before.isNotEmpty() && commitDraft(connection, before.length, "") && editor.owns(field, connection)) {
                 composingStart = -1
+                pinyin = PinyinDraft.EMPTY
                 SuzakuNativeBridge.nativeClearMarkedText()
                 keyboardRows.finishDraftPresses()
                 return true
@@ -1679,6 +1858,9 @@ class SuzakuInputMethodService : InputMethodService() {
         // the first letter. That cursor move belongs to the new draft.
         val continuing = nextWord != null
         nextWord = null
+        // Register before dispatch. A synchronous selection callback is
+        // already a report and must clear the pending caret.
+        draftOwner?.pendingEditCaret = editorCaret
         writingDraft = true
         val written = try {
             connection.setComposingText(text, 1)
@@ -1688,12 +1870,14 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!editor.owns(field, connection)) return false
         if (written) {
             val accepted = SuzakuNativeBridge.nativeReplaceMarkedText(text)
+            pinyin = if (accepted) selection ?: pinyin.edited(typedBefore, text) else PinyinDraft.EMPTY
             if (accepted && typedBefore != null) {
-                smart?.edit(field, connection, language.code, typedBefore, text, typing)
+                smart?.edit(field, connection, language.code, typedBefore, text, typing, pinyin.confirmed, reuse)
             } else smart?.clear()
             return accepted
         }
-        smart?.clear()
+        draftOwner?.pendingEditCaret = null
+        if (selection == null) smart?.clear()
         if (continuing) {
             choiceUpdates.clear()
             SuzakuNativeBridge.nativeClearMarkedText()
@@ -1805,6 +1989,7 @@ class SuzakuInputMethodService : InputMethodService() {
     // strip still awaits layout, bind the latest rows once on the next loop
     // turn. Never delay the first draft, extend the wait or queue text.
     private fun refreshAfterEdit() {
+        grid?.close()
         closeFan()
         if (editRenderPending) return
         if (nativeActive && candidateRow.awaitingLayout) {
@@ -1838,7 +2023,7 @@ class SuzakuInputMethodService : InputMethodService() {
         val snapshot = when {
             !nativeActive -> SuzakuImeRenderSnapshot.EMPTY
             activeDraft != null -> activeDraft.snapshot
-            smart?.usesModel == true -> null
+            smart?.modelOnly == true -> null
             else -> nativeCandidates.snapshot()
         }
         val spelling = snapshot?.displayText ?: SuzakuNativeBridge.nativeDisplayText()
@@ -1869,14 +2054,16 @@ class SuzakuInputMethodService : InputMethodService() {
         val action = when {
             owner != null -> SuzakuComposeBar.Action.CHAT
             panel != null || !canWrite() -> SuzakuComposeBar.Action.NONE
+            unreportedWrite != null -> SuzakuComposeBar.Action.CHECK
             parked?.draft != null -> SuzakuComposeBar.Action.RESUME
             else -> SuzakuComposeBar.Action.WRITE
         }
-        composeBar.render(preview, action, typingLanguages, editorPolicy.compositionEnabled)
+        composeBar.render(preview, action, typingLanguages, editorPolicy.compositionEnabled,
+            hint = (owner?.text ?: spelling).isEmpty())
         // Keep Back under the same thumb when the first assistant suggestion
         // appears, and when the last one is erased.
         dock.showCandidateBar(owner == null || drawerMode == DrawerMode.KEYBOARD)
-        val hasActivity = if (smart?.usesModel == true) {
+        val hasActivity = if (smart?.modelOnly == true) {
             if (candidateRow.page != null) {
                 if (fan?.target is CandidateRenderState) closeFan()
                 candidateRow.clear()
@@ -1892,11 +2079,16 @@ class SuzakuInputMethodService : InputMethodService() {
                 editorLabels = if (editorPolicy.editorCompletionsEnabled) {
                     editorCompletions.map(::editorCompletionLabel)
                 } else null,
+                confirmed = pinyin.confirmed.takeIf {
+                    activeDraft == null && drawerMode == DrawerMode.KEYBOARD && nextWord == null
+                },
             )
-            candidateRow.render(candidates, if (candidates.mode == CandidateRenderMode.EMPTY) emptyHint() else 0)
+            candidateRow.render(candidates, if (candidates.mode == CandidateRenderMode.EMPTY) emptyHint() else 0,
+                alongside = smart?.hybrid == true, lead = smart?.foldedLead)
             candidates.hasActivity
         }
         setVisibilityIfChanged(compactBubbleDot, if (hasActivity) View.VISIBLE else View.GONE)
+        syncGrid()
         refreshDrawerVisibility()
     }
 
@@ -1912,7 +2104,7 @@ class SuzakuInputMethodService : InputMethodService() {
             if (chatPanel?.expanded == true) View.GONE else View.VISIBLE
     }
 
-    private fun handlesBack() = smart?.starting == true || choosingLanguage ||
+    private fun handlesBack() = smart?.starting == true || choosingLanguage || grid?.open == true ||
         fan != null || chat != null || stickers != null || workspace != null
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -1934,6 +2126,7 @@ class SuzakuInputMethodService : InputMethodService() {
         if (!event.isCanceled) when {
             smart?.starting == true -> smart?.dismissApproval()
             choosingLanguage -> closeLanguagePicker()
+            grid?.open == true -> grid?.close()
             fan != null -> fan?.back()
             workspace != null -> workspace?.back()
             stickers != null -> stickers?.back()
@@ -1945,6 +2138,88 @@ class SuzakuInputMethodService : InputMethodService() {
             else -> returnFromChat()
         }
         return true
+    }
+
+    private fun gridSource(): FanSource? {
+        if (!imePanelExpanded || !nativeActive || drawerMode != DrawerMode.KEYBOARD ||
+            inlineDraft != null || !editorPolicy.compositionEnabled || editorPolicy.secureInput ||
+            editRenderPending || holdingRotationPage
+        ) return null
+        if (smart?.modelOnly == true) return smart?.expandable?.takeIf { it.buttons.size > 1 }
+        return candidateRow.page?.takeIf {
+            it.mode == CandidateRenderMode.NATIVE &&
+                (smart?.hybrid == true || it.showPager || it.items.size > 1 || it.labels.size > 1) ||
+                hybridAnswer(it) != null
+        }
+    }
+
+    private fun hybridAnswer(local: CandidateRenderState): SmartChoices? =
+        smart?.expandable?.takeIf { smart?.hybrid == true && HybridCandidates.matches(local, it) }
+
+    private fun syncGrid() {
+        if (grid == null) return
+        if (smart?.hybrid == true) candidateRow.showLead(smart?.foldedLead)
+        grid?.offer(gridSource())
+    }
+
+    private fun ownsGrid(source: FanSource): Boolean {
+        val connection = currentInputConnection ?: return false
+        if (!canUseCandidate(dock) || !isInputViewShown || fan != null || choosingLanguage ||
+            source !== gridSource() || !editor.owns(editor.generation, connection)
+        ) return false
+        return when (source) {
+            is CandidateRenderState -> source.field == editor.generation && source.language == language.code
+            is SmartChoices -> smart?.accepts(source) == true
+            else -> false
+        }
+    }
+
+    private fun readGrid(source: FanSource): List<ExpandedChoice> {
+        if (!ownsGrid(source)) return emptyList()
+        cancelKeyPresses()
+        candidateRow.cancelPresses()
+        if (!ownsGrid(source)) return emptyList()
+        return when (source) {
+            is CandidateRenderState -> {
+                val local = nativeCandidates.expanded(source).flatMap(ExpandedChoice::local)
+                HybridCandidates.expanded(local, hybridAnswer(source))
+            }
+            is SmartChoices -> ExpandedChoice.smart(source)
+            else -> emptyList()
+        }
+    }
+
+    private fun chooseGrid(source: FanSource, choice: ExpandedChoice, review: Boolean) {
+        if (!ownsGrid(source)) return
+        val model = choice.source as? SmartChoices
+        if (model != null) {
+            if (source !== model && (source !is CandidateRenderState || hybridAnswer(source) !== model)) return
+            when {
+                choice.step != null -> selectPart(dock, model, choice.step)
+                review -> reviewSmart(dock, model, choice.slot)
+                else -> chooseSmart(dock, model, choice.slot)
+            }
+            return
+        }
+        val expected = choice.source as? CandidateRenderState ?: return
+        if (source !is CandidateRenderState) return
+        // Browse without mutation. Only a deliberate cross-page pick may
+        // navigate, then the full destination is checked again before use.
+        if (expected !== source) {
+            val turn = source.turnPage(expected.page - source.page) ?: return
+            if (!nativeCandidates.turn(turn)) return
+            refreshImeUi()
+        }
+        val live = candidateRow.page ?: return
+        if (!expected.sameTargets(live) || !ownsGrid(live) || !live.matches(nativeCandidates.snapshot())) return
+        if (choice.step != null) {
+            val step = live.parts.steps.firstOrNull { it == choice.step } ?: return
+            selectPart(dock, live, step)
+        } else {
+            val intent = live.choose(choice.slot) ?: return
+            if (review) showFan(dock, live, CandidateItem(intent.text, listOf(choice.slot), preview = true))
+            else dispatchCandidate(dock, intent)
+        }
     }
 
     private fun showFan(source: View, page: CandidateRenderState, item: CandidateItem) {
@@ -1969,6 +2244,39 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun chooseSmart(source: View, choices: SmartChoices, slot: Int) {
         val text = choices.labels.getOrNull(slot) ?: return
         if (useSmartChoice(source, choices, text)) tap(source)
+    }
+
+    /** A step edits the single composing span. It must never commit a prefix
+     * and then make a second, potentially cross-editor write for the tail. */
+    private fun selectPart(source: View, page: FanSource, step: PinyinStep) {
+        if (!canUseCandidate(source) || !isInputViewShown || !nativeActive ||
+            !editorPolicy.compositionEnabled || editorHasSelection || language != SuzakuInputLanguage.CHINESE ||
+            inlineDraft != null || nextWord != null || drawerMode != DrawerMode.KEYBOARD || fan != null
+        ) return
+        val field = editor.generation
+        val before = SuzakuNativeBridge.nativeDisplayText()
+        val answer = when (page) {
+            is CandidateRenderState -> {
+                if (smart?.modelOnly == true || page !== candidateRow.page || page.field != field ||
+                    page.language != language.code || page.confirmed != pinyin.confirmed ||
+                    page.parts.steps.none { it === step } || !page.matches(nativeCandidates.snapshot())
+                ) return
+                if (smart?.hybrid == true) smart?.bookmark()?.takeIf {
+                    it.draft.field == field && it.draft.spelling == before && it.draft.language == language.code
+                } ?: return else null
+            }
+            is SmartChoices -> {
+                val model = smart ?: return
+                if (!model.usesModel || !model.accepts(page) || page.buttons.none { it.step === step }) return
+                model.bookmark()?.takeIf { it.draft === page.draft } ?: return
+            }
+            else -> return
+        }
+        val next = pinyin.accept(field, before, step, answer)
+        closeLanguagePicker()
+        keyboardRows.finishDraftPresses()
+        if (replaceDraft(step.spelling, typedBefore = before, selection = next, reuse = answer)) tap(source)
+        refreshImeUi()
     }
 
     private fun reviewSmart(source: View, choices: SmartChoices, slot: Int) {
@@ -2003,14 +2311,30 @@ class SuzakuInputMethodService : InputMethodService() {
     // this exact replacement. Register it before entering the host, which
     // may also report the change synchronously. Keep no text in this guard.
     private fun commitDraft(connection: InputConnection, previousLength: Int, replacement: String): Boolean {
-        val field = editor.generation
         choiceUpdates.replace(composingStart, previousLength, replacement.length)
+        return commitPreparedDraft(connection, replacement, endInlineSpelling = previousLength > 0)
+    }
+
+    private fun commitPreparedDraft(
+        connection: InputConnection, replacement: String, endInlineSpelling: Boolean = false,
+    ): Boolean {
+        val field = editor.generation
         val written = connection.commitText(replacement, 1)
-        if (!written && editor.owns(field, connection)) choiceUpdates.clear()
+        if (!editor.owns(field, connection)) return false
+        if (!written) {
+            choiceUpdates.clear()
+        } else if (endInlineSpelling) {
+            // Dispatch can succeed even if the app later rejects the replacement.
+            // Close the old mark *after* the request so the next key cannot
+            // replace the rejected spelling. Write keeps its own Check window.
+            choiceUpdates.closePreviousSpelling()
+            connection.finishComposingText()
+        }
         return written
     }
 
     private fun finishSmartDraft() {
+        pinyin = PinyinDraft.EMPTY
         smart?.clear()
         composingStart = -1
         SuzakuNativeBridge.nativeClearMarkedText()
@@ -2055,7 +2379,8 @@ class SuzakuInputMethodService : InputMethodService() {
         }
         fan = opened
         if (page is SmartChoices) smart?.reviewing(page)
-        imePanel.addView(opened.root, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height))
+        val reviewHeight = if (useDrawer) height else opened.heightFor(imePanel.width, height)
+        imePanel.addView(opened.root, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, reviewHeight))
         tap(source)
     }
 
@@ -2082,7 +2407,11 @@ class SuzakuInputMethodService : InputMethodService() {
         if (editorPolicy.secureInput) drawerMode = DrawerMode.KEYBOARD
         toolbar.render(drawerMode, editorPolicy, chat != null)
         val typing = drawerMode == DrawerMode.KEYBOARD
-        setVisibilityIfChanged(keyboardDrawer, if (typing) View.VISIBLE else View.GONE)
+        setVisibilityIfChanged(keyboardDrawer, when {
+            !typing -> View.GONE
+            grid?.open == true -> View.INVISIBLE
+            else -> View.VISIBLE
+        })
         val panels = drawers ?: return
         panels.show(drawerMode)
         when (drawerMode) {
@@ -2094,6 +2423,7 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun emptyHint() = when {
         chat?.plan is KeyboardChange -> R.string.keyboard_change_scope
+        unreportedWrite != null || workspace?.draft?.checkBeforeWritingAgain == true -> R.string.writing_check_notice
         workspace != null -> R.string.writing_notice
         !editorPolicy.conversionOnly -> R.string.candidate_empty
         language == SuzakuInputLanguage.ENGLISH -> R.string.candidate_switch_to_convert
@@ -2162,7 +2492,8 @@ class SuzakuInputMethodService : InputMethodService() {
         }
         // commitText replaces the composing region. Finishing it first would
         // keep the phonetic spelling and append the conversion a second time.
-        val written = text.isNotEmpty() && connection.commitText(text, 1)
+        val written = text.isNotEmpty() &&
+            commitPreparedDraft(connection, text, endInlineSpelling = original.isNotEmpty())
         if (!editor.owns(field, connection)) return false
         if (!written) {
             choiceUpdates.clear()
@@ -2172,6 +2503,7 @@ class SuzakuInputMethodService : InputMethodService() {
             SuzakuNativeBridge.nativeReplaceMarkedText(original)
             return false
         }
+        pinyin = PinyinDraft.EMPTY
         keyboardRows.finishDraftPresses()
         drawers?.handwriting?.forgetSelection()
         refreshAutomaticShift()
@@ -2227,7 +2559,7 @@ class SuzakuInputMethodService : InputMethodService() {
             currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
         ) {
             captureDraft(forHide = true)?.let {
-                requestedHide = SuzakuHiddenDraft(it.draft, it.choices)
+                requestedHide = SuzakuHiddenDraft(it.draft, it.choices, draftOwner?.pendingEditCaret)
                 rotationHandler.postDelayed(expireHideRequest, SuzakuRotationDraft.LIFETIME_MS)
             }
         }
@@ -2237,7 +2569,7 @@ class SuzakuInputMethodService : InputMethodService() {
     private fun matchesHiddenOwner(saved: SuzakuHiddenDraft): Boolean {
         val info = currentInputEditorInfo ?: return false
         val caret = editorCaret ?: return false
-        return nativeActive && editorPolicy.compositionEnabled && saved.draft.sameCaret(caret, caret) &&
+        return nativeActive && editorPolicy.compositionEnabled && saved.canKeepAt(caret) &&
             saved.draft.sameOwner(draftField(info), language)
     }
 
@@ -2254,7 +2586,7 @@ class SuzakuInputMethodService : InputMethodService() {
             // the old spelling as literal text. Its delayed acknowledgement
             // of a closed span must not cancel the new key's span.
             val caret = saved.draft.end
-            choiceUpdates.choice(caret, caret)
+            choiceUpdates.close(editorCaret, caret)
             if (currentInputConnection?.finishComposingText() != true) choiceUpdates.clear()
         }
         if (isInputViewShown && !hasDraft()) keyboardRows.showDraftConfirmation(false)
@@ -2270,7 +2602,10 @@ class SuzakuInputMethodService : InputMethodService() {
             !SuzakuNativeBridge.nativeReplaceMarkedText(saved.draft.spelling)
         ) return forgetHiddenDraft()
         forgetHiddenDraft(finish = false)
+        selectionStart = cursorAnchorInfo.selectionStart
+        selectionEnd = cursorAnchorInfo.selectionEnd
         composingStart = saved.draft.start
+        restorePinyin(saved.draft.pinyin, saved.draft.spelling)
         if (saved.draft.page > 0) nativeCandidates.move(saved.draft.page)
         saved.choices?.let { smart?.resumeQuickDraft(it, connection, editor.generation) }
         refreshImeUi()
@@ -2278,6 +2613,7 @@ class SuzakuInputMethodService : InputMethodService() {
 
     private fun collapseIme() {
         if (workspace != null) return
+        dock.clearSettingsNotice()
         dismissChat()
         smart?.show(false)
         candidateRow.cancelPresses()

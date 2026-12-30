@@ -10,6 +10,8 @@ class SuzakuNativeCandidatesTest {
     private class Calls : SuzakuNativeCandidates.Api {
         val events = mutableListOf<String>()
         var page = arrayOf("ni", "0", "0", "2", "你", "你好")
+        var ranked = arrayOf("ni", "0", "你", "你好", "拟", "泥", "呢", "ni", "你们", "你是")
+        override fun all() = ranked.also { events += "all" }
         var legacy = arrayOf("ni", "0", "你", "你好")
         var hasPages = true
         var hasMove = true
@@ -44,6 +46,29 @@ class SuzakuNativeCandidatesTest {
     private val calls = Calls()
     private val pages = SuzakuNativeCandidates(calls)
     private fun render() = CandidateRenderState.present(pages.snapshot(), 1, "zh", false, true, null)
+
+    @Test
+    fun expandedChoicesPreserveNativeSlotsWithoutMovingTheLivePage() {
+        calls.page = arrayOf("ni", "-1", "1", "2", "你们", "你是")
+        calls.ranked[1] = "1"
+        val visible = render()
+        val both = pages.expanded(visible)
+        assertTrue(both[1] === visible)
+        assertEquals("你", both[0].choose(0)?.text)
+        assertEquals("你是", both[1].choose(1)?.text)
+        assertEquals(listOf("page", "page", "all"), calls.events)
+        for (index in listOf(0, 1, 8)) {
+            val original = calls.ranked[index]
+            calls.ranked[index] = "changed"
+            assertTrue(pages.expanded(visible).isEmpty())
+            calls.ranked[index] = original
+        }
+        calls.ranked = calls.ranked.take(8).toTypedArray()
+        assertTrue(pages.expanded(visible).isEmpty())
+        calls.page[0] = "nin"
+        assertTrue(pages.expanded(visible).isEmpty())
+        assertEquals("page", calls.events.last())
+    }
 
     @Test
     fun checkedRejectionCannotPrepareTheFirstChoiceOrConsumeOutput() {

@@ -102,6 +102,105 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(failure.exception.code, 2)
             git.assert_not_called()
 
+    def parsed_profiles(self, commands):
+        """Let the runner validate each command, stopping before device access."""
+        profiles = []
+        for command in commands:
+            with (patch("sys.argv", shlex.split(command)[2:]), patch.object(EMU, "run") as launch,
+                  patch("subprocess.Popen", side_effect=AssertionError("parsing ran a process"))):
+                EMU.main()
+                launch.assert_called_once()
+                profiles.append(launch.call_args.args[1:5])  # API, night mode, font scale, cases
+        return profiles
+
+    def test_restart_checks_both_apis_without_repeating_unrelated_cases(self):
+        root = EMU.TEST_SOURCES.relative_to(EMU.ROOT)
+        for extra in ([], ["Appearance"], ["WriteBack"], ["Appearance", "WriteBack"]):
+            with self.subTest(extra=extra):
+                names = ["Restart", "Writing", *extra]
+                files = [str(root / f"Ime{name}Cases.kt") for name in names]
+                files.append(str(root / "AssistantBridgeTest.kt"))
+                commands, count = CHECKS.plan([dict(id="mixed", tests=files)])
+                theme, writes = "Appearance" in extra, "WriteBack" in extra
+                primary = EMU.select_cases(["AssistantBridgeTest#"], groups=[name.lower() for name in names])
+                repeated = EMU.select_cases([], groups=["restart", "writeback", "writing"] if writes else ["restart"])
+                self.assertEqual(count, len(primary))
+                self.assertEqual(self.parsed_profiles(commands[1:]), [
+                    (29, theme, "2.0" if writes else None, primary if theme else repeated),
+                    (35, False, None, repeated if theme else primary),
+                ])
+
+    def test_writing_target_requires_selection_reports_and_both_mobile_layouts(self):
+        output = StringIO()
+        with patch("subprocess.Popen", side_effect=AssertionError("planning ran a process")), \
+                redirect_stdout(output):
+            self.assertEqual(CHECKS.main(["WritingTarget.kt"]), 0)
+        plan = output.getvalue()
+        self.assertIn("android_write", plan)
+        self.assertIn("R27", plan)
+        self.assertIn("R40", plan)
+        self.assertIn("--tests dev.suzaku.android.ime.SuzakuNextWordTest", plan)
+        narrow, wide = (line for line in plan.splitlines() if "--api " in line)
+        self.assertNotIn("--night-mode", narrow)
+        self.assertEqual(shlex.split(narrow)[3:], [
+            "--api", "29", "--font-scale", "2.0", "--group", "writeback", "--group", "writing"])
+        self.assertEqual(self.parsed_profiles([narrow, wide]), [
+            (29, False, "2.0", EMU.select_cases([], groups=["writeback", "writing"])),
+            (35, False, None, EMU.select_cases(["AssistantBridgeTest#"], groups=["language", "writeback", "writing"])),
+        ])
+        cases = EMU.select_cases([], groups=["writeback"])
+        self.assertIn("SuzakuImeTest#writingReportKeepsTheNextEditAfterReplacingAReversedSelection", cases)
+        self.assertIn("SuzakuImeTest#writingReportCannotAbsorbAChangedPositionInTheSpelling", cases)
+
+    def test_mixed_writeback_plan_keeps_android_10_theme_off_android_15(self):
+        names = ["ImeWriteBackCases.kt", "ImeAppearanceCases.kt", "ImeWritingCases.kt"]
+        files = [str(EMU.TEST_SOURCES.relative_to(EMU.ROOT) / n) for n in names]
+        commands, count = CHECKS.plan([dict(id="mixed", tests=files)])
+        self.assertEqual(count, len(EMU.select_cases([], groups=["writeback", "appearance", "writing"])))
+        self.assertEqual(len(commands), 3)
+        self.assertTrue(commands[1].endswith(
+            "--api 29 --night-mode --font-scale 2.0 --group appearance --group writeback --group writing"))
+        self.assertTrue(commands[2].endswith("--api 35 --group writeback --group writing"))
+
+    def test_candidate_width_uses_both_narrow_groups_without_a_theme_change(self):
+        data = CHECKS.TENSOR["load_tensor"](CHECKS.ROOT / "docs/functional-tensor.json")
+        source = CHECKS.source_path("SmartChoiceLayout.kt").relative_to(CHECKS.ROOT).as_posix()
+        owners = CHECKS.owners(CHECKS.TENSOR["impact"](data, [source]))
+        commands, count = CHECKS.plan(owners)
+        small, large = self.parsed_profiles(commands[1:])
+        self.assertEqual(small, (29, False, "2.0",
+                                 EMU.select_cases([], groups=["candidate", "overlap", "writeback"])))
+        self.assertEqual(large[:3], (35, False, None))
+        self.assertEqual(len(large[3]), count)
+        self.assertTrue(set(small[3]).issubset(large[3]))
+
+    def test_shared_edit_keeps_the_large_text_checks_for_writing_and_candidate_width(self):
+        data = CHECKS.TENSOR["load_tensor"](CHECKS.ROOT / "docs/functional-tensor.json")
+
+        def planned(*names):
+            paths = [CHECKS.source_path(name).relative_to(CHECKS.ROOT).as_posix() for name in names]
+            return CHECKS.plan(CHECKS.owners(CHECKS.TENSOR["impact"](data, paths)))
+
+        shared = "SuzakuViewUpdates.kt"
+        standard, count = planned(shared)
+        self.assertEqual(count, len(EMU.select_cases([])))
+        self.assertNotIn("--tests", standard[0])
+        self.assertEqual(self.parsed_profiles(standard[1:]), [(29, True, None, None), (35, False, None, None)])
+        self.assertEqual(planned(shared, "ImeRestartCases.kt"), (standard, count))
+        for names, groups in [
+            ((shared, "WritingTarget.kt"), ["writeback", "writing"]),
+            (("WritingTarget.kt", "ImeRestartCases.kt", shared), ["writeback", "writing"]),
+            ((shared, "CandidateSizing.kt"), ["candidate", "overlap", "writeback"]),
+            (("SuzakuCandidateRow.kt", shared), ["candidate", "overlap", "writeback", "writing"]),
+        ]:
+            with self.subTest(names=names):
+                commands, actual = planned(*names)
+                self.assertEqual(actual, count)
+                self.assertEqual(commands[:-1], standard)
+                self.assertEqual(self.parsed_profiles(commands[-1:]), [
+                    (29, False, "2.0", EMU.select_cases([], groups=groups)),
+                ])
+
     def test_source_to_first_pass_no_sdk_and_no_stale_success(self):
         source = "WritingReturn.kt"
         with patch("subprocess.Popen", side_effect=AssertionError("planning ran a process")):
@@ -149,6 +248,7 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(output.getvalue().splitlines(),
                                  ["SuzakuImeTest#collapsedBubbleDragDoesNotClickAndRetainsTheOriginalDraft"])
             for flags in ([], ["--api", "35", "--repeat", "2"],
+                          ["--api", "29", "--short-window"],
                           ["--api", "29", "--app-locale", "zh-CN"],
                           ["--api", "35", "--app-locale", "missing"],
                           ["--api", "35", "--focus", "clipboard", "--repeat", "0"],
@@ -257,6 +357,27 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual([int(config[f"hw.lcd.{p}"]) for p in ("width", "height", "density")],
                                  [width, height, density])
                 self.assertEqual(config["AvdId"], root.name)
+
+    def test_short_window_only_changes_the_focused_guest_height(self):
+        with (patch.object(EMU, "run") as launch,
+              patch("sys.argv", ["runner", "--api", "29", "--short-window", "--focus", "commandStripRetires"])):
+            EMU.main()
+            self.assertTrue(launch.call_args.kwargs["short_window"])
+        for api, short in [(29, 520), (35, 1260)]:
+            with self.subTest(api=api), TemporaryDirectory() as folder:
+                def config(name, reduced):
+                    root = Path(folder) / name
+                    root.mkdir()
+                    profile = EMU.prepare(root, api, short_window=reduced)
+                    lines = (profile / "config.ini").read_text().splitlines()
+                    return dict(line.split("=", 1) for line in lines if line.startswith("hw.lcd."))
+
+                small = config("short", True)
+                normal = config("standard", False)
+                self.assertEqual(int(normal["hw.lcd.height"]), EMU.PROFILES[api][2])
+                self.assertEqual(small, {**normal, "hw.lcd.height": str(short)})
+        with self.assertRaisesRegex(ValueError, "focused check"):
+            EMU.run(Path("unused"), 29, False, short_window=True)
 
     def test_keyboard_drawings_require_a_reported_name_and_matching_png_bounds(self):
         report = "INSTRUMENTATION_STATUS: imeFrame=voice-first 1x1 fontScale=2.0\n"

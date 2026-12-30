@@ -45,12 +45,50 @@ class SuzakuImeTest {
         ime.keyboardHomeChatKeepsOriginalDraftAndLanguageUntilExplicitApply()
     @Test fun assistantCanReviewTypingLevelsWithoutTouchingTheEditorOrChangingRecipients() =
         ime.assistantCanReviewTypingLevelsWithoutTouchingTheEditorOrChangingRecipients()
+    @Test fun aReplacedLevelLeavesTheFirstGestureForTyping() =
+        ime.aReplacedLevelLeavesTheFirstGestureForTyping()
+    @Test fun aLevelConflictReportsTheActualLevelWhenReopened() =
+        ime.aLevelConflictReportsTheActualLevelWhenReopened()
+    @Test fun aLevelConflictDoesNotFollowTheWriterToAnotherField() =
+        ime.aLevelConflictDoesNotFollowTheWriterToAnotherField()
+    @Test fun readbackStopsCallingTheEarlierLevelCurrentAfterAnotherEdit() =
+        ime.readbackStopsCallingTheEarlierLevelCurrentAfterAnotherEdit()
+    @Test fun commandStripRetiresTheOldLevelWithoutMovingTheOtherChoices() =
+        ime.commandStripRetiresTheOldLevelWithoutMovingTheOtherChoices()
+    @Test fun aLevelChangeWithdrawsTheEarlierApplyActionWithoutLosingText() =
+        ime.aLevelChangeWithdrawsTheEarlierApplyActionWithoutLosingText()
+    @Test fun aReviewedLevelLeavesTheFirstGestureForTyping() =
+        ime.aReviewedLevelLeavesTheFirstGestureForTyping()
+    @Test fun typingDuringALevelSaveKeepsTheAssistantActionAndItsNamedResult() =
+        ime.typingDuringALevelSaveKeepsTheAssistantActionAndItsNamedResult()
+    @Test fun aNewFieldDoesNotInheritAPendingLevelNotice() =
+        ime.aNewFieldDoesNotInheritAPendingLevelNotice()
+    @Test fun aNewAssistantVisitRetiresAPendingLevelNotice() =
+        ime.aNewAssistantVisitRetiresAPendingLevelNotice()
+    @Test fun protectedSpellingInWriteKeepsLocalChoicesAcrossWords() =
+        ime.protectedSpellingInWriteKeepsLocalChoicesAcrossWords()
+    @Test fun protectedPullStartingJustBeforeLongPressOpensTheGrid() =
+        ime.protectedPullStartingJustBeforeLongPressOpensTheGrid()
+    @Test fun protectedPullStartingAtLongPressLeavesTheStripAlone() =
+        ime.protectedPullStartingAtLongPressLeavesTheStripAlone()
+    @Test fun aProtectedSpellingStillOpensOnTheFirstPull() =
+        ime.aProtectedSpellingStillOpensOnTheFirstPull()
+    @Test fun aReviewedKeyboardChangeLeavesTheFirstGestureForTyping() =
+        ime.aReviewedKeyboardChangeLeavesTheFirstGestureForTyping()
+    @Test fun theSavedCheckKeepsTheDraftAndDoesNotFollowTheAssistantOrAnotherField() =
+        ime.theSavedCheckKeepsTheDraftAndDoesNotFollowTheAssistantOrAnotherField()
     @Test fun keyboardCommandsFromHandwritingReturnToUsableKeys() =
         ime.keyboardCommandsFromHandwritingReturnToUsableKeys()
     @Test fun returningFromSettingsDoesNotRestartOrAdoptAnUnfinishedResult() =
         ime.returningFromSettingsDoesNotRestartOrAdoptAnUnfinishedResult()
     @Test fun assistantKeepsReadySmartChoicesOnlyOnTheOriginalDraft() =
         ime.assistantKeepsReadySmartChoicesOnlyOnTheOriginalDraft()
+    @Test fun commandsWithANumberRowKeepTheSpaceBarReachable() =
+        ime.commandsWithANumberRowKeepTheSpaceBarReachable()
+    @Test fun aDifferentHandwritingChoiceNeedsAFreshPressToInsert() =
+        ime.aDifferentHandwritingChoiceNeedsAFreshPressToInsert()
+    @Test fun anotherStrokeRetiresThePreviouslySelectedHandwritingWord() =
+        ime.anotherStrokeRetiresThePreviouslySelectedHandwritingWord()
     @Test fun assistantCommandsAndHandwritingAreReviewedBeforeInsertion() =
         ime.assistantCommandsAndHandwritingAreReviewedBeforeInsertion()
     @Test fun staleChatActionsCannotReachOtherOrPrivateEditors() =
@@ -68,7 +106,115 @@ class SuzakuImeTest {
     @Test fun collapsedBubbleDragDoesNotClickAndRetainsTheOriginalDraft() =
         ime.collapsedBubbleDragDoesNotClickAndRetainsTheOriginalDraft()
 
+    // ImeCandidateGridCases.kt
+    @Test fun candidateGridKeepsShortPullsInertAndAllowsADeliberateSlowDrag() =
+        ime.candidateGridKeepsShortPullsInertAndAllowsADeliberateSlowDrag()
+    @Test fun candidateGridSpansBothPagesAndKeepsTheKeyboardStill() =
+        ime.candidateGridSpansBothPagesAndKeepsTheKeyboardStill()
+    @Test fun candidateGridKeepsThePinyinRemainderAndUndo() =
+        ime.candidateGridKeepsThePinyinRemainderAndUndo()
+    @Test fun candidateGridTakesANewTapAtTheTopAfterDraggingBack() =
+        ime.candidateGridTakesANewTapAtTheTopAfterDraggingBack()
+    @Test fun candidateGridStopsAnActiveFlingBeforeChoosing() =
+        ime.candidateGridStopsAnActiveFlingBeforeChoosing()
+    @Test fun candidateGridFoldedBackStrokeNeverChoosesATile() =
+        ime.candidateGridFoldedBackStrokeNeverChoosesATile()
+    @Test fun candidateGridKeepsAMergedUpstrokeAndItsReturnOffTheWords() =
+        ime.candidateGridKeepsAMergedUpstrokeAndItsReturnOffTheWords()
+    @Test fun candidateGridUsesTheSameModelAnswerAndDisarmsHeldTiles() =
+        ime.candidateGridUsesTheSameModelAnswerAndDisarmsHeldTiles()
+    @Test fun candidateGridReviewsTheSelectedLongAnswerBeforeWriting() =
+        ime.candidateGridReviewsTheSelectedLongAnswerBeforeWriting()
+    @Test fun candidateGridRetiresOnRotationAndReopensBesideTheHandRail() =
+        ime.candidateGridRetiresOnRotationAndReopensBesideTheHandRail()
+    @Test fun candidateGridKeepsJapaneseRankAndScrollIsNotAChoice() =
+        ime.candidateGridKeepsJapaneseRankAndScrollIsNotAChoice()
+    @Test fun candidateGridReviewsAMixedSentenceBeyondTwoLines() =
+        ime.candidateGridReviewsAMixedSentenceBeyondTwoLines()
+    @Test fun hybridShowsLocalWordsWhileWaitingAndEnterKeepsItsOriginalChoice() =
+        ime.hybridShowsLocalWordsWhileWaitingAndEnterKeepsItsOriginalChoice()
+    @Test fun hybridPrefersOneModelLeadAndPreservesLocalStepsAndUndo() =
+        ime.hybridPrefersOneModelLeadAndPreservesLocalStepsAndUndo()
+    @Test fun hybridPinyinHandoffRestoresTheGridWithoutReplayingTheRequest() =
+        ime.hybridPinyinHandoffRestoresTheGridWithoutReplayingTheRequest()
+    @Test fun hybridPinyinHandoffAfterRotationSendsOnlyAnExplicitlyEditedTail() =
+        ime.hybridPinyinHandoffAfterRotationSendsOnlyAnExplicitlyEditedTail()
+    @Test fun hybridPinyinHandoffRejectsTheOldModelWhenTheSourceChangedWhileHidden() =
+        ime.hybridPinyinHandoffRejectsTheOldModelWhenTheSourceChangedWhileHidden()
+    @Test fun hybridLanguageRoundTripKeepsTheAcceptedWordsOffTheWire() =
+        ime.hybridLanguageRoundTripKeepsTheAcceptedWordsOffTheWire()
+    @Test fun hybridLanguageSwitchRejoinsAnEnglishEndingOnlyInTheKeyboard() =
+        ime.hybridLanguageSwitchRejoinsAnEnglishEndingOnlyInTheKeyboard()
+    @Test fun hybridStopWinsWhenAnAnswerArrivesUnderThePress() =
+        ime.hybridStopWinsWhenAnAnswerArrivesUnderThePress()
+    @Test fun aCancelledHybridStopLeavesTheAnswerAvailable() =
+        ime.aCancelledHybridStopLeavesTheAnswerAvailable()
+    @Test fun aiStopWinsWhenAnAnswerArrivesUnderThePress() =
+        ime.aiStopWinsWhenAnAnswerArrivesUnderThePress()
+    @Test fun slidingOffAiStopKeepsTheOriginalAnswer() =
+        ime.slidingOffAiStopKeepsTheOriginalAnswer()
+    @Test fun hybridStopDoesNotBecomeRetryOnTimeout() =
+        ime.hybridStopDoesNotBecomeRetryOnTimeout()
+    @Test fun aHybridStopClickBeforeRetryDrawCannotStartAnotherRequest() =
+        ime.aHybridStopClickBeforeRetryDrawCannotStartAnotherRequest()
+    @Test fun aHybridStopPressSpanningTheRetryDrawCannotStartAnotherRequest() =
+        ime.aHybridStopPressSpanningTheRetryDrawCannotStartAnotherRequest()
+    @Test fun aHybridStopPressBeforeTheAnswerIsPaintedCannotChooseIt() =
+        ime.aHybridStopPressBeforeTheAnswerIsPaintedCannotChooseIt()
+    @Test fun hybridPinyinStepCannotTakeAnUndisplayedAnswerIntoUndo() =
+        ime.hybridPinyinStepCannotTakeAnUndisplayedAnswerIntoUndo()
+    @Test fun hybridPinyinStepCanHideImmediatelyAndUndoAfterALateReply() =
+        ime.hybridPinyinStepCanHideImmediatelyAndUndoAfterALateReply()
+    @Test fun hybridPinyinStepInTheGridOnlyKeepsPreviouslyOfferedChoices() =
+        ime.hybridPinyinStepInTheGridOnlyKeepsPreviouslyOfferedChoices()
+    @Test fun hybridGridKeepsItsPageAndTapWhileTheModelAnswers() =
+        ime.hybridGridKeepsItsPageAndTapWhileTheModelAnswers()
+    @Test fun hybridRetryDoesNotHideLocalChoicesAndLongAnswersNeedReview() =
+        ime.hybridRetryDoesNotHideLocalChoicesAndLongAnswersNeedReview()
+    @Test fun hybridSourceChangesRetireTouchesAndDoNotSendTheDraftAgain() =
+        ime.hybridSourceChangesRetireTouchesAndDoNotSendTheDraftAgain()
+    @Test fun hybridApprovalDismissalKeepsTheCurrentLocalWordsAndGridUsable() =
+        ime.hybridApprovalDismissalKeepsTheCurrentLocalWordsAndGridUsable()
+    @Test fun hybridLocalTapStillWinsWhenTheSameWordArrivesUnderTheThumb() =
+        ime.hybridLocalTapStillWinsWhenTheSameWordArrivesUnderTheThumb()
+    @Test fun hybridEnterDoesNotChooseAScrolledAwayRankOrAnEditablePrefix() =
+        ime.hybridEnterDoesNotChooseAScrolledAwayRankOrAnEditablePrefix()
+    @Test fun hybridDoesNotReuseAnAnswerOrPressAcrossEditors() =
+        ime.hybridDoesNotReuseAnAnswerOrPressAcrossEditors()
+    @Test fun hybridKeepsBothLocalInitialReadingsWhenTheModelMisses() =
+        ime.hybridKeepsBothLocalInitialReadingsWhenTheModelMisses()
+    @Test fun hybridLongDuplicateComesBackAtTheStartAfterANarrowerLayout() =
+        ime.hybridLongDuplicateComesBackAtTheStartAfterANarrowerLayout()
+    @Test fun hybridLongDuplicateAfterAPauseDoesNotRepeatEitherRequestOnResize() =
+        ime.hybridLongDuplicateAfterAPauseDoesNotRepeatEitherRequestOnResize()
+    @Test fun hybridLongDuplicateKeepsAFullWordReachable() =
+        ime.hybridLongDuplicateKeepsAFullWordReachable()
+    @Test fun hybridRestoresTheLocalLeadAfterAnEditBackToTheSamePage() =
+        ime.hybridRestoresTheLocalLeadAfterAnEditBackToTheSamePage()
+    @Test fun hybridReplaysShortAndMisspelledReadingsWithoutExtraCalls() =
+        ime.hybridReplaysShortAndMisspelledReadingsWithoutExtraCalls()
+    @Test fun hybridReplaysJapaneseConversionAlternativesAndReview() =
+        ime.hybridReplaysJapaneseConversionAlternativesAndReview()
+    @Test fun hybridReplaysEnglishContinuationsAndWritesOnlyAfterReview() =
+        ime.hybridReplaysEnglishContinuationsAndWritesOnlyAfterReview()
+
     // ImeCandidateCases.kt
+    @Test fun pullingASingleModelWordDoesNotChooseIt() =
+        ime.pullingASingleModelWordDoesNotChooseIt()
+    @Test fun pinyinStepsKeepOneSpanAndBackspaceReversesEachChoice() =
+        ime.pinyinStepsKeepOneSpanAndBackspaceReversesEachChoice()
+    @Test fun localPinyinHandoffKeepsTheNextStepAndUndoesInOrder() =
+        ime.localPinyinHandoffKeepsTheNextStepAndUndoesInOrder()
+    @Test fun modelPinyinHandoffOnRestartKeepsThePrefixAndManualBoundary() =
+        ime.modelPinyinHandoffOnRestartKeepsThePrefixAndManualBoundary()
+    @Test fun pinyinStepsReuseOneModelAnswerAndKeepEveryRankReachable() =
+        ime.pinyinStepsReuseOneModelAnswerAndKeepEveryRankReachable()
+    @Test fun pinyinStepsDoNotFollowAChangedDraftOrAnotherField() =
+        ime.pinyinStepsDoNotFollowAChangedDraftOrAnotherField()
+    @Test fun pinyinStepsRetainTheUnfinishedLastSyllableOnALiteralOnlyLocalPage() =
+        ime.pinyinStepsRetainTheUnfinishedLastSyllableOnALiteralOnlyLocalPage()
+    @Test fun pinyinStepsDisarmHeldEnterAndOnlyTheEditedTailCanStartANewRequest() =
+        ime.pinyinStepsDisarmHeldEnterAndOnlyTheEditedTailCanStartANewRequest()
     @Test fun statusLabelsFitWithoutScrollingOrInheritingAWordAction() =
         ime.statusLabelsFitWithoutScrollingOrInheritingAWordAction()
     @Test fun threeShortLocalReadingsFitBeforeThePageControl() =
@@ -229,9 +375,15 @@ class SuzakuImeTest {
         ime.slidingBackCancelsTheHideWithoutMovingTheKeysOrChoosingAnything()
     @Test fun bothHorizontalDirectionsReturnToTheSameSpellingAndPage() =
         ime.bothHorizontalDirectionsReturnToTheSameSpellingAndPage()
+    @Test fun windowPullReachesALaterWordWithoutChangingPages() =
+        ime.windowPullReachesALaterWordWithoutChangingPages()
     @Test fun windowTouchesCanHideTapTheFieldAndContinueTheSecondPage() =
         ime.windowTouchesCanHideTapTheFieldAndContinueTheSecondPage()
     @Test fun aTapOnTheDownArrowHidesWithoutFolding() = ime.aTapOnTheDownArrowHidesWithoutFolding()
+    @Test fun hidingInTheFirstTypingBurstRetainsTheVerifiedReading() =
+        ime.hidingInTheFirstTypingBurstRetainsTheVerifiedReading()
+    @Test fun identicalFieldsCannotBorrowTheAnswerAndADeclinedAnchorKeepsTheText() =
+        ime.identicalFieldsCannotBorrowTheAnswerAndADeclinedAnchorKeepsTheText()
     @Test fun keysAndPageSwipesKeepTheirOwnGestures() = ime.keysAndPageSwipesKeepTheirOwnGestures()
     @Test fun anotherFieldCannotAcquireTheHiddenSpellingEvenIfItsTextMatches() =
         ime.anotherFieldCannotAcquireTheHiddenSpellingEvenIfItsTextMatches()
@@ -243,6 +395,8 @@ class SuzakuImeTest {
         ime.refusingAnAnchorOrNeverAnsweringCannotOverwriteTheOldSpelling()
     @Test fun arrivingAfterTheNextLetterCannotReviveAHiddenDraft() =
         ime.arrivingAfterTheNextLetterCannotReviveAHiddenDraft()
+    @Test fun aBatchedCloseCannotCancelTheLetterTypedBeforeAnchorConfirmation() =
+        ime.aBatchedCloseCannotCancelTheLetterTypedBeforeAnchorConfirmation()
     @Test fun aPrivateEditorGetsNoRestoreRequestAndKeepsItsLiteralText() =
         ime.aPrivateEditorGetsNoRestoreRequestAndKeepsItsLiteralText()
     @Test fun anUnsolicitedAnchorWhileHiddenCannotEndTheSavedSpelling() =
@@ -296,6 +450,8 @@ class SuzakuImeTest {
         ime.tappingASmartWordAndTypingWithTheOtherThumbKeepsBothInReleaseOrder()
     @Test fun releasingAnOldWordCannotAskForTheEditedSpellingInManualMode() =
         ime.releasingAnOldWordCannotAskForTheEditedSpellingInManualMode()
+    @Test fun releasingAnOldWordAfterTheNewPromptIsReadyStillNeedsAFreshTap() =
+        ime.releasingAnOldWordAfterTheNewPromptIsReadyStillNeedsAFreshTap()
     @Test fun holdingASmartWordThroughTheLongPressOpensReviewOnlyOnce() =
         ime.holdingASmartWordThroughTheLongPressOpensReviewOnlyOnce()
     @Test fun liftingOffALocalChoiceKeepsThePinyinUntilAnIntentionalTap() =
@@ -313,6 +469,24 @@ class SuzakuImeTest {
     // ImeRestartCases.kt
     @Test fun restartingTheSameEditorKeepsThePinyinAndCandidates() =
         ime.restartingTheSameEditorKeepsThePinyinAndCandidates()
+    @Test fun aSpanClosedBeforeRotationRechecksTheOriginalSpelling() =
+        ime.aSpanClosedBeforeRotationRechecksTheOriginalSpelling()
+    @Test fun aSpanClosedAfterRotationRechecksTheOriginalSpelling() =
+        ime.aSpanClosedAfterRotationRechecksTheOriginalSpelling()
+    @Test fun aSecondRebuildKeepsThePendingSpellingCheck() =
+        ime.aSecondRebuildKeepsThePendingSpellingCheck()
+    @Test fun aNewRangeRetiresTheRotationDraftEvenAtTheSameCaret() =
+        ime.aNewRangeRetiresTheRotationDraftEvenAtTheSameCaret()
+    @Test fun aShorterRangeDuringRotationCannotRecoverTheLongerSpelling() =
+        ime.aShorterRangeDuringRotationCannotRecoverTheLongerSpelling()
+    @Test fun aShorterLiveSpanCannotDuplicateTheSpellingOnTheNextKey() =
+        ime.aShorterLiveSpanCannotDuplicateTheSpellingOnTheNextKey()
+    @Test fun aWiderLiveSpanCannotReplaceAcceptedTextOnRelease() =
+        ime.aWiderLiveSpanCannotReplaceAcceptedTextOnRelease()
+    @Test fun aFreshSpellingCanEndAtTheSameCaretAfterAChoice() =
+        ime.aFreshSpellingCanEndAtTheSameCaretAfterAChoice()
+    @Test fun anEarlyCloseCannotTransferTheSameSpellingToAnotherField() =
+        ime.anEarlyCloseCannotTransferTheSameSpellingToAnotherField()
     @Test fun theRetiringPageIsReadOnlyAndExpiresIfThereIsNoReplacement() =
         ime.theRetiringPageIsReadOnlyAndExpiresIfThereIsNoReplacement()
     @Test fun aLateCloseKeepsTheReadOnlyPageUntilTheEditorIsVerified() =
@@ -374,6 +548,12 @@ class SuzakuImeTest {
         ime.typingGearOpensOnlyTheAppTypingTabAndReadsItBackOnReturn()
 
     // ImeSmartSessionCases.kt
+    @Test fun aNumberInALiveSpellingDoesNotPromiseAPrivateWord() =
+        ime.aNumberInALiveSpellingDoesNotPromiseAPrivateWord()
+    @Test fun hybridKeepsItsModeAndSourceKeyWhileWaitingForLetters() =
+        ime.hybridKeepsItsModeAndSourceKeyWhileWaitingForLetters()
+    @Test fun pausingWithADigitKeepsTheSameWordManualWhenLettersArrive() =
+        ime.pausingWithADigitKeepsTheSameWordManualWhenLettersArrive()
     @Test fun changingChatWhileTypingWaitsNeverReroutesOrResubmitsTheDraft() =
         ime.changingChatWhileTypingWaitsNeverReroutesOrResubmitsTheDraft()
     @Test fun replacingTypingWhileChatWaitsKeepsTheReplyAndProtectsTheOldDraft() =
@@ -407,6 +587,8 @@ class SuzakuImeTest {
         ime.retiredToolButtonsCannotOpenDrawersInTheNewKeyboard()
     @Test fun cancelledStrokeAndClearedRecognitionKeepTheTypedDraft() =
         ime.cancelledStrokeAndClearedRecognitionKeepTheTypedDraft()
+    @Test fun aHandwritingWordPickedAtTheEdgeStaysReadableAfterCancellingAStroke() =
+        ime.aHandwritingWordPickedAtTheEdgeStaysReadableAfterCancellingAStroke()
     @Test fun removedHandwritingChipsCannotReplaceANewDraft() = ime.removedHandwritingChipsCannotReplaceANewDraft()
     @Test fun slidingOffThePictureOrTextActionKeepsTheStickerInReview() =
         ime.slidingOffThePictureOrTextActionKeepsTheStickerInReview()
@@ -448,6 +630,15 @@ class SuzakuImeTest {
         ime.dictationNeedsOneMicTapAndAnExplicitUseForTheCurrentField()
     @Test fun dictationPreservesTheSpellingAndInsertsTheExactWordsOnce() =
         ime.dictationPreservesTheSpellingAndInsertsTheExactWordsOnce()
+    @Test fun aShortPullCannotChooseAWordInPlaceOfTheVoicePreview() =
+        ime.aShortPullCannotChooseAWordInPlaceOfTheVoicePreview()
+    @Test fun browsingWordsDuringDictationKeepsThePreviewUntilCancel() =
+        ime.browsingWordsDuringDictationKeepsThePreviewUntilCancel()
+    @Test fun choosingAWordRetiresAHeldVoiceAppend() = ime.choosingAWordRetiresAHeldVoiceAppend()
+    @Test fun aQueuedInsertCannotOutliveAnEditToTheVoicePreview() =
+        ime.aQueuedInsertCannotOutliveAnEditToTheVoicePreview()
+    @Test fun longDictationInLandscapeLeavesTheOriginalLineVisibleAndEditable() =
+        ime.longDictationInLandscapeLeavesTheOriginalLineVisibleAndEditable()
     @Test fun longDictationScrollsWithoutMovingTheActionsOrWritingEarly() =
         ime.longDictationScrollsWithoutMovingTheActionsOrWritingEarly()
     @Test fun movingTheCaretOrCancellingInvalidatesTheVoicePreview() =
@@ -469,11 +660,76 @@ class SuzakuImeTest {
     @Test fun openingLanguagesRetiresOnlyUnfinishedDictationAndKeepsAReadyPreview() =
         ime.openingLanguagesRetiresOnlyUnfinishedDictationAndKeepsAReadyPreview()
 
+    // ImeWriteBackCases.kt
+    @Test fun writingSelectionWarnsBeforeReplacingOnlyTheSelectedWords() =
+        ime.writingSelectionWarnsBeforeReplacingOnlyTheSelectedWords()
+    @Test fun inlineTypingAfterARefusedLocalWordKeepsTheOriginalSpelling() =
+        ime.inlineTypingAfterARefusedLocalWordKeepsTheOriginalSpelling()
+    @Test fun inlineTypingAfterARefusedModelWordKeepsTheOriginalSpelling() =
+        ime.inlineTypingAfterARefusedModelWordKeepsTheOriginalSpelling()
+    @Test fun typingAfterAnUnreportedWriteLeavesTheOriginalSpellingInPlace() =
+        ime.typingAfterAnUnreportedWriteLeavesTheOriginalSpellingInPlace()
+    @Test fun writingEchoDuringRetryIsNotAnotherReview() =
+        ime.writingEchoDuringRetryIsNotAnotherReview()
+    @Test fun writingCheckLeavesTheNextFieldFreeToScroll() =
+        ime.writingCheckLeavesTheNextFieldFreeToScroll()
+    @Test fun writingCheckNeedsANewTapAndNeverFollowsTheNextEditor() =
+        ime.writingCheckNeedsANewTapAndNeverFollowsTheNextEditor()
+    @Test fun returningToTypingFromCheckClosesOnlyTheUnacceptedSpelling() =
+        ime.returningToTypingFromCheckClosesOnlyTheUnacceptedSpelling()
+    @Test fun writingEchoCannotIdentifyTwoDifferentEqualLengthRevisions() =
+        ime.writingEchoCannotIdentifyTwoDifferentEqualLengthRevisions()
+    @Test fun writingEchoCannotCoverACaretBetweenTwoExplicitInserts() =
+        ime.writingEchoCannotCoverACaretBetweenTwoExplicitInserts()
+    @Test fun writingEchoSplitRetryKeepsTheReopenedRevision() =
+        ime.writingEchoSplitRetryKeepsTheReopenedRevision()
+    @Test fun writingEchoDisarmsReinsertBeforeTheThumbLifts() =
+        ime.writingEchoDisarmsReinsertBeforeTheThumbLifts()
+    @Test fun writingEchoMovesTheNextExplicitWriteToTheReportedCaret() =
+        ime.writingEchoMovesTheNextExplicitWriteToTheReportedCaret()
+    @Test fun writingEchoKeepsTheLaterRejectedRevision() =
+        ime.writingEchoKeepsTheLaterRejectedRevision()
+    @Test fun writingEchoCanCoverTwoExplicitInsertsInOneBatch() =
+        ime.writingEchoCanCoverTwoExplicitInsertsInOneBatch()
+    @Test fun aDelayedInsertionReportKeepsTheLaterChangesInWrite() =
+        ime.aDelayedInsertionReportKeepsTheLaterChangesInWrite()
+    @Test fun writingReportKeepsTheNextEditAfterReplacingASelection() =
+        ime.writingReportKeepsTheNextEditAfterReplacingASelection()
+    @Test fun writingReportKeepsTheNextEditAfterReplacingAReversedSelection() =
+        ime.writingReportKeepsTheNextEditAfterReplacingAReversedSelection()
+    @Test fun writingReportForTheOriginalSpellingDoesNotThrowAwayTheRevision() =
+        ime.writingReportForTheOriginalSpellingDoesNotThrowAwayTheRevision()
+    @Test fun writingReportForTheOriginalSpellingCannotConfirmARefusedWrite() =
+        ime.writingReportForTheOriginalSpellingCannotConfirmARefusedWrite()
+    @Test fun writingReportCanCoalesceTheFirstSpellingWithItsReplacement() =
+        ime.writingReportCanCoalesceTheFirstSpellingWithItsReplacement()
+    @Test fun writingReportCannotAbsorbAChangedPositionInTheSpelling() =
+        ime.writingReportCannotAbsorbAChangedPositionInTheSpelling()
+    @Test fun writingReportForAnExplicitRetryStartsAtTheOriginalSpelling() =
+        ime.writingReportForAnExplicitRetryStartsAtTheOriginalSpelling()
+    @Test fun writingRetainsTheReviewedDraftWhenTheEditorRejectsReplacement() =
+        ime.writingRetainsTheReviewedDraftWhenTheEditorRejectsReplacement()
+    @Test fun aLateWriteReportRetiresOnlyTheCheckAndNeverInsertsTwice() =
+        ime.aLateWriteReportRetiresOnlyTheCheckAndNeverInsertsTwice()
+
     // ImeWritingCases.kt
     @Test fun everydayToolsStayWithinThreeGesturesAndKeepTheSameEditor() =
         ime.everydayToolsStayWithinThreeGesturesAndKeepTheSameEditor()
+    @Test fun writingPressCannotInsertAnEditByTheOtherThumb() =
+        ime.writingPressCannotInsertAnEditByTheOtherThumb()
+    @Test fun writingPressRetiresEvenWhenTheTextReturnsToItsOriginalValue() =
+        ime.writingPressRetiresEvenWhenTheTextReturnsToItsOriginalValue()
+    @Test fun writingPressCannotUndoOrClearANewerDraft() =
+        ime.writingPressCannotUndoOrClearANewerDraft()
+
+    @Test fun writingKeepsTheLocalPinyinChoiceAndQuickUndo() =
+        ime.writingKeepsTheLocalPinyinChoiceAndQuickUndo()
+    @Test fun writingKeepsTheHybridPinyinChoiceDuringAnExplicitConversion() =
+        ime.writingKeepsTheHybridPinyinChoiceDuringAnExplicitConversion()
     @Test fun writingUsesTheExistingPinyinWithoutTouchingTheHostAndCanReturnToQuickTyping() =
         ime.writingUsesTheExistingPinyinWithoutTouchingTheHostAndCanReturnToQuickTyping()
+    @Test fun writingGoalKeepsTheNewDateThroughAnotherRoundAndUndo() =
+        ime.writingGoalKeepsTheNewDateThroughAnotherRoundAndUndo()
     @Test fun writingRunsOnlyOnTapAndAdoptsEachRoundLocallyUntilExplicitInsert() =
         ime.writingRunsOnlyOnTapAndAdoptsEachRoundLocallyUntilExplicitInsert()
     @Test fun writingSwitchRestoresBothRankedListsWithoutAnotherRequest() =

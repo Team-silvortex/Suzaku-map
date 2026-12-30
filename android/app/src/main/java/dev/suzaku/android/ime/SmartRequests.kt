@@ -40,6 +40,16 @@ internal object SmartRequests {
 
     fun localSelected(context: Context) = sources(context).getBoolean("local", false)
 
+    // This only changes how already-authorized results are presented.
+    // Pausing and the provider's typing grant remain independent.
+    fun hybridSelected(context: Context) = sources(context).getBoolean("hybrid", false)
+
+    fun selectHybrid(context: Context, hybrid: Boolean) {
+        if (hybridSelected(context) == hybrid) return
+        sources(context).edit().putBoolean("hybrid", hybrid).apply()
+        notifyStatus()
+    }
+
     fun selectLocal(context: Context, local: Boolean) {
         if (localSelected(context) == local) return
         sources(context).edit().putBoolean("local", local).apply()

@@ -226,6 +226,19 @@ fn check_page_numbers(panel: &mut PanelState, mut display: NativeDisplayFrame) {
             index
         );
         assert_eq!(panel.engine.snapshot(), current);
+        panel.chrome.native_candidate_list = Some(suzaku_map::ime::gpu::NativeCandidateList::new(
+            display
+                .composition
+                .candidates
+                .iter()
+                .map(|c| c.label.clone())
+                .collect(),
+        ));
+        let (expanded, _) = frame(panel);
+        assert!(expanded.candidate_viewport.is_some());
+        assert_title(&expanded, &PredictionNotice::Received.render(ui));
+        panel.chrome.native_candidate_list = None;
+        assert_title(&frame(panel).0, &format!("AI 续写 · 按 {number} 采纳"));
         let mut stale = panel.chrome.clone();
         stale.sentence_candidate_source_indices.reverse();
         assert_eq!(
@@ -341,9 +354,8 @@ fn check_standalone_undo(panel: &mut PanelState) {
     panel.chrome.active_input_mode = InputMode::Translation;
     assert!(!panel.can_enter_numbered_view());
     panel.handle_editing_key(&down, None, false);
-    assert!(panel.chrome.input_modes_expanded);
+    assert!(panel.chrome.input_focused && panel.chrome.input_modes_expanded);
     panel.chrome.active_input_mode = InputMode::VirtualKeyboard;
-    panel.chrome.focus_input();
     assert_eq!(
         panel
             .interaction_hint(InteractionKind::SeedInput)
@@ -352,6 +364,10 @@ fn check_standalone_undo(panel: &mut PanelState) {
     );
     panel.handle_editing_key(&down, None, true);
     assert!(panel.chrome.input_focused && panel.chrome.input_modes_expanded);
+    panel.modifiers = ModifiersState::SHIFT;
+    panel.handle_editing_key(&down, None, false);
+    assert!(panel.chrome.input_focused && panel.chrome.input_modes_expanded);
+    panel.modifiers = ModifiersState::empty();
     panel.handle_editing_key(&down, None, false);
     assert!(!panel.chrome.input_focused && !panel.chrome.input_modes_expanded);
     assert_eq!(panel.chrome.seed_text, seed);

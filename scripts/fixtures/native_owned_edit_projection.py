@@ -267,8 +267,56 @@ static void suzaku_ibus_engine_undo_adoption(SuzakuIBusEngine *self) {
     return source
 
 
+def project_lookup_callbacks(source):
+    """Require every stock lookup publication and callback guard before projecting them out."""
+    edits = [
+        ("    gboolean lookup_published;\n", ""),
+        ("""/* Stock panel callbacks carry no draft revision. Revoke them when hiding the
+ * table, without disabling hardware navigation in the native presentation. */
+static void suzaku_ibus_engine_hide_lookup(IBusEngine *engine) {
+    ((SuzakuIBusEngine *)engine)->lookup_published = FALSE;
+    ibus_engine_hide_lookup_table(engine);
+}
+
+""", ""),
+        ("""    self->lookup_published = TRUE;
+    ibus_engine_update_lookup_table(engine, table, TRUE);
+""", "    ibus_engine_update_lookup_table(engine, table, TRUE);\n"),
+        ("""    if (!self->lookup_published || !suzaku_ibus_engine_is_focused(engine) ||
+        self->bypass_input || button != 1 ||
+""", "    if (!suzaku_ibus_engine_is_focused(engine) || self->bypass_input || button != 1 ||\n"),
+        ("""    /* Accept page-local slots and absolute rows on the published page only. */
+    size_t start = suzaku_ibus_candidate_page_start();
+    size_t absolute_index = index < SUZAKU_LOOKUP_PAGE_SIZE ? start + index : index;
+    if (self->input->len == 0 || absolute_index >= candidate_count ||
+        absolute_index < start || absolute_index - start >= SUZAKU_LOOKUP_PAGE_SIZE) {
+""", """    size_t absolute_index = index;
+    if (candidate_count > SUZAKU_LOOKUP_PAGE_SIZE &&
+        index < SUZAKU_LOOKUP_PAGE_SIZE) {
+        absolute_index = suzaku_ibus_candidate_page_start() + index;
+    }
+    if (self->input->len == 0 || absolute_index >= candidate_count) {
+"""),
+    ]
+    for method, argument in [("move_selection", "-1"), ("move_selection", "1"),
+                             ("change_page", "FALSE"), ("change_page", "TRUE")]:
+        edits.append((
+            "    SuzakuIBusEngine *self = (SuzakuIBusEngine *)engine;\n"
+            f"    if (self->lookup_published) {{ suzaku_ibus_engine_{method}(self, {argument}); }}\n",
+            f"    suzaku_ibus_engine_{method}((SuzakuIBusEngine *)engine, {argument});\n"))
+    for current, previous in edits:
+        if source.count(current) != 1:
+            raise AssertionError("Expected each exact stock lookup callback change once")
+        source = source.replace(current, previous, 1)
+    hide = "suzaku_ibus_engine_hide_lookup(engine);"
+    if source.count(hide) != 5:
+        raise AssertionError("Every lookup hide must revoke stock callbacks")
+    return source.replace(hide, "ibus_engine_hide_lookup_table(engine);")
+
+
 def project_bridge(source):
     """Restore literal-number handling and remove the verified K/J additions."""
+    source = project_lookup_callbacks(source)
     source = project_completion_edits(source)
     source = project_registration_icon(source)
     source = project_prediction_tick(source)

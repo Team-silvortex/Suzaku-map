@@ -10,7 +10,9 @@ use std::{
     sync::OnceLock,
 };
 
+mod segments;
 mod whole;
+pub use segments::{PinyinSegment, pinyin_segments, pinyin_word_starts};
 pub(crate) use whole::{pinyin_transposition, warm_transpositions};
 
 #[derive(Default)]
@@ -413,7 +415,7 @@ fn displaced_branch_sources(
         .map(|(text, _)| text.as_str())
 }
 
-fn is_han_scalar(ch: char) -> bool {
+pub(crate) fn is_han_scalar(ch: char) -> bool {
     matches!(ch,
         '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' |
         '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}')

@@ -35,8 +35,10 @@ in Android's keyboard settings. Select it, then open **Local practice**.
 3. Tap the globe to return to your previous keyboard. Hold it to open
    Android's picker. Both actions work without the floating switcher.
 
-**Local practice stays offline.** To explore chat or smart completion, use the
-[separate trial fields](../../android/assistant.md#keyboard-assistant) in the online app.
+**Local practice stays offline.** On the online app's home screen,
+choose [Try smart mode](../../android/smart-mode.md#try-a-sentence) for
+suggestions while typing or [AI Assistant](../../android/assistant.md#keyboard-assistant)
+to ask a question. Both use the same practice field, separate from Local practice.
 
 ## Everyday controls
 

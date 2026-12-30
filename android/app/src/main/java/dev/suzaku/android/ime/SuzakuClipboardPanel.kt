@@ -35,7 +35,7 @@ internal class SuzakuClipboardPanel(val drawer: View) {
                 isFocusable = false
             }
         }
-        clipboardStatus.fitControlLabel(12)
+        clipboardStatus.fitControlLabel(12, maxDp = 15)
         styleDrawerAction(clipboardRefreshButton)
         styleDrawerAction(clipboardPasteButton)
         clipboardRefreshButton.requireContainedTap()

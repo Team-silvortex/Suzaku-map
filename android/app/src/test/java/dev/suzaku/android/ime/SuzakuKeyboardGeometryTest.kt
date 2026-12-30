@@ -8,6 +8,55 @@ import org.junit.Test
 
 class SuzakuKeyboardGeometryTest {
     @Test
+    fun aStackedConversationReservesAnEditorLineAboveFiveRows() {
+        val short = SuzakuKeyboardGeometry(502, 411, 411)
+        assertFalse(short.compact)
+        assertTrue(short.compactCommands)
+        assertEquals(40, short.editorReserve(1f))
+        assertEquals(60, short.editorReserve(2f))
+        assertEquals(64, short.editorReserve(4f))
+        assertFalse(SuzakuKeyboardGeometry(914, 411, 411).compactCommands)
+        val side = SuzakuKeyboardGeometry(360, 360, 740)
+        assertFalse(side.compactCommands)
+        assertEquals(0, side.editorReserve(2f))
+    }
+
+    @Test
+    fun dictationKeepsRoomForTheEditorEvenOnPhonesWithASidePanel() {
+        val wide = SuzakuKeyboardGeometry(411, 411, 914)
+        assertEquals(60, wide.editorReserve(2f, dictating = true))
+        assertEquals(230, wide.dictationFloor)
+        val folded = SuzakuKeyboardGeometry(420, 320, 320)
+        assertEquals(60, folded.editorReserve(2f, dictating = true))
+        assertEquals(280, folded.dictationFloor)
+        assertEquals(280, SuzakuKeyboardGeometry(640, 640, 720).dictationFloor)
+    }
+
+    @Test
+    fun aLongAssistantCaptionCanShareThePhoneHeaderWithAnExpansionKey() {
+        val phone = SuzakuKeyboardGeometry(914, 411, 411)
+        // A 1080 px screen at 420 dpi has 403 dp inside the panel.
+        assertFalse(phone.inlineExpansion(403, 110))
+        val fitted = phone.assistantKeyWidth(403, 110, 100)
+        assertTrue(phone.inlineExpansion(403, fitted))
+        assertTrue(fitted >= 100)
+        assertEquals(94, phone.assistantKeyWidth(403, 94, 88))
+        for (width in 300..439) {
+            for (minimum in listOf(64, 89, 100, 110)) {
+                val key = phone.assistantKeyWidth(width, 110, minimum)
+                assertTrue(key in minimum..110)
+                val fits = width - 198 - minimum >= 96
+                assertEquals(fits, phone.inlineExpansion(width, key))
+                if (!fits) assertEquals(110, key)
+            }
+        }
+        val landscape = SuzakuKeyboardGeometry(411, 411, 914)
+        assertEquals(130, landscape.assistantKeyWidth(568, 130, 96))
+        assertFalse(landscape.inlineExpansion(568, 130))
+        assertTrue(landscape.inlineExpansion(570, 130))
+    }
+
+    @Test
     fun handCyclesAndUnknownSettingsFailBackToFullWidth() {
         val full = SuzakuHand.FULL
         assertEquals(full, SuzakuHand.fromCode(null))

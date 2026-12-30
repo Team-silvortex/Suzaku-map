@@ -166,7 +166,13 @@ language with the completion instructions. Once enabled, it can send
 unfinished text after a pause or an explicit tap. Automatic requests
 include two or three Latin letters in Chinese and Japanese after a
 one-second pause. A single Latin letter stays manual. **Tap only** waits
-for an explicit request. In quick typing, each tap on **Continue**
+for an explicit request.
+
+In 0.12.6, picking a word from a Pinyin
+conversion leaves the rest of the spelling editable. In quick typing,
+as long as that word stays selected, new requests use only the remaining letters,
+even if you switch languages. The service may have received the original
+spelling before you chose the word. In quick typing, each tap on **Continue**
 sends up to the last 256 Unicode code points of the selected candidate
 and the language to the same typing service. Sliding the wheel, returning
 to an earlier round and tapping **Use** make no request. The keyboard never reads the
@@ -194,7 +200,9 @@ excerpt with the approved typing service. **Recent** includes up to 256
 Unicode code points in total, including the active spelling. You can
 expand the draft and choose **Whole draft** to include up to 4,096 code
 points from this workspace. The highlight shows the range before you
-send it. This may include earlier paragraphs and adopted suggestions.
+send it. This may include earlier paragraphs, adopted suggestions and words
+you chose before entering Write. The service can receive the chosen words
+as context even when only the remaining spelling is being converted.
 Only the current branch goes to the service. The app's surrounding text,
 unselected alternatives and undo history stay out of the request.
 
@@ -202,6 +210,13 @@ The choice of **Whole draft** applies to this draft and this typing grant
 only. Clearing the draft also resets that choice, even if you undo the
 clear. An imported local-only composition remains local while you edit it.
 Leaving the field discards the workspace. It never transfers into chat.
+
+In 0.12.6, an Android editor can take a write
+without immediately reporting its cursor. **Check** keeps one draft in
+memory for that same live field. Reopening it resets **Whole draft** and
+does not ask a model, inspect the editor's text or repeat the write. A
+cursor report, a new keyboard action, hiding or changing fields can end
+the offer. The receiving app may already have the text.
 
 When a text field [disables suggestions](../android/typing.md#when-an-app-turns-off-suggestions),
 Pinyin and Romaji conversion still run locally. The keyboard offers readings
@@ -269,9 +284,11 @@ service and source can return. The snapshot stays on the device. Returning
 never resends a model request.
 
 When you [hide the keyboard](../android/typing.md#hide-and-return-to-a-spelling)
-in an eligible field, Suzaku can hold its spelling, candidate page and a
-ready AI preview in memory for up to 60 seconds. It drops pending model
-requests. On return it allows 500 ms for the same editor to confirm the
+in an eligible field, Suzaku can hold its spelling, candidate page and
+ready AI previews in memory for up to 60 seconds. In 0.12.6,
+this includes the accepted Pinyin words and the steps you
+can still undo in that composition. It drops pending model requests.
+On return it allows 500 ms for the same editor to confirm the
 caret and composing span. It requests a single cursor update and never
 queries the surrounding paragraph for this check. A field change or mismatch
 discards the saved state. Passwords and fields marked for no personalized

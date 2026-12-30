@@ -21,9 +21,9 @@
 
 ## 当前能力索引
 
-当前数据包含 **10 个架构域、90 个功能、75 个实现切片、105 条有效关联**。
-每条关联有四个评分槽位，展开为 **420 条 COO 记录**。另有 37 条契约关系和 318 条证据记录，包含[本机模型回放与拼音纠错](../history/2026-12/android-typing-replay.md)、[触控与恢复检查](../history/2026-12/android-ergonomics.md)、 [LeseLang 0.5.1 对照](../history/2026-12/leselang-051.md)及此前的 [K50 真机模型与本地输入对照](../history/2026-12/android-live-input.md)。
-[本次校准](../history/2026-12/input-contracts-0.12.3.md)保留原有 87 条关联。F56 仍是 Android 总入口，F76–F90 可以按具体操作定位。
+当前数据包含 **10 个架构域、92 个功能、78 个实现切片、109 条有效关联**。
+每条关联有四个评分槽位，展开为 **436 条 COO 记录**。另有 41 条契约关系和 334 条证据记录，包含[混合候选和 37 次真实生成](../history/2026-12/android-hybrid.md)、[分段选词与停止手势的离线复测](../history/2026-12/android-hybrid.md#keeping-a-partial-choice-when-the-keyboard-changes)、[展开候选与拼音分段选词](../history/2026-12/android-expanded-candidates.md)、[本机模型回放与拼音纠错](../history/2026-12/android-typing-replay.md)、[触控与恢复检查](../history/2026-12/android-ergonomics.md)、 [LeseLang 0.5.2 对照](../history/2026-12/leselang-052.md)及此前的 [K50 真机模型与本地输入对照](../history/2026-12/android-live-input.md)。
+[0.12.3 校准](../history/2026-12/input-contracts-0.12.3.md)从 87 条扩至 105 条。[12 月 29 日复核](../history/2026-12/reading-and-resuming.md)保留这 105 条评分，新增四条可读性与局部改稿记录。F56 是 Android 总入口，按 F91 查可见动作，按 F92 查选一部分后继续编辑，按 R41 单查后续委托设想。
 
 ### 四个轴如何读
 
@@ -63,10 +63,10 @@ R 编号记录提供方、使用方和依赖边界。`implemented`、`preview`�
 | A04 模型与异步任务 | 配置、授权、发现、取消、校验、回退与独立助手连接 | F22–F28、F34、F71、F74、F81、F90 |
 | A05 IPC 与伴随一致性 | 快照、动作、ACK、目标版本、显示租约与原生操作回执 | F14、F29–F30、F65、F72 |
 | A06 面板交互与工具 | 独立编辑、手写、语音、LeseLang 脚本、助手提议与 worker 发现 | F31–F35、F70–F71、F75、F88–F89 |
-| A07 呈现、窗口与本地化 | 窗口、外观、分页、定位与底部模式 | F05、F13、F36–F41、F60–F62 |
+| A07 呈现、窗口与本地化 | 窗口、外观、候选浏览、定位与底部模式 | F05、F13、F36–F41、F60–F62、F91 |
 | A08 配置、数据与持久化 | 异步保存、路径、备份、恢复、锁和独立助手配置 | F42–F49、F71、F79–F80 |
 | A09 生命周期、运维与交付 | 单实例、激活、释放、退出、诊断、分发和平台身份预览 | F01–F04、F06–F07、F50–F53、F73 |
-| A10 跨平台适配 | IMK、TSF、Android 和自动布局策略 | F54–F56、F63、F76–F78、F81–F87 |
+| A10 跨平台适配 | IMK、TSF、Android 和自动布局策略 | F54–F56、F63、F76–F78、F81–F87、F91–F92 |
 
 ## 当前 Rust 模块与职责
 
@@ -122,7 +122,7 @@ CI 保留 `--all-features` 门禁，并额外检查无 GPU 组合；它不替代
 
 ## 运行时路由
 
-Linux 先显示本地候选，再按授权加入经校验的模型结果。Android 一次只显示一种来源，等候期间可以保留拼写转到本地。
+Linux 先显示本地候选，再按授权加入经校验的模型结果。Android 默认分开显示两种来源，切换时保留拼写。混合模式给 AI 预留首位，旁边的本地词随时可选。
 IBus 原生草稿归宿主，独立草稿归面板。Android 的写作工作区和助手问题也各自持有内容。
 显示租约只协调候选呈现。请求能否显示、任务是否结束、资源何时释放和目标是否已写入各有自己的依据，见[异步生命周期表](../history/2026-12/input-contracts-0.12.3.md#asynchronous-work-and-editor-ownership)。
 
@@ -136,7 +136,7 @@ flowchart TB
         HOST -->|R02| MIX["本地候选"]
         MIX -->|R03 按需启用| PREDICT["桌面预测"]
         PREDICT -->|R33 有效结果| MIX
-        MIX -->|R05 显示租约| PANEL["面板或系统候选条"]
+        MIX -->|R05 显示租约| PANEL["面板展开标签 R39 或系统候选条"]
         PANEL -->|采纳或撤销| HOST
         HOST -->|R17 明确上屏| APP
         PANEL -->|独立草稿| STANDALONE["独立编辑器"]
@@ -146,16 +146,16 @@ flowchart TB
     end
     subgraph PHONE["Android 个人试用"]
         FIELD["当前输入框"] -->|R18 输入策略| IME["键盘"]
-        IME -->|R20 本地| ROW["单一候选来源"]
+        IME -->|R20 按键与 R38 控件| ROW["本地、纯 AI 或混合"]
         IME -->|R22 输入授权| AI["R24 模型请求"]
         AI -->|有效结果| ROW
-        ROW -->|R25 可见选项| IME
+        ROW -->|R25 选词或 R40 分段| IME
         ROW -->|R26 预览| FAN["轮盘"]
         FAN -->|随打采纳| IME
-        IME -->|打开写作| WRITE["R27 工作区"]
+        IME -->|打开长文| WRITE["R27 工作区"]
         FAN -->|采纳到工作稿| WRITE
         WRITE -->|选好范围后点按| AI
-        WRITE -->|插入| FIELD
+        WRITE -->|明确请求写入| FIELD
         IME -->|用户选择| FIELD
         IME -->|R28 独立会话| CHAT["键盘助手"]
         CHAT -->|R30 审阅后应用| PREFS["本机设置"]
@@ -170,13 +170,13 @@ flowchart TB
     LOGIN["R12 登录预览"] -.->|独立任务授权| GATE["R13 网关预览"]
 ```
 
-IBus 按本页数字采纳，空格继续编辑，回车提交。直接点击系统候选可立即上屏。Android 随打要核对回车按下和松开时的选项。
-在写作区点选只修改工作稿，点「插入」才请求写入原框。宿主回执和接收应用保存正文是两个阶段。
+IBus 按本页数字采纳，空格继续编辑，回车提交。直接点击系统候选可立即上屏。Android 随打按回车通常保留原拼写。智能模式可以采用短转换，混合模式在没有合格的智能首选时还可采用本地首选。
+在写作区点选只改工作稿，「写入」「替换拼写」「替换选区」或明确选择「再写入」才请求写回原框。「核稿」只打开草稿。宿主回执和接收应用保存正文是两个阶段。
 Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感，清除须等完成确认。
 
 ### 按契约查找
 
-37 条契约中，33 条有对应实现，R12–R13 处于预览，R36–R37 仍属规划。R35 记录的是门禁正确阻止放行。
+41 条契约中，36 条有对应实现，R12–R13 处于预览，R36–R37 和 R41 仍属规划。R35 记录的是门禁正确阻止放行。
 
 | 契约 | 操作与完成条件 |
 | --- | --- |
@@ -185,24 +185,27 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | R05 | 原生候选窗实际绘制有效版本后才持有显示租约。 |
 | R06–R07 | 助手回复和配置落盘有各自的时限、状态和回执。 |
 | R08–R09 | 操作提案需要审阅，原生编辑还要单次授权和同一连接的回执。 |
-| R10–R11 | 兼容性检查不授予操作权限。脚本需核对最终报告、两个输出流结束和进程退出。 |
+| R10–R11 | [0.5.2 与 0.5.1](../history/2026-12/leselang-052.md) 的能力描述相同。用 `--version` 确认版本。兼容性检查不授予操作权限。脚本需核对最终报告、两个输出流结束和进程退出。 |
 | R12–R13 | 平台登录与候选、翻译的授权分别核对。应用助手未接入该网关。 |
 | R14–R15 | 清除本地偏好要等待对应回执。词库包变化在各进程下次启动时生效。 |
 | R16 | 保留 0.11.0 的独立交付回执。 |
 | R17 | 核对完整候选与当前目标后才能提交。 |
-| R18–R20 | [触控与恢复记录](../history/2026-12/android-ergonomics.md)区分收起和缩成球，核对输入框、拼写、页码与仍按住的键。跨输入框不移交草稿。 |
+| R18–R20 | [触控与恢复记录](../history/2026-12/android-ergonomics.md)区分收起和缩成球，核对输入框、拼写、页码与仍按住的键。跨输入框不移交草稿。[连接重建时](../history/2026-12/android-composition.md#when-the-caret-stays-put-through-a-turn)，光标没动也可能已经换了组字范围。即使没有列表可展开，[向下拖动](../history/2026-12/keyboard-readback.md#pulling-on-a-word-without-opening-a-list)也不应选中当前词。 |
 | R21–R23 | 桌面密钥环、手机任务授权和离线导入分别确认。生成分享码不能证明已导入。 |
-| R24–R25 | 候选只属于当前草稿。按下与松开回车时须为同一条完整可见的首选。按住发送时编辑会取消这次发送。[双手选词和按字母](../history/2026-12/android-ergonomics.md#selecting-a-word-with-the-other-thumb-already-down)按松手顺序生效，新拼写要能继续编辑。 |
-| R26–R27 | 轮盘比较分支。写作区内采纳只改工作稿，插入才写回原框。 |
-| R28–R29 | 打开语言菜单会中断收音。图片与文字操作避开原贴纸网格。[独立应用](../history/2026-12/android-ergonomics.md#an-editor-in-a-different-app)已核对拒收和单张 PNG 的临时读取权限。接收应用可能立即发送已接受的图片。 |
+| R24–R25 | 候选只属于当前草稿。用回车采纳候选时，按下与松开时须为同一条完整可见的首选。按住发送时编辑会取消这次发送。[双手选词和按字母](../history/2026-12/android-ergonomics.md#selecting-a-word-with-the-other-thumb-already-down)按松手顺序生效，新拼写要能继续编辑。 |
+| R26–R27 | 轮盘比较分支。「长文」内采纳只改工作稿，写回原框需要另行点按。 |
+| R28–R29 | 打开语言菜单会中断收音。[听写复测](../history/2026-12/keyboard-readback.md)检查了转写未完成时插入按钮保持禁用。图片与文字操作避开原贴纸网格。[独立应用](../history/2026-12/android-ergonomics.md#an-editor-in-a-different-app)已核对拒收和单张 PNG 的临时读取权限。接收应用可能立即发送已接受的图片。 |
 | R30–R31 | 手机只接受当前提案的确认。Linux 脚本预览只改临时状态。 |
 | R32–R33 | 桌面焦点返回与长句采纳都会复核候选身份。 |
 | R34–R35 | [0.12.0](../releases/0.12.0.md) 有发布回执。[0.12.3](../history/2026-12/input-contracts-0.12.3.md#build-and-evidence-boundaries) 汇总失败。 |
 | R36–R37 | [AI Tune 与词库分发](../history/2026-12/input-contracts-0.12.3.md#decisions-still-open) 各自需要明确授权，目前只有设计记录。 |
+| R38–R39 | [键盘和桌面](../history/2026-12/reading-and-resuming.md)分别核对可见文字和完整触控范围。[长转写预览](../history/2026-12/keyboard-readback.md#what-the-editor-could-still-show)还要给原输入框留出完整的光标行。在[短窗口](../history/2026-12/in-flight-edits.md#short-input-windows)打开指令后，要看到整个空格键。[缩放中的桌面面板](../history/2026-12/in-flight-edits.md#keeping-a-candidate-in-view)保留读到的候选，松开先前的按压不会写入。高度不足时，[看不清的细条](../history/2026-12/in-flight-edits.md#a-clickable-strip-with-no-readable-word)不能当作候选。[长句换行](../history/2026-12/keyboard-readback.md#when-the-last-line-gets-cut-off)要看清第二行下沿。 |
+| R40 | 选词后保留前缀，或在写作区保留采纳的段落。返回时检查剩余文字。[周四改周五](../history/2026-12/in-flight-edits.md#changing-thursday-to-friday)的试写保留了修改，再次续写由作者点按发起。改稿后按住的操作失效，[写入结果不明](../history/2026-12/in-flight-edits.md#two-insertions-before-the-next-report)时不会自动重试。 |
+| R41 | [把余下的改稿交回去](development/writing-decisions.md#把改稿交回助手)仅为设计方向，没有执行证据。 |
 
 ## 功能分组与实现入口
 
-下表覆盖 F01–F90。同一个功能可能涉及多个架构模块。
+下表覆盖 F01–F92。同一个功能可能涉及多个架构模块。
 具体实现范围、各格评分和证据用 `--slice F编号` 查询。
 
 | 分组 | 功能 | 实现入口与边界 |
@@ -262,11 +265,11 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F53 分层CI与发行门禁 | [CI](../../.github/workflows/ci.yml)；精确提交、分层验收 |
 | | F54 macOS原生IMK实验 | [macOS](../../src/platform/macos_ime.rs)；原生运行须单独验收 |
 | | F55 Windows TSF预留 | [Windows](../../src/platform/windows_ime.rs)；尚无原生提交闭环 |
-| | F56 Android原生IME实验 | [Android 键盘](android/README.md)、[离线编辑器](../../src/ime/editor.rs)、[共享会话](../../src/ime/offline.rs)、[JNI 和设备验证](android/development.md)、[单一来源的候选](android/smart-mode.md) |
+| | F56 Android原生IME实验 | [Android 键盘](android/README.md)、[离线编辑器](../../src/ime/editor.rs)、[共享会话](../../src/ime/offline.rs)、[JNI 和设备验证](android/development.md)、[候选来源](android/smart-mode.md#混合候选) |
 | 离线包 | F57 离线包契约与小型SDK | [SDK](../../sdk/offline-packs/suzaku_pack.py)；仅纯数据 |
 | | F58 离线包安装和注册表事务 | [pack CLI](../../src/bin/suzaku_tool/pack.rs)；显式启停与原子持久化 |
 | | F59 启动冻结扩展词库 | [packs/runtime](../../src/lexicon/packs/runtime.rs)；需各进程重启 |
-| 交叉能力 | F60 原生候选分页与六槽操作 | [候选场景](../../src/ime/gpu/panel_scene_native_candidates_block.rs)；页内真实索引 |
+| 交叉能力 | F60 原生候选展开、分页与六槽操作 | [下拉或点击展开](ibus-candidates.md)。[滚动](../../src/bin/panel/candidate_list.rs)保留原数字页，[点选](../../src/ime/gpu/panel_scene_native_candidates_block.rs)用原序号。 |
 | | F61 光标跟随与屏幕避让 | [native_position](../../src/bin/panel/native_position.rs) 按整块显示器的边界定位。参见[候选区高度变化与延迟实测](../history/2026-12/candidate-latency-0.11.7.md)。 |
 | | F62 底部屏幕布局 | [bottom_layout](../../src/bin/panel/bottom_layout.rs)；覆盖窗口，不保留系统区域 |
 | | F63 平台探测与自动布局 | [panel_layout](../../src/platform/panel_layout.rs)；手动覆盖优先 |
@@ -277,26 +280,28 @@ Linux 偏好由宿主和后台 worker 协调；含 key 的指纹文件仍敏感�
 | | F68 人机工程学快捷键方案与组合配置 | [快捷键](shortcuts.md)跟随焦点，在[独立面板](shortcuts.md#独立面板候选键盘操作)按 ↓ 可进入数字选词。 |
 | | F69 输入偏好文件存储与恢复 | [persistence](../../src/ime_host/persistence.rs)；Linux 默认持久化，其他宿主仍内存 |
 | LeseLang | F70 独立草稿和设置预演 | [操作与任务](development/leselang-integration.md#操作目录与目标) |
-| 助手 | F71 模型无关的对话和提议 | [桌面助手](assistant.md)和[手机助手](android/assistant.md)各自管理授权与确认 |
+| 助手 | F71 模型无关的对话和提议 | [桌面助手](assistant.md)和[手机助手](android/assistant.md)各自管理授权与确认。[K50 实测](../history/2026-12/android-live-input.md#typing-with-the-regular-prompt)覆盖对话和三次设置预览，未确认执行。Silvortex 托管助手仍待验证。 |
 | 原生操作 | F72 原生 Lese 操作与回执 | [原生会话](../../src/leselang/native_session.rs)检查目标和结果 |
 | 平台预览 | F73 平台身份与登录预览 | [固定回调与联调](development/silvortex-lan-handoff.md) |
 | | F74 平台任务授权与网关预览 | [独立权限](development/silvortex-service-interface.md) |
 | worker | F75 显式检查 worker 的兼容性 | [核对 worker](development/leselang-integration.md#核对-worker-契约) |
 | Android | F76 输入框准入与重启 | `android_field` · R18 区分隐私、直输、仅本地转换和普通文本。[粘贴](android/typing.md#粘贴前先核对)前核对当前内容和预览是否一致。 |
 | | F77 键盘与悬浮球交接 | `android_handoff` · R19 核对[切回上一键盘和取消系统选择器](../history/2026-12/android-ergonomics.md#returning-to-another-keyboard)后的光标和候选。点按箭头收起，长按缩成球。键盘内悬浮球无需悬浮窗权限。 |
-| | F78 语言、分页和按键 | `android_keys` · R20 区分字母区横滑与候选翻页，拒绝页面或语言变化前遗留的按压，[快速改字](../history/2026-12/android-ergonomics.md#punctuation-and-immediate-corrections)后仍可继续组字。 |
+| | F78 语言、分页和按键 | `android_keys` · [下拉展开](android/typing.md#翻页与轮盘)后仍能看到拼写。R20 区分字母区横滑与候选翻页，拒绝页面或语言变化前遗留的按压，[快速改字](../history/2026-12/android-ergonomics.md#punctuation-and-immediate-corrections)后仍可继续组字。 |
 | 服务 | F79 凭证与授权 | `ubuntu_slots` · `android_access` · R21–R22 分开核对存储、服务地址与任务授权。 |
 | | F80 可信设备间导入 | `ubuntu_pair` · `android_pair` · R23 区分生成、确认导入和后续使用。 |
 | 智能输入 | F81 候选来源和请求时限 | `android_source` · `mobile_prediction` · R24 让旧结果失效，远端是否停止另计。[K50 实测](../history/2026-12/android-live-input.md#fixed-cases)分别记录本地、均衡和深入档。 |
-| | F82 可见短首选 | `android_choice` · R25 要求按下与松开回车时首选一致且完整可见。移动光标后需要重新点选[应用自带候选](../history/2026-12/android-ergonomics.md#suggestions-supplied-by-an-editor)。 |
+| | F82 可见短首选 | `android_choice` · R25 规定回车采纳候选时，按下与松开时的首选须一致且完整可见。没有合格首选则保留拼写。移动光标后需要重新点选[应用自带候选](../history/2026-12/android-ergonomics.md#suggestions-supplied-by-an-editor)。 |
 | | F83 轮盘与分支 | `android_wheel` · R26 回到上一轮不重新请求。 |
 | | F84 写作工作区 | `android_write` · R27 区分上下文预览、采纳和插入。 |
-| 手机工具 | F85 助手和语音 | `android_assistant` · R28 分开处理听写、对话和批准操作。[K50 试用](../history/2026-12/android-voice-entry.md)验证了听写插入和助手入口。[真机 API 测试](../history/2026-12/android-live-input.md#typing-with-the-regular-prompt)覆盖三组三轮对话和三次设置预览。 |
+| 手机工具 | F85 助手和语音 | `android_assistant` · R28 分开处理听写、对话和批准操作。模拟器用合成语音回调核对了[长转写预览](../history/2026-12/keyboard-readback.md)。[K50 试用](../history/2026-12/android-voice-entry.md)验证了听写插入和助手入口。[真机 API 测试](../history/2026-12/android-live-input.md#typing-with-the-regular-prompt)覆盖三组三轮对话和三次设置预览。 |
 | | F86 贴纸与文字 | `android_stickers` · R29 图片被拒后不自动补发文字。 |
 | | F87 设置审阅 | `android_settings` · R30 只在原设置修订号仍有效时一次应用。 |
 | Linux | F88 键盘预览 | `keyboard_preview` · R31 只更新临时修订号，不连接手机。 |
 | | F89 从助手返回 | `panel_return` · R32 核对原候选后才能恢复数字选择。 |
 | | F90 长句候选 | `desktop_continuation` · R33 使用完整替换内容，不从预览标签反推。 |
+| 可见选择 | F91 识别下一步 | `android_legibility` 和 `panel_legibility` · R38、R39 区分可见标签、操作范围和完整候选。 |
+| 手机改稿 | F92 保留已选部分 | `android_segment` 和 `android_write` · R40 是现有编辑行为，R41 仅有设计依据。 |
 
 ## 交汇风险与验证边界
 

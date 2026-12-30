@@ -10,12 +10,30 @@ class SuzakuCompositionSelectionPolicyTest {
         assertFalse(
             SuzakuCompositionSelectionPolicy.shouldCancel(
                 hasComposition = true,
+                previousStart = 3,
                 newSelectionStart = 8,
                 newSelectionEnd = 8,
                 composingStart = 3,
                 composingEnd = 8,
             )
         )
+    }
+
+    @Test
+    fun theSameCaretCannotTransferAnAnchoredSpellingToAnotherRange() {
+        fun retires(before: Int, start: Int) = SuzakuCompositionSelectionPolicy.shouldCancel(
+            hasComposition = true,
+            previousStart = before,
+            newSelectionStart = 5,
+            newSelectionEnd = 5,
+            composingStart = start,
+            composingEnd = 5,
+        )
+
+        assertTrue(retires(0, 2))
+        assertTrue(retires(2, 0))
+        assertFalse(retires(2, 2))
+        assertFalse(retires(-1, 2))
     }
 
     @Test
@@ -29,6 +47,7 @@ class SuzakuCompositionSelectionPolicyTest {
             assertTrue(
                 SuzakuCompositionSelectionPolicy.shouldCancel(
                     hasComposition = true,
+                    previousStart = 3,
                     newSelectionStart = start,
                     newSelectionEnd = end,
                     composingStart = 3,
@@ -43,6 +62,7 @@ class SuzakuCompositionSelectionPolicyTest {
         assertTrue(
             SuzakuCompositionSelectionPolicy.shouldCancel(
                 hasComposition = true,
+                previousStart = 3,
                 newSelectionStart = 8,
                 newSelectionEnd = 8,
                 composingStart = -1,
@@ -52,6 +72,7 @@ class SuzakuCompositionSelectionPolicyTest {
         assertTrue(
             SuzakuCompositionSelectionPolicy.shouldCancel(
                 hasComposition = true,
+                previousStart = 3,
                 newSelectionStart = 8,
                 newSelectionEnd = 8,
                 composingStart = 8,
@@ -65,6 +86,7 @@ class SuzakuCompositionSelectionPolicyTest {
         assertFalse(
             SuzakuCompositionSelectionPolicy.shouldCancel(
                 hasComposition = false,
+                previousStart = 3,
                 newSelectionStart = 1,
                 newSelectionEnd = 4,
                 composingStart = -1,

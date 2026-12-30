@@ -118,20 +118,25 @@ Read-only shortcut descriptions, collapsed items, and filtered options are skipp
 While typing in the independent panel, press **↓** when candidates are available.
 This leaves the editor and folds the on-screen keyboard in one step. Release
 the arrow, then press **1–4** for a visible choice. For example, **↓**, **2**
-puts the second suggestion in the draft. It stays editable. While editing,
-digits type normally. Folding the keyboard with the mouse keeps the current
-editing or selection mode for a nonempty draft.
+puts the second suggestion in the draft. Holding that number while clicking
+back into the editor won't insert extra digits. **Shift+↓** always stays in
+the editor, as does **↓** when no choices are available. Digits type normally there.
+Folding the keyboard with the mouse keeps the current editing or selection
+mode for a nonempty draft.
 
 In this editor, **Esc** finishes editing and keeps the draft. Suggestions
 for that draft can still arrive. In an IBus field, **Esc** cancels the draft.
 
-If a model update has not been painted yet, or window geometry is stale, the key requests a redraw only. It does not adopt an unseen result, switch tools, or replay later. Choose again after the new frame appears.
+If the candidates or window layout are changing, wait for the new view before
+choosing again. A number still visible while the tools open only requests a
+redraw. It cannot select an unseen word, switch tools or replay later.
 
 Press **Ctrl+Z** (**Command+Z** on macOS) once per choice to undo a number,
 word chip or an explicit arrow selection adopted with Space. The shortcut
 requires focus in this candidate view. It leaves text editors and other apps
-alone. Hover over **Back** to see the shortcut when available. A plain Space
-continues typing and ends the previous undo sequence.
+alone. Hover over **Back** to see the shortcut when available. Without an
+explicit selection, Space inserts a separator at the caret and ends the
+previous undo sequence.
 
 If arrow keys explicitly selected a candidate, Enter sends that item; otherwise it retains the panel's primary-candidate behavior. A stale frame cannot send. Rejection or missing acknowledgment preserves the draft without choosing the first item instead or retrying. The panel's protection against submitting to itself remains active. While editing text, digits remain characters and Enter first exits editing. Native mirrored input retains its own acknowledgment rules.
 

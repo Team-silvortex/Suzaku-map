@@ -184,6 +184,7 @@ impl WgpuCandidateRenderer {
             next_token_candidate_truncated: Vec::new(),
             handwriting_candidate_truncated: Vec::new(),
             settings_option_truncated: Vec::new(),
+            candidate_viewport: None,
             settings_scroll_metadata: None,
             selected_label: snapshot
                 .candidate_labels

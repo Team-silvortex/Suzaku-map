@@ -141,6 +141,45 @@ def run(app, marker):
     check_replayed_choices(app, marker, path, initial)
 
 
+def check_shared_choices(app, model, marker, configure, enter):
+    """Use the same replies and intended edits as the Android keyboard."""
+    path = Path(__file__).resolve().parents[2] / "tests/fixtures/typing/hybrid.json"
+    samples = json.loads(path.read_text(encoding="utf-8"))
+    assert {key: len(group) for key, group in samples.items()} == {"zh-Hans": 5, "ja": 3, "en": 2}
+    watch = app.qa.watch
+    for language, group in samples.items():
+        for seed, case in group.items():
+            configure(language, "standard")
+            enter(seed)
+            app.wait(lambda: app.seed_is(seed) and readable(model), "shared replay request")
+            app.page(0)
+            local = watch.latest["candidates"]
+            assert local and all(row["source"] == "local" for row in local)
+            model.choices = case["replies"]
+            model.handle_request()
+            assert len(model.inputs) == 1 and model.inputs[0]["raw_composition"] == seed
+            app.wait(lambda: watch.latest.get("prediction") in ("received", "no_candidates"),
+                     "settled shared reply")
+            frame = app.page(0)
+            rows = watch.latest["candidates"]
+            assert app.seed_is(seed) and rows[0] == local[0] and not app.insertions
+            texts = [row["text"] for row in rows]
+            target = case["adopt"]
+            assert len(texts) == len(set(texts)) and target in texts, (language, seed, target)
+            rank = texts.index(target)
+            if target not in model.choices:
+                assert rows[rank]["source"] == "local"
+            if rank >= 6:
+                app.pointer(frame, frame["native_page"]["next"])
+                frame = app.page(6)
+            tile = next(item for item in frame["native_page"]["candidates"] if item["index"] == rank)
+            assert tile["text"] == target
+            app.pointer(frame, tile["rect"])
+            app.finish(target)
+            assert len(model.inputs) == 1 and not readable(model) and not readable(marker)
+            print(f"PASS: shared {language}/{seed} via {rows[rank]['source']}, one GTK insertion")
+
+
 def check_replayed_choices(app, marker, path, initial):
     """Replay fixed answers in the private TextView, including a pause after adoption."""
     qa = app.qa
@@ -185,6 +224,12 @@ def check_replayed_choices(app, marker, path, initial):
     cases = [
         ("en", "standard", "Could you  resche", "Could you  resche",
          ["Could you  reschedule", "Could you  reschedule our meeting?"], 1),
+        # A complete local reading is one possible interpretation. A model
+        # alternative must survive numbered adoption, undo and Enter.
+        ("zh-Hans", "standard", "mingtianxiawuqu", "明天下午去",
+         ["明天下午取", "明天下午去一趟"], 0),
+        ("ja", "standard", "ohayou", "おはよう",
+         ["お早う", "おはようございます"], 0),
         ("en", "deep", "Please don't publish this until ", "Please don't publish this until ",
          ["Please don't publish this until I've approved it.",
           "Please don't publish this until I give you the go-ahead."], 0),
@@ -320,6 +365,8 @@ def check_replayed_choices(app, marker, path, initial):
                 print(f"PASS: {language}/{mode} choice {slot + 1}, exact undo in {elapsed * 1000:.1f} ms, "
                       f"{sent} and one GTK insertion")
             assert not readable(model) and not readable(marker)
+
+        check_shared_choices(app, model, marker, configure, enter)
 
         # A previously chosen CJK draft followed by a reading exercises the
         # real editor boundary. No pasted text or direct state injection.

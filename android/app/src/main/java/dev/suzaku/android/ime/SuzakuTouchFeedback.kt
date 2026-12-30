@@ -1,6 +1,8 @@
 package dev.suzaku.android.ime
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -24,6 +26,46 @@ class SuzakuCandidateScrollView(context: Context, attrs: AttributeSet?) :
     HorizontalScrollView(context, attrs) {
     internal var onPage: ((Int) -> Unit)? = null
     internal var onMeasureViewport: ((Int) -> Unit)? = null
+    internal var wordsDrawn = false
+
+    private val dots = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var coasting = false
+    private var downScrollX = 0
+
+    // Track motion from the system scroller. A layout adjustment or
+    // scrollTo can be stationary on its very first draw.
+    override fun computeScroll() {
+        val before = scrollX
+        super.computeScroll()
+        val moved = before != scrollX
+        if (coasting != moved) {
+            coasting = moved
+            invalidate()
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val dragging = swipe != null && scrollX != downScrollX
+        val settled = scrollX == 0 || scrollX > 0 && !dragging && !coasting
+        val strip = if (settled) getChildAt(0) as? ViewGroup else null
+        val edge = scrollX + width
+        val tail = strip?.shortCandidateTail(edge - strip.left, height)
+        if (strip == null || tail == null) {
+            super.dispatchDraw(canvas)
+        } else {
+            val start = strip.left + tail.left
+            val save = canvas.save()
+            canvas.clipRect(0, 0, start, height)
+            super.dispatchDraw(canvas)
+            canvas.restoreToCount(save)
+            val room = edge - start
+            val radius = minOf(1.4f * resources.displayMetrics.density, room / 12f)
+            dots.color = tail.currentTextColor
+            for (i in -1..1) canvas.drawCircle(start + room / 2f + i * 3.4f * radius, height / 2f, radius, dots)
+        }
+        wordsDrawn = true
+    }
+
     private var swipe: SuzakuPageSwipe? = null
     private var cancelGesture = false
     private data class Anchor(val label: String, val slot: Int, val offset: Int)
@@ -93,7 +135,12 @@ class SuzakuCandidateScrollView(context: Context, attrs: AttributeSet?) :
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) cancelGesture = false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            cancelGesture = false
+            downScrollX = scrollX
+        } else if (event.actionMasked != MotionEvent.ACTION_MOVE && downScrollX != scrollX) {
+            invalidate()
+        }
         if (cancelGesture || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             cancelPress(event)
             cancelGesture = false

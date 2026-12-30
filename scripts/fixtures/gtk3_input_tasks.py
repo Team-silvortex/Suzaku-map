@@ -169,7 +169,12 @@ def _bilingual_shortcuts(qa):
     _choose(qa, "你好", "word")
     qa.type_text(" de")
     _draft(qa, "你好 de")
-    _choose(qa, "你好 的", "sentence")
+    # The adopted prefix stays literal. The new reading is the word 的,
+    # including after undo reopens that reading behind the same prefix.
+    _choose(qa, "你好 的", "word")
+    _undo(qa, "你好 de")
+    _candidate(qa, "你好 的", "word", primary=True)
+    _choose(qa, "你好 的", "word")
     qa.commit("你好 的")
     # Preserve the preceding commit in this same document, then switch back
     # while the new raw reading is live. No IPC change replaces that draft.

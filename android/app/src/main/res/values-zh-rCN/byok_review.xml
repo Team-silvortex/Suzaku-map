@@ -8,6 +8,9 @@
     <string name="tune_off">请先在 suzaku-map 开启智能补全。当前设置未更改。</string>
     <string name="tune_current">当前已是%1$s，无需更改。</string>
     <string name="tune_applied">补全已切换到%1$s</string>
+    <string name="tune_unconfirmed">未能确认%1$s。点开查看当前补全档位。</string>
+    <string name="tune_check">请在控制台核对补全档位。</string>
+    <string name="tune_changed">补全设置已变，请在控制台核对。</string>
     <string name="tune_stale">未能切换补全档位，请检查设置后重新打开助手。</string>
     <string name="tune_dismiss">保持原档</string>
     <string name="tune_kept">已保留当前档位</string>

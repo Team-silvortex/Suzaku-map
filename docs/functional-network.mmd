@@ -5,7 +5,7 @@ flowchart TB
         HOST -->|R02| MIX["Local choices"]
         MIX -->|R03 if enabled| PREDICT["Desktop prediction"]
         PREDICT -->|R33 current result| MIX
-        MIX -->|R05 display lease| PANEL["Panel or IBus row"]
+        MIX -->|R05 display lease| PANEL["Panel with R39 expanded labels or IBus row"]
         PANEL -->|Adopt or undo| HOST
         HOST -->|R17 explicit commit| APP
         PANEL -->|Separate draft| STANDALONE["Standalone editor"]
@@ -15,16 +15,16 @@ flowchart TB
     end
     subgraph PHONE["Android personal trial"]
         FIELD["Field"] -->|R18 policy| IME["Keyboard"]
-        IME -->|R20 Local| ROW["One source"]
+        IME -->|R20 keys and R38 controls| ROW["Local, AI or Hybrid"]
         IME -->|R22 typing approval| AI["R24 AI request"]
         AI -->|Current result| ROW
-        ROW -->|R25 visible choice| IME
+        ROW -->|R25 choice or R40 partial step| IME
         ROW -->|R26 review| FAN["Wheel"]
         FAN -->|Use in quick typing| IME
         IME -->|Open Write| WRITE["R27 workspace"]
         FAN -->|Use in Write| WRITE
         WRITE -->|Explicit scope and tap| AI
-        WRITE -->|Insert| FIELD
+        WRITE -->|Explicit write| FIELD
         IME -->|User choice| FIELD
         IME -->|R28 separate turn| CHAT["Keyboard assistant"]
         CHAT -->|R30 review and Apply| PREFS["Device settings"]

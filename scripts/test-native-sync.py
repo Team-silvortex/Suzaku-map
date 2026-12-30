@@ -4076,6 +4076,84 @@ def check_native_presentation(bus, environment):
             watchers.remove(observer)
             observer.sock.close()
         pump()
+    check_lookup_callbacks(bus)
+
+
+def check_lookup_callbacks(bus):
+    """Deliver delayed stock panel signals in a deterministic order on the private bus."""
+    assert json.loads(command("P0"))["ok"]
+    assert json.loads(command("Len"))["ok"]
+    peer = EnginePeer(bus)
+    watch = Watch()
+
+    def start():
+        previous = watch.latest["context"]
+        peer.event("Reset")
+        wait(lambda: watch.latest["context"] != previous, "fresh lookup context")
+        type_seed(peer, "hel")
+        wait(lambda: watch.latest["seed"] == "hel" and len(watch.latest["candidates"]) > 6,
+             "two lookup pages")
+        assert watch.latest["selected"] == 0
+
+    def unchanged(event, index=None):
+        frame = watch.latest
+        if index is None:
+            peer.event(event)
+        else:
+            peer.click(index)
+        # Read a new snapshot after the synchronous callback, even if no frame was pushed.
+        current = Watch()
+        try:
+            wait(lambda: current.latest is not None, "lookup callback snapshot")
+            assert current.latest == frame and not peer.commits, (event, index)
+        finally:
+            watchers.remove(current)
+            current.sock.close()
+
+    try:
+        peer.event("FocusIn")
+        wait(lambda: watch.latest and watch.latest["focused"], "lookup callback focus")
+        for mode in ("Compose", "native"):
+            for start_row, direction in [(0, "Down"), (6, "Up")]:
+                start()
+                if start_row:
+                    peer.event("PageDown")
+                    wait(lambda: watch.latest["selected"] == start_row, "visible stock PageDown")
+                frame = watch.latest
+                if mode == "Compose":
+                    assert peer.process_key_event(IBus.KEY_dead_acute)
+                    wait(lambda: watch.latest["revision"] > frame["revision"], "dead key pending")
+                else:
+                    lease = f'V{frame["host"]} {frame["context"]} {frame["revision"]} lookup-qa '
+                    assert command(lease + "1") == b"1"
+                unchanged("Cursor" + direction)
+                unchanged("Page" + direction)
+                unchanged("CandidateClicked", 0)
+                if mode == "Compose":
+                    assert peer.process_key_event(IBus.KEY_e)
+                    wait(lambda: watch.latest["seed"] == "helé", "late callbacks preserve Compose")
+                else:
+                    key = IBus.KEY_Page_Up if start_row else IBus.KEY_Page_Down
+                    assert peer.process_key_event(key)
+                    wait(lambda: watch.latest["selected"] == 6 - start_row, "hardware keys still page")
+                    assert command(lease + "0") == b"1"
+        # Back on page one, a late absolute index from page two must be inert.
+        unchanged("CandidateClicked", 6)
+        for index in (0, 6):
+            peer.event("PageDown")
+            wait(lambda: watch.latest["selected"] == 6, "restored stock lookup pages")
+            expected = watch.latest["candidates"][6]["text"]
+            before = len(peer.commits)
+            peer.click(index)
+            wait(lambda: not watch.latest["seed"] and len(peer.commits) > before, "visible click")
+            assert peer.commits[before:] == [expected], "page-local and absolute clicks must agree"
+            if index == 0:
+                start()
+        print("PASS: hidden and off-page lookup callbacks are inert, Compose, hardware paging and visible clicks survive")
+    finally:
+        peer.close()
+        watchers.remove(watch)
+        watch.sock.close()
 
 
 def check_cursor_geometry(context, watch, commits):

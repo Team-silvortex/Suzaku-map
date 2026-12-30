@@ -1,12 +1,14 @@
 package dev.suzaku.android.ime
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -84,12 +86,17 @@ internal fun ImeTestSession.keyboardHomeChatKeepsOriginalDraftAndLanguageUntilEx
     captureKeyboard("assistant-home")
     click("inputLanguage")
     type("ni")
-    click("candidateNext")
+    turnCandidatePage(forward = true)
     expectPage(2)
     click("toolAssistant")
     expectChat(captions.getString(R.string.assistant_compose))
     check(imeView("assistantSend") == null)
-    expectUnclipped(R.id.toolAssistant)
+    val local = captions.getString(if (BuildConfig.ASSISTANT_ONLINE) R.string.assistant_off_short else R.string.assistant_local)
+    await("local assistant availability") { imeView("assistantResult")?.text == local }
+    // The second line of this short status used to disappear under the
+    // controls at 200%. A scrollable answer is fine, this label must fit.
+    expectUnclipped(R.id.assistantResult, R.id.toolAssistant, R.id.assistantMic, R.id.assistantCommands,
+        R.id.assistantClear, R.id.assistantPreview)
     captureKeyboard("assistant-local")
     val back = bounds(R.id.toolAssistant)
     chooseLanguage("languageJapanese")
@@ -116,6 +123,14 @@ internal fun ImeTestSession.keyboardHomeChatKeepsOriginalDraftAndLanguageUntilEx
     expectChat("你好")
     expect(screen.first, "ni", 0)
     click("assistantPreview")
+    bounds(R.id.assistantApply)
+    onMain {
+        val body = ownedPanel().findViewById<TextView>(R.id.assistantResult)
+        val expected = android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP, 15f, body.resources.displayMetrics,
+        )
+        check(kotlin.math.abs(body.textSize - expected) < 1f) { "Local hint size leaked into the draft" }
+    }
     captureKeyboard("assistant-review")
     expect(screen.first, "ni", 0)
     click("assistantApply")
@@ -281,6 +296,334 @@ internal fun ImeTestSession.assistantCanReviewTypingLevelsWithoutTouchingTheEdit
     }
 }
 
+private fun ImeTestSession.withQuickLevel(
+    whileSaving: () -> Unit,
+    replaceWith: SmartLevel? = null,
+    afterSave: () -> Unit,
+) {
+    val requests = java.util.concurrent.atomic.AtomicInteger()
+    withSmartModel({ _, _ ->
+        requests.incrementAndGet()
+        arrayOf("ok", "你好")
+    }) {
+        click("smartPause")
+        await("local mode") { imeView("smartAction") == null && imeView("candidateStrip") != null }
+        val typing = AssistantAccess.smart(context)
+        val before = checkNotNull(typing.read())
+        click("toolAssistant")
+        click("assistantCommands")
+        click("assistantChoices", captions.getString(R.string.tune_quick))
+        await("review quick completion level") {
+            imeView("assistantApply")?.text == captions.getString(R.string.tune_apply_quick)
+        }
+        val release = java.util.concurrent.CountDownLatch(1)
+        var replacement: AssistantAccess.Grant? = null
+        byokWorker.execute { release.await(10, TimeUnit.SECONDS) }
+        try {
+            click("assistantApply")
+            await("back on the keyboard, still saving") {
+                imeView("assistantPanel") == null && imeView("smartPause")?.isEnabled == false
+            }
+            check(imeView("toolAssistant")?.contentDescription == captions.getString(R.string.assistant_home))
+            whileSaving()
+            check(typing.read() == before)
+            if (replaceWith != null) {
+                // The user selected a different level while the original save was queued.
+                typing.tune(before, replaceWith, null)
+                replacement = checkNotNull(typing.read())
+                check(replacement.typing.waitMs == replaceWith.waitMs)
+            }
+        } finally {
+            release.countDown()
+        }
+        if (replacement == null) {
+            await("quick applied and mode switch rearmed") {
+                typing.read()?.typing?.waitMs == SmartLevel.QUICK.waitMs && imeView("smartPause")?.isEnabled == true
+            }
+        } else {
+            await("newer choice kept and mode switch rearmed") {
+                typing.read() == replacement && imeView("smartPause")?.isEnabled == true
+            }
+        }
+        check(SmartRequests.localSelected(context))
+        afterSave()
+        check(requests.get() == 0)
+    }
+}
+
+internal fun ImeTestSession.aReplacedLevelLeavesTheFirstGestureForTyping() {
+    withQuickLevel({}, replaceWith = SmartLevel.DEEP) {
+        pullAndChooseFromWindow("pull-after-replacement")
+        check(AssistantAccess.smart(context).read()?.typing?.waitMs == SmartLevel.DEEP.waitMs)
+    }
+}
+
+internal fun ImeTestSession.aLevelConflictReportsTheActualLevelWhenReopened() {
+    val home = captions.getString(R.string.assistant_home)
+    val checkLevel = captions.getString(R.string.tune_unconfirmed, captions.getString(R.string.tune_quick))
+    val current = captions.getString(R.string.tune_commands, captions.getString(R.string.tune_deep))
+    val keys = bounds(R.id.keyboardRows)
+    val button = bounds(R.id.toolAssistant)
+    withQuickLevel({ type("hi") }, replaceWith = SmartLevel.DEEP) {
+        val action = checkNotNull(imeView("toolAssistant"))
+        check(action.isClickable && action.isEnabled && action.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE)
+        check(action.contentDescription?.contains(home) == true &&
+            action.contentDescription?.contains(checkLevel) == true)
+        check(bounds(R.id.toolAssistant) == button && bounds(R.id.keyboardRows) == keys)
+        expect(screen.first, "hi", 0)
+        captureKeyboard("level-needs-review")
+        click("toolAssistant")
+        await("current level read back on opening the assistant") { imeView("assistantResult")?.text == current }
+        expectUnclipped(R.id.assistantResult, R.id.toolAssistant)
+        check(imeView("assistantApply") == null)
+        captureKeyboard("level-checked")
+        click("toolAssistant")
+        await("returned to the same draft") { imeView("toolAssistant")?.contentDescription == home }
+        expect(screen.first, "hi", 0)
+        click("toolAssistant")
+        await("no stale review on another visit") {
+            imeView("assistantResult")?.text == captions.getString(R.string.assistant_off_short)
+        }
+        click("toolAssistant")
+        expect(screen.first, "hi", 0)
+        check(AssistantAccess.smart(context).read()?.typing?.waitMs == SmartLevel.DEEP.waitMs)
+    }
+}
+
+internal fun ImeTestSession.aLevelConflictDoesNotFollowTheWriterToAnotherField() {
+    withQuickLevel({ focus(screen.second, R.string.candidate_empty) }, replaceWith = SmartLevel.DEEP) {
+        check(imeView("toolAssistant")?.contentDescription == captions.getString(R.string.assistant_home))
+        click("toolAssistant")
+        await("no level notice from the previous editor") {
+            imeView("assistantResult")?.text == captions.getString(R.string.assistant_off_short)
+        }
+        click("toolAssistant")
+        expect(screen.first, "")
+        expect(screen.second, "")
+    }
+}
+
+private fun ImeTestSession.levelTitle(level: SmartLevel) =
+    captions.getString(R.string.tune_commands, captions.getString(level.label))
+
+private fun ImeTestSession.expectLevelChanged() {
+    await("prompt to check the changed settings") {
+        imeView("assistantResult")?.text == captions.getString(R.string.tune_changed)
+    }
+    expectUnclipped(R.id.assistantResult)
+}
+
+private fun ImeTestSession.reopenLevelCommands(level: SmartLevel) {
+    click("toolAssistant")
+    await("fresh typing profile") {
+        imeView("assistantResult")?.text == captions.getString(R.string.assistant_off_short)
+    }
+    click("assistantCommands")
+    expectCommandHint(levelTitle(level))
+    click("toolAssistant")
+}
+
+internal fun ImeTestSession.readbackStopsCallingTheEarlierLevelCurrentAfterAnotherEdit() {
+    withQuickLevel({ type("hi") }, replaceWith = SmartLevel.DEEP) {
+        val typing = AssistantAccess.smart(context)
+        click("toolAssistant")
+        val initial = levelTitle(SmartLevel.DEEP)
+        await("first readback") { imeView("assistantResult")?.text == initial }
+        expectUnclipped(R.id.assistantResult)
+        captureKeyboard("level-before-edit")
+        typing.tune(checkNotNull(typing.read()), SmartLevel.BALANCED, null)
+        await("the previous level no longer describes this draft") {
+            imeView("assistantResult")?.text?.let { it.isNotEmpty() && it != initial } == true
+        }
+        expectLevelChanged()
+        captureKeyboard("level-after-edit")
+        expect(screen.first, "hi", 0)
+        click("toolAssistant")
+        reopenLevelCommands(SmartLevel.BALANCED)
+        check(typing.read()?.typing?.waitMs == SmartLevel.BALANCED.waitMs)
+        expect(screen.first, "hi", 0)
+    }
+}
+
+private fun ImeTestSession.withLevelCommands(block: (AssistantAccess) -> Unit) {
+    val sent = java.util.concurrent.atomic.AtomicInteger()
+    withSmartModel({ _, _ ->
+        sent.incrementAndGet()
+        arrayOf("ok", "hi there")
+    }) {
+        type("hi")
+        click("toolAssistant")
+        await("typing profile ready") {
+            imeView("assistantResult")?.text == captions.getString(R.string.assistant_off_short)
+        }
+        click("assistantCommands")
+        expectCommandHint(levelTitle(SmartLevel.BALANCED))
+        val typing = AssistantAccess.smart(context)
+        block(typing)
+        expect(screen.first, "hi", 0)
+        check(typing.read()?.typing?.waitMs == SmartLevel.DEEP.waitMs && sent.get() == 0)
+    }
+}
+
+internal fun ImeTestSession.commandStripRetiresTheOldLevelWithoutMovingTheOtherChoices() {
+    withLevelCommands { typing ->
+        val before = bounds(R.id.assistantChoices)
+        captureKeyboard("current-command-row")
+        typing.tune(checkNotNull(typing.read()), SmartLevel.DEEP, null)
+        await("stale level no longer selected in the open strip") { onMain {
+            val strip = activeView(R.id.assistantChoices) as? ViewGroup ?: return@onMain false
+            val choices = strip.getChildAt(0) as LinearLayout
+            SmartLevel.entries.none { choices.getChildAt(it.ordinal).isSelected }
+        } }
+        expectLevelChanged()
+        expectOpenCommandRow()
+        captureKeyboard("changed-command-row")
+        check(bounds(R.id.assistantChoices) == before)
+        onMain {
+            val strip = activeView(R.id.assistantChoices) as ViewGroup
+            val choices = strip.getChildAt(0) as LinearLayout
+            check(SmartLevel.entries.none { choices.getChildAt(it.ordinal).isEnabled })
+            val english = choices.getChildAt(SmartLevel.entries.size)
+            check(english.isEnabled && english.contentDescription == "/input en")
+        }
+        click("assistantCommands")
+        click("toolAssistant")
+    }
+}
+
+internal fun ImeTestSession.aLevelChangeWithdrawsTheEarlierApplyActionWithoutLosingText() {
+    withLevelCommands { typing ->
+        click("assistantChoices", captions.getString(R.string.tune_quick))
+        await("preview available") { imeView("assistantApply")?.isEnabled == true }
+        typing.tune(checkNotNull(typing.read()), SmartLevel.DEEP, null)
+        await("old approval action withdrawn") { imeView("assistantApply")?.isEnabled != true }
+        expectLevelChanged()
+        check(imeView("assistantPanel") != null)
+        check(imeView("assistantTuningDetails")?.isEnabled != true)
+        // Matching values again do not authorise the previous proposal.
+        typing.tune(checkNotNull(typing.read()), SmartLevel.BALANCED, null)
+        instrumentation.waitForIdleSync()
+        check(imeView("assistantApply")?.isEnabled != true)
+        typing.tune(checkNotNull(typing.read()), SmartLevel.DEEP, null)
+        click("assistantDismissTuning")
+        click("toolAssistant")
+        reopenLevelCommands(SmartLevel.DEEP)
+    }
+}
+
+internal fun ImeTestSession.aReviewedLevelLeavesTheFirstGestureForTyping() {
+    withQuickLevel({}) { pullAndChooseFromWindow("pull-after-level") }
+}
+
+internal fun ImeTestSession.typingDuringALevelSaveKeepsTheAssistantActionAndItsNamedResult() {
+    val fixed = listOf(R.id.toolAssistant, R.id.keyboardRows)
+    val original = fixed.map(::bounds)
+    val empty = bounds(R.id.composePreview)
+    lateinit var typed: Rect
+    var expand: Rect? = null
+    val home = captions.getString(R.string.assistant_home)
+    val saved = captions.getString(R.string.tune_applied, captions.getString(R.string.tune_quick))
+    withQuickLevel({
+        type("hi")
+        expect(screen.first, "hi", 0)
+        check(fixed.map(::bounds) == original)
+        typed = bounds(R.id.composePreview)
+        expand = visibleBounds(R.id.candidateExpand)
+        // Typing may add one inline button. It must account for the
+        // entire space given up by the empty preview, without overlap.
+        val used = Rect(typed)
+        expand?.let { button ->
+            check(typed.right == button.left && typed.top == button.top && typed.bottom == button.bottom)
+            used.union(button)
+        }
+        check(used == empty)
+        captureKeyboard("quick-saving")
+    }) {
+        val action = checkNotNull(imeView("toolAssistant"))
+        check(action.isClickable && action.isEnabled && action.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE)
+        check(action.contentDescription?.contains(home) == true && action.contentDescription?.contains(saved) == true)
+        expect(screen.first, "hi", 0)
+        check(fixed.map(::bounds) == original)
+        check(bounds(R.id.composePreview) == typed && visibleBounds(R.id.candidateExpand) == expand)
+        expectUnclipped(R.id.toolAssistant, R.id.composePreview)
+        captureKeyboard("quick-saved")
+        click("toolAssistant")
+        check(imeView("toolAssistant")?.contentDescription == captions.getString(R.string.assistant_close))
+        click("toolAssistant")
+        await("assistant back home") { imeView("toolAssistant")?.contentDescription == home }
+        expect(screen.first, "hi", 0)
+    }
+}
+
+internal fun ImeTestSession.aNewFieldDoesNotInheritAPendingLevelNotice() {
+    withQuickLevel({ focus(screen.second, R.string.candidate_empty) }) {
+        check(imeView("toolAssistant")?.contentDescription == captions.getString(R.string.assistant_home))
+        expect(screen.first, "")
+        expect(screen.second, "")
+    }
+}
+
+internal fun ImeTestSession.aNewAssistantVisitRetiresAPendingLevelNotice() {
+    val home = captions.getString(R.string.assistant_home)
+    withQuickLevel({
+        click("toolAssistant")
+        await("new assistant visit") {
+            imeView("toolAssistant")?.contentDescription == captions.getString(R.string.assistant_close)
+        }
+        click("toolAssistant")
+        await("back during save") { imeView("toolAssistant")?.contentDescription == home }
+    }) {
+        check(imeView("toolAssistant")?.contentDescription == home)
+        expect(screen.first, "")
+    }
+}
+
+internal fun ImeTestSession.aReviewedKeyboardChangeLeavesTheFirstGestureForTyping() {
+    changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.HAPTICS, false))
+    check(!preferences.load().hapticFeedback)
+    expect(screen.first, "")
+    pullAndChooseFromWindow("pull-after-keyboard-change")
+}
+
+internal fun ImeTestSession.theSavedCheckKeepsTheDraftAndDoesNotFollowTheAssistantOrAnotherField() {
+    type("hi")
+    expect(screen.first, "hi", 0)
+    val parts = listOf(R.id.toolAssistant, R.id.composePreview, R.id.candidateStrip, R.id.keyboardRows)
+    val start = parts.map(::bounds)
+    val home = captions.getString(R.string.assistant_home)
+    val saved = captions.getString(R.string.keyboard_change_saved)
+    val label = onMain { ownedPanel().findViewById<TextView>(R.id.toolAssistant).text.toString() }
+    captureKeyboard("settings-before")
+
+    fun change(enabled: Boolean) {
+        changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.HAPTICS, enabled))
+        check(preferences.load().hapticFeedback == enabled)
+        await("saved, still an assistant key") {
+            imeView("toolAssistant")?.let {
+                it.isClickable && it.isEnabled && it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE &&
+                    it.contentDescription?.contains(home) == true && it.contentDescription?.contains(saved) == true
+            } == true
+        }
+        expect(screen.first, "hi", 0)
+        check(parts.map(::bounds) == start)
+        check(onMain { ownedPanel().findViewById<TextView>(R.id.toolAssistant).text.toString() == label })
+        expectUnclipped(R.id.toolAssistant, R.id.composePreview)
+    }
+    change(false)
+    captureKeyboard("settings-saved")
+    click("toolAssistant")
+    expectChat(captions.getString(R.string.assistant_compose))
+    check(imeView("toolAssistant")?.contentDescription == captions.getString(R.string.assistant_close))
+    click("toolAssistant")
+    await("assistant back home") { imeView("toolAssistant")?.contentDescription == home }
+    expect(screen.first, "hi", 0)
+
+    change(true)
+    focus(screen.second, R.string.candidate_empty)
+    expect(screen.second, "")
+    check(imeView("toolAssistant")?.contentDescription == home)
+}
+
 internal fun ImeTestSession.keyboardCommandsFromHandwritingReturnToUsableKeys() {
     type("hi")
     reviewKeyboard(KeyboardChange.Switch(KeyboardChange.Option.HAPTICS, false))
@@ -375,6 +718,140 @@ private fun ImeTestSession.expectCommandHint(title: String) {
                 panel.findViewById<View>(R.id.assistantClear) == null
         }
     }
+    expectOpenCommandRow()
+}
+
+private fun ImeTestSession.expectOpenCommandRow() {
+    expectUnclipped(R.id.assistantResult, R.id.assistantCommands, R.id.assistantCommandHelp,
+        R.id.assistantChoices, R.id.keyboardRows)
+    val close = bounds(R.id.assistantCommands)
+    val help = bounds(R.id.assistantCommandHelp)
+    val hint = bounds(R.id.assistantResult)
+    check(!Rect.intersects(hint, close) && !Rect.intersects(hint, help) && !Rect.intersects(close, help))
+    onMain {
+        val panel = ownedPanel()
+        val geometry = (panel.parent as SuzakuKeyboardDock).geometry
+        val space = softButton("Space")
+        check(unclipped(space)) {
+            val visible = Rect()
+            space.getGlobalVisibleRect(visible)
+            "Clipped space bar $visible in ${space.width} x ${space.height} with commands"
+        }
+        val density = panel.resources.displayMetrics.density
+        val rows = panel.findViewById<LinearLayout>(R.id.keyboardRows)
+        for (i in 0 until rows.childCount) {
+            val row = rows.getChildAt(i)
+            check(row.height >= (30 * density).toInt() && unclipped(row)) {
+                "Command row $i is only ${row.height} px at density $density"
+            }
+        }
+        if (geometry.compactCommands) {
+            check(panel.findViewById<TextView>(R.id.assistantCommands).text ==
+                captions.getString(R.string.assistant_hide_short))
+            check(close.width() >= (48 * density).toInt() && help.width() >= (48 * density).toInt())
+            check(hint.centerY() in close.top until close.bottom)
+            check(activeView(R.id.assistantCommands)?.contentDescription ==
+                captions.getString(R.string.assistant_close_commands))
+        }
+    }
+}
+
+internal fun ImeTestSession.commandsWithANumberRowKeepTheSpaceBarReachable() {
+    val settled = onMain { trackImeMotion() }
+    changeKeyboard(KeyboardChange.Switch(KeyboardChange.Option.NUMBERS, true))
+    type("hi")
+    click("toolAssistant")
+    click("assistantCommands")
+    expectCommandHint(captions.getString(R.string.assistant_local_commands))
+    val keys = bounds(R.id.keyboardRows)
+    expectCaretAboveKeyboard(settled)
+    captureKeyboard("commands-five-rows")
+    click("assistantCommandHelp")
+    await("expanded command help") { imeView("keyboardRows") == null }
+    expectUnclipped(R.id.assistantCommandHelp, R.id.assistantCommands)
+    click("assistantCommandHelp")
+    expectCommandHint(captions.getString(R.string.assistant_local_commands))
+    check(bounds(R.id.keyboardRows) == keys)
+    expectCaretAboveKeyboard(settled)
+    click("assistantCommands")
+    click("toolAssistant")
+    expect(screen.first, "hi", 0)
+    key(finishTyping)
+    key("Space")
+    expect(screen.first, "hi ")
+}
+
+private fun ImeTestSession.openHandwritingChoices(): TextView {
+    type("hi")
+    click("toolAssistant")
+    click("toolMore")
+    click("toolHandwrite")
+    await("handwriting open") { imeView("handwriteStatus") != null }
+    drawHorizontalStroke()
+    val first = settledHandwritingWord(0, "wave")
+    val second = onMain {
+        val strip = first.parent as LinearLayout
+        val viewport = strip.parent as HorizontalScrollView
+        val next = strip.getChildAt(1) as TextView
+        viewport.scrollTo((next.right - viewport.width).coerceAtLeast(0), 0)
+        next
+    }
+    check(settledHandwritingWord(1, "line") === second)
+    return second
+}
+
+private fun ImeTestSession.pickSecondHandwritingWord(): TextView {
+    click("handwriteCandidateStrip", "line")
+    val count = onMain { ownedPanel().findViewById<LinearLayout>(R.id.handwriteCandidateStrip).childCount }
+    val chosen = captions.getQuantityString(R.plurals.handwrite_status_ready_count, count, count, "line")
+    return settledHandwritingWord(1, "line", chosen)
+}
+
+internal fun ImeTestSession.aDifferentHandwritingChoiceNeedsAFreshPressToInsert() {
+    openHandwritingChoices()
+    val down = SystemClock.uptimeMillis()
+    val insert = onMain {
+        val button = ownedPanel().findViewById<View>(R.id.handwriteApplyButton)
+        button.touch(MotionEvent.ACTION_DOWN, pressTime = down)
+        button
+    }
+    pickSecondHandwritingWord()
+    onMain { insert.touch(MotionEvent.ACTION_UP, pressTime = down) }
+    instrumentation.waitForIdleSync()
+    onMain {
+        check(activeView(R.id.handwriteCanvas) != null) { "Release applied a word picked after the press" }
+    }
+    expectChat(captions.getString(R.string.assistant_compose))
+    expect(screen.first, "hi", 0)
+    click("handwriteApplyButton")
+    expectChat("line")
+    expect(screen.first, "hi", 0)
+}
+
+internal fun ImeTestSession.anotherStrokeRetiresThePreviouslySelectedHandwritingWord() {
+    val second = openHandwritingChoices()
+    val normal = onMain { second.currentTextColor }
+    val picked = pickSecondHandwritingWord()
+    val firstMarked = onMain {
+        check(picked.currentTextColor != normal) { "Selected word has no visible emphasis" }
+        val lead = (picked.parent as LinearLayout).getChildAt(0) as TextView
+        lead.currentTextColor != normal
+    }
+    expect(screen.first, "hi", 0)
+    captureKeyboard("pen-picked")
+    drawHorizontalStroke()
+    val automatic = settledHandwritingWord(0, "wave", captions.getString(R.string.handwrite_status_auto, "wave"))
+    val stillMarked = onMain {
+        val next = (automatic.parent as LinearLayout).getChildAt(1) as TextView
+        check(automatic.isSelected && !next.isSelected && next.text.toString() == "line")
+        next.currentTextColor != normal
+    }
+    captureKeyboard("pen-again")
+    click("handwriteApplyButton")
+    expectChat("wave")
+    expect(screen.first, "hi", 0)
+    check(!stillMarked) { "Second stroke applied wave while line still looked selected" }
+    check(!firstMarked) { "First choice stayed emphasized when line was selected" }
 }
 
 internal fun ImeTestSession.assistantCommandsAndHandwritingAreReviewedBeforeInsertion() {
@@ -399,15 +876,11 @@ internal fun ImeTestSession.assistantCommandsAndHandwritingAreReviewedBeforeInse
     click("toolMore")
     click("toolHandwrite")
     await("chat handwriting") { imeView("handwriteStatus") != null }
-    onMain {
-        val canvas = ownedPanel().findViewById<SuzakuHandwriteCanvasView>(R.id.handwriteCanvas)
-        canvas.touch(MotionEvent.ACTION_DOWN, 2f)
-        canvas.touch(MotionEvent.ACTION_UP)
-    }
-    await("handwriting candidates") { onMain {
-        ownedPanel().findViewById<LinearLayout>(R.id.handwriteCandidateStrip).childCount > 0
-    } }
+    drawHorizontalStroke()
+    settledHandwritingWord(0, "wave")
     expectChat("a")
+    expectUnclipped(R.id.handwriteTitle, R.id.handwriteStatus, R.id.handwriteApplyButton, R.id.handwriteClearButton,
+        R.id.handwriteCanvas)
     captureKeyboard("assistant-pen")
     click("handwriteApplyButton")
     expectChat("awave")
@@ -421,6 +894,8 @@ internal fun ImeTestSession.assistantCommandsAndHandwritingAreReviewedBeforeInse
     }
     expectChat("awave")
     expect(screen.first, "hi", 0)
+    expectUnclipped(R.id.voiceTitle, R.id.voiceStatus, R.id.voiceClearButton,
+        R.id.voiceUseTranscriptButton, R.id.voiceListenButton)
     captureKeyboard("assistant-voice")
     click("voiceUseTranscriptButton")
     expectChat("awave合成音声")

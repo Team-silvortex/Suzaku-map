@@ -1,7 +1,7 @@
 # Suzaku's modified copy of winit 0.30.13
 
 This is a locally modified copy of **winit 0.30.13**, not an unmodified upstream
-release. Suzaku's modification below was made on 2026-10-07. Upstream attribution,
+release. Suzaku made the changes below on 2026-10-07 and 2026-12-29. Upstream attribution,
 the Apache-2.0 license in `LICENSE`, and the original source structure are retained.
 
 ## Provenance
@@ -48,8 +48,11 @@ isolated actual-window regression, not simulated by fabricated device IDs.
 `NOTICE-SUZAKU.md` is added to describe these modifications. No upstream license
 file has been replaced.
 
-The existing pointer-emulated-touch filter and button mapping are unchanged.
-Wheel button details 4 through 7 remain wheel-only. The patch adds no connection,
+On 2026-12-29 Suzaku also changed the XI2 button path in `event_processor.rs`.
+Discrete wheel buttons 4 through 7 generate one wheel event on press. Their
+release used to generate a second step, skipping rows in the candidate list.
+The pointer-emulation filter, smooth axis events and other mouse buttons keep
+their previous behavior. The patch adds no connection,
 pointer query, blocking I/O, input injection, or root-window subscription. The
 hidden public enum extension is available on all platforms, but only the X11
 backend emits it; other platform backends are unchanged.
@@ -75,9 +78,11 @@ Keep this delta small when updating winit. Check the XI2 button mapping, touch
 filter, cursor-cache synchronization, and callback ordering against the new
 upstream source. Run the pure `suzaku_button_position_tests` and Suzaku's isolated
 actual-window repeated-click regression, including a no-window-manager display.
+Check single and batched wheel inputs with `scripts/test-linux-native-candidates.py`.
 The tests are included here; their presence alone is not a claim that validation
 has run or passed.
 
+Drop the discrete-wheel guard when upstream emits one wheel step per click.
 Remove the local patch and dependency override when the chosen upstream version
 provides equivalent event-time coordinates for each mouse-button callback
 without misclassifying them as motion (or a suitable event-time API used by

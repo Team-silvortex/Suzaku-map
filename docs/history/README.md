@@ -14,6 +14,11 @@ Write new records in English.
 | Area | Investigations and measurements |
 | --- | --- |
 | Model and keyboard | [Nine local requests, Pinyin corrections and wheel previews](2026-12/android-typing-replay.md) |
+| Hybrid typing | [Mobile choices, desktop alternatives and replay in Android and IBus](2026-12/android-hybrid.md) |
+| Android editing | [Keeping the right spelling after a restart](2026-12/android-composition.md) · [Which profiles run](2026-12/android-composition.md#catching-a-broken-test-plan-before-a-guest-starts) |
+| Android dictation | [Reviewing the last line and returning to the original spelling](2026-12/keyboard-readback.md) · [Hybrid with a pause](2026-12/keyboard-readback.md#one-reading-or-two) |
+| Reading and editing | [Control visibility, partial edits and scope of the next round](2026-12/reading-and-resuming.md) · [Reflow, rapid return and delayed editor reports](2026-12/in-flight-edits.md) |
+| Android suggestions | [Expanded choices, Pinyin steps and immediate undo](2026-12/android-expanded-candidates.md) |
 | Android | [Keyboard modules and test groups](2026-12/android-iteration.md) · [Keyboard touch and recovery](2026-12/android-ergonomics.md) · [K50 live input and local initials](2026-12/android-live-input.md) · [Assistant entry and dictation on the K50](2026-12/android-voice-entry.md) · [First use and rotation](2026-12/android-trials.md) · [Everyday typing](2026-12/android-everyday-input.md) · [Spoken and typed settings](2026-12/lese-keyboard-settings.md) |
 | Desktop input | [Window and input measurements](2026-12/input-performance-0.11.6.md) · [GTK3 and IBus latency](2026-12/candidate-latency-0.11.7.md) · [F6 and draft handoff](2026-12/assistant-window-handoff.md) |
 | Assistant setup | [Task contract](2026-12/assistant-task-contract.md) · [Model window](2026-12/assistant-model-window.md) · [Persistence](2026-12/assistant-persistence.md) · [Storage recovery](2026-12/assistant-storage-recovery.md) |
@@ -22,7 +27,7 @@ Write new records in English.
 | Assistant choices | [Candidate availability](2026-12/assistant-candidate-busy.md) · [Languages, pages and translation](2026-12/assistant-language-pages-translation.md) |
 | Model setup | [API configuration](2026-11/model-api-configuration.md) · [Fixed drafts and timing](2026-12/cloud-completion-0.11.8.md) · [Adoption and GTK3 replay](2026-12/cloud-adoption-0.11.8.md) |
 | Sentence completion | [Continuation](2026-12/prediction-sentence-continuation.md) · [IBus and panel dispatch](2026-12/panel-prediction-ownership-0.11.8.md) · [Long sentences](2026-12/long-completion-0.11.9.md) |
-| LeseLang compatibility | [Upstream refresh](2026-12/leselang-upstream-refresh.md) · [0.3.7 highlighted choices](2026-12/leselang-037-highlighted-candidate.md) · [0.5.0 worker and schema](2026-12/leselang-050.md) · [0.5.1 worker comparison](2026-12/leselang-051.md) |
+| LeseLang compatibility | [Upstream refresh](2026-12/leselang-upstream-refresh.md) · [0.3.7 highlighted choices](2026-12/leselang-037-highlighted-candidate.md) · [0.5.0 worker and schema](2026-12/leselang-050.md) · [0.5.1 worker comparison](2026-12/leselang-051.md) · [0.5.2 scalar worker comparison](2026-12/leselang-052.md) |
 | LeseLang operations | [Candidate metadata](2026-12/leselang-candidate-metadata.md) · [Revision checks](2026-12/leselang-revision-fenced-reads.md) · [Undo and review](2026-12/leselang-undo-adoption.md) · [Completion settings](2026-12/leselang-completion-settings.md) |
 | LeseLang feedback | [Named inputs](2026-12/leselang-consumer-feedback.md) · [Discovery](2026-12/leselang-consumer-feedback-2026-12-07.md) · [Task limits](2026-12/leselang-consumer-feedback-2026-12-13.md) |
 | Interface | [Localization](2026-10/interface-localization.md) · [Diagnostics](2026-10/interface-diagnostics.md) · [Settings and floating button](2026-10/feedback-usability.md) · [Read-only reports](2026-10/report-details.md) |
@@ -36,6 +41,7 @@ Each entry describes the checks for that version. Use the
 
 | Record | Scope |
 | --- | --- |
+| [0.12.6 source preparation](2026-12/release-0.12.6.md) | Partial Pinyin choices, Hybrid suggestions, desktop candidate lists and LeseLang 0.5.2 |
 | [0.12.5 source preparation](2026-12/release-0.12.5.md) | Android keyboard recovery, touch typing, local Pinyin corrections and candidate previews |
 | [0.12.4 source preparation](2026-12/release-0.12.4.md) | Android typing and dictation, local Pinyin initials, LeseLang 0.5.1 and the documentation index |
 | [0.12.3 source preparation](2026-12/release-0.12.3.md) | Android candidate sources, Lese keyboard settings, assistant history and regression coverage |

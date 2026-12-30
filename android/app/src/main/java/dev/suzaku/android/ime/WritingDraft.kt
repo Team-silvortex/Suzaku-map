@@ -37,11 +37,18 @@ internal class WritingDraft(
     numberRow: Boolean,
     private val original: String,
     canShareOriginal: Boolean,
+    confirmed: String = "",
     private val lookup: InlineLookup = SuzakuNativeBridge::nativeAssistantPage,
 ) : InlineDraft {
     private class Frame(val prefix: String, val reading: String, val localOnly: Boolean)
     private enum class Batch { TYPE, DELETE, STEP }
-    private var frame = Frame("", original, original.isNotEmpty() && !canShareOriginal)
+    // Only a step selected in this composition supplies a boundary. Identical
+    // text typed as one reading must still be convertible as one reading.
+    private var frame = Frame(
+        confirmed.takeIf(original::startsWith).orEmpty(),
+        original.removePrefix(confirmed),
+        original.isNotEmpty() && !canShareOriginal,
+    )
     private val history = ArrayDeque<Frame>()
     private var batch = Batch.STEP
     var field: Long = field
@@ -59,6 +66,12 @@ internal class WritingDraft(
     // This is a per-draft decision tied to the current typing grant. Never
     // persist it as a preference or restore it from an undo frame.
     var fullFor: Long? = null
+        private set
+    // The text can change and change back between two draws. A local
+    // draft is just as editable when it has no model request identity.
+    var revision = 0L
+        private set
+    var checkBeforeWritingAgain = false
         private set
     val dirty get() = text != original
     val canUndo get() = history.isNotEmpty()
@@ -79,6 +92,15 @@ internal class WritingDraft(
         seed = buildSeed()
     }
 
+    // Retain only the author's work. A check never replays a request or
+    // carries over a decision to send the whole passage.
+    fun awaitWriteReport() {
+        checkBeforeWritingAgain = true
+        fullFor = null
+        batch = Batch.STEP
+        seed = buildSeed()
+    }
+
     fun selectScope(fullGrant: Long?) {
         if (fullFor == fullGrant) return
         fullFor = fullGrant
@@ -86,6 +108,7 @@ internal class WritingDraft(
     }
 
     private fun refresh() {
+        revision++
         text = frame.prefix + frame.reading
         if (text.isBlank()) fullFor = null
         snapshot = lookup.readPage(language.code, frame.reading)

@@ -50,6 +50,7 @@ def prepare_candidate_budget_pack():
     readings = [
         {"reading": reading, "text": body + suffix, "kind": "word"}
         for reading, body in [("ce'shi", "字" * 3000), ("shi'yan", "文" * 2000),
+                              ("ni", "多行候选仅用于检查滚动和选取" * 5),
                               ("jian'yan", '"\\' * 1800)]
         for suffix in "甲乙丙丁戊己庚辛"
     ]
@@ -83,16 +84,10 @@ def window_frame(kind):
     """Observe this fixture's live panel process, including its actual settings window."""
     assert companion is not None and companion.poll() is None
     index = qa.processes.index(companion)
-    lines = (qa.root / f"process-{index}.log").read_text().splitlines()
-    for offset, line in enumerate(reversed(lines)):
-        if line.startswith("Suzaku frame: "):
-            try:
-                frame = json.loads(line.removeprefix("Suzaku frame: "))
-            except json.JSONDecodeError:
-                continue
-            if frame.get("window") == kind:
-                frame["_qa_log_line"] = len(lines) - offset
-                return frame
+    for number, frame in qa.panel_log_frames(index):
+        if frame.get("window") == kind:
+            frame["_qa_log_line"] = number
+            return frame
     return {}
 
 
@@ -485,6 +480,174 @@ def passed_case(label):
     global passed
     passed += 1
     print("PASS:", label, flush=True)
+
+
+def candidate_list_checks():
+    """Browse the actual painted cards without moving the host's numbered page."""
+    def browse(original, identity, condition=lambda v: True):
+        def ready():
+            current = page_ready(original["native_page"]["start"])
+            if not current:
+                return False
+            view = current["native_page"]["viewport"]
+            return view and condition(view)
+
+        wait(ready, "expanded list did not reach its requested position")
+        current = page_ready(original["native_page"]["start"])
+        data = current["native_page"]
+        assert data["previous"] is None and data["next"] is None and data["expand"]
+        assert data["total"] == len(identity["candidates"])
+        assert composition_identity(qa.watch.latest) == identity
+        assert (current["size"], current["position"]) == (original["size"], original["position"])
+        left, top, width, height = data["viewport"]["rect"]
+        cards = data["candidates"]
+        assert cards and [c["index"] for c in cards] == sorted({c["index"] for c in cards})
+        for item in cards:
+            assert item["number"] is None
+            assert item["text"] == identity["candidates"][item["index"]]["text"]
+            x0, y0, w, h = item["rect"]
+            assert left <= x0 and x0 + w <= left + width + .01
+            assert top <= y0 and y0 + h <= top + height + .01
+            rect_center(current, item["rect"])
+        expect_unchanged_buffer()
+        return current
+
+    def drag(frame, item, steps):
+        px, py = rect_center(frame, item["rect"])
+        pointer(frame, item["rect"], up=False)
+        try:
+            for delta in steps:
+                assert 0 <= py + delta < screen_size[1]
+                assert x.xt.XTestFakeMotionEvent(x.display, -1, px, py + delta, 0)
+                x.x.XSync(x.display, 0)
+                stable(lambda: seed_is(frame["seed"]), "drag changed the seed", duration=.04)
+        finally:
+            assert x.xt.XTestFakeButtonEvent(x.display, 1, 0, 0)
+            x.x.XSync(x.display, 0)
+            pump()
+
+    def check_scroll(original, identity, offset):
+        arrived = browse(original, identity, lambda v: v["offset"] == offset)
+        stable(lambda: (f := page_ready(0)) and f["native_page"]["viewport"]["offset"] == offset
+               and f["position"] == original["position"] and composition_identity(qa.watch.latest) == identity,
+               f"scroll did not stay at row {offset} in the same composition")
+        return arrived
+
+    # The presence of a list button must not decide whether moving the
+    # pointer cancels a click. The release is at the original coordinates.
+    single = draft("qzxv")
+    original = composition_identity(qa.watch.latest)
+    assert single["native_page"]["total"] == 1 and not single["native_page"]["expand"]
+    only = single["native_page"]["candidates"][0]
+    capture_owned_display("native-single-page")
+    drag(single, only, [15, 0])
+    stable(lambda: composition_identity(qa.watch.latest) == original
+           and (current := page_ready(0)) and current["native_page"] == single["native_page"],
+           "a reversed pull selected or changed the only word")
+    assert not insertions, "single-page pull wrote into the editor"
+    pointer(single, only["rect"])
+    finish(only["text"])
+    passed_case("a single page cancels a reversed pull and accepts the next fresh click once")
+
+    frame = draft()
+    identity = composition_identity(qa.watch.latest)
+    origin = frame["native_page"]["candidates"][0]
+    drag(frame, origin, [15, 0])
+    stable(lambda: composition_identity(qa.watch.latest) == identity
+           and page_ready(0) and not page_ready(0)["native_page"]["viewport"],
+           "short reversed pull selected a word or opened the list")
+    drag(frame, origin, [15, 40])
+    expanded = browse(frame, identity)
+    capture_owned_display("native-expanded-candidates")
+    pointer(expanded, expanded["native_page"]["expand"])
+    wait(lambda: page_ready(0) and not page_ready(0)["native_page"]["viewport"],
+         "list did not return to the same numbered page")
+    assert page(0)["native_page"] == frame["native_page"]
+    assert composition_identity(qa.watch.latest) == identity
+    passed_case("reversing a pull is inert; pulling down and collapsing keeps the same numbered cards")
+
+    pointer(frame, frame["native_page"]["expand"])
+    expanded = browse(frame, identity)
+    tail = next(item for item in expanded["native_page"]["candidates"] if item["index"] == 6)
+    pointer(expanded, tail["rect"])
+    finish(tail["text"])
+    passed_case("one click selects the seventh original suggestion without navigating to its page")
+
+    language("zh-Hans")
+    frame = draft("ni")
+    identity = composition_identity(qa.watch.latest)
+    assert frame["native_page"]["total"] > 6
+    pointer(frame, frame["native_page"]["expand"])
+    expanded = browse(frame, identity)
+    assert expanded["native_page"]["viewport"]["max"] >= 2.0
+    pointer(expanded, expanded["native_page"]["candidates"][0]["rect"], button=5)
+    check_scroll(frame, identity, 1.0)
+    capture_owned_display("native-scrolled-candidates")
+    # A trackpad or wheel can enqueue more than one movement before a
+    # redraw. Use one X flush and keep the pointer in the list.
+    for button in (4, 5, 5):
+        assert x.xt.XTestFakeButtonEvent(x.display, button, 1, 0)
+        assert x.xt.XTestFakeButtonEvent(x.display, button, 0, 0)
+    x.x.XSync(x.display, 0)
+    scrolled = check_scroll(frame, identity, 2.0)
+    pointer(scrolled, scrolled["native_page"]["viewport"]["rect"], button=4)
+    scrolled = check_scroll(frame, identity, 1.0)
+    passed_case("single and batched wheel events move the exact distance without a host selection")
+
+    # The gap between two rows is part of the scroll surface. Pressing
+    # there must not start a drag of the entire popup, even on X11.
+    rows = sorted({(item["rect"][1], item["rect"][3])
+                   for item in scrolled["native_page"]["candidates"]})
+    top, h = rows[0]
+    step = rows[1][0] - top
+    left, _, width, _ = scrolled["native_page"]["viewport"]["rect"]
+    gap = [left, top + h, width, step - h]
+    drag(scrolled, {"rect": gap}, [-round(step * .4), -round(step * .9)])
+    scrolled = check_scroll(frame, identity, 2.0)
+    passed_case("dragging between rows scrolls and settles on a full row without moving the popup")
+    pointer(scrolled, scrolled["native_page"]["viewport"]["rect"], button=4)
+    scrolled = check_scroll(frame, identity, 1.0)
+    drag(scrolled, scrolled["native_page"]["candidates"][-1], [-round(step * .4), -round(step)])
+    check_scroll(frame, identity, 2.0)
+    for _ in range(len(identity["candidates"])):
+        view = page_ready(0)["native_page"]["viewport"]
+        if view["offset"] == view["max"]:
+            break
+        pointer(frame, view["rect"], button=5)
+        browse(frame, identity, lambda v: v["offset"] > view["offset"])
+    last = browse(frame, identity, lambda v: v["offset"] == v["max"])
+    item = last["native_page"]["candidates"][-1]
+    assert item["index"] == len(identity["candidates"]) - 1 >= 6
+    pointer(last, item["rect"])
+    finish(item["text"])
+    passed_case("wheel and drag browse the entire Chinese list without editing; the tail commits exactly once")
+    frame = draft("ni", start=6)
+    identity = composition_identity(qa.watch.latest)
+    pointer(frame, frame["native_page"]["expand"])
+    expanded = browse(frame, identity)
+    assert any(item["index"] == 6 for item in expanded["native_page"]["candidates"])
+    key(IBus.KEY_1, expect=identity["candidates"][6]["text"])
+    assert page(0)["native_page"]["viewport"] is None
+    key(IBus.KEY_BackSpace, expect="ni")
+    expect_unchanged_buffer()
+    cancel()
+    passed_case("opening from page two keeps its hardware digit target and immediate undo")
+    language("en")
+
+    frame = draft()
+    pointer(frame, frame["native_page"]["expand"])
+    expanded = browse(frame, composition_identity(qa.watch.latest))
+    rect = expanded["native_page"]["candidates"][0]["rect"]
+    pointer(expanded, rect, up=False)
+    try:
+        stable(lambda: seed_is("hel"), "initial list press wrote text", duration=.04)
+        key(IBus.KEY_l, expect="hell")
+        assert page(0)["native_page"]["viewport"] is None
+    finally:
+        pointer(expanded, rect, down=False)
+    stable(lambda: seed_is("hell"), "new draft accepted an old expanded press")
+    cancel()
+    passed_case("editing during a held expanded card closes the list and retires the old click")
 
 
 def candidate_budget_checks():
@@ -1023,9 +1186,15 @@ def stationary_pointer_checks(drag_only=False):
 
     def resize(width):
         before = composition_identity(qa.watch.latest)
-        assert x.x.XResizeWindow(x.display, owned_panel, width, server_state()["size"][1])
-        x.x.XSync(x.display, 0)
-        frame = presented(width)
+        # XResizeWindow writes *both* dimensions. A toggle may still be
+        # opening the keyboard, so do not restore its previous folded height
+        # while staging the width for a stationary-pointer check.
+        frame = presented()
+        current, height = frame["size"]
+        if current != width:
+            assert x.x.XResizeWindow(x.display, owned_panel, width, height)
+            x.x.XSync(x.display, 0)
+            frame = presented(width)
         assert composition_identity(qa.watch.latest) == before
         return frame
 
@@ -1461,6 +1630,8 @@ try:
         pointer(frame, candidate["rect"])
         finish(candidate["text"])
         passed_case(f"native Chinese word/sentence card preserves exact Unicode GTK insertion: slot={slot + 1}")
+    language("en")
+    candidate_list_checks()
     candidate_budget_checks()
     language("en")
     if bottom_layout:
@@ -1471,7 +1642,7 @@ try:
     if bottom_layout:
         restore_follow_layout()
     stationary_pointer_checks()
-    expected_offset = 32 if auto_layout else (29 if bottom_layout else 20)
+    expected_offset = 40 if auto_layout else (37 if bottom_layout else 28)
     assert passed == total + expected_offset, (passed, total)
     print(f"RESULT: {passed} native candidate {suite if bottom_layout else 'paging/caret'} workflows passed; "
           f"every {total} English card clicked, real GTK/IBus/XTest only", flush=True)

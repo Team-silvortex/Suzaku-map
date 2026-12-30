@@ -40,41 +40,53 @@ target/debug/suzaku_tool leselang describe --target keyboard
 ```
 
 <a id="prepare-the-050-worker"></a>
+<a id="prepare-the-051-worker"></a>
 
-### Prepare the 0.5.1 worker
+### Prepare the 0.5.2 worker
 
-The Linux CLI uses a separate worker. Existing scalar v4 grants and settings
-still apply. To switch an existing script, change its explicit `--worker`
-path after verifying the new build. The Android assistant uses Suzaku's
+The Linux CLI uses scalar v4 and starts a fresh worker for each script.
+Keep your existing grants and settings. After checking the new build, point
+`--worker` at its absolute path. The Android assistant uses Suzaku's
 [shared operation definitions](../../android/assistant.md#keyboard-settings-with-the-assistant)
-and its own confirmation UI. It does not run this Linux executable.
+and asks for confirmation on the phone. It does not run the Linux worker.
+A CLI keyboard preview leaves the phone's settings untouched.
 
-Use a trusted local clone containing both the [0.5.1 candidate registration](https://github.com/Team-silvortex/leselang/blob/63c0223d32d64af430a1527d7ad850bbd96cd617/project/version.json)
-and its [designated source](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/hosts/registered/Cargo.toml) (`8452f423459db66140f47a055ff5073d23055693`).
-The source commit still carries the previous registration. The [Suzaku pin](../../scripts/leselang-worker.json)
-identifies both commits and the two upstream locks.
+Use a trusted local clone containing both the [0.5.2 candidate registration](https://github.com/Team-silvortex/leselang/blob/a39eaab423245a55cec7c47c9a933754d54819f8/project/version.json)
+and its [designated source](https://github.com/Team-silvortex/leselang/blob/18e6d83c0eacebb96969839f1cd5e781ce6d22a5/hosts/registered/Cargo.toml)
+(`18e6d83c0eacebb96969839f1cd5e781ce6d22a5`).
+The source tree's own `project/version.json` still lists 0.5.1. The
+[Suzaku pin](../../scripts/leselang-worker.json) identifies both commits and
+the digests of the two upstream lockfiles.
 
 The [offline builder](../../scripts/prepare-leselang.py) needs Linux, Python 3.12+,
 Git, Rust 1.98.0 installed through rustup and cached crates for the registered
-host and Rust schema. For an empty cache, run `cargo +1.98.0 fetch --locked`
+host and Rust schema, including `serde_json 1.0.157`. To fill a missing or
+outdated cache, run `cargo +1.98.0 fetch --locked`
 with `--manifest-path hosts/registered/Cargo.toml` and then with
 `--manifest-path packages/rust/schema/Cargo.toml` in a separate checkout of the
 designated source. Run the following from the Suzaku repository.
 
 ```sh
 python3 -B scripts/prepare-leselang.py --checkout /path/to/leselang \
-  --tool "$PWD/target/debug/suzaku_tool"
-worker="$PWD/target/leselang/0.5.1/leselang-agent-worker"
-"$worker" --version
+  --tool "$PWD/target/debug/suzaku_tool" &&
+worker="$PWD/target/leselang/0.5.2/leselang-agent-worker" &&
+"$worker" --version &&
 target/debug/suzaku_tool leselang worker-check --worker "$worker"
 ```
+
+Run the block together. If preparation fails, stop before using any
+existing worker. Expect `leselang-agent-worker 0.5.2` from `--version`.
+Use `worker-check` to inspect scalar capabilities. This check alone cannot
+establish the binary's origin.
 
 The builder exports only the pinned Git tree. It checks the worker version,
 discovery bytes, real execution, nesting limits and all four catalogs with
 LeseLang's own Rust schema. A successful build leaves the worker and `build.json`
 in the ignored version directory. A conflicting directory stays intact.
-Add `--check-only` to discard the test build. The worker is never selected
-automatically, installed globally or bundled with Suzaku.
+For a disposable check, run just the Python command with `--check-only`.
+It discards that build, so the path above might still name a previous
+file. Suzaku never selects the worker automatically or bundles it with
+the application. The builder does not install it globally.
 
 ### Run a script
 
@@ -166,7 +178,7 @@ lacks discovery. A run with an optional feature requires a successful check.
 ### Call a read-only task by ID
 
 The [interface](../../src/leselang/interface.rs) projects the same typed
-registry into [Lese interface v1](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/docs/operation-interface.md).
+registry into [Lese interface v1](https://github.com/Team-silvortex/leselang/blob/a39eaab423245a55cec7c47c9a933754d54819f8/docs/operation-interface.md).
 `interface` lists operation signatures, effects and task steps. `tasks` returns
 the `lese.tasks` catalog. Neither command needs an executable or a grant.
 
@@ -177,7 +189,8 @@ target/debug/suzaku_tool leselang invoke preview_candidates \
   --worker "$worker" --allow suzaku.read --language zh-Hans --text nihao
 target/debug/suzaku_tool leselang invoke read_completion_mode \
   --target settings --worker "$worker" --allow suzaku.read
-target/debug/suzaku_tool leselang invoke read_settings_revision --target keyboard --worker "$worker" --allow suzaku.read
+target/debug/suzaku_tool leselang invoke read_settings_revision \
+  --target keyboard --worker "$worker" --allow suzaku.read
 ```
 
 Local has ten tasks, native eight, settings two and keyboard one.
@@ -193,6 +206,11 @@ and result without the rest of the draft snapshot. Use `run` for editable
 scripts and Assistant for reviewed native actions.
 
 ### Request compiler reasons or timing
+
+The new [`run_registered_v3_detailed` Rust API](https://github.com/Team-silvortex/leselang/blob/a39eaab423245a55cec7c47c9a933754d54819f8/hosts/registered/README.md)
+can locate the first syntax error in an in-process GUI v3 call. Suzaku's CLI
+uses the scalar v4 diagnostics below. An error message alone cannot tell you
+whether an edit took effect.
 
 ```sh
 target/debug/suzaku_tool leselang run examples/leselang/preview.lese \
@@ -523,7 +541,7 @@ Each task uses a fresh process with an explicit absolute path and an empty
 environment. Ordinary execution uses `--serve`. Profiling uses
 `--profile-operations=v1 --serve` after discovery. A single deadline covers
 discovery, handshake, command exchange, EOF and exit. On Linux an exclusive
-local stream lets the 0.5.1 worker send a full frame directly. If setup fails,
+local stream lets the worker send a full frame directly. If setup fails,
 Suzaku selects a pipe before starting the process. Both paths keep bounded,
 nonblocking reads. On failure Suzaku closes its descriptors, stops the
 process group and reaps the child. No shell, PATH lookup, automatic download,
@@ -545,9 +563,11 @@ cargo test --locked --all-features --bin panel assistant -- --test-threads=1
 
 CI also runs strict Clippy, library and tool regressions, and the tool build with `--no-default-features`, retaining the existing full-feature gates. Shared theme, font, and speech state need no GPU; existing GPU type paths remain compatible.
 
-The [0.5.1 check](../history/2026-12/leselang-051.md) compares both workers
-on the same Suzaku tree. The [earlier run](../history/2026-12/leselang-050.md)
+See the [0.5.2 record](../history/2026-12/leselang-052.md) for the scope of
+this upgrade. The [0.5.1 check](../history/2026-12/leselang-051.md) compared
+0.5.0 and 0.5.1 on the same Suzaku tree. The [earlier run](../history/2026-12/leselang-050.md)
 preserves the comparison with [0.3.7](../history/2026-12/leselang-037-highlighted-candidate.md).
+
 The following release-specific trial expects the exact version and discovery
 digest. Every [shipped program](../../examples/leselang) must have a case.
 The trial compares ordinary execution with both diagnostic versions under
@@ -599,11 +619,14 @@ The [13 December consumer report](../history/2026-12/leselang-consumer-feedback-
 shows how to read five rows with typed helpers and reproduce two compiler
 limits with a single read-only meter operation.
 
-See the [scalar protocol](https://github.com/Team-silvortex/leselang/blob/8452f423459db66140f47a055ff5073d23055693/docs/operations-host-protocol.md),
-[upgrade guide](https://github.com/Team-silvortex/leselang/blob/63c0223d32d64af430a1527d7ad850bbd96cd617/docs/versioning.md#upgrade-from-050-to-051),
+See the [scalar protocol](https://github.com/Team-silvortex/leselang/blob/a39eaab423245a55cec7c47c9a933754d54819f8/docs/operations-host-protocol.md),
+[upgrade guide](https://github.com/Team-silvortex/leselang/blob/a39eaab423245a55cec7c47c9a933754d54819f8/docs/versioning.md#upgrade-from-051-to-052),
 [Suzaku host](../../src/leselang.rs) and [CLI](../../src/bin/suzaku_tool/leselang.rs).
 
-Suzaku uses Serde `^1.0.229` and serde_json `^1.0.151`. LeseLang 0.5.1 pins
-`=1.0.228` and `=1.0.150` respectively. Separate processes keep each project's
-lockfile intact. Assistant proposes typed operations, and the owner retains
-approval and receipt checks. Native CLI scripts remain unavailable.
+Suzaku requires Serde `^1.0.229` and serde_json `^1.0.151`. The 0.5.2 worker
+and schema require Serde `=1.0.228` and serde_json `^1.0.157`. Both upstream
+lockfiles select serde_json `1.0.157`. Building the worker separately leaves
+Suzaku's lockfile intact.
+
+Assistant proposes typed operations. The host handles approval and checks
+receipts. Native CLI scripts remain unavailable.

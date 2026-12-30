@@ -13,7 +13,7 @@ permission. You can use one service for both or choose different services.
 | Stay offline | Leave model suggestions, cloud tasks and chat disabled. [Change local ranking and clear learned choices](../ibus-candidates.md#learn-and-clear-candidate-preferences). | Choose **Local** and keep chat off, or use the offline trial. [Local practice](../../android/typing.md) always uses the offline keyboard. |
 | Use my own service | [Find a local model](../model-providers.md#use-a-local-service) or [configure a provider](../model-providers.md#configure-interactively). | [Save a key on the phone](../../android/smart-mode.md#smart-mode-with-your-own-api-key), check the model and choose **Typing** or **Chat**. |
 | Check before enabling | [Check the target](../model-providers.md#check-and-test-a-cloud-target). The offline check and sample request are separate. | **Try one completion** sends a fixed sample for typing only. [Review the destination](../../android/smart-mode.md#use-different-services-for-typing-and-chat) before enabling a task. |
-| Ask the assistant | [Open Assistant with F6](../assistant.md#open-the-assistant-while-typing) in the standalone panel. [Configure chat](../assistant.md#configure-and-save) there. | [Enable chat](../../android/assistant.md#enable-chat-in-suzaku-map) and tap **AI** in an ordinary field. Local commands also work without a model. |
+| Ask the assistant | [Open Assistant with F6](../assistant.md#open-the-assistant-while-typing) in the standalone panel. [Configure chat](../assistant.md#configure-and-save) there. | [Enable chat](../../android/assistant.md#enable-chat-in-suzaku-map) and tap **AI Assistant** (**Chat** on narrow keyboards) in an ordinary field. Local commands also work without a model. |
 
 **Before sending text**, check [what the task shares](../privacy.md).
 A test can cost money. Stopping a request cannot retract text already sent.
@@ -28,7 +28,9 @@ To translate explicitly, use the panel's [Translation tool](../translation.md).
 Review the result before replacing your draft. Translation shares the input
 provider and its cloud consent.
 
-**On Android**, the candidate row shows one source at a time. If the model is
+**On Android**, Local and AI are separate by default. In the 0.12.6 online
+trial, choose [Hybrid](../../android/smart-mode.md#hybrid-suggestions)
+to use local words beside the first model suggestion. If the model is
 slow, keep typing, stop waiting or choose **Local**. The spelling stays in
 place. The keyboard remembers Local across restarts. Switching back to AI
 leaves that spelling manual. [Request it explicitly](../../android/smart-mode.md#try-a-sentence)

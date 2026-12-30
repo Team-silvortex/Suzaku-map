@@ -4,6 +4,7 @@
     <item name="dockSwapHand" type="id" />
     <item name="dockFullWidth" type="id" />
     <item name="continuationFan" type="id" />
+    <item name="candidateGrid" type="id" />
     <item name="fanArc" type="id" />
     <item name="stickerGrid" type="id" />
     <item name="stickerEmoji" type="id" />

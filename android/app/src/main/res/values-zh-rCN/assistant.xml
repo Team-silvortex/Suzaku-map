@@ -6,6 +6,7 @@
     <string name="setup_select_for_tools">选择 suzaku-map 作为当前键盘，即可使用 AI 助手和语音输入。</string>
     <string name="assistant_short">助手</string>
     <string name="assistant_back">返回</string>
+    <string name="assistant_hide_short">收起</string>
     <string name="assistant_close_commands">收起指令</string>
     <string name="assistant_hide_details">收起详情</string>
     <string name="assistant_close">关闭助手，返回原草稿</string>

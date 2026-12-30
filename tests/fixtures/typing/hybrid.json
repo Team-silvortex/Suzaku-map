@@ -1,0 +1,56 @@
+{
+  "zh-Hans": {
+    "mingtianxiawuqu": {
+      "replies": ["明天下午去", "明天下午取"],
+      "adopt": "明天下午取"
+    },
+    "nihao": {
+      "replies": ["你好"],
+      "adopt": "你好"
+    },
+    "wyzg": {
+      "replies": ["我有资格", "我用这个", "我有这个"],
+      "adopt": "无欲则刚"
+    },
+    "yuanzeshangbuxing": {
+      "replies": ["原则上不行"],
+      "adopt": "原则上不行"
+    },
+    "mingtianxiauw": {
+      "replies": ["明天下午"],
+      "adopt": "明天下午"
+    }
+  },
+  "ja": {
+    "ashitaha": {
+      "replies": ["明日は", "あしたは"],
+      "adopt": "あしたは"
+    },
+    "ohayou": {
+      "replies": ["おはよう", "お早う"],
+      "adopt": "おはよう"
+    },
+    "arigatougozaimasu": {
+      "replies": ["ありがとうございます"],
+      "adopt": "ありがとうございます"
+    }
+  },
+  "en": {
+    "we can meet": {
+      "replies": [
+        "we can meet to discuss the details.",
+        "we can meet and talk it over.",
+        "we can meet in person if that works for you."
+      ],
+      "adopt": "we can meet to discuss the details."
+    },
+    "could you send": {
+      "replies": [
+        "could you send me the details?",
+        "could you send that over when you have a chance?",
+        "could you send me a copy?"
+      ],
+      "adopt": "could you send me a copy?"
+    }
+  }
+}

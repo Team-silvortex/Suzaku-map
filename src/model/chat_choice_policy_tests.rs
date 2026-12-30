@@ -15,6 +15,131 @@ fn input(language: &str, seed: &str, phrase: &str) -> PredictionInput {
     }
 }
 
+#[test]
+fn standard_readings_can_offer_a_second_conversion_without_rewriting_a_continuation() {
+    for (draft, alternative) in [
+        (
+            input("zh-Hans", "mingtianxiawuqu", "明天下午去"),
+            "明天下午取",
+        ),
+        (input("zh-Hans", "wyzg", "我要这个"), "我有资格"),
+        (input("zh-Hans", "shi'jian", "时间"), "实践"),
+        (input("ja", "ashitaha", "明日は"), "あしたは"),
+        (input("ja", "hashi", "橋"), "箸"),
+    ] {
+        let reply = json!({"candidates":[draft.normalized_phrase, alternative]}).to_string();
+        for ollama in [false, true] {
+            let rows = fetch(&draft, body(&reply, ollama), false, ollama, None).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].text, alternative);
+            let deep = Some(PredictionOutput::SentenceContinuation);
+            assert_eq!(
+                fetch_with_output(&draft, body(&reply, ollama), deep, ollama, None),
+                Err(PredictionError::NoCandidates)
+            );
+        }
+        let task = PredictionRequest::new(1, draft);
+        let (prompt, _) = completion_prompt(
+            &task,
+            DEFAULT_IME_SYSTEM_PROMPT,
+            None,
+            ReplyFormat::Drafts,
+            2,
+            "",
+        );
+        assert!(prompt.contains("one possible reading"));
+        assert!(prompt.contains("without extra words or punctuation"));
+        assert!(!prompt.contains(DEFAULT_IME_SYSTEM_PROMPT));
+        let (custom, data) = completion_prompt(
+            &task,
+            "Use a friendly tone.",
+            None,
+            ReplyFormat::Drafts,
+            2,
+            "",
+        );
+        assert!(custom.starts_with("Use a friendly tone."));
+        assert!(custom.ends_with(prompt.as_str()));
+        let input: Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(input["raw_composition"], task.input.seed_text);
+        assert_eq!(input["local_conversion"], task.input.normalized_phrase);
+        for invalid in [
+            "",
+            "!",
+            "ABC",
+            "result: 翻译",
+            "日123",
+            "😀漢",
+            "我\n好",
+            "別の文。",
+        ] {
+            assert!(!useful_candidate(invalid, &task.input), "{invalid:?}");
+        }
+    }
+}
+
+#[test]
+fn standard_reading_alternatives_do_not_replace_literal_text_or_padding() {
+    for draft in [
+        input("en", "shu", "shut"),
+        input("zh-Hans", "  nihao", "  你好"),
+        input("zh-Hans", "nihao ", "你好"),
+        input("zh-Hans", "nihao", "你好 "),
+        input("zh-Hans", "ni hao", "你 好"),
+        input("zh-Hans", "nihao", "你hao"),
+        input("zh-Hans", "明天xiawuqu", "明天下午去"),
+        input("zh-Hans", "nihao?", "你好？"),
+        input("zh-Hans", "v1.0", "版本"),
+        input("ja", "nihongo", " 日本語"),
+        input("ja", "日本語", "日本語"),
+        input("ja", "次のhashi", "次の橋"),
+        input("ja", "hashi", "橋！"),
+    ] {
+        assert!(!useful_candidate("別", &draft), "{draft:?}");
+        let task = PredictionRequest::new(1, draft);
+        let (prompt, _) = completion_prompt(
+            &task,
+            DEFAULT_IME_SYSTEM_PROMPT,
+            None,
+            ReplyFormat::Drafts,
+            2,
+            "",
+        );
+        assert!(prompt.contains("Start both results with local_conversion exactly"));
+    }
+}
+
+#[test]
+fn standard_english_explains_the_existing_budget_without_limiting_long_continuations() {
+    let draft = input("en", "we can meet", "we can meet");
+    let short = "we can meet in person after work on Friday.";
+    let long = "we can meet in person if that works for you.";
+    let reply = json!({"candidates":[long, short]}).to_string();
+    for ollama in [false, true] {
+        let rows = fetch(&draft, body(&reply, ollama), false, ollama, None).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text, short);
+        let deep = Some(PredictionOutput::SentenceContinuation);
+        let rows = fetch_with_output(&draft, body(&reply, ollama), deep, ollama, None).unwrap();
+        assert_eq!(rows[0].text, long);
+    }
+    let mut task = PredictionRequest::new(1, draft);
+    let instruction = |request: &PredictionRequest| {
+        completion_prompt(
+            request,
+            DEFAULT_IME_SYSTEM_PROMPT,
+            None,
+            ReplyFormat::Drafts,
+            2,
+            "",
+        )
+        .0
+    };
+    assert!(instruction(&task).contains("at most six words"));
+    task.output = PredictionOutput::SentenceContinuation;
+    assert!(!instruction(&task).contains("at most six words"));
+}
+
 fn choice(content: &str) -> Value {
     json!({"message":{"content":content},"finish_reason":"stop"})
 }

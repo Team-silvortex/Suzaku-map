@@ -45,9 +45,10 @@
 发布页另有二进制 tar 包。如需回退，请使用 [0.11.0](https://github.com/Team-silvortex/Suzaku-map/releases/tag/v0.11.0) 的配套文件。
 查看 [0.12.0 的变化](docs/releases/0.12.0.md)或浏览[发布记录](docs/zh-CN/releases/README.md)。
 
-试试 [0.12.5 安卓源码版](docs/releases/0.12.5.md)的本地拼音。把 `nihao` 错打成 `nihoa`，
-点**你好**可以纠正，按回车保留原拼写。还可以[收起键盘再接着打](docs/zh-CN/android/typing.md#收起后继续输入)。
+在 [0.12.6 源码版](docs/releases/0.12.6.md)中，试试 Android 本地拼音。输入 `mingtianxiawuqu`，
+点**明天**就能继续改 `xiawuqu`，立即退格可以撤销这次选词。想看更多词，[下拉候选栏](docs/zh-CN/android/typing.md#翻页与轮盘)即可。
 Android 联网试用版可以直接从候选栏[开启 AI 补全](docs/zh-CN/android/smart-mode.md#从键盘开启)。
+选用[混合候选](docs/zh-CN/android/smart-mode.md#混合候选)后，等模型回复时也能随手选本地词。
 上排的 [AI 助手](docs/zh-CN/android/assistant.md)单独打开对话。两项功能可以分开选择模型、单独授权。
 在 Linux 上可以先[试用独立面板](docs/zh-CN/users/getting-started.md#试用独立面板)，再注册 IBus。
 

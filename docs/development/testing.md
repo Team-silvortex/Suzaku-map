@@ -2,48 +2,36 @@
 
 English source · [简体中文参考](../zh-CN/development/testing.md) · [Developer handbook](README.md)
 
-Run these Linux and Rust checks from the repository root. The private sessions leave
-your input method and model account alone. For Android, use the separate
-[variant, JNI and emulator checks](../../android/development.md).
+Run Linux and Rust checks from the repository root. Private tests leave your IME and model
+account untouched. See [Android variants, JNI and emulators](../../android/development.md).
 
 ## Prepare the build environment
 
-The [CI workflow](../../.github/workflows/ci.yml) pins Rust 1.95.0, Ubuntu 24.04 and the
-committed `Cargo.lock`. A full Linux build needs a C compiler, `pkg-config`, IBus/GLib,
-X11, xkbcommon and Wayland/EGL/Vulkan development libraries. Graphics and application
-tests also need D-Bus, Xvfb, CJK fonts, Python GI, GTK, Qt and the workflow's test tools.
-Use that dependency list as the authority; a dependency-related skip is not a pass.
+[CI](../../.github/workflows/ci.yml) pins Rust 1.95.0, Ubuntu 24.04 and the committed `Cargo.lock`.
+Full Linux builds need a C compiler, `pkg-config` and development libraries for IBus/GLib,
+X11, xkbcommon, Wayland, EGL and Vulkan. Graphics and app tests also need D-Bus, Xvfb, CJK
+fonts, Python GI, GTK and Qt. Follow CI's full dependency list. A skipped test never counts as a pass.
 
 ```sh
 cargo build --locked --all-features --bin panel --bin linux_ime_host --bin linux_ime_probe --bin suzaku_tool
 ```
 
-For the offline CLI or shared library, rendering dependencies are optional:
+See the headless gate for an offline CLI or shared library. Linux builds only a skeleton of
+`macos_ime_host`. Native linking and input require macOS. Dev and test profiles save space by
+disabling debug info and incremental builds. Use `-j 2` to limit jobs and `--offline` with a full cache.
 
-```sh
-cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host
-```
-
-On Linux, this `macos_ime_host` build checks the platform skeleton, not macOS native
-linking or input. Development and test profiles disable debug information and incremental
-caching to limit disk use. Add `-j 2` on constrained machines and avoid concurrent full
-builds. `--offline` is suitable when all dependencies are cached; dependency downloads
-and model execution are separate activities.
-
-Keep generated Python bytecode out of commits (`__pycache__/` and `*.py[cod]`
-are ignored); `python3 -B` avoids creating it during the checks below. Use the
-[local disk policy](../../CONTRIBUTING.md#keeping-local-disk-use-bounded) for
-artifact retention. A package-scoped Cargo clean is a separate, explicit cache
-reset: preview it, check that affected builds/programs are inactive, preserve
-needed executables, then rebuild. It is not version-aware release retirement.
-Do not clear third-party caches, release backups, failure logs or personal data
-to make a development build smaller.
+Keep `__pycache__/` and `*.py[cod]` ignored and out of commits. Use `python3 -B` to skip bytecode.
+Follow the [artifact retention rules](../../CONTRIBUTING.md#keeping-local-disk-use-bounded).
+Treat a package-scoped Cargo clean as an explicit cache reset, separate from versioned
+release retirement. Preview it, confirm affected builds and programs are idle, preserve
+needed executables, then rebuild. Never shrink builds by deleting third-party caches,
+release backups, failure logs or personal data.
 
 Measure with `du -sh .git target/debug target/release` and `git count-objects -vH`.
-Cargo links each integration target separately. Choose a [suite](../../tests/README.md)
-and filter by module. Use the [four daily suites](lexicons.md#run-vocabulary-regressions)
-for vocabulary. Preview cleanup before renaming targets, while Cargo can still
-identify their old names. Measure again after rebuilding the same profiles.
+Cargo links each integration target separately. Filter a [suite](../../tests/README.md) by
+module. Use the [four daily vocabulary suites](lexicons.md#run-vocabulary-regressions).
+Preview cleanup before renaming targets, while Cargo still recognizes the old names.
+Rebuild the same profiles and measure again.
 
 ## Run the Rust gates
 
@@ -53,7 +41,7 @@ cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo test --locked --all-features -- --test-threads=1
 ```
 
-The headless gate adds these checks without replacing the full-feature checks:
+Run the headless gate in addition to the full-feature checks.
 
 ```sh
 cargo clippy --locked --no-default-features --all-targets -- -D warnings
@@ -61,16 +49,29 @@ cargo test --locked --no-default-features --lib --bin suzaku_tool --bin macos_im
 cargo build --locked --no-default-features --bin suzaku_tool --bin macos_ime_host
 ```
 
-Keep the suite single-threaded because some FFI tests share process-wide state. Record
-the original exit status, failures and explicit ignores. Partial retries do not constitute
-one complete successful run. Run ignored native/UI tests through their isolated entry
-points below; do not apply `--ignored` to the whole suite. Desktop acceptance uses the
-full feature set. Smaller vocabulary checks are listed in [lexicon maintenance](lexicons.md).
+FFI tests share process state. Keep the full suite single-threaded and record its exit
+status, failures and ignores. Report retries separately. Run ignored native/UI checks
+only through their isolated entry points below. Desktop acceptance requires all features.
+
+### Check a resized candidate list
+
+With dependencies cached, run these three layout checks without a desktop.
+
+```sh
+cargo test --locked --offline --all-features --lib -- --exact --test-threads=1 \
+  ime::gpu::candidate_list::tests::middle_source_survives_regrouping_until_the_next_user_scroll \
+  ime::gpu::scene_basics::bottom_dock_tests::a_full_native_page_can_reuse_the_last_single_row_viewport \
+  ime::gpu::scene_basics::bottom_dock_tests::a_compressed_native_row_cannot_steal_a_click_without_room_for_its_label
+```
+
+Expect three passes. [Identical labels](../../src/ime/gpu/candidate_list.rs) keep their
+reading position as columns change. The [two height checks](../../src/ime/gpu/bottom_dock_tests.rs)
+verify that one row keeps all six choices selectable and a label too tall to fit has no target or hint.
+Run [UI tests](#run-private-ibus-and-graphics-tests) for presses spanning a resize or field change.
+See [GTK trials](../history/2026-12/in-flight-edits.md#a-clickable-strip-with-no-readable-word)
+for text received by the editor. Acceptance still requires the full Rust gate.
 
 ## Check documentation and static guards
-
-These checks validate CI structure, feature evidence, package contents and test fixtures
-without starting a personal input method:
 
 ```sh
 python3 -B scripts/check-documentation.py
@@ -82,15 +83,18 @@ python3 -B scripts/test-functional-tensor.py
 python3 -B scripts/test-offline-pack-shipping.py
 python3 -B scripts/test-local-artifacts.py
 python3 -B scripts/test-android-emulator.py
+python3 -B scripts/test-gtk3-event-observer.py
 python3 -B scripts/check-package-audit-links.py .
 python3 -B scripts/test-ast-guard.py
 python3 -B scripts/run-ast-guard.py test-native-model-fixture.py
 ```
 
-CI also runs language, keypad, shortcut, editor-observation and IBus payload-lifetime
-guards. Follow the workflow for the full list and invoke AST tests through
-`run-ast-guard.py` where specified; importing the module is not the test entry point.
-Run ShellCheck for changed shell scripts; `bash -n` only checks syntax.
+These checks leave your IME untouched. See CI for language, keypad, shortcut, editor and IBus
+lifetime tests. Use `run-ast-guard.py` for AST tests. Run ShellCheck and `bash -n` on shell changes.
+
+The GTK 3 tests split synthetic frames inside a Chinese character and reject malformed
+complete records. Identical redraws can leave no second log entry. Compare [visible
+choices with the text the editor received](../history/2026-12/in-flight-edits.md#what-the-observer-could-establish).
 
 After implementation or test changes, update source digests and evidence as required by
 the [functional network](../functional-network.md). After moving documentation, check
@@ -108,13 +112,12 @@ The runners create private D-Bus and IBus addresses, XDG directories, configurat
 sockets and virtual displays where needed. Local synthetic providers test failures, late
 responses and model controls without downloading or starting a real model.
 
-The complete `ibus` entry runs four fresh private sessions: core lifecycle, core
-composition, recovery and HTTP fallback. Each session retains its 120-second limit.
-Mutually exclusive `SUZAKU_NATIVE_*_ONLY` selections run focused checks, not the complete
-gate. `SUZAKU_NATIVE_CORE_PART` requires `SUZAKU_NATIVE_CORE_ONLY=1` and selects
-`lifecycle` or `composition`. CI additionally runs offline-pack, inline-preedit and
-control-I/O scopes. The UI runner requires each named opt-in test and checks actual
-single-instance startup; a missing test cannot become a successful zero-test run.
+The full `ibus` gate runs four fresh private sessions for core lifecycle, core composition,
+recovery and HTTP fallback, each limited to 120 seconds. The mutually exclusive
+`SUZAKU_NATIVE_*_ONLY` options cover only their selected checks. `SUZAKU_NATIVE_CORE_PART` requires
+`SUZAKU_NATIVE_CORE_ONLY=1` and selects `lifecycle` or `composition`. CI also runs offline-pack,
+inline-preedit and control-I/O checks. The UI runner verifies real single-instance startup
+and requires each named opt-in test. A missing test fails the run.
 
 Keep private-session wrappers, deadlines, required-test lists and failure propagation.
 Do not pass personal `DISPLAY`, `IBUS_ADDRESS`, configuration or active host directories
@@ -122,26 +125,23 @@ into these tests. Resolve environment permission failures within the isolated se
 
 ### Diagnose graphics initialization
 
-Enable detailed logging for one private test run:
-
 ```sh
 SUZAKU_PANEL_SURFACE_DIAGNOSTICS=1 bash scripts/test-settings-chain-audit.sh
 ```
 
-Each `Suzaku GPU init:` line contains bounded JSON. Correlate process, initialization,
-stage and device-attempt IDs across `start` and `success`/`failure`. Surface creation,
-adapter selection and device requests have separate stages; the adapter/backend appears
-before the request. `alpha-preference` is an optional transparency attempt; failure still
-uses the existing `selected-adapter` path. The flag adds diagnostics, not a software fallback.
-Default output contains failure summaries; detailed names and drivers require the flag.
-Logs exclude input text and model configuration.
+This flag enables detailed logs for one private run. Match bounded `Suzaku GPU init:` JSON
+records from `start` to `success` or `failure` by process, initialization, stage and device-attempt
+IDs. Surface creation, adapter selection and device requests have separate stages. The adapter
+and backend appear before the request. If the optional `alpha-preference` transparency attempt
+fails, the existing `selected-adapter` path still runs. The flag adds no software fallback.
+By default, logs summarize failures. Names and drivers require the flag. Logs always exclude
+input text and model configuration.
 
-`Parent device is lost` alone does not identify a whole-GPU failure. Preserve the original
-exit status, complete log and contemporaneous kernel records; avoid repeated stress runs
-after device loss. `LIBGL_ALWAYS_SOFTWARE=1` does not guarantee software Vulkan. For a
-software comparison, verify installed Mesa Vulkan ICD/EGL vendor files, select them only
-for that command and confirm the actual adapter in the log. Keep hardware failures in
-the record; software results do not establish hardware acceptance.
+`Parent device is lost` alone cannot establish whole-GPU failure. Save the original exit status,
+full log and matching kernel records. Avoid repeated stress runs after device loss.
+`LIBGL_ALWAYS_SOFTWARE=1` cannot guarantee software Vulkan. For comparison, verify installed
+Mesa Vulkan ICD/EGL vendor files, select them for that command only and check the logged adapter.
+Keep hardware failures on record. Software results cannot establish hardware acceptance.
 
 ## Run application workflows
 
@@ -176,7 +176,7 @@ Returning to chat alone cannot establish an input-method fault.
 
 ## Build and validate distribution packages
 
-Use a fresh output directory for packages built from this source:
+Use a fresh output directory for packages built from this source.
 
 ```sh
 suzaku_package_output=$(mktemp -d /tmp/suzaku-package-check.XXXXXX)
@@ -185,13 +185,12 @@ bash scripts/test-linux-package.sh "$suzaku_package_output"
 bash scripts/test-linux-install.sh "$suzaku_package_output"
 ```
 
-Packaging does not install or start user services. Content checks execute diagnostics
-from the newly built package. Installation checks require Docker and test installation,
-upgrade and removal in a controlled Ubuntu container; container dependencies may require
-network access. Personal directories and desktop sockets are not mounted. Inspect
-third-party downloads read-only first; executable package tests are not archive viewers.
-Publication also requires the exact commit's remote CI, accepted artifact and independent
-asset verification described in [Linux packaging and data management](../linux-packaging-data.md).
+Packaging never installs or starts user services. Content checks run the new package's
+diagnostics. Installation, upgrade and removal tests require Docker and a controlled Ubuntu
+container. Dependencies may need network access. Personal directories and desktop sockets stay
+unmounted. Inspect third-party downloads read-only first. Package tests execute code.
+Publication requires the exact commit's remote CI, an accepted artifact and independent asset
+verification as described in [Linux packaging and data management](../linux-packaging-data.md).
 
 ## Interpret acceptance results
 

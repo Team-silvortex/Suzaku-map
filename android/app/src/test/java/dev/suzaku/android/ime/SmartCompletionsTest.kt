@@ -7,13 +7,14 @@ class SmartCompletionsTest {
     private val grant = AssistantAccess.Grant("test", "synthetic", "openai-compatible", "first")
     private val queue = mutableListOf<() -> Unit>()
     private val replies = mutableListOf<(Long, Array<String>) -> Unit>()
+    private val sent = mutableListOf<SmartDraft>()
     private val retired = mutableListOf<Long>()
     private var owns = true
     private var now = 0L
     private val ready = arrayOf("ok", "we can agree.", "we can continue.")
     private val smart = SmartCompletions(
         schedule = { _, action -> queue.add(action); { queue.remove(action) } },
-        send = { _, _, reply -> replies.add(reply); replies.size.toLong() },
+        send = { _, draft, reply -> sent.add(draft); replies.add(reply); replies.size.toLong() },
         cancel = { retired.add(it) },
         owns = { owns },
         changed = {},
@@ -22,6 +23,122 @@ class SmartCompletionsTest {
 
     private fun edit(text: String = "we can", auto: Boolean = true) =
         smart.edit(SmartDraft(1, "en", text), auto)
+
+    @Test fun switchingDisplayRetiresTimersAndLateRepliesWithoutAskingAgain() {
+        smart.configure(grant)
+        edit()
+        assertTrue(smart.scheduled)
+        assertFalse(smart.loading)
+        smart.changePresentation(null)
+        assertFalse(smart.scheduled)
+        assertTrue(queue.isEmpty())
+        assertTrue(smart.manualOnly)
+        assertTrue(sent.isEmpty())
+        smart.trigger()
+        assertTrue(smart.loading)
+        assertFalse(smart.scheduled)
+        smart.changePresentation(null)
+        assertEquals(listOf(1L), retired)
+        replies.single()(1, ready)
+        assertNull(smart.choices)
+        smart.trigger()
+        replies.last()(2, ready)
+        val previous = checkNotNull(smart.choices)
+        smart.changePresentation(previous)
+        assertFalse(smart.accepts(previous))
+        assertEquals(previous.labels, smart.choices?.labels)
+        assertTrue(smart.accepts(checkNotNull(smart.choices)))
+        assertEquals(2, sent.size)
+    }
+
+    @Test fun onlyTheDisplayedPageOfThisGenerationCanSurviveASourceOrDraftChange() {
+        smart.configure(grant)
+        edit()
+        queue.removeAt(0).invoke()
+        replies.single()(1, ready)
+        val first = checkNotNull(smart.choices)
+        assertNull(smart.preview(null).labels)
+        assertEquals(first.labels, smart.preview(first).labels)
+        edit()
+        queue.removeAt(0).invoke()
+        replies.last()(2, ready)
+        val current = checkNotNull(smart.choices)
+        assertEquals(first.labels, current.labels)
+        assertNull(smart.preview(first).labels)
+        smart.changePresentation(first)
+        assertNull(smart.choices)
+        assertTrue(smart.manualOnly)
+        assertTrue(queue.isEmpty())
+        assertEquals(2, sent.size)
+    }
+
+    @Test fun selectingAndReversingAWordAreFreeAndLaterTypingSendsOnlyTheUnconfirmedReading() {
+        smart.configure(grant)
+        val original = SmartDraft(1, "zh", "mingtianxiawuqu")
+        smart.edit(original, automatic = true)
+        queue.removeAt(0).invoke()
+        replies.single()(1L, arrayOf("ok", "明天下午去", "明天下午取"))
+        val first = checkNotNull(smart.choices)
+        val old = smart.preview(first)
+        val part = SmartDraft(1, "zh", "明天xiawuqu", confirmed = "明天")
+        smart.resume(part, old)
+        assertFalse(smart.accepts(first))
+        assertEquals(first.labels, smart.choices?.labels)
+        assertEquals("下午去", smart.choices?.preview())
+        smart.resume(original, old)
+        assertEquals("明天下午去", smart.choices?.preview())
+        assertFalse(smart.accepts(first))
+        assertEquals(listOf(original), sent)
+        assertTrue(queue.isEmpty())
+        assertFalse(SmartDraft(1, "zh", "明天", confirmed = "明天").allowed())
+        assertFalse(SmartDraft(1, "zh", "明天sk-test", confirmed = "明天").allowed())
+        assertNull(SmartDraft(1, "zh", "明天q", confirmed = "明天").delayMs())
+        assertEquals(1_000L, SmartDraft(1, "zh", "明天qu", confirmed = "明天").delayMs())
+        smart.edit(SmartDraft(1, "zh", "明天xiawuquna", confirmed = "明天"), automatic = true)
+        queue.removeAt(0).invoke()
+        assertEquals("xiawuquna", sent.last().spelling)
+        replies.first()(1L, arrayOf("ok", "昨天"))
+        assertNull(smart.choices)
+        replies.last()(2L, arrayOf("ok", "xiawuquna", "下午去哪", "下午去拿", "   "))
+        assertEquals(listOf("明天下午去哪", "明天下午去拿"), smart.choices?.labels)
+    }
+
+    @Test fun switchingLanguagesPreservesOnlyTheRemainingInputAtTheServiceBoundary() {
+        smart.configure(grant)
+        val prefix = "明天下午"
+        fun ask(language: String, tail: String) {
+            smart.edit(SmartDraft(7, language, prefix + tail, confirmed = prefix), automatic = false)
+            assertTrue(smart.canSend)
+            assertTrue(queue.isEmpty())
+            assertNull(smart.choices)
+            smart.trigger()
+            val request = sent.last()
+            assertEquals(language, request.language)
+            assertEquals(tail, request.spelling)
+            assertEquals("", request.confirmed)
+            assertNull(request.workspace)
+        }
+        ask("en", "qu")
+        replies.last()(1L, arrayOf("ok", "wrong prefix", "qu", "quick call"))
+        val english = checkNotNull(smart.choices)
+        assertEquals(listOf("明天下午quick call"), english.labels)
+        assertEquals("quick call", HybridCandidates.preview(english))
+        assertFalse(SmartChoiceLayout.isConversion(english, 0))
+        ask("ja", "iku")
+        replies.first()(1L, arrayOf("ok", "question"))
+        assertNull(smart.choices)
+        replies.last()(2L, arrayOf("ok", "行く"))
+        assertEquals(listOf("明天下午行く"), smart.choices?.labels)
+        assertFalse(smart.accepts(english))
+        assertEquals(2, sent.size)
+        for (language in listOf("en", "ja", "zh")) {
+            for (invalid in listOf(prefix, "other", prefix + "sk-test", prefix + "https://example.test")) {
+                assertFalse(SmartDraft(7, language, invalid, confirmed = prefix).allowed())
+            }
+            assertFalse(SmartDraft(7, language, prefix + "qu", preservePrefix = language != "en",
+                confirmed = prefix).allowed())
+        }
+    }
 
     @Test fun providerRankSurvivesFilteringAndTheWheelUsesTheRequestedOriginalSlot() {
         smart.configure(grant)
@@ -226,6 +343,22 @@ class SmartCompletionsTest {
         smart.clear()
         edit("fresh")
         assertEquals(1, queue.size)
+    }
+
+    @Test fun anIneligibleFirstKeyDoesNotLoseTheModeSwitchWhenTheWordBecomesEligible() {
+        smart.configure(grant)
+        edit("1")
+        assertFalse(smart.canSend)
+        smart.togglePause(whileComposing = true)
+        smart.togglePause(whileComposing = true)
+        edit("1book")
+        assertTrue(smart.canSend && smart.manualOnly)
+        assertTrue(queue.isEmpty() && sent.isEmpty())
+        smart.trigger()
+        assertEquals(listOf("1book"), sent.map { it.spelling })
+        smart.clear()
+        edit("fresh")
+        assertTrue(smart.scheduled)
     }
 
     @Test fun switchingSourceWithoutEditingStillRequiresOneExplicitRequestForThatSpelling() {

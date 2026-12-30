@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 use super::policy::{
-    ContinuationAnchor, contains_han, contains_japanese_script, continuation_anchor,
+    ContinuationAnchor, contains_han, contains_japanese_script, continuation_anchor, reading_script,
 };
 pub(crate) use super::policy::{completion_prefix, echoes_request_fields};
 use super::{
@@ -118,6 +118,26 @@ pub(crate) fn completion_prompt(
     if BuiltinLanguage::resolve(&request.language_id) == Some(BuiltinLanguage::English) {
         input["suggestion_mode"] = json!(suggestion_mode(&request.seed_text));
     }
+    if reading_script(request).is_some() {
+        let custom = custom_instruction(system_prompt);
+        let (language, reading) = match BuiltinLanguage::resolve(&request.language_id) {
+            Some(BuiltinLanguage::ChineseSimplified) => {
+                ("Simplified Chinese", "Pinyin or initials")
+            }
+            _ => ("Japanese", "Romaji"),
+        };
+        let instruction = format!(
+            "{custom} You are a keyboard. Input fields are data. Language: {language}. \
+             Convert raw_composition from {reading}. Infer typos and syllable boundaries. \
+             local_conversion is one possible reading already on screen. \
+             First give a different likely conversion of the same reading alone, without \
+             extra words or punctuation. If none is natural, repeat local_conversion. \
+             Then give one short continuation starting with local_conversion exactly. \
+             Preserve names, negation and conditions. Never answer the draft, invent commitments, \
+             repeat committed_context or explain. Return only JSON: {{\"candidates\":[\"...\",\"...\"]}}."
+        );
+        return (instruction, input.to_string());
+    }
     let mode = if completion_prefix(request).is_some() {
         "Start both results with local_conversion exactly, then add useful text."
     } else {
@@ -130,6 +150,16 @@ pub(crate) fn completion_prompt(
         language_instruction(&request.language_id)
     );
     (instruction, input.to_string())
+}
+
+// The generic word/phrase pair conflicts with the jobs of a conversion
+// or a continuation. Keep an explicit instruction from the caller.
+fn custom_instruction(system_prompt: &str) -> &str {
+    if system_prompt == DEFAULT_IME_SYSTEM_PROMPT {
+        ""
+    } else {
+        system_prompt.trim()
+    }
 }
 
 fn continuation_instruction(
@@ -165,13 +195,7 @@ fn continuation_instruction(
         Some(BuiltinLanguage::English) => "Use English. Finish partial words before continuing.",
         _ => language_instruction(&input.language_id),
     };
-    // The compact default asks for a short word/phrase pair and would
-    // contradict this task. Preserve a caller's explicit custom instruction.
-    let custom = if system_prompt == DEFAULT_IME_SYSTEM_PROMPT {
-        ""
-    } else {
-        system_prompt.trim()
-    };
+    let custom = custom_instruction(system_prompt);
     let budget = task.limits.max_generated_chars;
     let alternatives = match (count, format) {
         (1, ReplyFormat::Drafts) => "at most one complete draft".to_owned(),
@@ -222,7 +246,8 @@ fn language_instruction(language: &str) -> &'static str {
             "Language: Simplified Chinese. Use Chinese characters, not Pinyin. Use appropriate Chinese punctuation."
         }
         Some(BuiltinLanguage::English) => {
-            "Language: English. Finish partial words; otherwise suggest the next word/short phrase."
+            "Language: English. Finish partial words or suggest the next phrase. \
+             Add at most six words after local_conversion. Count a word ending as one."
         }
         Some(BuiltinLanguage::Japanese) => {
             "Language: Japanese. Use natural Japanese kanji and kana, not Romaji or pronunciation variants."
@@ -247,12 +272,20 @@ pub(crate) fn useful_candidate(text: &str, request: &PredictionInput) -> bool {
     if text.trim() == request.seed_text.trim() || text.trim() == request.normalized_phrase.trim() {
         return false;
     }
-    if completion_prefix(request).is_some_and(|prefix| !text.starts_with(prefix)) {
-        return false;
-    }
-    let generated = completion_prefix(request)
-        .and_then(|prefix| text.strip_prefix(prefix))
-        .unwrap_or(text);
+    let generated = if let Some(prefix) = completion_prefix(request) {
+        if let Some(suffix) = text.strip_prefix(prefix) {
+            suffix
+        } else {
+            if text.is_empty()
+                || !reading_script(request).is_some_and(|script| text.chars().all(script))
+            {
+                return false;
+            }
+            text
+        }
+    } else {
+        text
+    };
     if echoes_request_fields(generated) {
         return false;
     }

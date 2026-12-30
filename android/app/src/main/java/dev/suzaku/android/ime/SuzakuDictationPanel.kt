@@ -30,7 +30,7 @@ internal class SuzakuDictationPanel(
     private val voiceLevelRow: LinearLayout = drawer.findViewById(R.id.voiceLevelRow)
     private val voiceTranscriptInput: EditText = drawer.findViewById(R.id.voiceTranscriptInput)
     private val voiceListenButton: SuzakuActionButton = drawer.findViewById(R.id.voiceListenButton)
-    private val voiceUseTranscriptButton: Button = drawer.findViewById(R.id.voiceUseTranscriptButton)
+    private val voiceUseTranscriptButton: SuzakuActionButton = drawer.findViewById(R.id.voiceUseTranscriptButton)
     private val voiceClearButton: Button = drawer.findViewById(R.id.voiceClearButton)
     private val voiceLevelMeter = SuzakuVoiceLevelMeter(
         voiceLevelRow,
@@ -55,6 +55,19 @@ internal class SuzakuDictationPanel(
         private set
 
     init {
+        // A narrow portrait keyboard uses its short side to size the keys.
+        // Let dictation ask for two text lines at the user's scale instead.
+        // Reserve the same space before, during and after recognition.
+        fun View.rowHeight() = (layoutParams as LinearLayout.LayoutParams).run {
+            height + topMargin + bottomMargin
+        }
+        drawer.minimumHeight = (voiceStatus.parent as View).rowHeight() +
+            (voiceListenButton.parent as View).rowHeight() +
+            with(voiceTranscriptInput) {
+                rowHeight() + compoundPaddingTop + compoundPaddingBottom + 2 * lineHeight
+            }
+        drawer.findViewById<TextView>(R.id.voiceTitle).fitControlLabel(14, maxDp = 17)
+        voiceStatus.fitControlLabel(12, minDp = 10, maxDp = 15)
         listOf(voiceListenButton, voiceUseTranscriptButton, voiceClearButton)
             .forEach(::styleDrawerAction)
         voiceUseTranscriptButton.apply {
@@ -63,6 +76,9 @@ internal class SuzakuDictationPanel(
             filterTouchesWhenObscured = true
         }
         voiceTranscriptInput.onInput {
+            // Even if the user edits back to the original words, a queued
+            // tap belonged to the previous version of the transcript.
+            voiceUseTranscriptButton.changeAction()
             if (isCurrent()) updateActions()
         }
         voiceListenButton.filterTouchesWhenObscured = true
@@ -129,12 +145,21 @@ internal class SuzakuDictationPanel(
             destination == DictationTarget.APPEND -> R.string.voice_append
             else -> R.string.voice_use_transcript
         }
-        setTextIfChanged(voiceUseTranscriptButton, captions.getString(action))
+        // Choosing a word with the other thumb can turn Append into
+        // Insert without closing the drawer. Wait for a fresh press.
+        voiceUseTranscriptButton.showAction(action)
         setEnabledState(
             voiceUseTranscriptButton,
             destination.allowed && !active && hasWords,
             disabledAlpha = 0.45f,
         )
+    }
+
+    private fun SuzakuActionButton.showAction(label: Int) {
+        if (tag == label) return
+        changeAction()
+        tag = label
+        text = captions.getString(label)
     }
 
     fun render() {
@@ -149,12 +174,7 @@ internal class SuzakuDictationPanel(
             voiceTranscriptInput.text.isNotBlank() -> R.string.voice_retry
             else -> R.string.voice_listen
         }
-        val button = voiceListenButton
-        if (button.tag != label) {
-            button.changeAction()
-            button.tag = label
-            button.text = captions.getString(label)
-        }
+        voiceListenButton.showAction(label)
         setEnabledState(
             voiceListenButton,
             eligible && phase != SuzakuVoicePhase.PROCESSING,

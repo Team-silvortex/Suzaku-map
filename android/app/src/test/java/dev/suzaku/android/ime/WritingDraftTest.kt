@@ -4,9 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WritingDraftTest {
-    private fun draft(original: String = "", local: Boolean = false, en: Boolean = false) = WritingDraft(
+    private fun draft(
+        original: String = "", local: Boolean = false, en: Boolean = false, confirmed: String = "",
+    ) = WritingDraft(
         7L, if (en) SuzakuLanguagePair() else SuzakuLanguagePair(SuzakuInputLanguage.CHINESE),
-        false, original, !local,
+        false, original, !local, confirmed,
     ) { language, reading, page ->
         if (reading == "ni" && language == "zh") arrayOf(reading, "0", page.toString(), "2", if (page == 0) "你" else "泥")
         else null
@@ -16,6 +18,38 @@ class WritingDraftTest {
         draft.snapshot, draft.field, draft.language.code, secure = false,
         compositionEnabled = true, editorLabels = null,
     )
+
+    @Test fun anEditAndItsUndoRetireTheDisplayedDraftEvenWithoutAModelSeed() {
+        val draft = draft("local", local = true, en = true)
+        val before = draft.revision
+        assertNull(draft.seed)
+        assertTrue(draft.type("x"))
+        val after = draft.revision
+        assertTrue(after > before)
+        assertTrue(draft.undo())
+        assertEquals("local", draft.text)
+        assertNull(draft.seed)
+        assertTrue(draft.revision > after)
+    }
+
+    @Test fun checkingAnUnreportedWriteKeepsOnlyTheAuthorsWorkAndRetiresEveryRequest() {
+        val draft = draft("ni")
+        assertTrue(draft.type("hao"))
+        assertFalse(draft.checkBeforeWritingAgain)
+        draft.selectScope(20L)
+        val old = checkNotNull(draft.seed)
+        draft.awaitWriteReport()
+        assertTrue(draft.checkBeforeWritingAgain)
+        assertNull(draft.fullFor)
+        assertEquals("nihao", draft.text)
+        val recent = checkNotNull(draft.seed)
+        assertNotSame(old, recent)
+        draft.awaitWriteReport()
+        assertNotSame(recent, draft.seed)
+        assertTrue(draft.undo())
+        assertEquals("ni", draft.text)
+        assertNull(draft.fullFor)
+    }
 
     @Test fun returningWithOnlyALanguageChoiceRetainsNoTextOrContext() {
         val quick = SuzakuLanguagePair()
@@ -104,6 +138,35 @@ class WritingDraftTest {
         assertTrue(draft.undo())
         assertFalse(draft.dirty)
         assertEquals("ni", draft.text)
+    }
+
+    @Test fun onlyTheChosenPartSurvivesAWorkspaceConversionAndItsUndo() {
+        val input = "明天ni"
+        val draft = draft(input, confirmed = "明天")
+        val before = checkNotNull(draft.seed)
+        assertEquals("ni", before.spelling)
+        assertEquals("明天", before.workspace!!.before)
+        assertNull(before.delayMs())
+        assertTrue(draft.adopt(before, "泥"))
+        assertEquals("明天泥", draft.text)
+        assertTrue(draft.undo())
+        assertEquals(input, draft.text)
+        assertFalse(draft.dirty)
+        assertFalse(draft.adopt(before, "迟到"))
+        assertTrue(draft.candidate(checkNotNull(page(draft).choose(0))))
+        assertEquals("明天你", draft.text)
+        assertEquals(input, draft(input).seed!!.spelling)
+        assertEquals(input, draft(input, confirmed = "今天").seed!!.spelling)
+    }
+
+    @Test fun aChosenPartCannotGrantAccessToAnImportedLocalDraft() {
+        val draft = draft("明天ni", local = true, confirmed = "明天")
+        assertNull(draft.seed)
+        assertTrue(draft.candidate(checkNotNull(page(draft).choose(0))))
+        assertEquals("明天你", draft.text)
+        assertNull(draft.seed)
+        assertTrue(draft.undo())
+        assertNull(draft.seed)
     }
 
     @Test fun untrustedSeedsStayLocalUntilRemovedAndUndoRestoresTheBoundary() {

@@ -332,6 +332,8 @@ fn hidden_panel_wakes_for_new_contexts_after_coalesced_updates() {
             );
             assert_reconnect_retires_native_edits(&mut app, events);
             assert_native_candidate_pages(app.panel.as_mut().unwrap());
+            assert_native_list_reflow(app.panel.as_mut().unwrap(), events);
+            assert_reading_across_reflow(app.panel.as_mut().unwrap());
             self.completed = true;
             events.exit();
         }
@@ -384,11 +386,277 @@ fn assert_native_candidate_pages(panel: &mut PanelState) {
         }
     }
     assert!(receiver.try_recv().is_err());
+    // A local pull never selects or commits, even if a previous field had
+    // exactly the same draft and labels at the same screen coordinates.
+    for (cancel, change_target) in [(true, false), (false, true), (false, false)] {
+        present_test_frame(panel);
+        let rect = panel
+            .interaction_rect(InteractionKind::Candidate(0))
+            .unwrap();
+        let (x, y) = (rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5);
+        panel.cursor_position = Some((x, y));
+        panel.begin_primary_press(true);
+        panel.cursor_position = Some((x, y + 44.0));
+        panel.update_touch_move_stability();
+        if cancel {
+            panel.cancel_primary_interaction();
+        }
+        if change_target {
+            frame.context += 1;
+            frame.revision += 1;
+            panel.receive_native_frame(Some(frame.clone()));
+            present_test_frame(panel);
+        }
+        panel.complete_primary_release(true);
+        assert_eq!(
+            panel.chrome.native_candidate_list.is_some(),
+            !cancel && !change_target
+        );
+        assert!(receiver.try_recv().is_err());
+    }
+    present_test_frame(panel);
+    let view = panel
+        .last_scene
+        .as_ref()
+        .unwrap()
+        .candidate_viewport
+        .unwrap();
+    assert_eq!(view.offset_rows, 0.0);
+    assert!(view.max_rows >= 1.0);
+    let [x, y, w, h] = panel
+        .interaction_rect(InteractionKind::Candidate(0))
+        .unwrap();
+    panel.cursor_position = Some((x + w * 0.5, y + h * 0.5));
+    panel.begin_primary_press(false);
+    assert_eq!(
+        panel.interaction.pressed_interaction,
+        Some(InteractionKind::Candidate(0))
+    );
+    // A touchpad can deliver a burst before a redraw. Keep the fractions,
+    // but neither the original press nor the old cards can survive scrolling.
+    for quarter in 1..=3 {
+        assert!(panel.scroll_native_candidates(-0.25));
+        assert_eq!(
+            panel.native_scroll_viewport().unwrap().offset_rows,
+            quarter as f32 / 4.0
+        );
+        assert!(panel.last_scene.is_none());
+        assert!(panel.interaction.pressed_interaction.is_none());
+    }
+    present_test_frame(panel);
+    panel.complete_primary_release(false);
+    assert!(receiver.try_recv().is_err());
+    assert_eq!(panel.chrome.seed_text, frame.seed);
     panel.native_keyboard_edit(Some("p"));
+    assert!(panel.chrome.native_candidate_list.is_none());
     assert_eq!(panel.chrome.seed_text, format!("{}p", frame.seed));
     assert!(panel.chrome.sentence_candidates.is_empty());
     assert!(panel.chrome.sentence_candidate_source_indices.is_empty());
     assert!(panel.chrome.native_candidate_page.unwrap().busy);
+}
+
+fn assert_native_list_reflow(panel: &mut PanelState, events: &ActiveEventLoop) {
+    use suzaku_map::ime::{
+        companion::{MAX_CANDIDATES, NativeCandidate},
+        gpu::{PANEL_SCALE_MIN, TextRole},
+    };
+    use winit::event::{DeviceId, TouchPhase};
+    let mut frame = keyboard_frame("hel", 11);
+    // Short labels share a line. A single full-width line guarantees that
+    // even the wider layout needs scrolling, independently of the font.
+    frame.candidates = (0..MAX_CANDIDATES)
+        .map(|index| NativeCandidate {
+            label: if index == 11 {
+                "hello class ".repeat(20)
+            } else {
+                format!("Q{index:02}")
+            },
+            text: format!("hello class, here is question {index}."),
+            ..Default::default()
+        })
+        .collect();
+    let endpoint = |panel: &PanelState, index: usize| {
+        let scene = panel.last_scene.as_ref().unwrap();
+        let mut labels = scene
+            .text_sections
+            .iter()
+            .filter(|section| section.role == TextRole::CandidatePrimary)
+            .flat_map(|s| &s.layouts);
+        let (hit, label) = if index == 0 {
+            (scene.hit_targets.first(), labels.next())
+        } else {
+            (scene.hit_targets.last(), labels.next_back())
+        };
+        let hit = hit.unwrap();
+        assert_eq!(hit.index, index);
+        assert_eq!(
+            label.unwrap().lines,
+            [frame.candidates[index].label.as_str()]
+        );
+        let [x, y, w, h] = hit.rect;
+        let center = (x + w * 0.5, y + h * 0.5);
+        assert_eq!(
+            scene.hit_interaction(center.0, center.1),
+            Some(InteractionKind::Candidate(index))
+        );
+        center
+    };
+    for mode in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {
+        for (index, touch) in [(MAX_CANDIDATES - 1, false), (0, true)] {
+            let receiver = prepare_keyboard(panel);
+            panel.chrome.panel_layout_mode = mode;
+            panel.receive_native_frame(Some(frame.clone()));
+            panel.set_window_scale_continuous(1.0);
+            present_test_frame(panel);
+            panel.toggle_native_candidate_list();
+            present_test_frame(panel);
+            let wide = panel.size.width;
+            let max = panel.native_scroll_viewport().unwrap().max_rows;
+            assert!(max > 0.0);
+            if index != 0 {
+                panel.cursor_position = Some(endpoint(panel, 0));
+                assert!(panel.scroll_native_candidates(-max));
+                present_test_frame(panel);
+            }
+            // A pinch must cancel the press even when the dock would
+            // otherwise postpone its size change until button release.
+            panel.cursor_position = Some(endpoint(panel, index));
+            panel.interaction.last_input_was_touch = touch;
+            panel.begin_primary_press(touch);
+            assert_eq!(
+                panel.interaction.pressed_interaction,
+                Some(InteractionKind::Candidate(index))
+            );
+            crate::input::handle_panel_window_event(
+                panel,
+                events,
+                WindowEvent::PinchGesture {
+                    device_id: DeviceId::dummy(),
+                    delta: -1.0,
+                    phase: TouchPhase::Moved,
+                },
+                false,
+            );
+            assert!(panel.interaction.pressed_interaction.is_none());
+            present_test_frame(panel);
+            assert!(panel.size.width < wide);
+            panel.complete_primary_release(touch);
+            assert!(receiver.try_recv().is_err());
+
+            panel.set_window_scale_continuous(PANEL_SCALE_MIN);
+            present_test_frame(panel);
+            let view = panel
+                .last_scene
+                .as_ref()
+                .unwrap()
+                .candidate_viewport
+                .unwrap();
+            assert!(view.max_rows > max, "{mode:?} must reflow onto more rows");
+            assert_eq!(
+                view.offset_rows,
+                if index == 0 { 0.0 } else { view.max_rows }
+            );
+            panel.cursor_position = Some(endpoint(panel, index));
+            if index != 0 {
+                // After reflow one small reverse scroll must immediately
+                // leave the end, even between two presented frames.
+                assert!(panel.scroll_native_candidates(0.25));
+                assert_eq!(
+                    panel.native_scroll_viewport().unwrap().offset_rows,
+                    view.max_rows - 0.25
+                );
+                assert!(panel.scroll_native_candidates(-0.25));
+                present_test_frame(panel);
+            }
+            assert_eq!(panel.native.frame.as_ref(), Some(&frame));
+            assert!(receiver.try_recv().is_err());
+            panel.begin_primary_press(touch);
+            panel.complete_primary_release(touch);
+            assert_eq!(
+                receiver.try_recv().unwrap().command,
+                suzaku_map::platform::linux_ime_sync::action_command(
+                    &frame,
+                    &NativeOperation::Commit(index)
+                )
+                .unwrap()
+            );
+            assert!(receiver.try_recv().is_err());
+            println!(
+                "PASS: {mode:?} retained choice {index} at {wide} -> {} with a fresh click only",
+                panel.size.width
+            );
+        }
+    }
+}
+
+fn assert_reading_across_reflow(panel: &mut PanelState) {
+    use suzaku_map::ime::{companion::NativeCandidate, gpu::PANEL_SCALE_MIN};
+    let mut frame = keyboard_frame("qingwashuwu", 12);
+    frame.language = "zh".into();
+    frame.candidates = (0..18)
+        .map(|i| {
+            let label = format!("周五下午三点请到图书馆一楼大厅集合再一起去看第{i:02}场展览");
+            NativeCandidate {
+                text: format!("{label}。"),
+                label,
+                ..Default::default()
+            }
+        })
+        .collect();
+    let center = |panel: &PanelState, index| {
+        let scene = panel.last_scene.as_ref().unwrap();
+        let [x, y, w, h] = scene
+            .hit_targets
+            .iter()
+            .find(|hit| hit.index == index)
+            .unwrap_or_else(|| panic!("lost {index} from {:?}", scene.hit_targets))
+            .rect;
+        (x + w * 0.5, y + h * 0.5)
+    };
+    let top = |panel: &PanelState| panel.last_scene.as_ref().unwrap().hit_targets[0].index;
+    for mode in [PanelLayoutMode::FollowCaret, PanelLayoutMode::BottomDock] {
+        for (from, to, rows) in [(1.0, PANEL_SCALE_MIN, 3.0), (PANEL_SCALE_MIN, 1.0, 7.0)] {
+            let receiver = prepare_keyboard(panel);
+            panel.chrome.panel_layout_mode = mode;
+            panel.receive_native_frame(Some(frame.clone()));
+            panel.set_window_scale_continuous(from);
+            present_test_frame(panel);
+            panel.toggle_native_candidate_list();
+            present_test_frame(panel);
+            let origin = top(panel);
+            panel.cursor_position = Some(center(panel, origin));
+            assert!(panel.scroll_native_candidates(-rows));
+            present_test_frame(panel);
+            let reading = top(panel);
+            assert!(reading > origin);
+            panel.set_window_scale_continuous(to);
+            present_test_frame(panel);
+            println!(
+                "Reading {mode:?} {from} -> {to}, first was {reading}, now {}",
+                top(panel)
+            );
+            assert_eq!(center(panel, top(panel)).1, center(panel, reading).1);
+            // Sharing a row in the wider view must not replace the original
+            // anchor with its neighbour on the way back.
+            panel.set_window_scale_continuous(from);
+            present_test_frame(panel);
+            assert_eq!(top(panel), reading);
+            assert_eq!(panel.native.frame.as_ref(), Some(&frame));
+            assert!(receiver.try_recv().is_err());
+            panel.cursor_position = Some(center(panel, reading));
+            panel.begin_primary_press(false);
+            panel.complete_primary_release(false);
+            assert_eq!(
+                receiver.try_recv().unwrap().command,
+                suzaku_map::platform::linux_ime_sync::action_command(
+                    &frame,
+                    &NativeOperation::Commit(reading)
+                )
+                .unwrap()
+            );
+            assert!(receiver.try_recv().is_err());
+        }
+    }
 }
 
 fn assert_reconnect_retires_native_edits(app: &mut crate::PanelApp, events: &ActiveEventLoop) {
@@ -468,9 +736,24 @@ fn assert_reconnect_retires_native_edits(app: &mut crate::PanelApp, events: &Act
     let panel = app.panel.as_mut().unwrap();
     let receiver = prepare_keyboard(panel);
     let frame = panel.native.frame.clone().unwrap();
+    assert!(frame.cursor.is_none());
+    // Reproduce a reconnect from a folded view without depending on
+    // whichever viewport the preceding test left behind.
+    panel.chrome.input_modes_expanded = false;
+    panel.fit_window_to_content();
+    let short = panel.window.inner_size();
+    panel.chrome.input_modes_expanded = true;
+    let target = panel.fitted_size_for_width(short.width);
+    assert!(short.height < target.height);
+    panel.resize(short.width, short.height);
+    panel.render().unwrap();
+    assert!(panel.native.presented.is_none());
+    assert!(panel.last_scene.is_none() && panel.presented_pointer_scene.is_none());
+    assert_eq!(panel.window.inner_size(), target);
     present_test_frame(panel);
     let action = InteractionKind::Candidate(0);
     let rect = panel.interaction_rect(action).unwrap();
+    assert!(rect[2] > 0.0 && rect[3] > 0.0);
     panel.cursor_position = Some((rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0));
     panel.begin_primary_press(true);
     assert_eq!(panel.interaction.pressed_interaction, Some(action));
@@ -566,6 +849,32 @@ fn assert_presentation_requires_visible_rendered_candidates(
         short.revision
     );
 
+    // A display accepting only a few pixels of the row cannot justify
+    // hiding the IBus table. Hand the actual presentation policy a
+    // constrained scene, then repaint the unchanged, full-size window.
+    {
+        let panel = app.panel.as_mut().unwrap();
+        let snapshot = panel.view_snapshot();
+        let mut chrome = panel.chrome.clone();
+        chrome.input_modes_expanded = true;
+        chrome.active_input_mode = InputMode::VirtualKeyboard;
+        chrome.panel_layout_mode = PanelLayoutMode::FollowCaret;
+        let mut renderer = suzaku_map::ime::gpu::WgpuCandidateRenderer::new(900.0, 1.0);
+        renderer.scene_height = renderer.preferred_input_panel_height(&chrome);
+        let usable = renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None);
+        assert_eq!(usable.hit_targets.len(), 1);
+        renderer.scene_height -= usable.hit_targets[0].rect[3] - 1.0;
+        let clamped = renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None);
+        assert!(clamped.hit_targets.is_empty());
+        panel.note_native_frame_presented(&clamped);
+    }
+    assert!(app.native_presentation_target().is_none());
+    redraw(app);
+    assert_eq!(
+        app.native_presentation_target().unwrap().revision,
+        short.revision
+    );
+
     // Simulate a busy renderer with an explicit clock, without depending on
     // the GPU or this test thread finishing within a particular interval.
     let now = Instant::now();
@@ -598,6 +907,19 @@ fn assert_presentation_requires_visible_rendered_candidates(
     publish_wake_frames(app, events, [Some(frame.clone())]);
     assert_eq!(app.panel.as_mut().unwrap().poll_deletion_paint(now), None);
     redraw(app);
+    let panel = app.panel.as_ref().unwrap();
+    let restored = panel
+        .last_scene
+        .as_ref()
+        .expect("rendered page without a caret");
+    assert_eq!(
+        restored.hit_targets.len(),
+        panel.chrome.sentence_candidates.len(),
+        "the first full page must remain selectable in the last short viewport {:?}, expanded={}, text={:?}",
+        panel.size,
+        panel.chrome.input_modes_expanded,
+        panel.chrome.text_scale,
+    );
     assert_eq!(
         app.native_presentation_target().unwrap().revision,
         frame.revision
@@ -853,8 +1175,12 @@ fn assert_explicit_interaction_visibility(app: &mut crate::PanelApp, events: &Ac
 #[track_caller]
 pub(crate) fn present_test_frame(state: &mut PanelState) {
     // Direct pointer fixtures skip the event loop's size acknowledgement.
-    // Fit both anchored layouts before reading back this private X11 window.
-    if state.bottom_layout_enabled() || state.native_position_active() {
+    // Run the normal content fit for an expanded native keyboard even
+    // when the host has not yet supplied a caret position.
+    if state.bottom_layout_enabled()
+        || state.native_position_active()
+        || (state.native.showing && state.chrome.input_modes_expanded)
+    {
         state.fit_window_to_content();
     }
     let actual = state.window.inner_size();

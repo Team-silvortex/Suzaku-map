@@ -41,6 +41,133 @@ fn render(width: f32, snapshot: &Snapshot, chrome: &PanelChromeState) -> (Render
 }
 
 #[test]
+fn a_full_native_page_can_reuse_the_last_single_row_viewport() {
+    let (snapshot, mut chrome) = fixture(true, false, InputMode::VirtualKeyboard);
+    chrome.panel_layout_mode = PanelLayoutMode::FollowCaret;
+    let width = 900.0;
+    for scale in [
+        DisplayTextScale::Small,
+        DisplayTextScale::Medium,
+        DisplayTextScale::Large,
+    ] {
+        chrome.text_scale = scale;
+        chrome.native_candidate_list = None;
+        let mut single = chrome.clone();
+        single.sentence_candidates.truncate(1);
+        single.sentence_candidate_source_indices.truncate(1);
+        single.native_candidate_page = Some(NativeCandidatePage::new(6, 7, false));
+        let height = WgpuCandidateRenderer::new(width, 1.0).preferred_input_panel_height(&single);
+        let renderer = WgpuCandidateRenderer::new(width, height);
+        let packed = renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None);
+        assert_eq!(
+            packed.hit_targets.len(),
+            NativeCandidatePage::SIZE,
+            "{width}x{height} {scale:?}"
+        );
+        for (i, hit) in packed.hit_targets.iter().enumerate() {
+            assert_eq!(hit.index, 6 + i);
+            assert_bounded(hit.rect, width, height);
+            let [x, y, w, h] = hit.rect;
+            assert!(h >= 19.0 && w >= 74.0);
+            assert_eq!(
+                packed.hit_interaction(x + w / 2.0, y + h / 2.0),
+                Some(InteractionKind::Candidate(hit.index))
+            );
+        }
+        chrome.native_candidate_list =
+            Some(NativeCandidateList::new(snapshot.candidate_labels.clone()));
+        let flow = renderer.build_panel_scene(&snapshot, &chrome, None, None, None, None);
+        assert!(flow.candidate_viewport.is_some());
+        assert!(
+            flow.hit_targets
+                .iter()
+                .any(|hit| hit.index == snapshot.selected_index)
+        );
+        assert!(flow.hit_targets.iter().all(|hit| hit.rect[3] >= 19.0));
+    }
+}
+
+#[test]
+fn a_compressed_native_row_cannot_steal_a_click_without_room_for_its_label() {
+    let (snapshot, mut chrome) = fixture(true, true, InputMode::VirtualKeyboard);
+    chrome.panel_layout_mode = PanelLayoutMode::FollowCaret;
+    for width in [520.0, 900.0, 1440.0] {
+        for scale in [
+            DisplayTextScale::Small,
+            DisplayTextScale::Medium,
+            DisplayTextScale::Large,
+        ] {
+            chrome.text_scale = scale;
+            chrome.native_candidate_list = None;
+            chrome.input_modes_expanded = true;
+            let (normal, height) = render(width, &snapshot, &chrome);
+            let row = normal.hit_targets[0].rect;
+            assert_eq!(normal.hit_targets.len(), NativeCandidatePage::SIZE);
+            let last = normal.hit_targets.last().unwrap().rect;
+            // The compositor accepts the full keyboard but only a few
+            // pixels for each candidate. Keep the toolbar operable.
+            let rows = normal
+                .hit_targets
+                .iter()
+                .filter(|hit| hit.rect[0] == row[0])
+                .count();
+            assert!(last[1] >= row[1] && rows > 0);
+            let small = height - rows as f32 * (row[3] - 1.0);
+            for expanded in [false, true] {
+                chrome.native_candidate_list =
+                    expanded.then(|| NativeCandidateList::new(snapshot.candidate_labels.clone()));
+                let scene = WgpuCandidateRenderer::new(width, small)
+                    .build_panel_scene(&snapshot, &chrome, None, None, None, None);
+                assert!(
+                    scene.hit_targets.is_empty(),
+                    "{width}x{small} {scale:?} grid={expanded}: {:?}",
+                    scene.hit_targets
+                );
+                assert!(scene.candidate_viewport.is_none());
+                assert!(
+                    !scene
+                        .text_sections
+                        .iter()
+                        .flat_map(|s| &s.layouts)
+                        .flat_map(|l| &l.lines)
+                        .any(|line| line == "2 / 3" || line.contains("Click to commit"))
+                );
+                assert!(!scene.interactive_targets.iter().any(|t| matches!(
+                    t.kind,
+                    InteractionKind::Candidate(_)
+                        | InteractionKind::NativeCandidatePage(_)
+                        | InteractionKind::NativeCandidateSurface
+                        | InteractionKind::ToggleNativeCandidateList
+                )));
+                assert!(
+                    scene
+                        .interactive_targets
+                        .iter()
+                        .any(|t| t.kind == InteractionKind::InputModesToggle)
+                );
+                assert!(
+                    scene
+                        .text_sections
+                        .iter()
+                        .all(|s| s.role != TextRole::CandidatePrimary)
+                );
+            }
+            chrome.native_candidate_list = None;
+            chrome.input_modes_expanded = false;
+            let (folded, _) = render(width, &snapshot, &chrome);
+            assert_eq!(
+                folded
+                    .hit_targets
+                    .iter()
+                    .map(|t| t.index)
+                    .collect::<Vec<_>>(),
+                (6..12).collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+#[test]
 fn automatic_layout_uses_the_detected_scene_without_overriding_manual_choice() {
     for native in [false, true] {
         for expanded in [false, true] {
@@ -139,6 +266,85 @@ fn bottom_dock_native_page_keeps_six_choices_above_touch_keyboard() {
                     );
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn native_choices_stand_out_from_the_counter_and_center_in_the_expanded_grid() {
+    let (mut snapshot, mut chrome) = fixture(true, true, InputMode::VirtualKeyboard);
+    snapshot.candidate_labels[6] = "明天".into();
+    chrome.sentence_candidates[0] = snapshot.candidate_labels[6].clone();
+    for mode in [PanelLayoutMode::BottomDock, PanelLayoutMode::FollowCaret] {
+        chrome.panel_layout_mode = mode;
+        for scale in [
+            DisplayTextScale::Small,
+            DisplayTextScale::Medium,
+            DisplayTextScale::Large,
+        ] {
+            chrome.text_scale = scale;
+            chrome.native_candidate_list = None;
+            let (page, height) = render(900.0, &snapshot, &chrome);
+            let glyph_height = |label: &str| {
+                page.text_sections
+                    .iter()
+                    .flat_map(|s| &s.layouts)
+                    .find(|l| l.lines == [label])
+                    .unwrap_or_else(|| panic!("missing label {label}"))
+                    .atlas_glyphs[0]
+                    .rect[3]
+            };
+            assert!(
+                glyph_height("1 明天") >= 1.15 * glyph_height("2 / 3"),
+                "{mode:?} {scale:?}"
+            );
+            chrome.native_candidate_list =
+                Some(NativeCandidateList::new(snapshot.candidate_labels.clone()));
+            let (grid, after) = render(900.0, &snapshot, &chrome);
+            assert_eq!(height, after);
+            let card = grid.hit_targets.iter().find(|t| t.index == 6).unwrap().rect;
+            let word = grid
+                .text_sections
+                .iter()
+                .flat_map(|s| &s.layouts)
+                .find(|l| l.lines == ["明天"])
+                .unwrap();
+            let start = word.atlas_glyphs.first().unwrap().rect;
+            let end = word.atlas_glyphs.last().unwrap().rect;
+            let mid = (start[0] + end[0] + end[2]) / 2.0;
+            assert!(
+                (mid - card[0] - card[2] / 2.0).abs() < 1.0,
+                "{mode:?} {scale:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn bottom_dock_control_icons_keep_a_margin_inside_the_full_touch_keys() {
+    let (snapshot, chrome) = fixture(true, true, InputMode::VirtualKeyboard);
+    for width in [320.0, 900.0, 1440.0] {
+        let (scene, _) = render(width, &snapshot, &chrome);
+        for key in [VirtualKeyboardKey::Shift, VirtualKeyboardKey::Backspace] {
+            let kind = InteractionKind::VirtualKeyboardKey(key);
+            let rect = scene
+                .interactive_targets
+                .iter()
+                .find(|t| t.kind == kind)
+                .unwrap()
+                .rect;
+            let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+            for quad in &scene.quads {
+                if matches!(quad.shape, QuadShape::Segment { .. })
+                    && point_in_rect(quad.rect[0], quad.rect[1], rect)
+                {
+                    left = left.min(quad.rect[0]);
+                    right = right.max(quad.rect[0] + quad.rect[2]);
+                }
+            }
+            let ratio = (right - left) / rect[3];
+            assert!((0.40..0.60).contains(&ratio), "{width} {key:?}: {ratio}");
+            assert!(((right + left) / 2.0 - rect[0] - rect[2] / 2.0).abs() <= rect[3] * 0.04);
         }
     }
 }

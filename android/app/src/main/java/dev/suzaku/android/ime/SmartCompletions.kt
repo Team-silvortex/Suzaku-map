@@ -10,7 +10,11 @@ internal class SmartDraft(
     val preservePrefix: Boolean = language == "en",
     val capacity: Int = WritingContext.LIMIT,
     val workspace: WritingContext? = null,
+    // Already selected in this composing span. A new edit sends only its tail.
+    val confirmed: String = "",
 ) {
+    val reading get() = spelling.removePrefix(confirmed)
+
     val excerptSize get() = spelling.codePointCount(0, spelling.length) +
         (workspace?.before?.let { it.codePointCount(0, it.length) } ?: 0)
 
@@ -20,6 +24,11 @@ internal class SmartDraft(
             spelling.any { it.isISOControl() } || spelling.none { it.isLetter() }
         ) return false
         // Decline obvious pasted identifiers even in an ordinary text field.
+        // After a language switch the accepted words still stay on device.
+        // Only a quick draft in the new language's ordinary mode can carry them.
+        if (confirmed.isNotEmpty() && (workspace != null || preservePrefix != (language == "en") ||
+                !spelling.startsWith(confirmed) || reading.none { it.isLetter() } || containsIdentifier(reading))
+        ) return false
         return workspace?.allows(spelling) ?: !containsIdentifier(spelling)
     }
 
@@ -27,13 +36,14 @@ internal class SmartDraft(
         if (workspace != null || !allowed()) return null
         // A complete reading can be just two letters. Give both thumbs
         // time to finish a longer word, without guessing any syllables.
+        val input = reading
         if (!preservePrefix && (language == "zh" || language == "ja") &&
-            spelling.length in 2..3 && spelling.all { it in 'a'..'z' || it in 'A'..'Z' }
+            input.length in 2..3 && input.all { it in 'a'..'z' || it in 'A'..'Z' }
         ) return 1_000L
-        val weight = spelling.sumOf { if (!it.isLetter()) 0L else if (it.code > 127) 2L else 1L }
+        val weight = input.sumOf { if (!it.isLetter()) 0L else if (it.code > 127) 2L else 1L }
         return when {
             weight < 4 -> null
-            spelling.last().isWhitespace() || spelling.last() in ",，、" -> 360L
+            input.last().isWhitespace() || input.last() in ",，、" -> 360L
             weight < 8 -> 720L
             else -> 520L
         }
@@ -55,13 +65,19 @@ internal class SmartChoices(
 ) : FanSource {
     override val selectedIndex = 0
     val item = SuzakuContinuations.alternatives(labels)
+    val buttons by lazy(LazyThreadSafetyMode.NONE) {
+        val parts = if (draft.language == "zh" && draft.workspace == null && SmartChoiceLayout.isConversion(this, 0))
+            PinyinParts.derive(draft.spelling, labels.first(), draft.confirmed)
+        else PinyinParts.NONE
+        SmartChoiceLayout.buttons(this, parts)
+    }
 
     // In the narrow preview start with the new words when the typed prefix is long.
     fun preview(): String {
         val first = labels.first()
         return if (draft.spelling.length > 10 && first.startsWith(draft.spelling)) {
             "… " + first.removePrefix(draft.spelling).trimStart()
-        } else first
+        } else buttons.first().label
     }
 }
 
@@ -103,6 +119,7 @@ internal class SmartCompletions(
     val enabled get() = grant != null
     val tapOnly get() = grant?.typing?.automatic == false
     val loading get() = request != 0L
+    val scheduled get() = pending != null
     val canSend get() = draft != null
     var paused = false
         private set
@@ -168,7 +185,8 @@ internal class SmartCompletions(
      * A return to the very same spelling may reuse the already paid response. */
     class Preview(val labels: List<String>?, val manual: Boolean)
 
-    fun preview() = Preview(choices?.labels, paused || manualOnly)
+    fun preview(displayed: SmartChoices?) =
+        Preview(choices?.takeIf { it === displayed }?.labels, paused || manualOnly)
 
     fun resume(value: SmartDraft, preview: Preview) {
         if (!enabled || !owns(value)) return
@@ -200,13 +218,24 @@ internal class SmartCompletions(
         changed()
     }
 
-    fun togglePause() {
+    fun togglePause(whileComposing: Boolean = false) {
         if (!enabled) return
         retire()
         paused = !paused
         // A mode change is never permission to send the current composition,
-        // including a single letter added to it after returning to AI.
-        if (draft != null) manualOnly = true
+        // even when a number or punctuation has no sendable draft yet.
+        if (draft != null || whileComposing) manualOnly = true
+        changed()
+    }
+
+    /** A display change is not another request. Keep an already accepted
+     * answer under a fresh identity. Retire outstanding work for this draft. */
+    fun changePresentation(displayed: SmartChoices?) {
+        val value = draft ?: return
+        val previous = choices?.takeIf { it === displayed }
+        retire()
+        if (previous != null && !paused) choices = SmartChoices(value, previous.labels, previous.continuedFrom)
+        else manualOnly = true
         changed()
     }
 
@@ -232,7 +261,8 @@ internal class SmartCompletions(
     private fun start(value: SmartDraft) {
         val access = grant ?: return
         if (value !== draft || paused || !owns(value)) return clear()
-        request = send(access, value) { id, response ->
+        val input = if (value.confirmed.isEmpty()) value else SmartDraft(value.field, value.language, value.reading)
+        request = send(access, input) { id, response ->
             if (id != 0L && request == id && draft === value && grant == access && !paused) {
                 request = 0L
                 if (owns(value)) complete(value, response) else clear()
@@ -245,14 +275,15 @@ internal class SmartCompletions(
     private fun complete(value: SmartDraft, response: Array<String>) {
         val code = response.firstOrNull() ?: "unavailable"
         var exceedsRoom = false
-        val labels = if (code == "ok") response.drop(1).distinct().filter {
-            if (it.isBlank() || it == value.spelling || it.any(Char::isISOControl) ||
-                (value.preservePrefix && !it.startsWith(value.spelling))
-            ) return@filter false
-            val size = it.codePointCount(0, it.length)
-            if (size > 416) return@filter false
+        val labels = if (code == "ok") response.drop(1).distinct().mapNotNull {
+            if (it.isBlank() || it == value.reading || it.any(Char::isISOControl) ||
+                (value.preservePrefix && !it.startsWith(value.reading))
+            ) return@mapNotNull null
+            val result = if (value.confirmed.isEmpty()) it else value.confirmed + it
+            val size = result.codePointCount(0, result.length)
+            if (size > 416) return@mapNotNull null
             if (size > value.capacity) exceedsRoom = true
-            size <= value.capacity
+            result.takeIf { size <= value.capacity }
         }.take(grant?.typing?.choices ?: 0) else emptyList()
         choices = if (labels.isEmpty()) null else SmartChoices(value, labels)
         problem = when {

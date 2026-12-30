@@ -11,15 +11,19 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 
+private fun ImeTestSession.pressWordAndLetter(word: View): Pair<TwoThumbStroke, View> {
+    val stroke = TwoThumbStroke(ownedPanel().parent as SuzakuKeyboardDock)
+    val h = softButton("h")
+    stroke.send(MotionEvent.ACTION_DOWN, word)
+    check(word.isPressed)
+    stroke.send(MotionEvent.ACTION_POINTER_DOWN, word, h)
+    check(word.isPressed && h.isPressed)
+    return stroke to h
+}
+
 private fun ImeTestSession.overlapWordAndLetter(word: View, wordFirst: Boolean) {
     onMain {
-        val dock = ownedPanel().parent as SuzakuKeyboardDock
-        val stroke = TwoThumbStroke(dock)
-        val h = softButton("h")
-        stroke.send(MotionEvent.ACTION_DOWN, word)
-        check(word.isPressed)
-        stroke.send(MotionEvent.ACTION_POINTER_DOWN, word, h)
-        check(word.isPressed && h.isPressed)
+        val (stroke, h) = pressWordAndLetter(word)
         if (wordFirst) {
             stroke.send(MotionEvent.ACTION_POINTER_UP, word, h, lifted = 0)
             check(h.isPressed)
@@ -50,15 +54,7 @@ private fun ImeTestSession.chooseThenContinue(word: View) {
 private fun ImeTestSession.firstLocalWord(): View {
     chooseLanguage("languageChinese")
     type("nihao")
-    return visibleLocalWord()
-}
-
-private fun ImeTestSession.visibleLocalWord(): View {
-    fun first() = ownedPanel().findViewById<LinearLayout>(R.id.candidateStrip).getChildAt(0) as? TextView
-    await("a fully visible first word before the next letter") {
-        onMain { first()?.let { it.text.toString().endsWith("你好") && it.showsWholeLine() } == true }
-    }
-    return onMain { checkNotNull(first()) }
+    return visibleLocalGreeting()
 }
 
 private fun ImeTestSession.typeAcrossBoundary(first: String, expected: String) {
@@ -126,7 +122,7 @@ internal fun ImeTestSession.fastSelectionInAConversionsOnlyFieldRetainsTheNewRea
     focus(screen.second, R.string.candidate_switch_to_convert)
     chooseLanguage("languageChinese")
     type("nihao")
-    overlapWordAndLetter(visibleLocalWord(), wordFirst = true)
+    overlapWordAndLetter(visibleLocalGreeting(), wordFirst = true)
     continueReading(screen.second, "你好")
     click("candidateStrip", "好")
     expect(screen.second, "你好好")
@@ -225,7 +221,7 @@ private fun ImeTestSession.withDirectChineseWord(action: (View) -> Unit) {
 
 internal fun ImeTestSession.tappingASmartWordAndTypingWithTheOtherThumbKeepsBothInReleaseOrder() = withDirectChineseWord(::chooseThenContinue)
 
-internal fun ImeTestSession.releasingAnOldWordCannotAskForTheEditedSpellingInManualMode() {
+private fun ImeTestSession.editWhileHoldingAWord(release: (View) -> Unit) {
     val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
     withSmartModel({ _, spelling ->
         calls.add(spelling)
@@ -242,7 +238,7 @@ internal fun ImeTestSession.releasingAnOldWordCannotAskForTheEditedSpellingInMan
             (activeView(R.id.smartBar) as? SmartCandidateRail)?.firstDirect()?.labels?.firstOrNull() == "你好"
         }
         await("an explicit request before overlapping the next key") { visibleWord() }
-        overlapWordAndLetter(onMain { checkNotNull(activeView(R.id.smartAction)) }, wordFirst = false)
+        release(onMain { checkNotNull(activeView(R.id.smartAction)) })
         expect(screen.first, "nihaoh", 0)
         await("an unpressed manual request for the edited spelling") {
             imeView("smartAction")?.contentDescription == captions.getString(R.string.smart_manual)
@@ -255,6 +251,26 @@ internal fun ImeTestSession.releasingAnOldWordCannotAskForTheEditedSpellingInMan
         expect(screen.second, "")
     }
 }
+
+internal fun ImeTestSession.releasingAnOldWordCannotAskForTheEditedSpellingInManualMode() =
+    editWhileHoldingAWord { overlapWordAndLetter(it, wordFirst = false) }
+
+internal fun ImeTestSession.releasingAnOldWordAfterTheNewPromptIsReadyStillNeedsAFreshTap() =
+    editWhileHoldingAWord { word ->
+        val stroke = onMain {
+            val (stroke, h) = pressWordAndLetter(word)
+            stroke.send(MotionEvent.ACTION_POINTER_UP, word, h, lifted = 1)
+            stroke
+        }
+        await("the new request button before releasing the old word") {
+            onMain {
+                word === activeView(R.id.smartAction) && word.isClickable && !word.isPressed &&
+                    word.contentDescription == captions.getString(R.string.smart_manual)
+            }
+        }
+        onMain { stroke.send(MotionEvent.ACTION_UP, word) }
+        instrumentation.waitForIdleSync()
+    }
 
 internal fun ImeTestSession.holdingASmartWordThroughTheLongPressOpensReviewOnlyOnce() = withDirectChineseWord { word ->
     val start = SystemClock.uptimeMillis()
@@ -337,6 +353,9 @@ private fun ImeTestSession.leaveCandidate(word: View) {
                     "composing=${BaseInputConnection.getComposingSpanStart(text)})"
             }
             check(!word.isPressed) { "Candidate stayed pressed after leaving its bounds" }
+            check(activeView(R.id.candidateGrid) == null && word.isShown) {
+                "Leaving a suggestion without a pull opened the grid (returned=$back)"
+            }
         }
         check(imeView("fanPreview") == null)
         expect(screen.first, "nihao", 0)

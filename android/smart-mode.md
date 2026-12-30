@@ -18,6 +18,11 @@ locally. Requests can cost money.
 Confirming does not send text. The current spelling still needs a separate
 tap, even if you keep typing. New spellings follow the trigger you approved.
 
+In Quick typing on 0.12.6, changing services
+mid-word can show **AI next**. You can still pull down to choose a local word
+or erase the spelling. The new service can help with the next word
+according to the trigger you chose.
+
 With multiple saved services, tap **Choose service** to open the picker.
 With no key or a missing model, tap **Set up in app** to finish setup.
 The **AI Assistant** button opens chat separately.
@@ -54,10 +59,18 @@ Ordinary offline typing needs no account. Start on **General**.
 The four tabs stay above the form. **Service** manages the key, **Model**
 chooses a proposed model, **Typing** controls smart completion and **Chat**
 controls the assistant. Changing tabs never authorizes a request. On the
-keyboard, tap the status label to reopen the control panel. **Local**
-means this field or draft is local. **AI auto** can request after a pause.
+keyboard, the status label shows the current mode. Tap it to
+reopen the control panel. **AI auto** can request after a pause.
 **AI tap** waits for you. A busy label means a request is in progress.
 The label cannot tell whether the provider has billed a request.
+
+**Starting with a number?** In 0.12.6,
+the status still says **AI auto** or **Hybrid Auto** if that mode
+is on. Typing `1` alone makes no request. Keep typing to form `1book`
+and the whole spelling can go to the model. To keep it local, tap
+**Local** before adding letters. In left-hand mode the switch moves to
+the left edge. If the tools cover it in a small window, tap the
+four-square button to return to the keyboard.
 
 If you stop a request, switch to Local and return to AI, you can keep
 typing. **Previous request closing** clears when the old call ends.
@@ -127,16 +140,20 @@ misspelled a syllable or want the model to use the preceding sentence,
 try **AI typing**. Only [Write](#write-a-longer-draft) supplies the preceding
 workspace text for the current reading.
 
-The same row shows one source at a time. The panel label shows the
-current mode. Tap the opposite edge to switch sources.
+The status label shows the current mode. Tap the button at the other end
+of the row to switch between Local and your last AI layout.
 
 - **AI typing** keeps the spelling visible while the model works. Tap the prompt
-  to request now or tap the busy indicator to stop waiting. The model
-  handles intent, misspellings and ranking. Suzaku keeps usable, distinct
+  to request now or tap the busy indicator to stop waiting. If an answer
+  arrives while you press **Stop**, releasing on the button discards that
+  answer. Slide off to keep it. If the button changes to **Retry** or a
+  suggestion, lift your finger and tap the new label to use it.
+  The model handles intent, misspellings and ranking. Suzaku keeps usable, distinct
   answers in that order. Nothing is inserted on arrival.
 - **Local** stops the request and shows the local choices for the same
-  spelling. This selection survives a restart. Switching back to **AI typing**
-  leaves the current spelling manual, even after another keystroke.
+  spelling. This selection survives a restart. To switch back, tap **AI typing**
+  or **Hybrid**, depending on which you last used. The current spelling
+  stays manual, even after another keystroke.
   Tap to request it, or finish or clear it to start fresh. To revoke
   access, choose **Manage model & key → Turn off smart completion**.
 
@@ -154,10 +171,68 @@ all choices. Slide along the [inner arc](typing.md#compare-long-continuations).
 goes back without another request. **Use** replaces the spelling.
 **Cancel** keeps it.
 
-With an active spelling in ordinary AI typing, **Enter** takes the first
+In 0.12.6, pull down on the suggestions to
+[browse the current answer on multiple rows](typing.md#see-more-choices-or-take-just-the-first-word).
+When the first short Pinyin conversion has a verified split, you can take
+just its opening words. The keyboard keeps matching choices from the
+displayed reply in model order. Browsing, taking a word and undoing it
+are local actions. A reply that arrives behind a held word or an open
+grid cannot take over the next segment.
+
+For example, type `mingtianxiawuqu` and choose **明天下午**. The service
+may already have received the original spelling. Switch to English and
+ask for a completion. The new request uses only `qu` as input.
+The keyboard joins the answer to **明天下午** on the device. Check the
+whole phrase before tapping **Use**. Switching languages ends step undo.
+
+With an active spelling in AI-only typing, **Enter** takes the first
 short conversion only if the same answer is fully visible both when you
 press the key and when you release it.
 Otherwise it finishes the literal spelling. Neither action submits the host form.
+
+### Hybrid suggestions
+
+In the 0.12.6 online trial, [set up a service](#smart-mode-with-your-own-api-key)
+if this is your first visit. After saving, open **Typing** and turn on
+**Hybrid**. To return later, choose **Manage model & key → Typing**.
+This saves a layout preference and leaves
+AI access and the Local pause unchanged. With AI typing on in an
+ordinary field, hold **Local** before you start a word to switch
+between AI only and Hybrid. A tap still switches to Local immediately.
+
+1. Type `wyzg` in **中**. The first space belongs to AI. **AI soon** means
+   a pause will trigger a request. **Ask AI** waits for a tap. Tap the stop
+   icon while a request is in progress to stop waiting.
+2. Local choices such as **我要这个** and **无欲则刚** are available beside
+   that space. You can use one immediately, even after a timeout. **Retry AI**
+   requests another answer. The keyboard never retries on its own.
+   If you see **…** at the right edge, swipe left to reveal the next word.
+3. Pull down on the suggestions or tap **Show all suggestions** beside the
+   spelling. On narrow phones, tap the four-square tools button and choose
+   **Show all suggestions**. In windows narrower than 300 dp, close the
+   tools to switch sources. A sparkle marks
+   model answers. New replies wait until you return to the keys, so the
+   choices under your fingers stay put. Tap a short conversion to use it
+   or preview an ending before you decide.
+
+If AI shows **我读到这…** and the local row shows **我读到这一页了**,
+tap the full word to use it or the shortened one to read it first.
+When the whole word fits in the AI slot, the row shows it once.
+If you are browsing, return to the start to see the update.
+
+**More ×2** beside that sentence opens two endings. Read them on the
+wheel. **Cancel** leaves the spelling in place. Tap the whole sentence
+if you only want **我读到这一页了**.
+
+**Enter** prefers a fully visible short AI conversion, then the fully visible
+first local choice. Otherwise it keeps the spelling. Partial words,
+grouped previews, clipped suggestions and late replies cannot take that
+keystroke. For example, if you type `mingtianxiawuq` and see only
+prefixes such as **明天**, Enter keeps `mingtianxiawuq`.
+Hybrid keeps the same model, request limits and data rules.
+It leaves Write, Chat, Local practice and protected fields unchanged.
+
+### When a request starts
 
 Automatic completion waits 360–720 ms after ordinary eligible edits.
 Two or three Latin letters in Chinese or Japanese wait one second.
@@ -182,6 +257,19 @@ opens a temporary workspace with its own language switch and undo history.
 It can start with the current composition. It never imports the rest of
 the app's text.
 
+**Keep a word you chose.** In 0.12.6, type
+`mingtianxiawuqu`, choose **明天** and tap the spelling to enter Write.
+You can convert `xiawuqu` to **下午去** while keeping **明天**. If you ask
+the model, check the highlight first. It can include **明天** as context.
+The original field still shows **明天xiawuqu** until you insert the draft.
+If the app accepts **Insert**, **明天下午去** replaces that spelling. You
+should see **明天** just once.
+
+**Local now** means Write currently offers local words only. If you
+brought a protected spelling into Write after changing services,
+choosing a word or starting a new line keeps that draft local. You
+can finish it locally. A fresh draft can use AI again with a tap.
+
 1. Type normally. Tap the arrow beside the draft to
    read more of it. The original editor stays unchanged.
 2. In AI mode, tap the prompt to convert a reading or
@@ -191,11 +279,32 @@ the app's text.
 3. Tap a short conversion or choose **Use** in the wheel to update the
    draft. **Undo** takes back a change
    locally. You can type again, change languages or ask for another ending.
-4. **Insert** writes to the original editor once. It never presses Send.
+4. **Insert** asks the original editor to accept the draft once. It never
+   presses Send. If you edit with the other thumb while holding **Insert**,
+   **Undo** or **Clear**, lift and tap again on the draft you want.
    **Back** returns to ordinary typing in one tap. Tap the draft shortcut
    or the spelling to resume. If you've started a different spelling,
-   **Replace** explicitly replaces that spelling with the longer draft.
+   **Replace** substitutes the longer draft for that spelling.
    To empty the draft, expand it and choose **Clear**. You can undo this.
+
+If you select text in an app before opening **Write**, the selection
+stays in the app. The editor can replace it with the draft you write.
+Version 0.12.6 labels this action **Replace**. To keep
+the selection intact, return with **Back** instead.
+
+**If the text doesn't appear**
+
+In 0.12.6, an immediate refusal leaves **Write** open. If the keyboard returns to typing and
+shows **Check**, look in the original field first. The app might have
+accepted the text already. Tap **Check** to see your draft. The reminder
+stays in the keyboard for that draft. Use **Reinsert** only if the
+passage is still missing. Suzaku never retries by itself.
+The shortcut is temporary. A cursor report from the app, another keyboard
+action, hiding the keyboard or switching fields can retire it. If you
+already see the passage in the app, keep typing there. Editing a checked
+draft does not select or update a previously inserted copy. If the field
+updates while you hold **Reinsert**, release and look at the cursor
+before deciding whether to tap again.
 
 If you only switch languages in Write, tap **Back** and keep typing in
 the same field. Reopening Write uses your latest spelling in the language
@@ -231,8 +340,9 @@ changing the typing grant restores **Recent**.
 
 Earlier paragraphs are read-only context. A reading stays separate from
 its context. Convert a long reading in segments of up to 256 code points.
-In the wheel, **Continue** uses just the chosen branch and its preceding
-workspace text, within the same limit. It leaves other branches, undo
+In the Write wheel, **Continue** uses the chosen branch and its preceding
+workspace text within the selected scope, up to 256 code points for
+**Recent** or 4,096 for **Whole draft**. It leaves other branches, undo
 steps and all text outside the workspace out of the request.
 
 ### How many gestures?

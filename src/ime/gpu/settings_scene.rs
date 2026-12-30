@@ -1959,6 +1959,7 @@ impl WgpuCandidateRenderer {
             next_token_candidate_truncated: Vec::new(),
             handwriting_candidate_truncated: Vec::new(),
             settings_option_truncated,
+            candidate_viewport: None,
             settings_scroll_metadata: Some(settings_scroll_metadata),
             labels: Vec::new(),
             selected_label: None,

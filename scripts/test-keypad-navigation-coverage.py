@@ -125,6 +125,30 @@ def project_tail_call(node, name, bus=False):
     return projected
 
 
+# Keep the original keypad baseline independent of the frame reader.
+# Only the exact new call may stand in for the old nested read loop.
+GTK_FRAME_READ = """        for _, value in qa.panel_log_frames(index):
+            if value.get("window") == kind:
+                return value
+"""
+GTK_FRAME_READ_BEFORE = """        lines = (qa.root / f"process-{index}.log").read_text().splitlines()
+        for line in reversed(lines):
+            if line.startswith("Suzaku frame: "):
+                try:
+                    value = qa.json.loads(line.removeprefix("Suzaku frame: "))
+                except qa.json.JSONDecodeError:
+                    continue
+                if value.get("window") == kind:
+                    return value
+"""
+
+
+def restore_frame_reader(source):
+    if source.count(GTK_FRAME_READ) != 1:
+        raise AssertionError("Expected one exact shared panel frame reader")
+    return source.replace(GTK_FRAME_READ, GTK_FRAME_READ_BEFORE)
+
+
 def c_process_body(source):
     match = re.search(r"\bsuzaku_ibus_engine_process_key_event\s*\([^;{}]*\)\s*\{", source)
     if match is None:
@@ -173,7 +197,7 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
                  and isinstance(call.func, ast.Name) and call.func.id == "run_keypad_navigation"]
         self.assertEqual(len(calls), 1)
 
-    def test_whole_gtk_source_only_adds_the_new_helper_and_exact_tail_call(self):
+    def test_whole_gtk_source_only_changes_the_reader_helper_and_exact_tail_call(self):
         helper = definition(KEYBOARD, "run_keypad_navigation")
         self.assertFalse(helper.decorator_list)
         call = outer_try(KEYBOARD).body[-1]
@@ -181,13 +205,20 @@ class KeypadNavigationCoverageTests(unittest.TestCase):
         lines = KEYBOARD_SOURCE.splitlines(keepends=True)
         self.assertEqual(lines[helper.end_lineno:helper.end_lineno + 2], ["\n", "\n"])
         self.assertEqual(lines[call.lineno - 1:call.end_lineno], ["    run_keypad_navigation()\n"])
-        # Delete only the new top-level helper with its following two blank
-        # lines and the sole exact outer-try call. Every previous byte remains,
-        # including globals, custom-7 checks, all helpers and finally cleanup.
+        # After restoring the exact reader, remove only the new helper,
+        # two blank lines and its one call. Check every other byte, including
+        # the seven custom workflows, process ownership and cleanup.
         projected = "".join(line for index, line in enumerate(lines)
                             if not helper.lineno - 1 <= index < helper.end_lineno + 2
                             and not call.lineno - 1 <= index < call.end_lineno)
+        projected = restore_frame_reader(projected)
         self.assertEqual(hashlib.sha256(projected.encode()).hexdigest(), KEYBOARD_BEFORE_HASH)
+
+    def test_reader_projection_rejects_an_unscoped_or_changed_window(self):
+        for altered in ("", GTK_FRAME_READ * 2, GTK_FRAME_READ.replace("(index)", "(0)"),
+                        GTK_FRAME_READ.replace("== kind", "!= kind")):
+            with self.subTest(change=altered), self.assertRaises(AssertionError):
+                restore_frame_reader(KEYBOARD_SOURCE.replace(GTK_FRAME_READ, altered))
 
     def test_old_multilingual_hold_page_and_shared_helpers_remain_unchanged(self):
         for name, expected in UNCHANGED_NATIVE_HASHES.items():

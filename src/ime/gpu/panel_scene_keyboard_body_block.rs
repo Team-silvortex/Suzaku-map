@@ -122,16 +122,22 @@
             rect: hit_rect,
         });
 
+        // The bottom keyboard has taller touch targets. Its edit icons
+        // should scale with the adjacent letters, not fill the entire key.
+        let edit_icon = || {
+            let h = row_h.min(30.0 * unit);
+            centered_icon_rect([rect[0], rect[1] + (row_h - h) * 0.5, rect[2], h])
+        };
         let label = match key {
             Key::Backspace => {
-                append_backspace_icon_quads(&mut quads, centered_icon_rect(rect), ink);
+                append_backspace_icon_quads(&mut quads, edit_icon(), ink);
                 return;
             }
             Key::Shift => {
                 // A vector Shift key stays legible in a narrow or translated panel.
                 crate::ime::icon_path(
                     &mut quads,
-                    centered_icon_rect(rect),
+                    edit_icon(),
                     &[
                         [0.50, 0.18],
                         [0.83, 0.51],

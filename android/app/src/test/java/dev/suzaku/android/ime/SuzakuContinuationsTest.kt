@@ -20,6 +20,11 @@ class SuzakuContinuationsTest {
         val fan = p.items[1]
         assertTrue(fan.grouped && fan.preview)
         assertEquals(listOf(1, 3, 4), fan.slots)
+        val expanded = ExpandedChoice.local(p)
+        assertEquals(p.labels, expanded.map { it.label })
+        assertEquals(p.labels.indices.toList(), expanded.map { it.slot })
+        assertEquals(fan.slots, expanded.filter { it.preview }.map { it.slot })
+        assertTrue(expanded.all { it.source === p && it.step == null })
         assertEquals(listOf("改到三点，你方便吗？", "照常进行，我会提前到。", "先取消，时间另约。"),
             SuzakuContinuations.cues(fan, p.labels))
         assertEquals("明天下午的会议照常进行，我会提前到。", p.choose(fan.slots[1])?.text)

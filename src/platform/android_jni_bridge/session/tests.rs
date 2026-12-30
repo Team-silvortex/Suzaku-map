@@ -2,6 +2,29 @@ use super::*;
 use crate::ime::candidate_mix::PAGE_SIZE;
 
 #[test]
+fn expanded_candidates_are_read_only_and_keep_original_page_slots() {
+    let mut host = AndroidSession::default();
+    host.activate();
+    assert!(host.set_language("zh"));
+    assert!(host.replace("ni"));
+    let first = host.render_page();
+    let all = host.render_candidates();
+    assert_eq!(&all[..2], &["ni", "0"]);
+    assert_eq!(&all[2..2 + PAGE_SIZE], &first[4..]);
+    assert_eq!(host.render_page(), first);
+    assert!(host.page_candidates(1));
+    let second = host.render_page();
+    let reopened = host.render_candidates();
+    assert_eq!(&reopened[..2], &["ni", "1"]);
+    assert_eq!(&reopened[2..], &all[2..]);
+    assert_eq!(&all[2 + PAGE_SIZE..], &second[4..]);
+    assert_eq!(host.render_page(), second);
+    assert_eq!(host.take_last_commit(), None);
+    assert!(host.commit_candidate("zh", "ni", 1, 0, &all[2 + PAGE_SIZE]));
+    assert_eq!(host.take_last_commit(), Some(all[2 + PAGE_SIZE].clone()));
+}
+
+#[test]
 fn pinyin_transposition_is_a_second_choice_bound_to_the_original_draft() {
     let mut host = AndroidSession::default();
     host.activate();

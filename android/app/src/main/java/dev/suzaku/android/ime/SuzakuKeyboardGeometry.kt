@@ -24,6 +24,16 @@ internal class SuzakuKeyboardGeometry(height: Int, shortSide: Int = 0, width: In
     // Leave at least a small portrait keyboard beside the conversation.
     val sideAssistant = compact && width >= 560
 
+    // Just above the compact cutoff, stacking the command hint over the
+    // controls can still hide the editor. Budget for the header, commands,
+    // five short rows, system bars and a double-size line in the host.
+    val compactCommands = !sideAssistant && height in 1 until (110 + 170 + 5 * 30 + 72 + 60)
+
+    // A wide window can put chat next to the keys. Dictation still
+    // replaces the keys in that same window and can grow with the text.
+    fun editorReserve(fontScale: Float, dictating: Boolean = false): Int =
+        if (sideAssistant && !dictating) 0 else (16 + 22 * fontScale).toInt().coerceIn(40, 64)
+
     fun assistantWidth(available: Int, hand: SuzakuHand): Int {
         if (!sideAssistant) return 0
         val keys = if (hand == SuzakuHand.FULL) available * 55 / 100 else minOf(384, available - 248)
@@ -34,6 +44,31 @@ internal class SuzakuKeyboardGeometry(height: Int, shortSide: Int = 0, width: In
     // drawer, while width decides whether tools fit beside the spelling.
     val foldTools = width in 1..439 || (!compact && shortSide in 1..439)
     val handInTools = width in 1..299
+    // In landscape the tools already share the spelling row. Leave
+    // those 50 dp to the editor and keep at least 120 dp for speech.
+    val dictationFloor = (if (compact && !foldTools) 110 else 160) + 120
+    // A folded header has four 48 dp keys and 6 dp of margins beside
+    // the assistant and draft. Allow a full target for expansion and
+    // another for the spelling. The other layouts keep their own tools.
+    private val headerControls = when {
+        foldTools -> 4 * 48 + 6
+        compact -> 344
+        else -> 58
+    }
+
+    private fun assistantBudget(panel: Int) = panel - headerControls - 2 * 48
+
+    fun inlineExpansion(panel: Int, assistant: Int) = assistant <= assistantBudget(panel)
+
+    /** Keep the key in one place even when there are no suggestions yet.
+     * Borrow only spare width, leaving room for both 2 dp spelling insets
+     * whenever the measured caption fits. Otherwise keep expansion in More. */
+    fun assistantKeyWidth(panel: Int, preferred: Int, caption: Int): Int {
+        val budget = assistantBudget(panel)
+        if (!foldTools || budget < caption) return preferred
+        return minOf(preferred, maxOf(caption, budget - 4))
+    }
+
     val gap = if (compact || foldTools) 3 else 5
     val handTarget = 48
     // During rotation the host can see the old portrait IME height before

@@ -19,7 +19,7 @@ chiharu-kiryu。首阶段接通统一登录和可选云候选、显式翻译，�
 | 用途 | 本地优先的连续写作输入法，英文补全、中文拼音、基础日文罗马音候选及显式文本翻译 |
 | 仓库 | [Team-silvortex/Suzaku-map](https://github.com/Team-silvortex/Suzaku-map) |
 | 需求编写基线 | 0.10.6，build 56，Linux Alpha；后续源码版本见[版本目录](../releases/README.md)，不因此替换已发布包 |
-| 当前源码 | [0.12.5，构建 74](../../releases/0.12.5.md)。公开下载另见[版本目录](../releases/README.md)。 |
+| 当前源码 | [0.12.6，构建 75](../../releases/0.12.6.md)。公开下载另见[版本目录](../releases/README.md)。 |
 | 接入开发基线 | `5b5d292`，应用侧接口在此之后加入 |
 | 负责人 | Team Silvortex / chiharu-kiryu，应用与平台负责人；联调渠道待填写 |
 

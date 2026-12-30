@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One candidate lane. Never measure a hidden local list beside a model answer. -->
+<!-- Full AI strip or reserved lead in the hybrid strip. -->
 <dev.suzaku.android.ime.SmartCandidateRail xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/smartBar"
     android:layout_width="match_parent"
@@ -35,10 +35,6 @@
             android:layout_height="match_parent"
             android:saveEnabled="false"
             android:importantForAccessibility="no"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeMinTextSize="11dp"
-            android:autoSizeStepGranularity="1dp"
-            android:autoSizeTextType="uniform"
             android:breakStrategy="simple"
             android:ellipsize="end"
             android:gravity="center_vertical"
